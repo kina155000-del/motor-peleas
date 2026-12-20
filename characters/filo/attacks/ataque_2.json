@@ -1,0 +1,28 @@
+{
+  "id": "estocada",
+  "name": "Estocada",
+  "kind": "melee",
+  "color": "#ffe9a8",
+  "startup": 9,
+  "active": 5,
+  "recovery": 20,
+  "cooldown": 10,
+  "lunge": 9,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 62
+    }
+  ],
+  "hitbox": {
+    "x": 30,
+    "y": -90,
+    "w": 90,
+    "h": 30
+  },
+  "knockback": {
+    "x": 8,
+    "y": -3
+  },
+  "hitstun": 20
+}

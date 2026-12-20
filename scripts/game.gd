@@ -1,0 +1,22 @@
+extends Node
+## Estado global del juego (autoload "Game").
+
+const API_VERSION := 1          # versión de la API de paquetes .CHA
+const GROUND_Y := 600.0
+const STAGE_LEFT := 70.0
+const STAGE_RIGHT := 1210.0
+
+var main = null
+var mode := "npc"               # "npc" (1 jugador vs NPC) o "versus" (2 jugadores)
+var p1_id := ""
+var p2_id := ""
+var ui_theme: Theme
+
+
+func _ready() -> void:
+	ui_theme = UI.build_theme()
+
+
+func goto(screen: String) -> void:
+	if main != null:
+		main.show_screen(screen)

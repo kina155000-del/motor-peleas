@@ -1,0 +1,13 @@
+{
+  "id": "barrera_arcana",
+  "name": "Barrera arcana",
+  "mitigation": 0.5,
+  "mitigation_by": {
+    "elemental": 0.85,
+    "supernatural": 0.85
+  },
+  "parry_window": 6,
+  "meter": 100,
+  "regen": 0.4,
+  "color": "#8fd3ff"
+}

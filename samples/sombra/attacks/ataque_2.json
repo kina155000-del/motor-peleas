@@ -1,0 +1,29 @@
+{
+  "id": "daga_doble",
+  "name": "Daga doble",
+  "kind": "melee",
+  "color": "#e3d4ff",
+  "startup": 6,
+  "active": 8,
+  "recovery": 12,
+  "max_hits": 2,
+  "rehit": 4,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 28
+    }
+  ],
+  "hitbox": {
+    "x": 15,
+    "y": -95,
+    "w": 70,
+    "h": 40
+  },
+  "knockback": {
+    "x": 2,
+    "y": -2
+  },
+  "hitstun": 14,
+  "hitstop": 3
+}

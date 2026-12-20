@@ -1,0 +1,13 @@
+{
+  "id": "guardia_acero",
+  "name": "Guardia de acero",
+  "mitigation": 0.8,
+  "mitigation_by": {
+    "elemental": 0.4,
+    "supernatural": 0.4
+  },
+  "parry_window": 8,
+  "meter": 120,
+  "regen": 0.35,
+  "color": "#ffd9c9"
+}

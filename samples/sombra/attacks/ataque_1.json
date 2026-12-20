@@ -1,0 +1,37 @@
+{
+  "id": "kunai",
+  "name": "Kunai",
+  "kind": "projectile",
+  "color": "#d6c4ff",
+  "startup": 7,
+  "active": 2,
+  "recovery": 14,
+  "cooldown": 8,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 35
+    }
+  ],
+  "projectile": {
+    "speed": 14,
+    "lifetime": 70,
+    "w": 26,
+    "h": 12,
+    "spawn_x": 40,
+    "spawn_y": -75
+  },
+  "knockback": {
+    "x": 3,
+    "y": -1
+  },
+  "hitstun": 12,
+  "hitstop": 4,
+  "effects": [
+    {
+      "type": "bleed",
+      "duration": 90,
+      "strength": 2
+    }
+  ]
+}

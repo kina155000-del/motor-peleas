@@ -1,0 +1,28 @@
+{
+  "id": "tajo_rapido",
+  "name": "Tajo rápido",
+  "kind": "melee",
+  "color": "#ffd9c9",
+  "startup": 5,
+  "active": 3,
+  "recovery": 9,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 38
+    }
+  ],
+  "hitbox": {
+    "x": 20,
+    "y": -100,
+    "w": 85,
+    "h": 40
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 14,
+  "hitstop": 4
+}

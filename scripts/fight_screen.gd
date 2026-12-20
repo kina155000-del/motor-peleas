@@ -1,0 +1,450 @@
+extends Node2D
+## Pantalla de combate: bucle de simulación a 60 ticks fijos, rondas y resolución de impactos.
+
+const ROUND_FRAMES := 99 * 60
+const WINS_NEEDED := 2
+
+var f1: Fighter
+var f2: Fighter
+var projectiles: Array = []
+var sparks: Array = []
+var hitstop := 0
+var round_no := 1
+var wins := [0, 0]
+var phase := "intro"
+var phase_t := 0
+var timer_frames := ROUND_FRAMES
+var msg := ""
+var msg_t := 0
+var debug := false
+var brain = null
+var fx: FxLayer
+var hud: FightHud
+var layer: CanvasLayer
+var overlay = null
+
+
+func _ready() -> void:
+	var cpu := Game.mode == "npc"
+	Controls.two_players = not cpu
+	Controls.rebuild()
+	var ids := CharDB.ids()
+	var c1 = CharDB.get_character(Game.p1_id)
+	var c2 = CharDB.get_character(Game.p2_id)
+	if c1 == null:
+		c1 = CharDB.get_character(ids[0])
+	if c2 == null:
+		c2 = CharDB.get_character(ids[ids.size() - 1])
+
+	f1 = Fighter.new()
+	f1.fight = self
+	f1.setup(c1, 1)
+	f2 = Fighter.new()
+	f2.fight = self
+	f2.setup(c2, 2)
+	f1.opp = f2
+	f2.opp = f1
+	add_child(f1)
+	add_child(f2)
+
+	fx = FxLayer.new()
+	fx.fight = self
+	add_child(fx)
+
+	layer = CanvasLayer.new()
+	add_child(layer)
+	hud = FightHud.new()
+	hud.fight = self
+	layer.add_child(hud)
+
+	if cpu:
+		brain = NpcBrain.new(randi())
+	_start_round()
+
+
+func _start_round() -> void:
+	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	projectiles.clear()
+	sparks.clear()
+	hitstop = 0
+	timer_frames = ROUND_FRAMES
+	phase = "intro"
+	phase_t = 100
+	msg = "ROUND %d" % round_no
+	msg_t = 100
+
+
+# ================================================================ bucle principal
+
+func _physics_process(_delta: float) -> void:
+	var in1 := Controls.read(1)
+	var in2 := {}
+	if brain != null:
+		in2 = brain.think(f2, f1) if phase == "fight" else {}
+	else:
+		in2 = Controls.read(2)
+	if phase == "fight":
+		f1.record_input(in1)
+		f2.record_input(in2)
+
+	match phase:
+		"intro":
+			phase_t -= 1
+			if phase_t <= 0:
+				phase = "fight"
+				msg = "¡LUCHA!"
+				msg_t = 50
+		"fight":
+			_fight_tick(in1, in2)
+		"round_end":
+			f1.tick({})
+			f2.tick({})
+			_tick_projectiles()
+			phase_t -= 1
+			if phase_t <= 0:
+				if wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED:
+					_match_end()
+				else:
+					round_no += 1
+					_start_round()
+	_tick_sparks()
+	if msg_t > 0:
+		msg_t -= 1
+	queue_redraw()
+
+
+func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
+	if hitstop > 0:
+		hitstop -= 1
+		return
+	timer_frames -= 1
+	f1.tick(in1)
+	f2.tick(in2)
+	_separate()
+	var h1 = _melee_check(f1, f2)
+	var h2 = _melee_check(f2, f1)
+	if h1 != null:
+		_apply_hit(f1, f2, h1, f1.facing, true)
+	if h2 != null:
+		_apply_hit(f2, f1, h2, f2.facing, true)
+	_tick_projectiles()
+	if f1.health <= 0.0 or f2.health <= 0.0 or timer_frames <= 0:
+		_end_round()
+
+
+func _separate() -> void:
+	var min_dx: float = (f1.data.w + f2.data.w) * 0.5 * 0.9
+	var dx := f2.pos.x - f1.pos.x
+	if absf(dx) < min_dx and absf(f1.pos.y - f2.pos.y) < 90.0:
+		var s := 1.0 if dx >= 0.0 else -1.0
+		var push := (min_dx - absf(dx)) * 0.5
+		f1.pos.x = clampf(f1.pos.x - s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		f2.pos.x = clampf(f2.pos.x + s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		dx = f2.pos.x - f1.pos.x
+		if absf(dx) < min_dx:
+			if f1.pos.x <= Game.STAGE_LEFT + 0.5 or f1.pos.x >= Game.STAGE_RIGHT - 0.5:
+				f2.pos.x = clampf(f1.pos.x + s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+			else:
+				f1.pos.x = clampf(f2.pos.x - s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		f1.sync_node()
+		f2.sync_node()
+
+
+# ================================================================ impactos
+
+## Devuelve el ataque si el cuerpo a cuerpo de `att` conecta con `def`, o null.
+func _melee_check(att: Fighter, def: Fighter):
+	if not att.is_active():
+		return null
+	var a = att.attack
+	if a.kind != "melee":
+		return null
+	if att.atk_hits >= a.max_hits:
+		return null
+	if att.atk_hits > 0 and (att.atk_frame - att.atk_last_hit) < a.rehit:
+		return null
+	if def.state == Fighter.S.KO or def.invuln > 0:
+		return null
+	var box := Combat.world_hitbox(att.pos, att.facing, a.hitbox)
+	if box.intersects(def.hurtbox()):
+		return a
+	return null
+
+
+## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
+func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool) -> String:
+	if def.state == Fighter.S.KO or def.invuln > 0:
+		return "skip"
+	var guard: Dictionary = def.data.slots.escudo
+	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
+	var blocking := def.state == Fighter.S.GUARD and def.facing == -dir
+
+	if blocking:
+		if def.guard_frames <= guard.parry_window:
+			def.energy = minf(def.energy_max, def.energy + 12.0)
+			if from_body:
+				att.start_hit(40, Vector2(-dir * 4.0, -2.0))
+			def.flash = 4
+			hitstop = maxi(hitstop, 12)
+			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
+			return "parry"
+		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true)
+		def.guard_meter -= dmg_b * 0.6 + 4.0
+		def.health = maxf(1.0, def.health - dmg_b * 0.08)
+		def.vel.x = dir * 3.5
+		hitstop = maxi(hitstop, 6)
+		add_spark(hit_pos, guard.color, 0.8, "BLOQUEO")
+		if from_body:
+			att.atk_connected = true
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
+		if def.guard_meter <= 0.0:
+			def.guard_meter = 0.0
+			def.start_hit(55, Vector2(dir * 5.0, -4.0))
+			add_spark(hit_pos, Color("#ff5a5a"), 1.4, "¡GUARDIA ROTA!")
+		return "block"
+
+	var raw := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
+	if raw <= 0.01:
+		add_spark(hit_pos, Color("#aaaaaa"), 0.7, "INMUNE")
+		if from_body:
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
+		return "immune"
+
+	def.combo_taken += 1
+	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
+	var dmg := raw * combo_scale
+	def.health = maxf(0.0, def.health - dmg)
+	var kb: Vector2 = atk.knockback
+	var stun := maxi(8, int(atk.hitstun) - 2 * (def.combo_taken - 1))
+	def.start_hit(stun, Vector2(kb.x * dir, kb.y))
+	for e in atk.effects:
+		def.add_status(e.type, e.duration, e.strength)
+	def.energy = minf(def.energy_max, def.energy + dmg * 0.06)
+	att.energy = minf(att.energy_max, att.energy + float(atk.gain))
+	att.combo_display = def.combo_taken
+	att.combo_t = 90
+	if from_body:
+		att.atk_connected = true
+		att.atk_hits += 1
+		att.atk_last_hit = att.atk_frame
+	def.flash = 5
+	hitstop = maxi(hitstop, int(atk.hitstop))
+	var c: Color = atk.color
+	if c == Color.WHITE and atk.damage.size() > 0:
+		c = Color("#ffd166")
+	add_spark(hit_pos, c, 0.9 + dmg / 250.0, "%d" % int(round(dmg)))
+	if def.health <= 0.0:
+		def.ko(dir)
+	return "hit"
+
+
+func dot_damage(def: Fighter, amount: float, kind: String) -> void:
+	var t := "physical"
+	if kind == "burn":
+		t = "fire"
+	elif kind == "poison":
+		t = "poison"
+	var dmg := Combat.compute_damage([{"type": t, "amount": amount}], def.data.resist, def.data.immune, {}, false)
+	if dmg > 0.0:
+		def.health = maxf(0.0, def.health - dmg)
+		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h), Color("#ff8a3d") if kind == "burn" else Color("#7bd957"), 0.4, "%d" % int(round(dmg)))
+		if def.health <= 0.0 and def.state != Fighter.S.KO:
+			def.ko(-def.facing)
+
+
+# ================================================================ proyectiles y chispas
+
+func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
+	var p: Dictionary = atk.projectile
+	projectiles.append({
+		"owner": who,
+		"atk": atk,
+		"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
+		"vel": Vector2(who.facing * p.speed, p.vy),
+		"life": p.lifetime,
+		"w": p.w,
+		"h": p.h,
+		"dir": who.facing,
+		"color": p.color,
+		"pierce": p.pierce,
+		"hit": false,
+	})
+
+
+func _tick_projectiles() -> void:
+	var keep: Array = []
+	for p in projectiles:
+		p.pos = p.pos + p.vel
+		p.life -= 1
+		var alive: bool = p.life > 0 and p.pos.x > -150.0 and p.pos.x < 1430.0
+		var def: Fighter = p.owner.opp
+		if alive and not p.hit and phase == "fight":
+			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
+			if box.intersects(def.hurtbox()):
+				var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
+				if r != "skip":
+					if p.pierce:
+						p.hit = true
+					else:
+						alive = false
+		if alive:
+			keep.append(p)
+	projectiles = keep
+
+
+func add_spark(pos: Vector2, color: Color, rad: float, text: String = "") -> void:
+	sparks.append({"pos": pos, "color": color, "t": 22, "dur": 22, "rad": rad, "text": text})
+
+
+func _tick_sparks() -> void:
+	var keep: Array = []
+	for s in sparks:
+		s.t -= 1
+		if s.t > 0:
+			keep.append(s)
+	sparks = keep
+
+
+# ================================================================ rondas
+
+func _end_round() -> void:
+	var w := 0
+	if f1.health <= 0.0 and f2.health <= 0.0:
+		w = 0
+	elif f1.health <= 0.0:
+		w = 2
+	elif f2.health <= 0.0:
+		w = 1
+	else:
+		var r1 := f1.health / f1.max_health
+		var r2 := f2.health / f2.max_health
+		if absf(r1 - r2) < 0.001:
+			w = 0
+		elif r1 > r2:
+			w = 1
+		else:
+			w = 2
+	if w > 0:
+		wins[w - 1] += 1
+	var ko := f1.health <= 0.0 or f2.health <= 0.0
+	for f in [f1, f2]:
+		if f.health <= 0.0 and f.state != Fighter.S.KO:
+			f.ko(-f.facing)
+	msg = "K.O." if ko else ("¡TIEMPO!" if w > 0 else "EMPATE")
+	msg_t = 150
+	phase = "round_end"
+	phase_t = 150
+
+
+func _match_end() -> void:
+	phase = "match_end"
+	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
+	msg = "¡GANA %s!" % winner.to_upper()
+	msg_t = 100000
+	_show_menu("FIN DEL COMBATE", [
+		["Revancha", _rematch],
+		["Elegir personajes", _to_select],
+		["Menú principal", _to_menu],
+	])
+
+
+# ================================================================ menús superpuestos
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_toggle_pause()
+		elif event.keycode == KEY_F3:
+			debug = not debug
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_START:
+			_toggle_pause()
+		elif event.button_index == JOY_BUTTON_BACK or event.button_index == JOY_BUTTON_TOUCHPAD:
+			debug = not debug
+
+
+func _toggle_pause() -> void:
+	if phase == "match_end":
+		return
+	if get_tree().paused:
+		_resume()
+	else:
+		get_tree().paused = true
+		_show_menu("PAUSA", [
+			["Continuar", _resume],
+			["Reiniciar combate", _rematch],
+			["Elegir personajes", _to_select],
+			["Menú principal", _to_menu],
+		])
+
+
+func _resume() -> void:
+	get_tree().paused = false
+	_close_overlay()
+
+
+func _rematch() -> void:
+	get_tree().paused = false
+	Game.goto("fight")
+
+
+func _to_select() -> void:
+	get_tree().paused = false
+	Game.goto("select")
+
+
+func _to_menu() -> void:
+	get_tree().paused = false
+	Game.goto("menu")
+
+
+func _close_overlay() -> void:
+	if overlay != null:
+		overlay.queue_free()
+		overlay = null
+
+
+func _show_menu(title: String, items: Array) -> void:
+	_close_overlay()
+	overlay = Control.new()
+	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	overlay.theme = Game.ui_theme
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	center.add_child(vb)
+	vb.add_child(UI.make_label(title, 44, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	var first: Button = null
+	for it in items:
+		var b := UI.make_button(it[0], it[1], Vector2(400, 70))
+		vb.add_child(b)
+		if first == null:
+			first = b
+	layer.add_child(overlay)
+	first.grab_focus()
+
+
+# ================================================================ dibujo del escenario
+
+func _draw() -> void:
+	for i in range(12):
+		draw_rect(Rect2(0, i * 50, 1280, 51), Color("#10182b").lerp(Color("#3a2a5e"), i / 11.0))
+	draw_circle(Vector2(1000, 160), 70, Color("#f4e9c8", 0.9))
+	draw_circle(Vector2(1022, 146), 62, Color("#10182b", 0.25))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(0, 600), Vector2(0, 470), Vector2(150, 430), Vector2(300, 520), Vector2(520, 380),
+		Vector2(760, 540), Vector2(980, 420), Vector2(1280, 560), Vector2(1280, 600)]), Color("#1b2140"))
+	draw_rect(Rect2(0, 600, 1280, 120), Color("#26233a"))
+	draw_rect(Rect2(0, 600, 1280, 6), Color("#5b4f8a"))
+	for i in range(0, 1280, 80):
+		draw_line(Vector2(i, 606), Vector2(i - 40, 720), Color("#322e4a"), 2.0)

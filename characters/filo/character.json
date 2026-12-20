@@ -1,0 +1,25 @@
+{
+  "name": "Filo",
+  "description": "Espadachín cuerpo a cuerpo. Rápido y agresivo, con cancelaciones fluidas; su guardia aguanta bien el daño físico.",
+  "color": "#ff7a59",
+  "stats": {
+    "health": 1100,
+    "speed": 5.8,
+    "jump": 15.5,
+    "energy_max": 100,
+    "width": 60,
+    "height": 125
+  },
+  "resistances": {
+    "physical": 0.2,
+    "fire": -0.2
+  },
+  "portrait": "assets/portraits/profile.png",
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  }
+}

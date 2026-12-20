@@ -1,0 +1,31 @@
+{
+  "id": "danza_acero",
+  "name": "Danza de acero",
+  "kind": "melee",
+  "color": "#ff5a3d",
+  "cost": 100,
+  "startup": 14,
+  "active": 36,
+  "recovery": 30,
+  "lunge": 2.5,
+  "max_hits": 5,
+  "rehit": 7,
+  "hitstop": 4,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 45
+    }
+  ],
+  "hitbox": {
+    "x": 0,
+    "y": -130,
+    "w": 130,
+    "h": 130
+  },
+  "knockback": {
+    "x": 4,
+    "y": -5
+  },
+  "hitstun": 20
+}

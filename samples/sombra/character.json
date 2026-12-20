@@ -1,0 +1,25 @@
+{
+  "name": "Sombra",
+  "description": "Asesina veloz. Kunai a distancia, venenos y un eclipse de área. Frágil pero muy móvil.",
+  "color": "#b06bff",
+  "stats": {
+    "health": 800,
+    "speed": 6.8,
+    "jump": 16,
+    "energy_max": 100,
+    "width": 52,
+    "height": 115
+  },
+  "resistances": {
+    "dark": 0.5,
+    "holy": -0.3
+  },
+  "portrait": "assets/portraits/profile.png",
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  }
+}

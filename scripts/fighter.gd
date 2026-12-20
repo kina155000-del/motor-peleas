@@ -1,0 +1,411 @@
+class_name Fighter
+extends Node2D
+## Luchador. Toda la lógica corre a 60 ticks/s y los tiempos están en frames.
+## Estados: IDLE, WALK, AIR, ATTACK, HIT, GUARD, KO.
+
+enum S { IDLE, WALK, AIR, ATTACK, HIT, GUARD, KO }
+
+const GRAVITY := 0.75
+const FRICTION := 0.82
+const BUFFER_FRAMES := 8
+const ACT_SLOT := {"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3", "ulti": "ulti"}
+const SLOT_ACT := {"ataque_1": "a1", "ataque_2": "a2", "ataque_3": "a3", "ulti": "ulti"}
+const CANCEL_ORDER := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+const DOT_TYPES := ["burn", "poison", "bleed"]
+
+var data: Dictionary = {}
+var index := 1
+var opp = null
+var fight = null
+
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var facing := 1
+var state: int = S.IDLE
+
+var health := 100.0
+var max_health := 100.0
+var energy := 0.0
+var energy_max := 100.0
+
+var attack = null
+var slot_in_use := ""
+var atk_frame := 0
+var atk_hits := 0
+var atk_last_hit := -999
+var atk_connected := false
+
+var stun := 0
+var guard_meter := 100.0
+var guard_frames := 0
+var cooldowns := {}
+var buffer := {}
+var jump_buf := 0
+var status := {}
+var combo_taken := 0
+var invuln := 0
+var flash := 0
+var anim_t := 0
+
+var combo_display := 0
+var combo_t := 0
+
+
+func setup(ch: Dictionary, idx: int) -> void:
+	data = ch
+	index = idx
+	max_health = ch.health
+	energy_max = ch.energy_max
+
+
+func reset_round(start_pos: Vector2, face: int) -> void:
+	pos = start_pos
+	vel = Vector2.ZERO
+	facing = face
+	state = S.IDLE
+	health = max_health
+	energy = 0.0
+	attack = null
+	stun = 0
+	guard_meter = data.slots.escudo.meter
+	guard_frames = 0
+	cooldowns.clear()
+	buffer.clear()
+	status.clear()
+	jump_buf = 0
+	combo_taken = 0
+	invuln = 0
+	flash = 0
+	combo_display = 0
+	combo_t = 0
+	sync_node()
+
+
+func sync_node() -> void:
+	position = pos
+	scale.x = float(facing)
+
+
+# ================================================================ consultas
+
+func is_active() -> bool:
+	if state != S.ATTACK or attack == null:
+		return false
+	return atk_frame > attack.startup and atk_frame <= attack.startup + attack.active
+
+
+func hurtbox() -> Rect2:
+	return Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)
+
+
+func grounded() -> bool:
+	return pos.y >= Game.GROUND_Y - 0.01
+
+
+func reach(slot: String) -> float:
+	var a = data.slots[slot]
+	if a.kind == "projectile":
+		return 700.0
+	return a.hitbox.position.x + a.hitbox.size.x
+
+
+func can_use(slot: String) -> bool:
+	var a = data.slots.get(slot)
+	if a == null:
+		return false
+	if cooldowns.get(slot, 0) > 0:
+		return false
+	return energy >= a.cost
+
+
+func slow_mult() -> float:
+	if status.has("slow"):
+		return 1.0 - minf(0.8, status.slow.k)
+	return 1.0
+
+
+# ================================================================ entrada
+
+func record_input(inp: Dictionary) -> void:
+	for k in ACT_SLOT.keys():
+		if inp.get(k, false):
+			buffer[ACT_SLOT[k]] = BUFFER_FRAMES
+	if inp.get("jump", false):
+		jump_buf = 6
+
+
+# ================================================================ tick
+
+func tick(inp: Dictionary) -> void:
+	anim_t += 1
+	if flash > 0:
+		flash -= 1
+	if invuln > 0:
+		invuln -= 1
+	if combo_t > 0:
+		combo_t -= 1
+	_tick_status()
+	for s in cooldowns.keys():
+		if cooldowns[s] > 0:
+			cooldowns[s] -= 1
+	for s in buffer.keys():
+		buffer[s] -= 1
+		if buffer[s] <= 0:
+			buffer.erase(s)
+	if jump_buf > 0 and not inp.get("jump", false):
+		jump_buf -= 1
+
+	match state:
+		S.KO:
+			_tick_ko()
+		S.HIT:
+			_tick_hit()
+		S.ATTACK:
+			_tick_attack()
+		S.GUARD:
+			_tick_guard(inp)
+		_:
+			_tick_free(inp)
+	_integrate()
+	if state != S.GUARD:
+		guard_meter = minf(data.slots.escudo.meter, guard_meter + data.slots.escudo.regen)
+
+
+func _tick_free(inp: Dictionary) -> void:
+	var on_ground := grounded()
+	if on_ground and opp != null:
+		facing = 1 if opp.pos.x >= pos.x else -1
+	if _try_attacks():
+		return
+	if on_ground and inp.get("shield", false) and guard_meter > 5.0:
+		state = S.GUARD
+		guard_frames = 0
+		vel.x = 0.0
+		return
+	if on_ground and jump_buf > 0:
+		vel.y = -float(data.jump)
+		state = S.AIR
+		jump_buf = 0
+		on_ground = false
+	var mv := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
+	var spd: float = data.speed * slow_mult()
+	if on_ground:
+		vel.x = mv * spd
+		state = S.WALK if absf(mv) > 0.1 else S.IDLE
+	else:
+		vel.x = lerpf(vel.x, mv * spd, 0.2)
+
+
+func _try_attacks() -> bool:
+	for slot in ["ulti", "ataque_3", "ataque_2", "ataque_1"]:
+		if buffer.has(slot) and can_use(slot):
+			buffer.erase(slot)
+			start_attack(slot)
+			return true
+	return false
+
+
+func start_attack(slot: String) -> void:
+	var a = data.slots[slot]
+	attack = a
+	slot_in_use = slot
+	atk_frame = 0
+	atk_hits = 0
+	atk_last_hit = -999
+	atk_connected = false
+	energy -= a.cost
+	state = S.ATTACK
+	if grounded():
+		vel.x = 0.0
+		if opp != null:
+			facing = 1 if opp.pos.x >= pos.x else -1
+
+
+func _tick_attack() -> void:
+	var a = attack
+	atk_frame += 1
+	if atk_frame == a.startup + 1 and a.kind == "projectile":
+		fight.spawn_projectile(self, a)
+	if atk_frame > a.startup and atk_frame <= a.startup + a.active and a.lunge != 0.0:
+		vel.x = facing * a.lunge
+	elif grounded():
+		vel.x *= FRICTION
+	# Cancelación al conectar: permite encadenar hacia una ranura superior.
+	if atk_connected and atk_frame > a.startup:
+		var cur := CANCEL_ORDER.find(slot_in_use)
+		for i in range(cur + 1, CANCEL_ORDER.size()):
+			var s: String = CANCEL_ORDER[i]
+			if buffer.has(s) and can_use(s):
+				cooldowns[slot_in_use] = a.cooldown
+				buffer.erase(s)
+				start_attack(s)
+				return
+	if atk_frame >= a.startup + a.active + a.recovery:
+		_end_attack()
+
+
+func _end_attack() -> void:
+	if attack != null:
+		cooldowns[slot_in_use] = attack.cooldown
+	attack = null
+	state = S.IDLE if grounded() else S.AIR
+
+
+func _tick_hit() -> void:
+	stun -= 1
+	if grounded():
+		vel.x *= 0.85
+	if stun <= 0:
+		combo_taken = 0
+		state = S.IDLE if grounded() else S.AIR
+
+
+func _tick_guard(inp: Dictionary) -> void:
+	guard_frames += 1
+	vel.x *= 0.8
+	if not inp.get("shield", false) or guard_meter <= 0.0:
+		state = S.IDLE
+		guard_frames = 0
+
+
+func _tick_ko() -> void:
+	if grounded():
+		vel.x *= 0.8
+
+
+func _integrate() -> void:
+	vel.y += GRAVITY
+	pos += vel
+	if pos.y >= Game.GROUND_Y:
+		pos.y = Game.GROUND_Y
+		if vel.y > 0.0:
+			vel.y = 0.0
+		if state == S.AIR:
+			state = S.IDLE
+	pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	sync_node()
+
+
+# ================================================================ efectos recibidos
+
+func start_hit(stun_frames: int, v: Vector2) -> void:
+	state = S.HIT
+	stun = stun_frames
+	vel = v
+	attack = null
+	guard_frames = 0
+	buffer.clear()
+
+
+func ko(dir: int) -> void:
+	state = S.KO
+	attack = null
+	vel = Vector2(dir * 6.0, -8.0)
+
+
+func add_status(t: String, dur: int, k: float) -> void:
+	if status.has(t):
+		status[t].t = maxi(status[t].t, dur)
+		status[t].k = maxf(status[t].k, k)
+	else:
+		status[t] = {"t": dur, "k": k, "n": 0}
+
+
+func _tick_status() -> void:
+	for t in status.keys():
+		var s = status[t]
+		s.t -= 1
+		s.n += 1
+		if DOT_TYPES.has(t) and s.n % 30 == 0 and state != S.KO:
+			fight.dot_damage(self, s.k, t)
+		if s.t <= 0:
+			status.erase(t)
+
+
+# ================================================================ dibujo (formas simples)
+
+func _draw() -> void:
+	if data.is_empty():
+		return
+	var w: float = data.w
+	var h: float = data.h
+	var col: Color = data.color
+	if flash > 0:
+		col = col.lerp(Color.WHITE, 0.7)
+	if status.has("burn"):
+		col = col.lerp(Color("#ff8a3d"), 0.25)
+	if status.has("poison"):
+		col = col.lerp(Color("#7bd957"), 0.25)
+	if status.has("slow"):
+		col = col.lerp(Color("#7fc8ff"), 0.3)
+
+	# sombra (sin rotación)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
+
+	var rot := 0.0
+	var bob := 0.0
+	if state == S.KO:
+		rot = -PI * 0.5
+	elif state == S.WALK:
+		bob = sin(anim_t * 0.45) * 3.0
+	draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
+
+	var dark := col.darkened(0.35)
+	var leg_h := h * 0.36
+	if state == S.AIR:
+		leg_h = h * 0.26
+	# piernas
+	draw_rect(Rect2(-w * 0.42, -leg_h, w * 0.36, leg_h), dark)
+	draw_rect(Rect2(w * 0.06, -leg_h, w * 0.36, leg_h), dark)
+	# torso
+	var torso_top := -h * 0.82 + bob
+	draw_rect(Rect2(-w * 0.5, torso_top, w, h * 0.82 - leg_h + bob * -1.0), col)
+	# cabeza
+	draw_circle(Vector2(w * 0.05, -h * 0.9 + bob), h * 0.11, col.lightened(0.25))
+	draw_rect(Rect2(w * 0.1, -h * 0.93 + bob, w * 0.18, 5), Color.BLACK)   # ojo/visor
+
+	# brazo
+	var arm_y := -h * 0.68 + bob
+	var arm_len := w * 0.45
+	var arm_col := col.lightened(0.3)
+	if state == S.ATTACK and attack != null:
+		if attack.kind == "melee":
+			var reach_len: float = attack.hitbox.position.x + attack.hitbox.size.x
+			var t := 0.0
+			if atk_frame > attack.startup:
+				t = 1.0
+			else:
+				t = float(atk_frame) / float(maxi(1, attack.startup)) * 0.5
+			arm_len = lerpf(w * 0.45, reach_len, t)
+			arm_y = attack.hitbox.position.y + attack.hitbox.size.y * 0.5
+			arm_col = attack.color.lerp(col, 0.4) if attack.color != Color.WHITE else arm_col
+		else:
+			arm_len = w * 0.8
+			draw_circle(Vector2(w * 0.5 + arm_len, arm_y), 10 + (anim_t % 6), Color(attack.projectile.color, 0.6))
+	draw_rect(Rect2(w * 0.1, arm_y - 7, arm_len, 14), arm_col)
+
+	# guardia
+	if state == S.GUARD:
+		var g: Dictionary = data.slots.escudo
+		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
+		var gc: Color = g.color
+		var cpos := Vector2(w * 0.35, -h * 0.5)
+		draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
+		draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
+		if guard_frames <= g.parry_window:
+			draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
+
+	# marcas de estado
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sx := -w * 0.4
+	for t in status.keys():
+		var c := Color.WHITE
+		match t:
+			"burn": c = Color("#ff8a3d")
+			"poison": c = Color("#7bd957")
+			"slow": c = Color("#7fc8ff")
+			"bleed": c = Color("#d83a3a")
+			_: c = Color("#cccccc")
+		draw_circle(Vector2(sx, -h - 14), 5, c)
+		sx += 14.0

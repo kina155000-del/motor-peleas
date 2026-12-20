@@ -1,0 +1,27 @@
+{
+  "id": "ascendente",
+  "name": "Ascendente",
+  "kind": "melee",
+  "color": "#ffb08a",
+  "startup": 10,
+  "active": 5,
+  "recovery": 26,
+  "cooldown": 30,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 70
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -190,
+    "w": 90,
+    "h": 190
+  },
+  "knockback": {
+    "x": 2,
+    "y": -13
+  },
+  "hitstun": 32
+}

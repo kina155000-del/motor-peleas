@@ -1,0 +1,28 @@
+{
+  "id": "eclipse",
+  "name": "Eclipse",
+  "kind": "melee",
+  "color": "#6b2fd1",
+  "cost": 100,
+  "startup": 20,
+  "active": 6,
+  "recovery": 34,
+  "hitstop": 14,
+  "damage": [
+    {
+      "type": "dark",
+      "amount": 220
+    }
+  ],
+  "hitbox": {
+    "x": -150,
+    "y": -150,
+    "w": 300,
+    "h": 150
+  },
+  "knockback": {
+    "x": 8,
+    "y": -10
+  },
+  "hitstun": 50
+}

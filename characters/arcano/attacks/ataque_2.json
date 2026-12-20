@@ -1,0 +1,34 @@
+{
+  "id": "pulso_fuego",
+  "name": "Pulso de fuego",
+  "kind": "melee",
+  "color": "#ff8a3d",
+  "startup": 16,
+  "active": 6,
+  "recovery": 26,
+  "cooldown": 20,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 70
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -110,
+    "w": 150,
+    "h": 110
+  },
+  "knockback": {
+    "x": 7,
+    "y": -4
+  },
+  "hitstun": 22,
+  "effects": [
+    {
+      "type": "burn",
+      "duration": 120,
+      "strength": 3
+    }
+  ]
+}

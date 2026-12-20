@@ -1,0 +1,38 @@
+{
+  "id": "orbe_arcano",
+  "name": "Orbe arcano",
+  "kind": "projectile",
+  "color": "#7fc8ff",
+  "startup": 10,
+  "active": 2,
+  "recovery": 18,
+  "cooldown": 12,
+  "gain": 8,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 55
+    }
+  ],
+  "projectile": {
+    "speed": 11,
+    "lifetime": 90,
+    "w": 36,
+    "h": 36,
+    "spawn_x": 50,
+    "spawn_y": -80
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 16,
+  "hitstop": 5,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 60,
+      "strength": 0.25
+    }
+  ]
+}

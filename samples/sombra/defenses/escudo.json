@@ -1,0 +1,9 @@
+{
+  "id": "evasion",
+  "name": "Evasión sombría",
+  "mitigation": 0.6,
+  "parry_window": 10,
+  "meter": 80,
+  "regen": 0.5,
+  "color": "#c9a8ff"
+}

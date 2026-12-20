@@ -1,0 +1,118 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.4.1"
+
+jobs:
+  android:
+    name: APK Android
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar plantillas de exportación
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mkdir -v -p ~/.config/godot/
+          cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
+
+      - name: Importar recursos
+        run: godot --headless --path . --import 2>&1 | tee import.log || true
+
+      - name: Prueba de humo (combates simulados y pantallas)
+        run: |
+          timeout 180 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then echo "::error::La prueba de humo encontró errores"; exit 1; fi
+          grep -q "SMOKE OK" smoke.log
+
+      - name: Configurar firma debug y SDK
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          JAVA_HOME_DETECT=$(dirname $(dirname $(readlink -f $(which javac))))
+          SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
+          echo "SDK=$SDK  JAVA=$JAVA_HOME_DETECT"
+          cat > ~/.config/godot/editor_settings-4.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$SDK"
+          export/android/java_sdk_path = "$JAVA_HOME_DETECT"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          export/android/shutdown_adb_on_exit = true
+          EOT
+          cat ~/.config/godot/editor_settings-4.tres
+
+      - name: Exportar APK
+        run: |
+          mkdir -v -p build/android
+          godot --headless --path . --export-debug "Android" build/android/MotorPeleas.apk
+          ls -la build/android
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MotorPeleas-Android
+          path: build/android/MotorPeleas.apk
+
+  desktop:
+    name: Windows y Linux
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar plantillas de exportación
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
+
+      - name: Importar recursos
+        run: godot --headless --path . --import || true
+
+      - name: Exportar Windows
+        run: |
+          mkdir -v -p build/windows
+          godot --headless --path . --export-release "Windows Desktop" build/windows/MotorPeleas.exe
+          cd build/windows && zip -r ../MotorPeleas-Windows.zip . && cd ../..
+
+      - name: Exportar Linux
+        run: |
+          mkdir -v -p build/linux
+          godot --headless --path . --export-release "Linux" build/linux/MotorPeleas.x86_64
+          cd build/linux && zip -r ../MotorPeleas-Linux.zip . && cd ../..
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MotorPeleas-PC
+          path: |
+            build/MotorPeleas-Windows.zip
+            build/MotorPeleas-Linux.zip
+
+  release:
+    name: Publicar descargas
+    needs: [android, desktop]
+    if: always() && needs.android.result == 'success'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Compilación ${{ github.run_number }}
+          body: "APK de Android (instalar en el teléfono) y versiones de PC. Generado automáticamente."
+          files: dist/**/*
