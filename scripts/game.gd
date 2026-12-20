@@ -10,6 +10,10 @@ var main = null
 var mode := "npc"               # "npc" (1 jugador vs NPC) o "versus" (2 jugadores)
 var p1_id := ""
 var p2_id := ""
+var p1_skin := ""             # skin elegida por cada jugador ("" = la primera del personaje)
+var p2_skin := ""
+var sfx_volume := 0.8           # 0..1
+var music_volume := 0.5         # 0..1
 var ui_theme: Theme
 var return_to := "menu"         # pantalla a la que vuelve "Controles"
 

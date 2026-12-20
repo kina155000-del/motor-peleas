@@ -2,6 +2,7 @@ extends Control
 ## Selección de personajes: dos zonas independientes (J1 / J2 o NPC).
 
 var idx := {1: 0, 2: 0}
+var skin_i := {1: 0, 2: 0}      # índice de la skin elegida por jugador
 var ready_flag := {1: false, 2: false}
 var cpu := false
 var views := {}
@@ -25,6 +26,12 @@ func _ready() -> void:
 	if cpu:
 		idx[2] = randi() % ids.size()
 		ready_flag[2] = true
+	# Conserva la skin si se vuelve desde Controles
+	for p in [1, 2]:
+		var c = CharDB.get_character(ids[idx[p]])
+		skin_i[p] = CharDB.skin_index(c, Game.p1_skin if p == 1 else Game.p2_skin)
+	if cpu:
+		_random_skin(2)
 
 	add_child(UI.make_bg(Color("#0b0e17")))
 	var margin := MarginContainer.new()
@@ -92,6 +99,20 @@ func _build_panel(p: int) -> Control:
 	br.focus_mode = Control.FOCUS_NONE
 	hb.add_child(br)
 
+	var skin_row := HBoxContainer.new()
+	skin_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	skin_row.add_theme_constant_override("separation", 10)
+	vb.add_child(skin_row)
+	var skin_prev := UI.make_small_button("◄", func(): _next_skin(p, -1), Vector2(48, 32))
+	skin_prev.focus_mode = Control.FOCUS_NONE
+	skin_row.add_child(skin_prev)
+	var skin_l := UI.make_label("", 18, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	skin_l.custom_minimum_size = Vector2(260, 0)
+	skin_row.add_child(skin_l)
+	var skin_next := UI.make_small_button("►", func(): _next_skin(p, 1), Vector2(48, 32))
+	skin_next.focus_mode = Control.FOCUS_NONE
+	skin_row.add_child(skin_next)
+
 	var name_l := UI.make_label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(name_l)
 	var meta_l := UI.make_label("", 15, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -130,7 +151,7 @@ func _build_panel(p: int) -> Control:
 		ready_btn.focus_mode = Control.FOCUS_NONE
 		btns.add_child(ready_btn)
 
-	views[p] = {"portrait": pv, "name": name_l, "meta": meta_l, "desc": desc_l, "slots": slots_l, "status": status_l, "ready_btn": ready_btn}
+	views[p] = {"portrait": pv, "skin": skin_l, "skin_row": skin_row, "name": name_l, "meta": meta_l, "desc": desc_l, "slots": slots_l, "status": status_l, "ready_btn": ready_btn}
 	return panel
 
 
@@ -145,6 +166,27 @@ func _move(p: int, d: int) -> void:
 		return
 	var n := _ids().size()
 	idx[p] = posmod(idx[p] + d, n)
+	skin_i[p] = 0
+	if p == 2 and cpu:
+		_random_skin(2)
+	_refresh()
+
+
+func _skins_of(p: int) -> Array:
+	return CharDB.get_character(_ids()[idx[p]]).skins
+
+
+func _random_skin(p: int) -> void:
+	skin_i[p] = randi() % _skins_of(p).size()
+
+
+func _next_skin(p: int, d: int) -> void:
+	if ready_flag[p] and not (p == 2 and cpu):
+		return
+	var n := _skins_of(p).size()
+	if n <= 1:
+		return
+	skin_i[p] = posmod(skin_i[p] + d, n)
 	_refresh()
 
 
@@ -159,9 +201,16 @@ func _refresh() -> void:
 	for p in [1, 2]:
 		var ch = CharDB.get_character(ids[idx[p]])
 		var v: Dictionary = views[p]
-		v.portrait.set_character(ch)
+		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
+		var skin: Dictionary = ch.skins[skin_i[p]]
+		v.portrait.set_character(ch, skin.id)
 		v.name.text = ch.name
-		v.meta.text = "%s · v%s · %s · HP %d" % [ch.author, ch.version, "integrado" if ch.source == "builtin" else "mod", int(ch.health)]
+		v.skin_row.visible = ch.skins.size() > 1
+		v.skin.text = "Skin: %s  (%d/%d)" % [skin.name, skin_i[p] + 1, ch.skins.size()]
+		var extras := ""
+		if not ch.sounds.is_empty() or ch.music != "":
+			extras = " · ♪"
+		v.meta.text = "%s · v%s · %s · HP %d%s" % [ch.author, ch.version, "integrado" if ch.source == "builtin" else "mod", int(ch.health), extras]
 		v.desc.text = ch.description
 		var lines := []
 		for s in CharDB.SLOTS:
@@ -183,7 +232,7 @@ func _refresh() -> void:
 	if Controls.touch_enabled():
 		hint_lbl.text = "Toca ◄ ► para elegir personaje · LISTO para confirmar"
 		return
-	hint_lbl.text = "◄ ► elegir (izq/der) · ataque_1 (%s) = LISTO · ataque_2 = cancelar/volver · ataque_3 = cargar .CHA · ulti = controles%s" % [k1, " · saltar = cambiar rival" if cpu else ""]
+	hint_lbl.text = "◄ ► elegir (izq/der) · ataque_1 (%s) = LISTO · ataque_2 = cancelar/volver · ataque_3 = cargar .CHA · ulti = controles · escudo = cambiar skin%s" % [k1, " · saltar = cambiar rival" if cpu else ""]
 
 
 func _process(_delta: float) -> void:
@@ -200,7 +249,9 @@ func _process(_delta: float) -> void:
 			_move(p, 1)
 		if Controls.just(p, "a1"):
 			_toggle_ready(p)
-		if Controls.just(p, "a2") or Controls.just(p, "shield"):
+		if Controls.just(p, "shield") and not ready_flag[p]:
+			_next_skin(p, 1)
+		elif Controls.just(p, "a2") or Controls.just(p, "shield"):
 			if ready_flag[p]:
 				_toggle_ready(p)
 			elif not ready_flag[1] and not ready_flag[2] or (cpu and not ready_flag[1]):
@@ -231,8 +282,10 @@ func _open_controls() -> void:
 	# Conserva la selección actual al ir a Controles y volver
 	var ids := _ids()
 	Game.p1_id = ids[idx[1]]
+	Game.p1_skin = _skins_of(1)[skin_i[1]].id
 	if not cpu:
 		Game.p2_id = ids[idx[2]]
+		Game.p2_skin = _skins_of(2)[skin_i[2]].id
 	Game.return_to = "select"
 	Game.goto("controls")
 
@@ -258,6 +311,8 @@ func _start_fight() -> void:
 		return
 	Game.p1_id = a
 	Game.p2_id = b
+	Game.p1_skin = _skins_of(1)[skin_i[1]].id
+	Game.p2_skin = _skins_of(2)[skin_i[2]].id
 	Game.goto("fight")
 
 
@@ -279,6 +334,7 @@ func _import(path: String) -> void:
 	if r.ok:
 		var ids := _ids()
 		idx[pending_player] = maxi(0, ids.find(r.character.id))
+		skin_i[pending_player] = 0
 		var extra := ""
 		if r.warnings.size() > 0:
 			extra = "  (aviso: %s)" % r.warnings[0]

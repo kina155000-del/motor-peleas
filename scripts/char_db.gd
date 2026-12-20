@@ -12,11 +12,37 @@ const MAX_IMAGE_BYTES := 8 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon"]
 const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
 const BUILTIN_DIR := "res://characters"
+# --- assets por personaje (skins, sprites, sonidos, música) ---
+const MAX_UNPACKED_BYTES := 64 * 1024 * 1024    # total descomprimido de un .CHA (anti zip-bomb)
+const MAX_ENTRY_BYTES := 16 * 1024 * 1024       # una sola entrada descomprimida
+const MAX_AUDIO_BYTES := 2 * 1024 * 1024        # efectos de sonido / voces
+const MAX_MUSIC_BYTES := 8 * 1024 * 1024        # música de combate
+const MAX_SHEET_W := 4096
+const MAX_SHEET_H := 1024
+const MAX_FRAMES := 32
+const MAX_SKINS := 8
+const MAX_SOUND_FILES := 40
+const MAX_TEXTURE_BYTES := 64 * 1024 * 1024     # memoria de texturas decodificadas por skin
+const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg"]
+const AUDIO_EXTS := ["ogg", "wav", "mp3"]
+const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
+const LOOP_STATES := ["idle", "walk", "air", "guard"]
+const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+const SOUND_EVENTS := [
+	"jump", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
+	"ataque_1", "ataque_2", "ataque_3", "ulti",
+	"ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit",
+]
 const USER_DIR := "user://characters"
 
 var characters := {}      # id -> Dictionary normalizado
 var order: Array = []     # ids en orden de aparición
 var load_errors: Array = []
+
+var _portrait_cache := {}   # "personaje/skin" -> Texture2D
+var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
+var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
+var _music_cache := {}      # personaje -> AudioStream
 
 
 # ================================================================ paquetes (abstracción)
@@ -43,14 +69,75 @@ class DirPack:
 			return load(full) as Texture2D
 		return null
 
+	## Hoja de sprites (paquete integrado: de confianza, sin límite de tamaño).
+	func sheet(p: String) -> Texture2D:
+		return texture(p)
+
+	func audio(p: String) -> AudioStream:
+		var full := root.path_join(p)
+		if ResourceLoader.exists(full):
+			return load(full) as AudioStream
+		return null
+
+	func size_of(_p: String) -> int:
+		return 0
+
+	func close() -> void:
+		pass
+
 
 class ZipPack:
 	var z: ZIPReader
 	var files: PackedStringArray
+	var sizes: Dictionary = {}     # nombre -> tamaño descomprimido (del directorio central)
 
-	func _init(reader: ZIPReader, names: PackedStringArray) -> void:
+	func _init(reader: ZIPReader, names: PackedStringArray, unpacked_sizes: Dictionary = {}) -> void:
 		z = reader
 		files = names
+		sizes = unpacked_sizes
+
+	func size_of(p: String) -> int:
+		return int(sizes.get(p, 0))
+
+	func close() -> void:
+		if z != null:
+			z.close()
+
+	func _decode(p: String) -> Image:
+		var bytes := read(p)
+		if bytes.is_empty() or bytes.size() > CharDB.MAX_IMAGE_BYTES:
+			return null
+		var img := Image.new()
+		var err := img.load_png_from_buffer(bytes)
+		if err != OK:
+			err = img.load_webp_from_buffer(bytes)
+		if err != OK:
+			err = img.load_jpg_from_buffer(bytes)
+		if err != OK:
+			return null
+		return img
+
+	## Hoja de sprites: se rechaza si supera las dimensiones máximas.
+	func sheet(p: String) -> Texture2D:
+		var img := _decode(p)
+		if img == null or img.get_width() > CharDB.MAX_SHEET_W or img.get_height() > CharDB.MAX_SHEET_H:
+			return null
+		return ImageTexture.create_from_image(img)
+
+	func audio(p: String) -> AudioStream:
+		var bytes := read(p)
+		if bytes.is_empty():
+			return null
+		match p.get_extension().to_lower():
+			"ogg":
+				return AudioStreamOggVorbis.load_from_buffer(bytes)
+			"mp3":
+				var m := AudioStreamMP3.new()
+				m.data = bytes
+				return m
+			"wav":
+				return CharDB.wav_from_bytes(bytes)
+		return null
 
 	func has(p: String) -> bool:
 		return files.has(p)
@@ -86,6 +173,7 @@ func _ready() -> void:
 
 
 func reload() -> void:
+	clear_cache()
 	characters.clear()
 	order.clear()
 	load_errors.clear()
@@ -93,7 +181,8 @@ func reload() -> void:
 	var dirs := Array(DirAccess.get_directories_at(BUILTIN_DIR))
 	dirs.sort()
 	for d in dirs:
-		var r := _build(DirPack.new(BUILTIN_DIR.path_join(d)), "builtin")
+		var dir_path := BUILTIN_DIR.path_join(d)
+		var r := _build(DirPack.new(dir_path), "builtin", {"kind": "dir", "path": dir_path})
 		if r.ok:
 			_register(r.character)
 		else:
@@ -188,9 +277,66 @@ func load_cha_file(path: String, source: String) -> Dictionary:
 		if not _safe_path(n):
 			z.close()
 			return _err("Ruta no permitida dentro del paquete: %s" % n)
-	var r := _build(ZipPack.new(z, names), source)
+	# Tamaños descomprimidos reales (directorio central): protege contra zip-bombs.
+	var sizes = _zip_sizes(path)
+	if sizes == null:
+		z.close()
+		return _err("Estructura ZIP no compatible (usa un ZIP estándar, sin zip64)")
+	var total := 0
+	for n in sizes.keys():
+		total += int(sizes[n])
+		if int(sizes[n]) > MAX_ENTRY_BYTES:
+			z.close()
+			return _err("El archivo '%s' es demasiado grande dentro del paquete" % n)
+	if total > MAX_UNPACKED_BYTES:
+		z.close()
+		return _err("El paquete ocupa demasiado descomprimido (máximo %d MB)" % (MAX_UNPACKED_BYTES / 1048576))
+	var r := _build(ZipPack.new(z, names, sizes), source, {"kind": "zip", "path": path})
 	z.close()
 	return r
+
+
+## Lee el directorio central del ZIP y devuelve {nombre: tamaño descomprimido}, o null si no es válido.
+func _zip_sizes(path: String):
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var flen := f.get_length()
+	var tail_len := mini(flen, 65557)
+	if tail_len < 22:
+		return null
+	f.seek(flen - tail_len)
+	var tail := f.get_buffer(tail_len)
+	var eocd := -1
+	for i in range(tail.size() - 22, -1, -1):
+		if tail[i] == 0x50 and tail[i + 1] == 0x4b and tail[i + 2] == 5 and tail[i + 3] == 6:
+			eocd = i
+			break
+	if eocd < 0:
+		return null
+	var count := tail.decode_u16(eocd + 10)
+	var cd_size := tail.decode_u32(eocd + 12)
+	var cd_off := tail.decode_u32(eocd + 16)
+	if count == 0xFFFF or cd_off == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+		return null
+	if cd_off + cd_size > flen:
+		return null
+	f.seek(cd_off)
+	var cd := f.get_buffer(cd_size)
+	var out := {}
+	var p := 0
+	for _i in range(count):
+		if p + 46 > cd.size() or cd.decode_u32(p) != 0x02014b50:
+			return null
+		var usize := cd.decode_u32(p + 24)
+		var nlen := cd.decode_u16(p + 28)
+		var elen := cd.decode_u16(p + 30)
+		var clen := cd.decode_u16(p + 32)
+		if p + 46 + nlen > cd.size():
+			return null
+		out[cd.slice(p + 46, p + 46 + nlen).get_string_from_utf8()] = usize
+		p += 46 + nlen + elen + clen
+	return out
 
 
 func _safe_path(n: String) -> bool:
@@ -240,7 +386,7 @@ func _color(v, fallback: Color) -> Color:
 	return fallback
 
 
-func _build(pack, source: String) -> Dictionary:
+func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	var warnings: Array = []
 	var man = _read_json(pack, "manifest.json")
 	if man == null:
@@ -280,6 +426,12 @@ func _build(pack, source: String) -> Dictionary:
 		"slots": {},
 		"portrait": null,
 		"source": source,
+		"pack_ref": ref,
+		"api_version": int(man.api_version),
+		"portrait_path": "",
+		"skins": [],
+		"sounds": {},
+		"music": "",
 	}
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
@@ -316,6 +468,12 @@ func _build(pack, source: String) -> Dictionary:
 			warnings.append("No se pudo leer el retrato; se usará uno genérico")
 	else:
 		warnings.append("Sin retrato; se usará uno genérico")
+	ch.portrait_path = ppath if ch.portrait != null else ""
+	ch.skins = _norm_skins(cj, pack, ch.portrait_path, ch, warnings)
+	ch.sounds = _norm_sounds(cj.get("sounds", {}), pack, warnings)
+	var mus := str(cj.get("music", ""))
+	if mus != "" and _asset_ok(pack, mus, AUDIO_EXTS, MAX_MUSIC_BYTES, "música", warnings):
+		ch.music = mus
 	return {"ok": true, "character": ch, "warnings": warnings, "error": ""}
 
 
@@ -358,6 +516,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 
 	var out := {
 		"id": str(a.get("id", slot)),
+		"slot": slot,
 		"name": str(a.get("name", slot)).substr(0, 32),
 		"kind": kind,
 		"startup": int(_num(a, "startup", 1, 120, 8, label, errors)),
@@ -477,3 +636,340 @@ func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"cost": 0.0,
 		"cooldown": 0,
 	}
+
+
+# ================================================================ assets por personaje
+## Todo es opcional: un personaje sin skins/sonidos se dibuja con formas y suena en silencio.
+## Los problemas de assets son AVISOS (se ignora el asset y se usa el de respaldo), nunca errores.
+
+func _asset_ok(pack, rel: String, exts: Array, max_bytes: int, label: String, warnings: Array) -> bool:
+	if not _safe_path(rel):
+		warnings.append("%s: ruta no permitida (%s)" % [label, rel])
+		return false
+	if not exts.has(rel.get_extension().to_lower()):
+		warnings.append("%s: formato no admitido (%s); usa %s" % [label, rel, "/".join(exts)])
+		return false
+	if not pack.has(rel):
+		warnings.append("%s: no existe %s" % [label, rel])
+		return false
+	if pack.size_of(rel) > max_bytes:
+		warnings.append("%s: %s pesa demasiado (máx %d KB)" % [label, rel, max_bytes / 1024])
+		return false
+	return true
+
+
+## Animación: {"file", "frames", "fps", "loop"}. Hoja horizontal de `frames` cuadros iguales.
+func _norm_anim(pack, a, label: String, loop_default: bool, warnings: Array):
+	if typeof(a) == TYPE_STRING:
+		a = {"file": a}
+	if typeof(a) != TYPE_DICTIONARY:
+		warnings.append("%s: animación inválida" % label)
+		return null
+	var file := str(a.get("file", ""))
+	if not _asset_ok(pack, file, IMAGE_EXTS, MAX_IMAGE_BYTES, label, warnings):
+		return null
+	var tmp: Array = []
+	var frames := int(_num(a, "frames", 1, MAX_FRAMES, 1, label, tmp))
+	var fps := _num(a, "fps", 1, 60, 8, label, tmp)
+	warnings.append_array(tmp)
+	return {"file": file, "frames": frames, "fps": fps, "loop": bool(a.get("loop", loop_default))}
+
+
+func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, warnings: Array) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k in raw.keys():
+		if not keys.has(str(k)):
+			warnings.append("%s: clave desconocida '%s'" % [label, str(k)])
+			continue
+		var loop := loop_for_all or LOOP_STATES.has(str(k))
+		var a = _norm_anim(pack, raw[k], "%s.%s" % [label, str(k)], loop, warnings)
+		if a != null:
+			out[str(k)] = a
+	return out
+
+
+func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, warnings: Array) -> Array:
+	var out: Array = []
+	var rx := RegEx.new()
+	rx.compile("^[a-z0-9_]{1,24}$")
+	var raw = cj.get("skins", [])
+	if typeof(raw) == TYPE_ARRAY:
+		for s in raw:
+			if out.size() >= MAX_SKINS:
+				warnings.append("Máximo %d skins; se ignoran las demás" % MAX_SKINS)
+				break
+			if typeof(s) != TYPE_DICTIONARY:
+				continue
+			var sid := str(s.get("id", ""))
+			var dup := false
+			for o in out:
+				if o.id == sid:
+					dup = true
+			if rx.search(sid) == null or dup:
+				warnings.append("Skin con id inválido o repetido ('%s'); se ignora" % sid)
+				continue
+			var skin := {
+				"id": sid,
+				"name": str(s.get("name", sid)).substr(0, 24),
+				"color": _color(s.get("color", ""), ch.color),
+				"tint": _color(s.get("tint", ""), Color.WHITE),
+				"portrait": base_portrait,
+				"scale": 1.0,
+				"anchor": Vector2.ZERO,
+				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {},
+			}
+			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
+			var bid := str(s.get("base", ""))
+			if bid != "":
+				var found := false
+				for o in out:
+					if o.id == bid:
+						found = true
+						skin.portrait = o.portrait
+						skin.scale = o.scale
+						skin.anchor = o.anchor
+						skin.anims = o.anims.duplicate()
+						skin.attacks = o.attacks.duplicate()
+						skin.projectiles = o.projectiles.duplicate()
+						skin.entities = o.entities.duplicate()
+				if not found:
+					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
+			var lb := "skin " + sid
+			var pr := str(s.get("portrait", ""))
+			if pr != "" and _asset_ok(pack, pr, IMAGE_EXTS, MAX_IMAGE_BYTES, lb + " retrato", warnings):
+				skin.portrait = pr
+			var tmp: Array = []
+			skin.scale = _num(s, "scale", 0.25, 4.0, skin.scale, lb, tmp)
+			warnings.append_array(tmp)
+			var anc = s.get("anchor", null)
+			if typeof(anc) == TYPE_ARRAY and anc.size() == 2:
+				skin.anchor = Vector2(clampf(float(anc[0]), -200.0, 200.0), clampf(float(anc[1]), -200.0, 200.0))
+			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES, lb + " sprites", false, warnings), true)
+			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
+			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
+			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
+			out.append(skin)
+	if out.is_empty():
+		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}})
+	return out
+
+
+func _norm_sounds(raw, pack, warnings: Array) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var files := 0
+	for k in raw.keys():
+		var ev := str(k)
+		if not SOUND_EVENTS.has(ev):
+			warnings.append("sounds: evento desconocido '%s'" % ev)
+			continue
+		var v = raw[k]
+		var paths: Array = v if typeof(v) == TYPE_ARRAY else [v]
+		var list: Array = []
+		for p in paths.slice(0, 4):     # hasta 4 variantes por evento (se elige una al azar)
+			if files >= MAX_SOUND_FILES:
+				warnings.append("sounds: máximo %d archivos de sonido" % MAX_SOUND_FILES)
+				break
+			if _asset_ok(pack, str(p), AUDIO_EXTS, MAX_AUDIO_BYTES, "sonido " + ev, warnings):
+				list.append(str(p))
+				files += 1
+		if not list.is_empty():
+			out[ev] = list
+	return out
+
+
+# ---------------------------------------------------------------- carga diferida
+
+func clear_cache() -> void:
+	_portrait_cache.clear()
+	_skin_cache.clear()
+	_sound_cache.clear()
+	_music_cache.clear()
+
+
+## Libera los recursos de todos los personajes salvo los indicados.
+func trim_cache(keep_ids: Array) -> void:
+	for cache in [_portrait_cache, _skin_cache]:
+		for k in cache.keys():
+			if not keep_ids.has(String(k).get_slice("/", 0)):
+				cache.erase(k)
+	for cache in [_sound_cache, _music_cache]:
+		for k in cache.keys():
+			if not keep_ids.has(k):
+				cache.erase(k)
+
+
+func _open_pack(ch: Dictionary):
+	var ref: Dictionary = ch.get("pack_ref", {})
+	if ref.is_empty():
+		return null
+	if ref.kind == "dir":
+		return DirPack.new(ref.path)
+	var z := ZIPReader.new()
+	if z.open(ref.path) != OK:
+		return null
+	return ZipPack.new(z, z.get_files())
+
+
+func skin_spec(ch: Dictionary, skin_id: String) -> Dictionary:
+	for s in ch.skins:
+		if s.id == skin_id:
+			return s
+	return ch.skins[0]
+
+
+func skin_index(ch: Dictionary, skin_id: String) -> int:
+	for i in range(ch.skins.size()):
+		if ch.skins[i].id == skin_id:
+			return i
+	return 0
+
+
+## Retrato de una skin (barato: solo carga una imagen). Cae al retrato del personaje.
+func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
+	var ch = characters.get(char_id, null)
+	if ch == null:
+		return null
+	var spec := skin_spec(ch, skin_id)
+	var key := "%s/%s" % [char_id, spec.id]
+	if _portrait_cache.has(key):
+		return _portrait_cache[key]
+	var tex: Texture2D = null
+	if spec.portrait != "" and spec.portrait != ch.get("portrait_path", ""):
+		var pack = _open_pack(ch)
+		if pack != null:
+			tex = pack.texture(spec.portrait)
+			pack.close()
+	if tex == null:
+		tex = ch.portrait
+	_portrait_cache[key] = tex
+	return tex
+
+
+func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array):
+	var tex = loaded.get(a.file, null)
+	if tex == null:
+		tex = pack.sheet(a.file)
+		if tex == null:
+			warnings.append("%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+			return null
+		var cost: int = tex.get_width() * tex.get_height() * 4
+		if budget[0] < cost:
+			warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
+			return null
+		budget[0] -= cost
+		loaded[a.file] = tex
+	var fw: int = tex.get_width() / int(a.frames)
+	if fw < 4:
+		warnings.append("%s: %s tiene demasiados cuadros para su ancho" % [label, a.file])
+		return null
+	return {"tex": tex, "frames": int(a.frames), "fps": float(a.fps), "loop": bool(a.loop), "fw": fw, "fh": tex.get_height()}
+
+
+## Recursos visuales completos de una skin (se usan en combate). Siempre devuelve un diccionario;
+## si algo falla queda vacío y el luchador se dibuja con formas.
+func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
+	var ch = characters.get(char_id, null)
+	if ch == null:
+		return {}
+	var spec := skin_spec(ch, skin_id)
+	var key := "%s/%s" % [char_id, spec.id]
+	if _skin_cache.has(key):
+		return _skin_cache[key]
+	var res := {
+		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
+		"scale": spec.scale, "anchor": spec.anchor,
+		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "warnings": [],
+	}
+	var pack = _open_pack(ch)
+	if pack != null:
+		var loaded := {}
+		var budget := [MAX_TEXTURE_BYTES]
+		for group in ["anims", "attacks", "projectiles", "entities"]:
+			for k in spec[group].keys():
+				var a = _load_anim(pack, spec[group][k], loaded, budget, "%s %s.%s" % [char_id, group, k], res.warnings)
+				if a != null:
+					res[group][k] = a
+		pack.close()
+	for w in res.warnings:
+		push_warning("Skin %s: %s" % [key, w])
+	res["has_sprites"] = not (res.anims.is_empty() and res.attacks.is_empty())
+	_skin_cache[key] = res
+	return res
+
+
+## Sonidos del personaje: {evento: [AudioStream, ...]}. Los que no se puedan decodificar se omiten.
+func get_sounds(char_id: String) -> Dictionary:
+	if _sound_cache.has(char_id):
+		return _sound_cache[char_id]
+	var out := {}
+	var ch = characters.get(char_id, null)
+	if ch != null and not ch.sounds.is_empty():
+		var pack = _open_pack(ch)
+		if pack != null:
+			var by_path := {}
+			for ev in ch.sounds.keys():
+				var list: Array = []
+				for p in ch.sounds[ev]:
+					if not by_path.has(p):
+						by_path[p] = pack.audio(p)
+						if by_path[p] == null:
+							push_warning("%s: no se pudo decodificar el sonido %s" % [char_id, p])
+					if by_path[p] != null:
+						list.append(by_path[p])
+				if not list.is_empty():
+					out[ev] = list
+			pack.close()
+	_sound_cache[char_id] = out
+	return out
+
+
+func get_music(char_id: String) -> AudioStream:
+	if _music_cache.has(char_id):
+		return _music_cache[char_id]
+	var st: AudioStream = null
+	var ch = characters.get(char_id, null)
+	if ch != null and ch.music != "":
+		var pack = _open_pack(ch)
+		if pack != null:
+			st = pack.audio(ch.music)
+			pack.close()
+	_music_cache[char_id] = st
+	return st
+
+
+## WAV PCM de 16 bits (mono o estéreo) -> AudioStreamWAV. Devuelve null si no es compatible.
+func wav_from_bytes(b: PackedByteArray) -> AudioStreamWAV:
+	if b.size() < 44 or b.slice(0, 4).get_string_from_ascii() != "RIFF" or b.slice(8, 12).get_string_from_ascii() != "WAVE":
+		return null
+	var pos := 12
+	var channels := 0
+	var rate := 0
+	var bits := 0
+	var fmt_tag := 0
+	var data := PackedByteArray()
+	while pos + 8 <= b.size():
+		var cid := b.slice(pos, pos + 4).get_string_from_ascii()
+		var csz := b.decode_u32(pos + 4)
+		var body := pos + 8
+		if cid == "fmt " and body + 16 <= b.size():
+			fmt_tag = b.decode_u16(body)
+			channels = b.decode_u16(body + 2)
+			rate = b.decode_u32(body + 4)
+			bits = b.decode_u16(body + 14)
+		elif cid == "data":
+			data = b.slice(body, mini(body + csz, b.size()))
+			break
+		pos = body + csz + (csz & 1)
+	if fmt_tag != 1 or bits != 16 or channels < 1 or channels > 2 or rate < 8000 or rate > 48000 or data.size() < 2:
+		return null
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = channels == 2
+	w.data = data
+	return w

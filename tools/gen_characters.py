@@ -266,10 +266,16 @@ def zip_dir(src, dst):
 
 
 if __name__ == "__main__":
+    import gen_assets   # skins, sprites, sonidos y música de ejemplo (ver tools/gen_assets.py)
     for cid, spec in CHARACTERS.items():
-        write_character(os.path.join(ROOT, "characters", cid), spec)
+        base = os.path.join(ROOT, "characters", cid)
+        write_character(base, spec)
+        # Arcano trae música .ogg; Filo e Ingeniero solo efectos (la música es opcional)
+        gen_assets.add_assets(base, cid, spec["character"]["color"], music_fmt="ogg" if cid == "arcano" else None)
     for cid, spec in SAMPLE.items():
         src = os.path.join(ROOT, "samples", cid)
         write_character(src, spec)
+        # El mod de ejemplo mezcla formatos (wav + ogg + mp3) para probar todos los decodificadores
+        gen_assets.add_assets(src, cid, spec["character"]["color"], music_fmt="mp3", wav_events=("jump", "hit"))
         zip_dir(src, os.path.join(ROOT, "samples", cid + ".cha"))
     print("Listo")

@@ -11,13 +11,13 @@ func _init() -> void:
 	custom_minimum_size = Vector2(280, 280)
 
 
-func set_character(ch) -> void:
+func set_character(ch, skin_id: String = "") -> void:
 	if ch == null:
 		texture = null
 		initial = "?"
 	else:
-		texture = ch.portrait
-		color = ch.color
+		texture = CharDB.get_portrait(ch.id, skin_id)
+		color = CharDB.skin_spec(ch, skin_id).color
 		initial = str(ch.name).substr(0, 1).to_upper()
 	queue_redraw()
 

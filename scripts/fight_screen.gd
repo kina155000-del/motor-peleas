@@ -23,6 +23,7 @@ var msg_t := 0
 var debug := false
 var brain = null
 var fx: FxLayer
+var sfx: Sfx
 var hud: FightHud
 var layer: CanvasLayer
 var overlay = null
@@ -40,12 +41,21 @@ func _ready() -> void:
 	if c2 == null:
 		c2 = CharDB.get_character(ids[ids.size() - 1])
 
+	sfx = Sfx.new()
+	add_child(sfx)
+
+	# Skins y sonidos de cada personaje (carga diferida: solo los dos que luchan quedan en memoria)
 	f1 = Fighter.new()
 	f1.fight = self
-	f1.setup(c1, 1)
+	f1.setup(c1, 1, CharDB.get_skin_res(c1.id, Game.p1_skin), CharDB.get_sounds(c1.id))
 	f2 = Fighter.new()
 	f2.fight = self
-	f2.setup(c2, 2)
+	f2.setup(c2, 2, CharDB.get_skin_res(c2.id, Game.p2_skin), CharDB.get_sounds(c2.id))
+	CharDB.trim_cache([c1.id, c2.id])
+	var music: AudioStream = CharDB.get_music(c1.id)
+	if music == null:
+		music = CharDB.get_music(c2.id)
+	sfx.play_music(music)
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
@@ -100,6 +110,11 @@ func _physics_process(_delta: float) -> void:
 	match phase:
 		"intro":
 			phase_t -= 1
+			if round_no == 1:
+				if phase_t == 90:
+					play_sound(f1, "intro")
+				elif phase_t == 50:
+					play_sound(f2, "intro")
 			if phase_t <= 0:
 				phase = "fight"
 				msg = "¡LUCHA!"
@@ -198,6 +213,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			def.flash = 4
 			hitstop = maxi(hitstop, 12)
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
+			play_sound(def, "parry")
 			return "parry"
 		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true)
 		def.guard_meter -= dmg_b * 0.6 + 4.0
@@ -205,6 +221,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		def.vel.x = dir * 3.5
 		hitstop = maxi(hitstop, 6)
 		add_spark(hit_pos, guard.color, 0.8, "BLOQUEO")
+		play_sound(def, "block")
 		if from_body:
 			att.atk_connected = true
 			att.atk_hits += 1
@@ -213,6 +230,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			def.guard_meter = 0.0
 			def.start_hit(55, Vector2(dir * 5.0, -4.0))
 			add_spark(hit_pos, Color("#ff5a5a"), 1.4, "¡GUARDIA ROTA!")
+			play_sound(def, "guard_break")
 		return "block"
 
 	var raw := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
@@ -246,9 +264,18 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	if c == Color.WHITE and atk.damage.size() > 0:
 		c = Color("#ffd166")
 	add_spark(hit_pos, c, 0.9 + dmg / 250.0, "%d" % int(round(dmg)))
+	var hit_ev := str(atk.get("slot", "")) + "_hit"
+	play_sound(att, hit_ev if att.sounds.has(hit_ev) else "hit")
+	play_sound(def, "hurt")
 	if def.health <= 0.0:
 		def.ko(dir)
 	return "hit"
+
+
+## Reproduce un evento de sonido del personaje (solo presentación; no afecta a la simulación).
+func play_sound(who: Fighter, event: String) -> void:
+	if sfx != null and who != null:
+		sfx.play(who.sounds, event)
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
@@ -282,6 +309,8 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		"pierce": p.pierce,
 		"hit": false,
 		"ents": {},
+		"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
+		"max_life": p.lifetime,
 	})
 
 
@@ -367,6 +396,7 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 		"melee_cd": 0,
 		"flash": 0,
 		"color": sp.color,
+		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
 	})
 	add_spark(Vector2(x, Game.GROUND_Y - 10.0), sp.color, 0.7, "")
 
@@ -505,6 +535,8 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 		"pierce": false,
 		"hit": false,
 		"ents": {},
+		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null),
+		"max_life": p.lifetime,
 	})
 	e.cd = e.spec.interval
 
@@ -582,6 +614,7 @@ func _end_round() -> void:
 func _match_end() -> void:
 	phase = "match_end"
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
+	play_sound(f1 if wins[0] > wins[1] else f2, "win")
 	msg = "¡GANA %s!" % winner.to_upper()
 	msg_t = 100000
 	_show_menu("FIN DEL COMBATE", [

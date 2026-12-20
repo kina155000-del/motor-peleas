@@ -16,6 +16,9 @@ func _draw() -> void:
 	for e in fight.entities:
 		_draw_entity(e)
 	for p in fight.projectiles:
+		if p.anim != null:
+			_draw_anim(p.anim, p.pos, p.dir, p.max_life - p.life, false)
+			continue
 		var c: Color = p.color
 		var r := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 		draw_line(Vector2(p.pos.x - p.dir * p.w * 1.2, p.pos.y), p.pos, Color(c, 0.45), maxf(2.0, p.h * 0.45))
@@ -44,6 +47,22 @@ func _draw() -> void:
 		draw_string(font, Vector2(20, 700), "FPS %d  |  ticks 60 Hz fijos  |  F3 / Select: ocultar" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 
 
+## Dibuja un cuadro de una animación de sprites (hoja horizontal). `bottom`: ancla en la base
+## (entidades); si no, centrada (proyectiles). `dir` voltea horizontalmente.
+func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tint: Color = Color.WHITE) -> void:
+	var n: int = a.frames
+	var fr := 0
+	if n > 1:
+		var k := int(float(t) * float(a.fps) / 60.0)
+		fr = (k % n) if a.loop else mini(k, n - 1)
+	var fw: float = a.fw
+	var fh: float = a.fh
+	draw_set_transform(pos, 0.0, Vector2(float(dir), 1.0))
+	var dest := Rect2(-fw * 0.5, -fh if bottom else -fh * 0.5, fw, fh)
+	draw_texture_rect_region(a.tex, dest, Rect2(fr * fw, 0.0, fw, fh), tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _hp_bar(e: Dictionary) -> void:
 	var ratio := clampf(e.hp / float(e.spec.hp), 0.0, 1.0)
 	var w := maxf(36.0, e.w)
@@ -60,6 +79,11 @@ func _draw_entity(e: Dictionary) -> void:
 	var fade := 1.0
 	if e.life < 60 and (e.life / 4) % 2 == 0:
 		fade = 0.45
+	if e.anim != null:
+		_draw_anim(e.anim, e.pos, e.dir, e.t, true, Color(2.0, 2.0, 2.0, fade) if e.flash > 0 else Color(1, 1, 1, fade))
+		if e.kind == "barrier" or e.kind == "turret" or e.kind == "summon":
+			_hp_bar(e)
+		return
 	var r: Rect2 = fight.entity_rect(e)
 	var pulse := 0.5 + 0.5 * sin(e.t * 0.2)
 	match e.kind:

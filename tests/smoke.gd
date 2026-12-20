@@ -58,6 +58,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 
 	fails += await _entity_tests()
+	fails += await _asset_tests()
 
 	# Controles táctiles: multitáctil, joystick flotante y deslizar entre botones
 	Controls.touch_force = true
@@ -300,5 +301,193 @@ func _entity_tests() -> int:
 	if not one_only or not capped_ok:
 		fails += 1
 	fight.queue_free()
+	await get_tree().process_frame
+	return fails
+
+
+# ================================================================ assets por personaje (skins, sprites, sonido)
+
+func _ok(label: String, cond: bool) -> int:
+	print("  %s: %s" % [label, cond])
+	return 0 if cond else 1
+
+
+## Crea un .CHA a partir de samples/sombra.cha con otro id y una función que modifica sus archivos.
+func _make_cha(path: String, new_id: String, mutate: Callable) -> void:
+	var z := ZIPReader.new()
+	z.open("res://samples/sombra.cha")
+	var files := {}
+	for n in z.get_files():
+		if not n.ends_with("/"):
+			files[n] = z.read_file(n)
+	z.close()
+	var man = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+	man["id"] = new_id
+	files["manifest.json"] = JSON.stringify(man).to_utf8_buffer()
+	mutate.call(files)
+	var zp := ZIPPacker.new()
+	zp.open(path)
+	for n in files.keys():
+		zp.start_file(n)
+		zp.write_file(files[n])
+		zp.close_file()
+	zp.close()
+
+
+func _edit_cj(files: Dictionary, edit: Callable) -> void:
+	var cj = JSON.parse_string(files["character.json"].get_string_from_utf8())
+	edit.call(cj)
+	files["character.json"] = JSON.stringify(cj).to_utf8_buffer()
+
+
+func _import_variant(id: String, mutate: Callable) -> Dictionary:
+	var path := "user://test_%s.cha" % id
+	_make_cha(path, id, mutate)
+	var r := CharDB.import_cha(path)
+	DirAccess.remove_absolute(path)
+	return r
+
+
+func _has_warning(r: Dictionary, needle: String) -> bool:
+	for w in r.warnings:
+		if str(w).contains(needle):
+			return true
+	return false
+
+
+func _asset_tests() -> int:
+	var fails := 0
+	print("--- assets por personaje")
+
+	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
+	var sk := CharDB.get_skin_res("arcano", "default")
+	fails += _ok("arcano: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
+	fails += _ok("arcano: hoja de ataque, proyectil y cuadros", sk.attacks.has("ataque_1") and sk.projectiles.has("ataque_1") and sk.anims.idle.frames == 4 and sk.anims.idle.fw == 128)
+	var sk2 := CharDB.get_skin_res("arcano", "hielo")
+	fails += _ok("skin 'hielo' hereda hojas y cambia tinte", sk2.anims.has("idle") and sk2.tint != sk.tint and sk2.anims.idle.tex == sk.anims.idle.tex)
+	fails += _ok("retrato propio por skin", CharDB.get_portrait("arcano", "hielo") != CharDB.get_portrait("arcano", "default"))
+	fails += _ok("skin desconocida cae a la primera", CharDB.get_skin_res("arcano", "no_existe").id == "default")
+	var ing := CharDB.get_skin_res("ingeniero", "default")
+	fails += _ok("ingeniero: sprites de entidades por ranura", ing.entities.size() > 0)
+	var fl := CharDB.get_skin_res("filo", "default")
+	fails += _ok("filo (sin música) también carga", fl.has_sprites and CharDB.get_music("filo") == null)
+	var snd := CharDB.get_sounds("arcano")
+	var all_ok: bool = snd.has("hit") and snd.hit.size() == 2 and snd.has("ataque_2_hit") and snd.has("ulti")
+	for ev in snd.keys():
+		for st in snd[ev]:
+			all_ok = all_ok and st is AudioStream and st.get_length() > 0.0
+	fails += _ok("arcano: sonidos .ogg (con variantes) decodificados", all_ok)
+	fails += _ok("arcano: música .ogg", CharDB.get_music("arcano") != null and CharDB.get_music("arcano").get_length() > 5.0)
+
+	# 2) Paquete .CHA (ZIP): wav + ogg + mp3, carga diferida desde el ZIP
+	var ss := CharDB.get_skin_res("sombra", "default")
+	fails += _ok("sombra.cha: sprites cargados desde el ZIP", ss.has_sprites and ss.attacks.size() == 4 and ss.projectiles.has("ataque_1"))
+	var sn := CharDB.get_sounds("sombra")
+	var wav_ok: bool = sn.has("jump") and sn.jump[0] is AudioStreamWAV and sn.jump[0].get_length() > 0.1
+	var ogg_ok: bool = sn.has("ko") and sn.ko[0] is AudioStreamOggVorbis and sn.ko[0].get_length() > 0.3
+	fails += _ok("sombra.cha: WAV (parser propio) y OGG", wav_ok and ogg_ok and sn.hit.size() == 2)
+	var mus := CharDB.get_music("sombra")
+	fails += _ok("sombra.cha: música MP3", mus is AudioStreamMP3 and mus.get_length() > 5.0)
+	var skin_ids: Array = CharDB.get_character("sombra").skins.map(func(s): return s.id)
+	fails += _ok("sombra.cha: skins declaradas", skin_ids == ["default", "carmesi"])
+
+	# 3) Mods hostiles o defectuosos: avisos, nunca cierres; el personaje sigue siendo jugable
+	var r := _import_variant("t_traversal", func(f): _edit_cj(f, func(cj): cj.sounds["hit"] = "../../etc/passwd.ogg"))
+	fails += _ok("ruta peligrosa en un sonido: aviso y se ignora", r.ok and _has_warning(r, "ruta no permitida") and not r.character.sounds.has("hit"))
+	r = _import_variant("t_big", func(f):
+		f["audio/big.ogg"] = PackedByteArray(); f["audio/big.ogg"].resize(3 * 1024 * 1024)
+		_edit_cj(f, func(cj): cj.sounds["parry"] = "audio/big.ogg"))
+	fails += _ok("audio de 3 MB: rechazado por tamaño", r.ok and _has_warning(r, "pesa demasiado") and not r.character.sounds.has("parry"))
+	r = _import_variant("t_fmt", func(f): _edit_cj(f, func(cj): cj.sounds["block"] = "audio/x.flac"; cj.sounds["explosion"] = "audio/y.ogg"))
+	fails += _ok("formato no admitido y evento desconocido", r.ok and _has_warning(r, "formato no admitido") and _has_warning(r, "evento desconocido"))
+	r = _import_variant("t_missing", func(f): _edit_cj(f, func(cj): cj.skins[0].sprites.idle.file = "assets/no_existe.png"))
+	fails += _ok("sprite inexistente: aviso", r.ok and _has_warning(r, "no existe"))
+	var bad_png := PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8])
+	r = _import_variant("t_badimg", func(f): f["assets/skins/base/idle.png"] = bad_png; f["audio/hit.wav"] = bad_png)
+	var bs := CharDB.get_skin_res("t_badimg", "default")
+	var bsn := CharDB.get_sounds("t_badimg")
+	fails += _ok("imagen y WAV corruptos: se omiten sin romper", r.ok and not bs.anims.has("idle") and bs.warnings.size() > 0 and bsn.hit.size() == 1)
+	var huge := Image.create(5000, 10, false, Image.FORMAT_RGBA8)
+	r = _import_variant("t_dims", func(f): f["assets/skins/base/idle.png"] = huge.save_png_to_buffer())
+	fails += _ok("hoja de 5000 px de ancho: rechazada", r.ok and not CharDB.get_skin_res("t_dims", "default").anims.has("idle"))
+	r = _import_variant("t_skins", func(f): _edit_cj(f, func(cj):
+		cj.skins = []
+		for i in range(12):
+			cj.skins.append({"id": "s%d" % i, "name": "S%d" % i, "tint": "#ffffff"})))
+	fails += _ok("más de 8 skins: se recorta", r.ok and r.character.skins.size() == CharDB.MAX_SKINS and _has_warning(r, "Máximo"))
+	r = _import_variant("t_bomb", func(f): f["audio/bomba.ogg"] = PackedByteArray(); f["audio/bomba.ogg"].resize(20 * 1024 * 1024))
+	fails += _ok("zip-bomb (20 MB descomprimidos de una entrada): rechazado", not r.ok and r.error.contains("demasiado grande"))
+	r = _import_variant("t_ok_noassets", func(f):
+		for k in f.keys():
+			if k.begins_with("audio/") or k.begins_with("assets/skins"):
+				f.erase(k)
+		_edit_cj(f, func(cj): cj.erase("skins"); cj.erase("sounds"); cj.erase("music")))
+	fails += _ok("personaje sin assets sigue siendo válido (skin 'default' implícita)", r.ok and r.character.skins.size() == 1 and r.character.sounds.is_empty())
+	for id in ["t_traversal", "t_big", "t_fmt", "t_missing", "t_badimg", "t_dims", "t_skins", "t_ok_noassets"]:
+		CharDB.remove_user(id)
+
+	# 4) Combate con skins distintas: animación, sonidos y simulación idéntica
+	var results := []
+	for skins in [["default", "default"], ["hielo", "eclipse"]]:
+		Game.mode = "versus"
+		Game.p1_id = "arcano"
+		Game.p2_id = "filo"
+		Game.p1_skin = skins[0]
+		Game.p2_skin = "default"
+		var fight = load("res://scripts/fight_screen.gd").new()
+		add_child(fight)
+		fight.phase = "fight"
+		var b1 := NpcBrain.new(5)
+		var b2 := NpcBrain.new(6)
+		var frame_ok := true
+		var saw_attack_anim := false
+		for i in range(700):
+			var in1 := b1.think(fight.f1, fight.f2)
+			var in2 := b2.think(fight.f2, fight.f1)
+			fight.f1.record_input(in1)
+			fight.f2.record_input(in2)
+			fight._fight_tick(in1, in2)
+			for f in [fight.f1, fight.f2]:
+				var a = f._current_anim()
+				if a == null:
+					frame_ok = false
+				else:
+					var fr: int = f._anim_frame(a)
+					frame_ok = frame_ok and fr >= 0 and fr < a.frames
+					saw_attack_anim = saw_attack_anim or f._attack_anim
+			if fight.phase != "fight":
+				break
+		# (sin awaits dentro del bucle: el motor también simula en _physics_process y falsearía la comparación)
+		results.append([int(fight.f1.health), int(fight.f2.health), fight.f1.state, fight.f2.state])
+		fight.debug = true
+		for k in range(4):
+			await get_tree().process_frame      # dibuja sprites, proyectiles y entidades de verdad
+		fails += _ok("skin %s: cuadros dentro de rango y animación de ataque usada" % skins[0], frame_ok and saw_attack_anim)
+		fails += _ok("skin %s: luchador usa la skin elegida" % skins[0], fight.f1.skin.id == skins[0])
+		fails += _ok("skin %s: sonidos reproducidos (%d)" % [skins[0], fight.sfx.played], fight.sfx.played > 0)
+		fails += _ok("caché liberada salvo los 2 personajes en combate", CharDB._skin_cache.keys().all(func(k): return k.begins_with("arcano/") or k.begins_with("filo/")))
+		fight.queue_free()
+		await get_tree().process_frame
+	fails += _ok("la skin NO altera la simulación: mismos resultados %s == %s" % [str(results[0]), str(results[1])], results[0] == results[1])
+	Game.p1_skin = ""
+	Game.p2_skin = ""
+
+	# 5) Pantalla de selección: cambiar de skin
+	Game.mode = "versus"
+	var sel = load("res://scripts/select_screen.gd").new()
+	add_child(sel)
+	await get_tree().process_frame
+	sel.idx[1] = 0
+	sel._refresh()
+	var before: String = sel.views[1].skin.text
+	sel._next_skin(1, 1)
+	var after: String = sel.views[1].skin.text
+	fails += _ok("selección: el botón de skin cambia la skin ('%s' -> '%s')" % [before, after], before != after and sel.skin_i[1] == 1)
+	sel.ready_flag[1] = true
+	sel.ready_flag[2] = true
+	sel._start_fight()
+	fails += _ok("selección: la skin elegida pasa al combate (Game.p1_skin=%s)" % Game.p1_skin, Game.p1_skin == "hielo")
+	sel.queue_free()
+	Game.p1_skin = ""
 	await get_tree().process_frame
 	return fails

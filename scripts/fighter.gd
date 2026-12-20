@@ -46,14 +46,22 @@ var combo_taken := 0
 var invuln := 0
 var flash := 0
 var anim_t := 0
+var skin: Dictionary = {}         # recursos visuales de la skin elegida (CharDB.get_skin_res)
+var sounds: Dictionary = {}       # evento -> [AudioStream] (CharDB.get_sounds)
+var state_t := 0                  # ticks desde el último cambio de estado (para animar sprites)
+var _last_state := -1
+var _last_slot := ""
+var _attack_anim := false
 
 var combo_display := 0
 var combo_t := 0
 
 
-func setup(ch: Dictionary, idx: int) -> void:
+func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}) -> void:
 	data = ch
 	index = idx
+	skin = skin_res
+	sounds = snd
 	max_health = ch.health
 	energy_max = ch.energy_max
 
@@ -84,6 +92,17 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 func sync_node() -> void:
 	position = pos
 	scale.x = float(facing)
+	if state != _last_state or (state == S.ATTACK and slot_in_use != _last_slot):
+		_last_state = state
+		_last_slot = slot_in_use
+		state_t = 0
+	else:
+		state_t += 1
+
+
+func _snd(event: String) -> void:
+	if fight != null and fight.has_method("play_sound"):
+		fight.play_sound(self, event)
 
 
 # ================================================================ consultas
@@ -183,9 +202,11 @@ func _tick_free(inp: Dictionary) -> void:
 		state = S.GUARD
 		guard_frames = 0
 		vel.x = 0.0
+		_snd("escudo")
 		return
 	if on_ground and jump_buf > 0:
 		vel.y = -float(data.jump)
+		_snd("jump")
 		state = S.AIR
 		jump_buf = 0
 		on_ground = false
@@ -217,6 +238,7 @@ func start_attack(slot: String) -> void:
 	atk_connected = false
 	energy -= a.cost
 	state = S.ATTACK
+	_snd(slot)
 	if grounded():
 		vel.x = 0.0
 		if opp != null:
@@ -303,6 +325,8 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 
 
 func ko(dir: int) -> void:
+	if state != S.KO:
+		_snd("ko")
 	state = S.KO
 	attack = null
 	vel = Vector2(dir * 6.0, -8.0)
@@ -329,12 +353,76 @@ func _tick_status() -> void:
 
 # ================================================================ dibujo (formas simples)
 
+## Animación de sprites que corresponde al estado actual, o null si hay que usar formas.
+func _current_anim():
+	_attack_anim = false
+	if skin.is_empty() or not skin.get("has_sprites", false):
+		return null
+	var an: Dictionary = skin.anims
+	match state:
+		S.ATTACK:
+			var a = skin.attacks.get(slot_in_use, null)
+			if a != null and attack != null:
+				_attack_anim = true
+				return a
+			if an.has("attack"):
+				_attack_anim = attack != null
+				return an.attack
+			return an.get("idle", null)
+		S.WALK:
+			return an.get("walk", an.get("idle", null))
+		S.AIR:
+			return an.get("air", an.get("idle", null))
+		S.HIT:
+			return an.get("hit", an.get("idle", null))
+		S.GUARD:
+			return an.get("guard", an.get("idle", null))
+		S.KO:
+			return an.get("ko", an.get("idle", null))
+	return an.get("idle", null)
+
+
+func _anim_frame(a: Dictionary) -> int:
+	var n: int = a.frames
+	if n <= 1:
+		return 0
+	if _attack_anim and attack != null:
+		# el ataque reparte sus cuadros a lo largo de startup + active + recovery
+		var total := float(attack.startup + attack.active + attack.recovery)
+		return clampi(int(float(atk_frame) / total * n), 0, n - 1)
+	var t := float(state_t) * float(a.fps) / 60.0
+	if a.loop:
+		return int(t) % n
+	return mini(int(t), n - 1)
+
+
+func _draw_sprite(a: Dictionary) -> void:
+	var sc: float = skin.scale
+	var fw: float = a.fw
+	var fh: float = a.fh
+	var src := Rect2(_anim_frame(a) * fw, 0.0, fw, fh)
+	# el punto de anclaje es el centro de los pies; 1 px del sprite = 1 px del juego (x escala)
+	var dest := Rect2(-fw * sc * 0.5 + skin.anchor.x, -fh * sc + skin.anchor.y, fw * sc, fh * sc)
+	var tint: Color = skin.tint
+	if flash > 0:
+		tint = Color(2.2, 2.2, 2.2, tint.a)
+	elif status.has("slow"):
+		tint = tint.lerp(Color("#9fd4ff"), 0.3)
+	var rot := 0.0
+	if state == S.KO and not skin.anims.has("ko"):
+		rot = -PI * 0.5
+	draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
+	draw_texture_rect_region(a.tex, dest, src, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+
 func _draw() -> void:
 	if data.is_empty():
 		return
 	var w: float = data.w
 	var h: float = data.h
-	var col: Color = data.color
+	var col: Color = skin.get("color", data.color)
 	if flash > 0:
 		col = col.lerp(Color.WHITE, 0.7)
 	if status.has("burn"):
@@ -344,6 +432,41 @@ func _draw() -> void:
 	if status.has("slow"):
 		col = col.lerp(Color("#7fc8ff"), 0.3)
 
+	var anim = _current_anim()
+	if anim != null:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
+		_draw_sprite(anim)
+	else:
+		_draw_shape(col, w, h)
+
+	# guardia
+	if state == S.GUARD:
+		var g: Dictionary = data.slots.escudo
+		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
+		var gc: Color = g.color
+		var cpos := Vector2(w * 0.35, -h * 0.5)
+		draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
+		draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
+		if guard_frames <= g.parry_window:
+			draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
+
+	# marcas de estado
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sx := -w * 0.4
+	for t in status.keys():
+		var c := Color.WHITE
+		match t:
+			"burn": c = Color("#ff8a3d")
+			"poison": c = Color("#7bd957")
+			"slow": c = Color("#7fc8ff")
+			"bleed": c = Color("#d83a3a")
+			_: c = Color("#cccccc")
+		draw_circle(Vector2(sx, -h - 14), 5, c)
+		sx += 14.0
+
+## Dibujo de respaldo con formas simples (personajes sin sprites o con sprites que fallaron).
+func _draw_shape(col: Color, w: float, h: float) -> void:
 	# sombra (sin rotación)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
@@ -391,27 +514,3 @@ func _draw() -> void:
 			draw_circle(Vector2(w * 0.5 + arm_len, arm_y), 10 + (anim_t % 6), Color(glow, 0.6))
 	draw_rect(Rect2(w * 0.1, arm_y - 7, arm_len, 14), arm_col)
 
-	# guardia
-	if state == S.GUARD:
-		var g: Dictionary = data.slots.escudo
-		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
-		var gc: Color = g.color
-		var cpos := Vector2(w * 0.35, -h * 0.5)
-		draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
-		draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
-		if guard_frames <= g.parry_window:
-			draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
-
-	# marcas de estado
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var sx := -w * 0.4
-	for t in status.keys():
-		var c := Color.WHITE
-		match t:
-			"burn": c = Color("#ff8a3d")
-			"poison": c = Color("#7bd957")
-			"slow": c = Color("#7fc8ff")
-			"bleed": c = Color("#d83a3a")
-			_: c = Color("#cccccc")
-		draw_circle(Vector2(sx, -h - 14), 5, c)
-		sx += 14.0
