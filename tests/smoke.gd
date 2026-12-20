@@ -105,7 +105,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	Controls.touch_force = false
 
-	for s in ["menu", "select", "controls", "mods"]:
+	for s in ["menu", "select", "controls"]:
 		Game.mode = "npc"
 		var scr = load("res://scripts/%s_screen.gd" % s).new()
 		add_child(scr)
@@ -115,77 +115,5 @@ func _ready() -> void:
 		await get_tree().process_frame
 		print("pantalla ", s, " ok")
 
-	# Eliminar un personaje importado (los integrados no se pueden borrar)
-	var removed_builtin := CharDB.remove_user("arcano")
-	var removed_user := CharDB.remove_user("sombra")
-	print("eliminar integrado: ", removed_builtin, " · eliminar importado: ", removed_user, " · quedan: ", CharDB.ids())
-	if removed_builtin or not removed_user or CharDB.ids().has("sombra") or CharDB.ids().size() != 2:
-		fails += 1
-
-	# Límites de personaje: solo la vida está limitada
-	var ext_ok := _try_extreme(5000, true)
-	var hp_bad := _try_extreme(9000, false)
-	print("personaje extremo (vida 5000, daño 99999, hitbox 5000): ", ext_ok, " · vida 9000 rechazada: ", hp_bad)
-	if not ext_ok or not hp_bad:
-		fails += 1
-
-	# Cancelar en Controles debe descartar los cambios
-	var cs = load("res://scripts/controls_screen.gd").new()
-	add_child(cs)
-	await get_tree().process_frame
-	var before: int = Controls.bindings[1].a1.key
-	Controls.bindings[1].a1.key = KEY_Q
-	Controls.touch_scale = 0.8
-	cs._cancel()
-	var cancel_ok: bool = Controls.bindings[1].a1.key == before and is_equal_approx(Controls.touch_scale, 1.0)
-	print("cancelar controles restaura: ", cancel_ok)
-	if not cancel_ok:
-		fails += 1
-	await get_tree().process_frame
-
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
-
-
-## Crea un .cha con valores extremos a partir de "arcano". Devuelve true si el resultado es el esperado.
-func _try_extreme(hp: int, expect_ok: bool) -> bool:
-	var path := "user://_extremo.cha"
-	var z := ZIPPacker.new()
-	if z.open(path) != OK:
-		return false
-	var base := "res://characters/arcano/"
-	var man = JSON.parse_string(FileAccess.get_file_as_string(base + "manifest.json"))
-	man["id"] = "extremo"
-	var cj = JSON.parse_string(FileAccess.get_file_as_string(base + "character.json"))
-	cj["stats"]["health"] = hp
-	cj["stats"]["speed"] = 500
-	cj["stats"]["width"] = 900
-	cj["resistances"] = {"fire": 0.99}
-	var files := {"manifest.json": JSON.stringify(man), "character.json": JSON.stringify(cj)}
-	for slot in CharDB.SLOTS:
-		var rel: String = cj["slots"][slot]
-		var d = JSON.parse_string(FileAccess.get_file_as_string(base + rel))
-		if slot != "escudo":
-			d["damage"] = [{"type": "magic", "amount": 99999}]
-			d["startup"] = 500
-			d["cooldown"] = 100000
-			d["max_hits"] = 99
-			if d.has("hitbox"):
-				d["hitbox"] = {"x": -900, "y": -900, "w": 5000, "h": 5000}
-		files[rel] = JSON.stringify(d)
-	for name in files:
-		z.start_file(name)
-		z.write_file(files[name].to_utf8_buffer())
-		z.close_file()
-	z.close()
-	var r := CharDB.import_cha(path)
-	DirAccess.remove_absolute(path)
-	if r.ok:
-		var ch = CharDB.get_character("extremo")
-		var good: bool = expect_ok and ch != null and ch.slots.ataque_1.damage[0].amount >= 99999.0 and ch.speed >= 500.0
-		CharDB.remove_user("extremo")
-		return good
-	if not expect_ok:
-		return str(r.error).contains("health")
-	print("error inesperado: ", r.error)
-	return false

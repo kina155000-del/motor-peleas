@@ -43,14 +43,6 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.
 
-## Pantallas y navegación
-
-Menú · Selección (1 o 2 jugadores) · Controles · Personajes y mods · Combate.
-Cada pantalla tiene su botón **Volver**; el botón "atrás" de Android (o `Esc`) retrocede un paso.
-**Controles** funciona con *Aceptar y guardar* / *Cancelar* (no se guarda nada hasta aceptar) y vuelve a la pantalla desde la que se abrió.
-**Personajes y mods** lista lo instalado, importa `.CHA`, elimina los importados y muestra los paquetes con errores.
-En combate, reiniciar o salir pide confirmación.
-
 ## Formato `.CHA`
 
 ZIP renombrado. Ejemplo completo en `samples/sombra/` (ya empaquetado como `samples/sombra.cha`)
@@ -69,9 +61,8 @@ Las cinco ranuras (`ataque_1`, `ataque_2`, `ataque_3`, `ulti`, `escudo`) son obl
 retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta && zip -r ../mi_personaje.cha .`
 
 **Validación al importar:** extensión y tamaño (≤ 20 MB), ZIP válido, rutas seguras (sin `..`, `/` inicial,
-`\` ni `:`), ≤ 400 entradas, JSON ≤ 512 KB, `api_version` compatible y solo la **vida** está limitada (200–5000);
-el resto de estadísticas y ataques (daño, tiempos, hitbox, proyectiles, empuje, resistencias…) no tienen tope superior. Quedan mínimos
-técnicos para que el motor no falle (por ejemplo, tiempos de al menos 1 frame y tamaños mayores que 0). Los errores se muestran en pantalla.
+`\` ni `:`), ≤ 400 entradas, JSON ≤ 512 KB, `api_version` compatible y rangos de balance
+(vida 200–5000, daño ≤ 400 por golpe / 900 la ulti, frames acotados, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
 
 ## Estructura del código
