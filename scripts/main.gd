@@ -5,6 +5,7 @@ const SCREENS := {
 	"menu": preload("res://scripts/menu_screen.gd"),
 	"select": preload("res://scripts/select_screen.gd"),
 	"controls": preload("res://scripts/controls_screen.gd"),
+	"mods": preload("res://scripts/mods_screen.gd"),
 	"fight": preload("res://scripts/fight_screen.gd"),
 }
 
@@ -32,6 +33,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if current_name == "menu":
 			get_tree().quit()
+		elif current != null and current.has_method("go_back"):
+			current.go_back()
 		else:
 			get_tree().paused = false
 			show_screen("menu")

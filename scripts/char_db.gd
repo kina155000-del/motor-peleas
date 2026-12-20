@@ -163,6 +163,17 @@ func import_cha(path: String) -> Dictionary:
 	return {"ok": true, "character": characters.get(id, r.character), "warnings": r.warnings, "error": ""}
 
 
+## Elimina un personaje importado por el usuario (nunca uno integrado).
+func remove_user(id: String) -> bool:
+	if not characters.has(id) or characters[id].source != "user":
+		return false
+	var path := USER_DIR.path_join(id + ".cha")
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	reload()
+	return not characters.has(id)
+
+
 func load_cha_file(path: String, source: String) -> Dictionary:
 	var z := ZIPReader.new()
 	if z.open(path) != OK:

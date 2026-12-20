@@ -58,6 +58,20 @@ static func make_button(text: String, cb: Callable, min_size: Vector2 = Vector2(
 	return b
 
 
+## Botón compacto para tablas densas (menos alto y letra más pequeña).
+static func make_small_button(text: String, cb: Callable, min_size: Vector2 = Vector2(150, 32), font_size: int = 18) -> Button:
+	var b := make_button(text, cb, min_size)
+	b.add_theme_font_size_override("font_size", font_size)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb: StyleBoxFlat = Game.ui_theme.get_stylebox(st, "Button").duplicate()
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		sb.content_margin_left = 8
+		sb.content_margin_right = 8
+		b.add_theme_stylebox_override(st, sb)
+	return b
+
+
 static func make_label(text: String, font_size: int = 26, color: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -73,3 +87,26 @@ static func make_bg(color: Color) -> ColorRect:
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
+
+
+## Abre el selector de archivos .CHA (nativo si existe, si no uno propio) y llama a cb(ruta).
+static func pick_file(parent: Node, cb: Callable) -> void:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		var filters := PackedStringArray()
+		if OS.get_name() != "Android":
+			filters = PackedStringArray(["*.cha,*.zip;Personajes CHA"])
+		DisplayServer.file_dialog_show("Elegir personaje .CHA", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, filters,
+			func(status: bool, paths: PackedStringArray, _i: int):
+				if status and paths.size() > 0:
+					cb.call_deferred(paths[0]))
+	else:
+		var fd := FileDialog.new()
+		fd.access = FileDialog.ACCESS_FILESYSTEM
+		fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP"])
+		fd.use_native_dialog = false
+		fd.title = "Elegir personaje .CHA"
+		fd.size = Vector2i(900, 560)
+		fd.file_selected.connect(cb)
+		parent.add_child(fd)
+		fd.popup_centered()

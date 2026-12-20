@@ -38,10 +38,9 @@ func _draw() -> void:
 	var hp2 := f2.health / f2.max_health
 	_bar(Rect2(40, 34, 520, 30), hp1, Color("#ff5a5a") if hp1 < 0.25 else Color("#46d17a"), false)
 	_bar(Rect2(720, 34, 520, 30), hp2, Color("#ff5a5a") if hp2 < 0.25 else Color("#46d17a"), true)
-	_text(f1.data.name, Vector2(40, 100), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 400)
-	_text(f2.data.name, Vector2(840, 100), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 400)
-	if Game.mode == "npc":
-		_text("NPC", Vector2(1100, 128), 18, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	_text(f1.data.name, Vector2(40, 146), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 400)
+	var n2: String = f2.data.name + (" (NPC)" if Game.mode == "npc" else "")
+	_text(n2, Vector2(840, 146), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 400)
 
 	# Energía (ulti) y guardia
 	_bar(Rect2(40, 76, 300, 12), f1.energy / f1.energy_max, Color("#4aa8ff") if f1.energy < f1.energy_max else Color("#ffd166"), false)
@@ -60,9 +59,9 @@ func _draw() -> void:
 
 	# Combos
 	if f1.combo_t > 0 and f1.combo_display >= 2:
-		_text("%d HITS" % f1.combo_display, Vector2(40, 190), 40, Color("#ffd166"))
+		_text("%d HITS" % f1.combo_display, Vector2(40, 196), 40, Color("#ffd166"))
 	if f2.combo_t > 0 and f2.combo_display >= 2:
-		_text("%d HITS" % f2.combo_display, Vector2(840, 190), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT, 400)
+		_text("%d HITS" % f2.combo_display, Vector2(840, 196), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT, 400)
 
 	# Mensaje central
 	if fight.msg_t > 0:

@@ -23,11 +23,12 @@ func _ready() -> void:
 	sp.custom_minimum_size = Vector2(0, 18)
 	vb.add_child(sp)
 
-	var b1 := UI.make_button("1 Jugador  vs  NPC", func(): _start("npc"), Vector2(460, 72))
+	var b1 := UI.make_button("1 Jugador  vs  NPC", func(): _start("npc"), Vector2(460, 64))
 	vb.add_child(b1)
-	vb.add_child(UI.make_button("2 Jugadores (local)", func(): _start("versus"), Vector2(460, 72)))
-	vb.add_child(UI.make_button("Controles", func(): Game.goto("controls"), Vector2(460, 72)))
-	vb.add_child(UI.make_button("Salir", func(): get_tree().quit(), Vector2(460, 72)))
+	vb.add_child(UI.make_button("2 Jugadores (local)", func(): _start("versus"), Vector2(460, 64)))
+	vb.add_child(UI.make_button("Personajes y mods", func(): Game.goto("mods"), Vector2(460, 64)))
+	vb.add_child(UI.make_button("Controles", func(): Game.goto("controls"), Vector2(460, 64)))
+	vb.add_child(UI.make_button("Salir", func(): get_tree().quit(), Vector2(460, 64)))
 
 	pads_label = UI.make_label(Controls.pads_summary(), 20, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(pads_label)
@@ -47,6 +48,10 @@ func _process(_delta: float) -> void:
 	_t += 1
 	if _t % 30 == 0 and pads_label != null:
 		pads_label.text = Controls.pads_summary()
+
+
+func go_back() -> void:
+	get_tree().quit()
 
 
 func _start(mode: String) -> void:

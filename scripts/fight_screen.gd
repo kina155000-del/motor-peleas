@@ -56,6 +56,10 @@ func _ready() -> void:
 	hud = FightHud.new()
 	hud.fight = self
 	layer.add_child(hud)
+	if Controls.touch_enabled():
+		var tc := TouchControls.new()
+		tc.fight = self
+		layer.add_child(tc)
 
 	if cpu:
 		brain = NpcBrain.new(randi())
@@ -373,12 +377,29 @@ func _toggle_pause() -> void:
 		_resume()
 	else:
 		get_tree().paused = true
-		_show_menu("PAUSA", [
-			["Continuar", _resume],
-			["Reiniciar combate", _rematch],
-			["Elegir personajes", _to_select],
-			["Menú principal", _to_menu],
-		])
+		_show_pause_menu()
+
+
+func go_back() -> void:
+	# Botón "atrás" de Android: pausa o reanuda, nunca sale sin avisar
+	_toggle_pause()
+
+
+func _show_pause_menu() -> void:
+	_show_menu("PAUSA", [
+		["Continuar", _resume],
+		["Reiniciar combate", func(): _confirm("¿REINICIAR EL COMBATE?", _rematch)],
+		["Elegir personajes", func(): _confirm("¿VOLVER A LA SELECCIÓN?", _to_select)],
+		["Menú principal", func(): _confirm("¿SALIR AL MENÚ?", _to_menu)],
+	])
+
+
+## Pide confirmación antes de abandonar el combate. "No, volver" va primero y tiene el foco.
+func _confirm(title: String, yes: Callable) -> void:
+	_show_menu(title, [
+		["No, volver", _show_pause_menu],
+		["Sí, continuar", yes],
+	])
 
 
 func _resume() -> void:

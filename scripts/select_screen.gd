@@ -30,7 +30,7 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+		margin.add_theme_constant_override("margin_" + side, 12)
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
@@ -45,6 +45,11 @@ func _ready() -> void:
 
 	hint_lbl = UI.make_label("", 18, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
 	outer.add_child(hint_lbl)
+
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	outer.add_child(bar)
+	bar.add_child(UI.make_button("◄ Volver al menú", func(): go_back(), Vector2(300, 56)))
 
 	toast_lbl = UI.make_label("", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -64,38 +69,38 @@ func _build_panel(p: int) -> Control:
 		mc.add_theme_constant_override("margin_" + side, 12)
 	panel.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 3)
 	mc.add_child(vb)
 
 	var title := "JUGADOR %d" % p
 	if p == 2 and cpu:
 		title = "NPC (rival)"
 	var tcol := Color("#46d17a") if p == 1 else Color("#ff7a59")
-	vb.add_child(UI.make_label(title, 30, tcol, HORIZONTAL_ALIGNMENT_CENTER))
+	vb.add_child(UI.make_label(title, 26, tcol, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
 	vb.add_child(hb)
-	var bl := UI.make_button("◄", func(): _move(p, -1), Vector2(64, 120))
+	var bl := UI.make_button("◄", func(): _move(p, -1), Vector2(64, 100))
 	bl.focus_mode = Control.FOCUS_NONE
 	hb.add_child(bl)
 	var pv := PortraitView.new()
-	pv.custom_minimum_size = Vector2(230, 230)
+	pv.custom_minimum_size = Vector2(150, 150)
 	hb.add_child(pv)
-	var br := UI.make_button("►", func(): _move(p, 1), Vector2(64, 120))
+	var br := UI.make_button("►", func(): _move(p, 1), Vector2(64, 100))
 	br.focus_mode = Control.FOCUS_NONE
 	hb.add_child(br)
 
-	var name_l := UI.make_label("", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var name_l := UI.make_label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(name_l)
-	var meta_l := UI.make_label("", 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
+	var meta_l := UI.make_label("", 15, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(meta_l)
-	var desc_l := UI.make_label("", 18, Color("#c9d0ea"), HORIZONTAL_ALIGNMENT_CENTER)
+	var desc_l := UI.make_label("", 16, Color("#c9d0ea"), HORIZONTAL_ALIGNMENT_CENTER)
 	desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_l.custom_minimum_size = Vector2(380, 0)
 	vb.add_child(desc_l)
-	var slots_l := UI.make_label("", 17, Color("#aab3d6"))
+	var slots_l := UI.make_label("", 15, Color("#aab3d6"))
 	vb.add_child(slots_l)
 
 	var filler := Control.new()
@@ -118,7 +123,7 @@ func _build_panel(p: int) -> Control:
 		var load_b := UI.make_button("Cargar .CHA", func(): _pick_file(p), Vector2(190, 60))
 		load_b.focus_mode = Control.FOCUS_NONE
 		btns.add_child(load_b)
-		var ctl_b := UI.make_button("Controles", func(): Game.goto("controls"), Vector2(170, 60))
+		var ctl_b := UI.make_button("Controles", func(): _open_controls(), Vector2(170, 60))
 		ctl_b.focus_mode = Control.FOCUS_NONE
 		btns.add_child(ctl_b)
 		ready_btn = UI.make_button("LISTO", func(): _toggle_ready(p), Vector2(150, 60))
@@ -175,6 +180,9 @@ func _refresh() -> void:
 		if v.ready_btn != null:
 			v.ready_btn.text = "CANCELAR" if ready_flag[p] else "LISTO"
 	var k1 := "%s / %s" % [Controls.key_name(Controls.bindings[1].a1.key), Controls.joy_label(Controls.bindings[1].a1.joy, Controls.device_for(1))]
+	if Controls.touch_enabled():
+		hint_lbl.text = "Toca ◄ ► para elegir personaje · LISTO para confirmar"
+		return
 	hint_lbl.text = "◄ ► elegir (izq/der) · ataque_1 (%s) = LISTO · ataque_2 = cancelar/volver · ataque_3 = cargar .CHA · ulti = controles%s" % [k1, " · saltar = cambiar rival" if cpu else ""]
 
 
@@ -201,7 +209,7 @@ func _process(_delta: float) -> void:
 		if Controls.just(p, "a3") and not ready_flag[p]:
 			_pick_file(p)
 		if Controls.just(p, "ulti") and not ready_flag[p]:
-			Game.goto("controls")
+			_open_controls()
 			return
 	if cpu and Controls.just(1, "jump") and not ready_flag[1]:
 		_move(2, 1)
@@ -213,6 +221,20 @@ func _process(_delta: float) -> void:
 		start_t -= 1
 		if start_t == 0:
 			_start_fight()
+
+
+func go_back() -> void:
+	Game.goto("menu")
+
+
+func _open_controls() -> void:
+	# Conserva la selección actual al ir a Controles y volver
+	var ids := _ids()
+	Game.p1_id = ids[idx[1]]
+	if not cpu:
+		Game.p2_id = ids[idx[2]]
+	Game.return_to = "select"
+	Game.goto("controls")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -249,27 +271,7 @@ func _toast(text: String, col: Color, frames: int = 240) -> void:
 
 func _pick_file(p: int) -> void:
 	pending_player = p
-	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		var filters := PackedStringArray()
-		if OS.get_name() != "Android":
-			filters = PackedStringArray(["*.cha,*.zip;Personajes CHA"])
-		DisplayServer.file_dialog_show("Elegir personaje .CHA", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, filters, _on_native_picked)
-	else:
-		var fd := FileDialog.new()
-		fd.access = FileDialog.ACCESS_FILESYSTEM
-		fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP"])
-		fd.use_native_dialog = false
-		fd.title = "Elegir personaje .CHA"
-		fd.size = Vector2i(900, 560)
-		fd.file_selected.connect(_import)
-		add_child(fd)
-		fd.popup_centered()
-
-
-func _on_native_picked(status: bool, paths: PackedStringArray, _filter_index: int) -> void:
-	if status and paths.size() > 0:
-		call_deferred("_import", paths[0])
+	UI.pick_file(self, _import)
 
 
 func _import(path: String) -> void:

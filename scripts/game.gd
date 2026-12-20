@@ -11,6 +11,7 @@ var mode := "npc"               # "npc" (1 jugador vs NPC) o "versus" (2 jugador
 var p1_id := ""
 var p2_id := ""
 var ui_theme: Theme
+var return_to := "menu"         # pantalla a la que vuelve "Controles"
 
 
 func _ready() -> void:

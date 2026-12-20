@@ -43,6 +43,14 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.
 
+## Pantallas y navegación
+
+Menú · Selección (1 o 2 jugadores) · Controles · Personajes y mods · Combate.
+Cada pantalla tiene su botón **Volver**; el botón "atrás" de Android (o `Esc`) retrocede un paso.
+**Controles** funciona con *Aceptar y guardar* / *Cancelar* (no se guarda nada hasta aceptar) y vuelve a la pantalla desde la que se abrió.
+**Personajes y mods** lista lo instalado, importa `.CHA`, elimina los importados y muestra los paquetes con errores.
+En combate, reiniciar o salir pide confirmación.
+
 ## Formato `.CHA`
 
 ZIP renombrado. Ejemplo completo en `samples/sombra/` (ya empaquetado como `samples/sombra.cha`)
