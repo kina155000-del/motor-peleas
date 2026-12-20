@@ -56,7 +56,9 @@ personaje.cha
 ├── character.json       stats, resistencias, color, retrato y ranuras
 ├── attacks/*.json       ataque_1, ataque_2, ataque_3, ulti
 ├── defenses/escudo.json guardia
-└── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG, se reduce a 512 px)
+├── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG, se reduce a 512 px)
+├── assets/skins/…       hojas de sprites por skin (opcional)
+└── audio/…              efectos, voces y música (opcional)
 ```
 
 Las cinco ranuras (`ataque_1`, `ataque_2`, `ataque_3`, `ulti`, `escudo`) son obligatorias. Si falta el
@@ -66,6 +68,68 @@ retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta
 `\` ni `:`), ≤ 400 entradas, JSON ≤ 512 KB, `api_version` compatible y rangos de balance
 (vida 200–5000, daño ≤ 400 por golpe / 900 la ulti, frames acotados, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
+
+### Assets por personaje: skins, sprites, sonidos y música
+
+Todo es **opcional**: un personaje sin assets se dibuja con formas y suena en silencio, y si un asset falla
+(falta, está corrupto, pesa demasiado…) se muestra un aviso, se usa el respaldo y el combate sigue.
+Los assets son solo presentación: **no alteran la simulación** (mismo resultado con cualquier skin o sonido).
+Ejemplo completo: `characters/arcano/` (carpeta) y `samples/sombra.cha` (ZIP con WAV + OGG + MP3).
+`python3 tools/gen_characters.py` los regenera (usa `tools/gen_assets.py`).
+
+Se declaran en `character.json`:
+
+```json
+{
+  "skins": [
+    { "id": "default", "name": "Clásica", "color": "#5aa9ff", "tint": "#a6cfff",
+      "portrait": "assets/portraits/profile.png", "scale": 1.0, "anchor": [0, 0],
+      "sprites": {
+        "idle":  { "file": "assets/skins/base/idle.png",  "frames": 4, "fps": 6 },
+        "walk":  { "file": "assets/skins/base/walk.png",  "frames": 6, "fps": 12 },
+        "air":   { "file": "assets/skins/base/air.png",   "frames": 2, "fps": 4 },
+        "hit":   { "file": "assets/skins/base/hit.png",   "frames": 2, "fps": 8 },
+        "guard": { "file": "assets/skins/base/guard.png", "frames": 2, "fps": 6 },
+        "ko":    { "file": "assets/skins/base/ko.png",    "frames": 3, "fps": 7 } },
+      "attacks":     { "ataque_1": { "file": "…", "frames": 5, "fps": 12 } },
+      "projectiles": { "ataque_1": { "file": "…", "frames": 4, "fps": 12 } },
+      "entities":    { "ulti":     { "file": "…", "frames": 4, "fps": 8 } } },
+    { "id": "hielo", "name": "Hielo", "base": "default", "tint": "#9fe8ff",
+      "portrait": "assets/skins/hielo/portrait.png" }
+  ],
+  "sounds": {
+    "jump": "audio/jump.ogg",
+    "hit":  ["audio/hit.ogg", "audio/hit2.ogg"],
+    "ataque_2": "audio/fuego.ogg", "ataque_2_hit": "audio/crepitar.ogg"
+  },
+  "music": "audio/musica.ogg"
+}
+```
+
+**Skins** (hasta 8). Si no declaras ninguna, existe una skin `default` implícita. Una skin puede usar `"base": "<id anterior>"`
+para heredar sus hojas y cambiar solo `tint` (tinte multiplicativo: dibuja los sprites en grises y una hoja sirve para muchas skins),
+`color` (color de las formas de respaldo y del retrato sin imagen), `portrait`, `scale` (0.25–4) o `anchor`.
+En la pantalla de selección cada jugador cambia de skin con los botones ◄ ► de su panel o con **escudo**.
+
+**Sprites.** Una imagen PNG/WebP/JPG por animación con los `frames` cuadros iguales en horizontal (máx. 32 cuadros, 4096×1024 px).
+El personaje mira a la **derecha**; el anclaje es el **centro de los pies**; 1 px del sprite = 1 px del juego (el hurtbox mide
+`stats.width × stats.height`). Estados: `idle`, `walk`, `air`, `hit`, `guard`, `ko` (y `attack` genérico). `idle`, `walk`, `air` y
+`guard` hacen bucle; `hit` y `ko` no. En `attacks.<ranura>` (`ataque_1`…`ulti`) el ataque reparte sus cuadros a lo largo de
+*startup + active + recovery*, así la animación queda sincronizada con los frames de juego. `projectiles.<ranura>` anima los
+proyectiles (y los disparos de torretas) de esa ranura y `entities.<ranura>` las entidades que crea (tamaño nativo, anclaje en la base).
+Si a un estado le falta hoja se usa `idle`; si no hay ninguna, el personaje se dibuja con formas.
+
+**Sonidos.** Formatos `.ogg`, `.wav` (PCM 16 bits) y `.mp3`; máx. 2 MB cada uno, 40 archivos. Cada evento admite un archivo o
+hasta 4 variantes (se elige una al azar). Eventos: `jump`, `hurt` (al recibir daño), `hit` (golpe conectado),
+`block`, `parry`, `guard_break`, `ko`, `intro`, `win`, `escudo` (al levantar la guardia), una por ranura al lanzarla
+(`ataque_1`, `ataque_2`, `ataque_3`, `ulti`) y `<ranura>_hit` para un sonido de impacto propio de esa habilidad (si falta, suena `hit`).
+`music` (máx. 8 MB) suena en bucle durante el combate: la del jugador 1 o, si no tiene, la del 2. Los volúmenes están en
+`Game.sfx_volume` / `Game.music_volume`. El motor reserva 10 voces y limita la repetición de un mismo evento.
+
+**Seguridad.** Se aplican las reglas de rutas del `.CHA` y, además: tamaño **descomprimido** real de cada entrada (≤ 16 MB) y total
+(≤ 64 MB) leído del directorio central del ZIP (anti zip-bomb), formatos permitidos, límites de dimensiones y cuadros, y un
+presupuesto de 64 MB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate
+permanecen en memoria).
 
 ### Habilidades que crean entidades (`"kind": "spawn"`)
 
@@ -88,7 +152,8 @@ Las entidades que golpean repetidamente (`zone`, `turret`, `summon`) no pueden p
 ```
 scripts/game.gd         estado global          scripts/fighter.gd     máquina de estados por frames
 scripts/controls.gd     entrada y mapeo        scripts/combat.gd      reglas de daño
-scripts/char_db.gd      catálogo + validador   scripts/npc_brain.gd    IA
+scripts/char_db.gd      catálogo, validador,   scripts/npc_brain.gd    IA
+                        carga de skins/audio   scripts/sfx.gd          efectos y música
 scripts/fight_screen.gd bucle, rondas, hits    scripts/*_screen.gd    pantallas
 tests/smoke.gd          prueba de humo (CI)
 ```
@@ -96,5 +161,5 @@ tests/smoke.gd          prueba de humo (CI)
 ## Pendiente (siguientes etapas del diseño)
 
 Mover botones táctiles de sitio, entidades que se puedan controlar por órdenes o que dañen al propio equipo (2 contra 1),
-API de scripts con sandbox para mods, tipos de daño registrables por mods, sprites y animaciones por hojas, audio,
-multijugador online.
+API de scripts con sandbox para mods, tipos de daño registrables por mods, efectos visuales de impacto por personaje,
+pantalla de opciones de volumen, multijugador online.
