@@ -16,6 +16,9 @@ const DEVICE_ANY := -1
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 var two_players := false
+var touch_scale := 1.0          # tamaño de los botones táctiles (0.7 – 1.2)
+var touch_opacity := 0.75       # transparencia de los botones táctiles (0.25 – 1.0)
+var touch_force := false        # forzar controles táctiles (pruebas)
 
 
 func _ready() -> void:
@@ -119,6 +122,12 @@ func _add_joy_axis(action: String, axis: int, value: float, dev: int) -> void:
 	InputMap.action_add_event(action, ev)
 
 
+# ---------------------------------------------------------------- táctil
+
+func touch_enabled() -> bool:
+	return touch_force or DisplayServer.is_touchscreen_available()
+
+
 # ---------------------------------------------------------------- lectura por tick
 
 func read(p: int) -> Dictionary:
@@ -148,6 +157,8 @@ func save_cfg() -> void:
 			cf.set_value(sec, act + "_key", bindings[p][act].key)
 			cf.set_value(sec, act + "_joy", bindings[p][act].joy)
 		cf.set_value(sec, "device", device[p])
+	cf.set_value("touch", "scale", touch_scale)
+	cf.set_value("touch", "opacity", touch_opacity)
 	cf.save(CFG_PATH)
 
 
@@ -161,6 +172,8 @@ func load_cfg() -> void:
 			bindings[p][act].key = int(cf.get_value(sec, act + "_key", bindings[p][act].key))
 			bindings[p][act].joy = int(cf.get_value(sec, act + "_joy", bindings[p][act].joy))
 		device[p] = int(cf.get_value(sec, "device", DEVICE_AUTO))
+	touch_scale = clampf(float(cf.get_value("touch", "scale", 1.0)), 0.7, 1.2)
+	touch_opacity = clampf(float(cf.get_value("touch", "opacity", 0.75)), 0.25, 1.0)
 
 
 # ---------------------------------------------------------------- nombres para la interfaz
