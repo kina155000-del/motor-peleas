@@ -1,0 +1,38 @@
+{
+  "id": "mina",
+  "name": "Mina",
+  "kind": "spawn",
+  "color": "#ff7a3d",
+  "startup": 10,
+  "active": 2,
+  "recovery": 16,
+  "cooldown": 80,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 85
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -11
+  },
+  "hitstun": 32,
+  "hitstop": 8,
+  "effects": [
+    {
+      "type": "burn",
+      "duration": 90,
+      "strength": 2
+    }
+  ],
+  "spawn": {
+    "entity": "trap",
+    "x": 170,
+    "w": 70,
+    "h": 16,
+    "duration": 600,
+    "arm": 25,
+    "max_alive": 2
+  }
+}

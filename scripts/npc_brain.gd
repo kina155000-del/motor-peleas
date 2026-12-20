@@ -70,6 +70,9 @@ func _choose(me: Fighter, dist: float) -> void:
 		if a.kind == "projectile":
 			if dist > 220.0:
 				ready.append(slot)
+		elif a.kind == "spawn":
+			if dist > 90.0 and dist < 700.0 and me.fight != null and me.fight.alive_count(me, a.id) < a.spawn.max_alive:
+				ready.append(slot)
 		elif dist <= me.reach(slot) + 25.0:
 			ready.append(slot)
 	if ready.size() > 0 and rng.randf() < 0.65:

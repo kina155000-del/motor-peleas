@@ -1,0 +1,20 @@
+{
+  "id": "muro_chatarra",
+  "name": "Muro de chatarra",
+  "kind": "spawn",
+  "color": "#9aa5b1",
+  "startup": 12,
+  "active": 2,
+  "recovery": 20,
+  "cooldown": 200,
+  "damage": [],
+  "spawn": {
+    "entity": "barrier",
+    "x": 130,
+    "w": 40,
+    "h": 130,
+    "hp": 260,
+    "duration": 360,
+    "max_alive": 1
+  }
+}

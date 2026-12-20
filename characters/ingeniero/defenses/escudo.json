@@ -1,0 +1,12 @@
+{
+  "id": "placa_blindada",
+  "name": "Placa blindada",
+  "mitigation": 0.65,
+  "mitigation_by": {
+    "physical": 0.8
+  },
+  "parry_window": 6,
+  "meter": 110,
+  "regen": 0.4,
+  "color": "#ffe29a"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "torreta",
+  "name": "Torreta",
+  "kind": "spawn",
+  "color": "#ffc857",
+  "startup": 14,
+  "active": 2,
+  "recovery": 22,
+  "cooldown": 150,
+  "gain": 6,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 26
+    }
+  ],
+  "knockback": {
+    "x": 2,
+    "y": -1
+  },
+  "hitstun": 10,
+  "hitstop": 3,
+  "spawn": {
+    "entity": "turret",
+    "x": 90,
+    "w": 46,
+    "h": 70,
+    "hp": 120,
+    "duration": 420,
+    "interval": 50,
+    "arm": 20,
+    "range": 650,
+    "max_alive": 1,
+    "projectile": {
+      "speed": 9,
+      "lifetime": 80,
+      "w": 20,
+      "h": 10,
+      "vy": 0
+    }
+  }
+}

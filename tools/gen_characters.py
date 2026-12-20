@@ -108,6 +108,57 @@ CHARACTERS = {
                 "parry_window": 8, "meter": 120, "regen": 0.35, "color": "#ffd9c9"},
         },
     },
+    "ingeniero": {
+        "manifest": {"id": "ingeniero", "name": "Ingeniero", "version": "1.0.0", "api_version": 1,
+                     "author": "Motor de Peleas", "permissions": []},
+        "character": {
+            "name": "Ingeniero",
+            "description": "Controla el campo con artefactos: torreta, mina, muro de chatarra y un dron de combate. Frágil de cerca.",
+            "color": "#ffc857",
+            "stats": {"health": 950, "speed": 5.2, "jump": 15, "energy_max": 100, "width": 58, "height": 122},
+            "resistances": {"physical": 0.1, "electric": -0.15},
+            "portrait": "assets/portraits/profile.png",
+            "slots": {"ataque_1": "attacks/ataque_1.json", "ataque_2": "attacks/ataque_2.json",
+                      "ataque_3": "attacks/ataque_3.json", "ulti": "attacks/ulti.json",
+                      "escudo": "defenses/escudo.json"},
+        },
+        "files": {
+            "attacks/ataque_1.json": {
+                "id": "torreta", "name": "Torreta", "kind": "spawn", "color": "#ffc857",
+                "startup": 14, "active": 2, "recovery": 22, "cooldown": 150, "gain": 6,
+                "damage": [{"type": "pierce", "amount": 26}],
+                "knockback": {"x": 2, "y": -1}, "hitstun": 10, "hitstop": 3,
+                "spawn": {"entity": "turret", "x": 90, "w": 46, "h": 70, "hp": 120, "duration": 420,
+                          "interval": 50, "arm": 20, "range": 650, "max_alive": 1,
+                          "projectile": {"speed": 9, "lifetime": 80, "w": 20, "h": 10, "vy": 0}}},
+            "attacks/ataque_2.json": {
+                "id": "mina", "name": "Mina", "kind": "spawn", "color": "#ff7a3d",
+                "startup": 10, "active": 2, "recovery": 16, "cooldown": 80,
+                "damage": [{"type": "fire", "amount": 85}],
+                "knockback": {"x": 4, "y": -11}, "hitstun": 32, "hitstop": 8,
+                "effects": [{"type": "burn", "duration": 90, "strength": 2}],
+                "spawn": {"entity": "trap", "x": 170, "w": 70, "h": 16, "duration": 600,
+                          "arm": 25, "max_alive": 2}},
+            "attacks/ataque_3.json": {
+                "id": "muro_chatarra", "name": "Muro de chatarra", "kind": "spawn", "color": "#9aa5b1",
+                "startup": 12, "active": 2, "recovery": 20, "cooldown": 200,
+                "damage": [],
+                "spawn": {"entity": "barrier", "x": 130, "w": 40, "h": 130, "hp": 260,
+                          "duration": 360, "max_alive": 1}},
+            "attacks/ulti.json": {
+                "id": "dron_combate", "name": "Dron de combate", "kind": "spawn", "color": "#7fd6ff",
+                "cost": 100, "startup": 22, "active": 2, "recovery": 30, "hitstop": 6,
+                "damage": [{"type": "electric", "amount": 38}],
+                "knockback": {"x": 3, "y": -4}, "hitstun": 18,
+                "effects": [{"type": "slow", "duration": 40, "strength": 0.2}],
+                "spawn": {"entity": "summon", "x": 80, "w": 44, "h": 60, "hp": 200, "duration": 480,
+                          "interval": 30, "speed": 4.2, "max_alive": 1}},
+            "defenses/escudo.json": {
+                "id": "placa_blindada", "name": "Placa blindada", "mitigation": 0.65,
+                "mitigation_by": {"physical": 0.8},
+                "parry_window": 6, "meter": 110, "regen": 0.4, "color": "#ffe29a"},
+        },
+    },
 }
 
 # Ejemplo de mod: se empaqueta como samples/sombra.cha para probar la importación.

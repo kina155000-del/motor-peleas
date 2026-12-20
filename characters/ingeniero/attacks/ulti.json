@@ -1,0 +1,40 @@
+{
+  "id": "dron_combate",
+  "name": "Dron de combate",
+  "kind": "spawn",
+  "color": "#7fd6ff",
+  "cost": 100,
+  "startup": 22,
+  "active": 2,
+  "recovery": 30,
+  "hitstop": 6,
+  "damage": [
+    {
+      "type": "electric",
+      "amount": 38
+    }
+  ],
+  "knockback": {
+    "x": 3,
+    "y": -4
+  },
+  "hitstun": 18,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 40,
+      "strength": 0.2
+    }
+  ],
+  "spawn": {
+    "entity": "summon",
+    "x": 80,
+    "w": 44,
+    "h": 60,
+    "hp": 200,
+    "duration": 480,
+    "interval": 30,
+    "speed": 4.2,
+    "max_alive": 1
+  }
+}

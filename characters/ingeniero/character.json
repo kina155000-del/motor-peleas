@@ -1,0 +1,25 @@
+{
+  "name": "Ingeniero",
+  "description": "Controla el campo con artefactos: torreta, mina, muro de chatarra y un dron de combate. Frágil de cerca.",
+  "color": "#ffc857",
+  "stats": {
+    "health": 950,
+    "speed": 5.2,
+    "jump": 15,
+    "energy_max": 100,
+    "width": 58,
+    "height": 122
+  },
+  "resistances": {
+    "physical": 0.1,
+    "electric": -0.15
+  },
+  "portrait": "assets/portraits/profile.png",
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  }
+}

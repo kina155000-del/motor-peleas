@@ -35,6 +35,8 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 - Guardia con **parry** (ventana inicial), medidor de guardia y *guard break*.
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
+- **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
+  Límites: `max_alive` por habilidad, 8 por luchador y 16 en total.
 - NPC con IA básica, rondas al mejor de 3, pantalla de selección para dos jugadores independientes.
 - **Controles táctiles** (se activan solos en pantallas táctiles): joystick flotante a la izquierda (deslizar arriba = salto),
   botones A1 · A2 · A3 · SALTO · ESCUDO · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
@@ -65,6 +67,22 @@ retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta
 (vida 200–5000, daño ≤ 400 por golpe / 900 la ulti, frames acotados, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
 
+### Habilidades que crean entidades (`"kind": "spawn"`)
+
+La ranura sigue siendo la misma (`ataque_1`…`ulti`); lo que cambia es lo que hace la habilidad. Ejemplo: `characters/ingeniero/`.
+
+| `entity` | Comportamiento | Campos de `spawn` que usa |
+|---|---|---|
+| `turret` | Dispara al rival dentro de su alcance. Tiene vida. | `projectile` (obligatorio), `interval`, `range`, `hp`, `arm` |
+| `barrier` | Bloquea el paso del rival (se salta por encima) y absorbe proyectiles. Tiene vida; los golpes cuerpo a cuerpo la dañan. `damage` puede ir vacío. | `hp`, `w`, `h` |
+| `trap` | Se arma tras `arm` frames y golpea una sola vez al rival que la pisa. | `arm`, `w`, `h` |
+| `zone` | Área persistente que golpea cada `interval` frames mientras el rival está dentro. | `interval`, `arm`, `w`, `h` |
+| `summon` | Camina hacia el rival y lo golpea cada `interval` frames. Tiene vida. | `speed`, `interval`, `hp` |
+
+Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w`, `h`, `max_alive` (1–4), `color`.
+El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque (`damage`, `knockback`, `hitstun`, `effects`).
+Las entidades que golpean repetidamente (`zone`, `turret`, `summon`) no pueden pasar de 150 de daño por golpe.
+
 ## Estructura del código
 
 ```
@@ -77,5 +95,6 @@ tests/smoke.gd          prueba de humo (CI)
 
 ## Pendiente (siguientes etapas del diseño)
 
-Mover botones táctiles de sitio, entidades dinámicas (clones, torretas, trampas, barreras, zonas), API de scripts con
-sandbox para mods, tipos de daño registrables por mods, sprites y animaciones por hojas, audio, multijugador online.
+Mover botones táctiles de sitio, entidades que se puedan controlar por órdenes o que dañen al propio equipo (2 contra 1),
+API de scripts con sandbox para mods, tipos de daño registrables por mods, sprites y animaciones por hojas, audio,
+multijugador online.

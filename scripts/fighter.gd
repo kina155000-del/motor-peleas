@@ -106,6 +106,8 @@ func reach(slot: String) -> float:
 	var a = data.slots[slot]
 	if a.kind == "projectile":
 		return 700.0
+	if a.kind == "spawn":
+		return float(a.spawn.x) + 250.0
 	return a.hitbox.position.x + a.hitbox.size.x
 
 
@@ -224,8 +226,11 @@ func start_attack(slot: String) -> void:
 func _tick_attack() -> void:
 	var a = attack
 	atk_frame += 1
-	if atk_frame == a.startup + 1 and a.kind == "projectile":
-		fight.spawn_projectile(self, a)
+	if atk_frame == a.startup + 1:
+		if a.kind == "projectile":
+			fight.spawn_projectile(self, a)
+		elif a.kind == "spawn":
+			fight.spawn_entity(self, a)
 	if atk_frame > a.startup and atk_frame <= a.startup + a.active and a.lunge != 0.0:
 		vel.x = facing * a.lunge
 	elif grounded():
@@ -382,7 +387,8 @@ func _draw() -> void:
 			arm_col = attack.color.lerp(col, 0.4) if attack.color != Color.WHITE else arm_col
 		else:
 			arm_len = w * 0.8
-			draw_circle(Vector2(w * 0.5 + arm_len, arm_y), 10 + (anim_t % 6), Color(attack.projectile.color, 0.6))
+			var glow: Color = attack.projectile.color if attack.kind == "projectile" else attack.color
+			draw_circle(Vector2(w * 0.5 + arm_len, arm_y), 10 + (anim_t % 6), Color(glow, 0.6))
 	draw_rect(Rect2(w * 0.1, arm_y - 7, arm_len, 14), arm_col)
 
 	# guardia

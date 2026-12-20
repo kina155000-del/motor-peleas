@@ -9,6 +9,8 @@ const MAX_CHA_BYTES := 20 * 1024 * 1024
 const MAX_ENTRIES := 400
 const MAX_JSON_BYTES := 512 * 1024
 const MAX_IMAGE_BYTES := 8 * 1024 * 1024
+const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon"]
+const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
 const BUILTIN_DIR := "res://characters"
 const USER_DIR := "user://characters"
 
@@ -336,9 +338,11 @@ func _norm_effects(list, label: String, errors: Array) -> Array:
 func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 	var label := slot
 	var kind := str(a.get("kind", "melee"))
-	if kind != "melee" and kind != "projectile":
-		errors.append("%s: 'kind' debe ser melee o projectile" % label)
+	if kind != "melee" and kind != "projectile" and kind != "spawn":
+		errors.append("%s: 'kind' debe ser melee, projectile o spawn" % label)
 		kind = "melee"
+	var sp = a.get("spawn", null)
+	var no_damage_ok: bool = kind == "spawn" and typeof(sp) == TYPE_DICTIONARY and str(sp.get("entity", "")) == "barrier"
 	var max_dmg := 900.0 if slot == "ulti" else 400.0
 	var dmg: Array = []
 	var raw = a.get("damage", [])
@@ -349,7 +353,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 			errors.append("%s: entrada de daño inválida" % label)
 			continue
 		dmg.append({"type": str(e.type), "amount": _num(e, "amount", 0.0, max_dmg, 0.0, label + " daño", errors)})
-	if dmg.is_empty():
+	if dmg.is_empty() and not no_damage_ok:
 		errors.append("%s: debe declarar al menos un daño" % label)
 
 	var out := {
@@ -372,6 +376,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"knockback": Vector2(4, -3),
 		"hitbox": Rect2(20, -100, 80, 50),
 		"projectile": {},
+		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
 	var kb = a.get("knockback", {})
@@ -387,22 +392,69 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 				_num(hb, "y", -400.0, 50.0, -100.0, label + " hitbox", errors),
 				_num(hb, "w", 4.0, 400.0, 80.0, label + " hitbox", errors),
 				_num(hb, "h", 4.0, 400.0, 50.0, label + " hitbox", errors))
-	else:
+	elif kind == "projectile":
 		var pj = a.get("projectile", null)
 		if typeof(pj) != TYPE_DICTIONARY:
 			errors.append("%s: falta 'projectile'" % label)
 		else:
-			out.projectile = {
-				"speed": _num(pj, "speed", 1.0, 30.0, 10.0, label + " proyectil", errors),
-				"lifetime": int(_num(pj, "lifetime", 1, 300, 80, label + " proyectil", errors)),
-				"w": _num(pj, "w", 4.0, 240.0, 30.0, label + " proyectil", errors),
-				"h": _num(pj, "h", 4.0, 240.0, 30.0, label + " proyectil", errors),
-				"spawn_x": _num(pj, "spawn_x", -100.0, 200.0, 50.0, label + " proyectil", errors),
-				"spawn_y": _num(pj, "spawn_y", -250.0, 0.0, -80.0, label + " proyectil", errors),
-				"vy": _num(pj, "vy", -10.0, 10.0, 0.0, label + " proyectil", errors),
-				"pierce": bool(pj.get("pierce", false)),
-				"color": _color(pj.get("color", ""), out.color),
-			}
+			out.projectile = _norm_projectile(pj, out.color, label, errors)
+	else:
+		if typeof(sp) != TYPE_DICTIONARY:
+			errors.append("%s: falta 'spawn'" % label)
+		else:
+			out.spawn = _norm_spawn(sp, out, label, errors)
+	return out
+
+
+func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Array) -> Dictionary:
+	return {
+		"speed": _num(pj, "speed", 1.0, 30.0, 10.0, label + " proyectil", errors),
+		"lifetime": int(_num(pj, "lifetime", 1, 300, 80, label + " proyectil", errors)),
+		"w": _num(pj, "w", 4.0, 240.0, 30.0, label + " proyectil", errors),
+		"h": _num(pj, "h", 4.0, 240.0, 30.0, label + " proyectil", errors),
+		"spawn_x": _num(pj, "spawn_x", -100.0, 200.0, 50.0, label + " proyectil", errors),
+		"spawn_y": _num(pj, "spawn_y", -250.0, 0.0, -80.0, label + " proyectil", errors),
+		"vy": _num(pj, "vy", -10.0, 10.0, 0.0, label + " proyectil", errors),
+		"pierce": bool(pj.get("pierce", false)),
+		"color": _color(pj.get("color", ""), fallback),
+	}
+
+
+## Entidades dinámicas (torreta, muro, trampa, zona, invocación). Todos los
+## valores están acotados para que un mod no pueda saturar la partida.
+func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) -> Dictionary:
+	var lb := label + " spawn"
+	var ent := str(sp.get("entity", ""))
+	if not ENTITY_TYPES.has(ent):
+		errors.append("%s: 'entity' debe ser turret, barrier, trap, zone o summon" % lb)
+		ent = "zone"
+	var out := {
+		"entity": ent,
+		"duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
+		"x": _num(sp, "x", -100.0, 600.0, 120.0, lb, errors),
+		"w": _num(sp, "w", 10.0, 400.0, 60.0, lb, errors),
+		"h": _num(sp, "h", 6.0, 300.0, 80.0, lb, errors),
+		"hp": _num(sp, "hp", 1.0, 2000.0, 150.0, lb, errors),
+		"interval": int(_num(sp, "interval", 5, 180, 40, lb, errors)),
+		"arm": int(_num(sp, "arm", 0, 300, 20, lb, errors)),
+		"range": _num(sp, "range", 100.0, 900.0, 500.0, lb, errors),
+		"speed": _num(sp, "speed", 0.5, 12.0, 3.0, lb, errors),
+		"max_alive": int(_num(sp, "max_alive", 1, 4, 1, lb, errors)),
+		"projectile": {},
+		"color": _color(sp.get("color", ""), atk.color),
+	}
+	if ent == "turret":
+		var pj = sp.get("projectile", null)
+		if typeof(pj) != TYPE_DICTIONARY:
+			errors.append("%s: la torreta necesita 'projectile'" % lb)
+		else:
+			out.projectile = _norm_projectile(pj, out.color, lb, errors)
+			out.projectile.pierce = false
+	if ent == "zone" or ent == "turret" or ent == "summon":
+		for e in atk.damage:
+			if e.amount > MAX_REPEAT_HIT:
+				errors.append("%s: el daño por golpe de una entidad repetitiva no puede pasar de %d" % [lb, int(MAX_REPEAT_HIT)])
+				break
 	return out
 
 

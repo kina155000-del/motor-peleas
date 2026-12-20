@@ -13,6 +13,8 @@ func _draw() -> void:
 	if fight == null:
 		return
 	var font := ThemeDB.fallback_font
+	for e in fight.entities:
+		_draw_entity(e)
 	for p in fight.projectiles:
 		var c: Color = p.color
 		var r := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
@@ -33,8 +35,60 @@ func _draw() -> void:
 	if fight.debug:
 		for f in [fight.f1, fight.f2]:
 			draw_rect(f.hurtbox(), Color(0.2, 1, 0.4), false, 2.0)
-			if f.is_active():
+			if f.is_active() and f.attack.kind == "melee":
 				draw_rect(Combat.world_hitbox(f.pos, f.facing, f.attack.hitbox), Color(1, 0.2, 0.2), false, 3.0)
 		for p in fight.projectiles:
 			draw_rect(Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h), Color(1, 0.2, 0.2), false, 2.0)
+		for e in fight.entities:
+			draw_rect(fight.entity_rect(e), Color(1, 0.8, 0.1), false, 2.0)
 		draw_string(font, Vector2(20, 700), "FPS %d  |  ticks 60 Hz fijos  |  F3 / Select: ocultar" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+
+
+func _hp_bar(e: Dictionary) -> void:
+	var ratio := clampf(e.hp / float(e.spec.hp), 0.0, 1.0)
+	var w := maxf(36.0, e.w)
+	var top: float = e.pos.y - e.h - 12.0
+	draw_rect(Rect2(e.pos.x - w * 0.5, top, w, 5), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(e.pos.x - w * 0.5, top, w * ratio, 5), Color("#7bd957").lerp(Color("#ff5a5a"), 1.0 - ratio))
+
+
+func _draw_entity(e: Dictionary) -> void:
+	var c: Color = e.color
+	if e.flash > 0:
+		c = c.lerp(Color.WHITE, 0.7)
+	# parpadeo durante el último segundo de vida
+	var fade := 1.0
+	if e.life < 60 and (e.life / 4) % 2 == 0:
+		fade = 0.45
+	var r: Rect2 = fight.entity_rect(e)
+	var pulse := 0.5 + 0.5 * sin(e.t * 0.2)
+	match e.kind:
+		"barrier":
+			draw_rect(r, Color(c, 0.35 * fade))
+			draw_rect(r, Color(c, 0.95 * fade), false, 3.0)
+			draw_line(r.position, r.end, Color(c, 0.4 * fade), 2.0)
+			_hp_bar(e)
+		"trap":
+			var armed: bool = e.t >= e.spec.arm
+			var plate := Rect2(r.position.x, e.pos.y - 8.0, r.size.x, 8.0)
+			draw_rect(plate, Color(c, (0.9 if armed else 0.35) * fade))
+			if armed:
+				draw_circle(Vector2(e.pos.x, e.pos.y - 12.0), 4.0 + 3.0 * pulse, Color(c, 0.8 * fade))
+		"zone":
+			draw_rect(r, Color(c, (0.14 + 0.12 * pulse) * fade))
+			draw_rect(r, Color(c, 0.8 * fade), false, 2.0)
+			for i in range(3):
+				var yy: float = r.end.y - fmod(e.t * 1.5 + i * r.size.y / 3.0, r.size.y)
+				draw_line(Vector2(r.position.x + 6.0, yy), Vector2(r.end.x - 6.0, yy), Color(c, 0.35 * fade), 2.0)
+		"turret":
+			draw_rect(Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h * 0.45, e.w, e.h * 0.45), Color(c.darkened(0.35), fade))
+			var head := Vector2(e.pos.x, e.pos.y - e.h * 0.7)
+			draw_circle(head, e.w * 0.36, Color(c, fade))
+			draw_line(head, head + Vector2(e.dir * e.w * 0.8, 0), Color(c.lightened(0.3), fade), 7.0)
+			_hp_bar(e)
+		"summon":
+			var bob := sin(e.t * 0.4) * 2.0
+			draw_rect(Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h * 0.8 + bob, e.w, e.h * 0.8), Color(c.darkened(0.2), fade))
+			draw_circle(Vector2(e.pos.x, e.pos.y - e.h * 0.9 + bob), e.w * 0.3, Color(c.lightened(0.2), fade))
+			draw_rect(Rect2(e.pos.x + e.dir * e.w * 0.1, e.pos.y - e.h * 0.95 + bob, e.dir * e.w * 0.3, 4), Color.BLACK)
+			_hp_bar(e)

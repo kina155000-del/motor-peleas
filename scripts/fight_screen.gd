@@ -3,10 +3,14 @@ extends Node2D
 
 const ROUND_FRAMES := 99 * 60
 const WINS_NEEDED := 2
+const MAX_ENTITIES := 16        # límite global (rendimiento y seguridad frente a mods)
+const MAX_PER_OWNER := 8
 
 var f1: Fighter
 var f2: Fighter
 var projectiles: Array = []
+var entities: Array = []      # torretas, muros, trampas, zonas e invocaciones
+var _entity_seq := 0
 var sparks: Array = []
 var hitstop := 0
 var round_no := 1
@@ -70,6 +74,7 @@ func _start_round() -> void:
 	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
 	projectiles.clear()
+	entities.clear()
 	sparks.clear()
 	hitstop = 0
 	timer_frames = ROUND_FRAMES
@@ -133,6 +138,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if h2 != null:
 		_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_projectiles()
+	_tick_entities()
 	if f1.health <= 0.0 or f2.health <= 0.0 or timer_frames <= 0:
 		_end_round()
 
@@ -275,6 +281,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		"color": p.color,
 		"pierce": p.pierce,
 		"hit": false,
+		"ents": {},
 	})
 
 
@@ -285,6 +292,8 @@ func _tick_projectiles() -> void:
 		p.life -= 1
 		var alive: bool = p.life > 0 and p.pos.x > -150.0 and p.pos.x < 1430.0
 		var def: Fighter = p.owner.opp
+		if alive and phase == "fight":
+			alive = not _projectile_vs_entities(p)
 		if alive and not p.hit and phase == "fight":
 			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 			if box.intersects(def.hurtbox()):
@@ -297,6 +306,233 @@ func _tick_projectiles() -> void:
 		if alive:
 			keep.append(p)
 	projectiles = keep
+
+
+# ================================================================ entidades dinámicas
+## Cada entidad es un diccionario: owner, atk, kind, spec, pos (centro inferior), w, h,
+## life (frames), hp, t, cd, dir, melee_cd. Se simulan en el mismo tick fijo que todo lo demás.
+
+func alive_count(who: Fighter, atk_id: String) -> int:
+	var n := 0
+	for e in entities:
+		if e.owner == who and e.atk_id == atk_id:
+			n += 1
+	return n
+
+
+func spawn_entity(who: Fighter, atk: Dictionary) -> void:
+	var sp: Dictionary = atk.spawn
+	# Límite por habilidad: la más antigua desaparece al superar max_alive.
+	var mine: Array = []
+	var owned := 0
+	for e in entities:
+		if e.owner == who:
+			owned += 1
+			if e.atk_id == atk.id:
+				mine.append(e)
+	while mine.size() >= sp.max_alive:
+		entities.erase(mine[0])
+		mine.remove_at(0)
+		owned -= 1
+	while (owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES) and not entities.is_empty():
+		var victim = null
+		if owned >= MAX_PER_OWNER:
+			for e in entities:
+				if e.owner == who:
+					victim = e
+					break
+		if victim == null:
+			victim = entities[0]
+		if victim.owner == who:
+			owned -= 1
+		entities.erase(victim)
+	_entity_seq += 1
+	var x := clampf(who.pos.x + who.facing * sp.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var kind: String = sp.entity
+	entities.append({
+		"seq": _entity_seq,
+		"owner": who,
+		"atk": atk,
+		"atk_id": atk.id,
+		"kind": kind,
+		"spec": sp,
+		"pos": Vector2(x, Game.GROUND_Y),
+		"w": sp.w,
+		"h": sp.h,
+		"life": sp.duration,
+		"hp": sp.hp,
+		"t": 0,
+		"cd": sp.interval if kind == "turret" else 0,
+		"dir": who.facing,
+		"melee_cd": 0,
+		"flash": 0,
+		"color": sp.color,
+	})
+	add_spark(Vector2(x, Game.GROUND_Y - 10.0), sp.color, 0.7, "")
+
+
+func entity_rect(e: Dictionary) -> Rect2:
+	return Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h, e.w, e.h)
+
+
+func _targetable(e: Dictionary) -> bool:
+	return e.kind == "barrier" or e.kind == "turret" or e.kind == "summon"
+
+
+func _damage_sum(atk: Dictionary) -> float:
+	var total := 0.0
+	for d in atk.damage:
+		total += d.amount
+	return total
+
+
+func _damage_entity(e: Dictionary, amount: float) -> void:
+	e.hp -= amount
+	e.flash = 4
+	add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.6), Color("#cccccc"), 0.5, "%d" % int(round(amount)))
+
+
+## Un proyectil rival choca con muros, torretas e invocaciones. Devuelve true si el proyectil se consume.
+func _projectile_vs_entities(p: Dictionary) -> bool:
+	var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
+	for e in entities:
+		if e.owner == p.owner or not _targetable(e) or e.hp <= 0.0:
+			continue
+		if p.ents.has(e.seq):
+			continue
+		if box.intersects(entity_rect(e)):
+			p.ents[e.seq] = true
+			_damage_entity(e, _damage_sum(p.atk))
+			if not p.pierce:
+				return true
+	return false
+
+
+func _tick_entities() -> void:
+	var keep: Array = []
+	for e in entities:
+		e.t += 1
+		e.life -= 1
+		if e.flash > 0:
+			e.flash -= 1
+		if e.melee_cd > 0:
+			e.melee_cd -= 1
+		var def: Fighter = e.owner.opp
+		var alive: bool = e.life > 0 and e.hp > 0.0
+		if alive:
+			match e.kind:
+				"barrier":
+					_tick_barrier(e, def)
+				"trap":
+					alive = _tick_trap(e, def)
+				"zone":
+					_tick_zone(e, def)
+				"turret":
+					_tick_turret(e, def)
+				"summon":
+					_tick_summon(e, def)
+		if alive and _targetable(e):
+			_melee_vs_entity(e, def)
+			alive = e.hp > 0.0
+		if alive:
+			keep.append(e)
+		else:
+			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
+	entities = keep
+
+
+func _dir_to(e: Dictionary, def: Fighter) -> int:
+	return 1 if def.pos.x >= e.pos.x else -1
+
+
+func _tick_barrier(e: Dictionary, def: Fighter) -> void:
+	# Solo bloquea al rival; el dueño la atraviesa. Se puede saltar por encima.
+	if def.state == Fighter.S.KO:
+		return
+	var box := entity_rect(e)
+	if not box.intersects(def.hurtbox()) or def.pos.y <= box.position.y + 6.0:
+		return
+	var side := float(_dir_to(e, def))
+	var gap: float = e.w * 0.5 + def.data.w * 0.5
+	var target: float = e.pos.x + side * gap
+	if target < Game.STAGE_LEFT or target > Game.STAGE_RIGHT:
+		target = e.pos.x - side * gap      # contra la pared: empuja al otro lado
+	def.pos.x = clampf(target, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	if def.vel.x * side < 0.0:
+		def.vel.x = 0.0
+	def.sync_node()
+
+
+## Devuelve false cuando la trampa se consume.
+func _tick_trap(e: Dictionary, def: Fighter) -> bool:
+	if e.t < e.spec.arm or def.state == Fighter.S.KO or def.invuln > 0:
+		return true
+	if entity_rect(e).intersects(def.hurtbox()):
+		var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
+		if r != "skip":
+			return false
+	return true
+
+
+func _tick_zone(e: Dictionary, def: Fighter) -> void:
+	e.cd -= 1
+	if e.t < e.spec.arm or e.cd > 0 or def.state == Fighter.S.KO:
+		return
+	if entity_rect(e).intersects(def.hurtbox()):
+		var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
+		if r != "skip":
+			e.cd = e.spec.interval
+
+
+func _tick_turret(e: Dictionary, def: Fighter) -> void:
+	e.cd -= 1
+	e.dir = _dir_to(e, def)
+	if e.cd > 0 or def.state == Fighter.S.KO or e.t < e.spec.arm:
+		return
+	if absf(def.pos.x - e.pos.x) > e.spec.range:
+		return
+	var p: Dictionary = e.spec.projectile
+	projectiles.append({
+		"owner": e.owner,
+		"atk": e.atk,
+		"pos": Vector2(e.pos.x + e.dir * e.w * 0.5, e.pos.y - e.h * 0.7),
+		"vel": Vector2(e.dir * p.speed, p.vy),
+		"life": p.lifetime,
+		"w": p.w,
+		"h": p.h,
+		"dir": e.dir,
+		"color": p.color,
+		"pierce": false,
+		"hit": false,
+		"ents": {},
+	})
+	e.cd = e.spec.interval
+
+
+func _tick_summon(e: Dictionary, def: Fighter) -> void:
+	e.cd -= 1
+	e.dir = _dir_to(e, def)
+	if def.state == Fighter.S.KO:
+		return
+	var reach_x: float = e.w * 0.5 + def.data.w * 0.5 - 6.0
+	if absf(def.pos.x - e.pos.x) > reach_x:
+		e.pos.x = clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	if e.cd > 0:
+		return
+	if entity_rect(e).grow(14.0).intersects(def.hurtbox()):
+		var r := _apply_hit(e.owner, def, e.atk, e.dir, false)
+		if r != "skip":
+			e.cd = e.spec.interval
+
+
+## Los ataques cuerpo a cuerpo del rival dañan muros, torretas e invocaciones.
+func _melee_vs_entity(e: Dictionary, def: Fighter) -> void:
+	if e.melee_cd > 0 or not def.is_active() or def.attack.kind != "melee":
+		return
+	var box := Combat.world_hitbox(def.pos, def.facing, def.attack.hitbox)
+	if box.intersects(entity_rect(e)):
+		_damage_entity(e, _damage_sum(def.attack))
+		e.melee_cd = 12
 
 
 func add_spark(pos: Vector2, color: Color, rad: float, text: String = "") -> void:
