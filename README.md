@@ -36,6 +36,9 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - NPC con IA básica, rondas al mejor de 3, pantalla de selección para dos jugadores independientes.
+- **Controles táctiles** (se activan solos en pantallas táctiles): joystick flotante a la izquierda (deslizar arriba = salto),
+  botones A1 · A2 · A3 · SALTO · ESCUDO · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
+  Usan las mismas acciones lógicas que teclado y mando. Controlan al jugador 1; el jugador 2 usa mando o teclado.
 
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.
@@ -74,5 +77,5 @@ tests/smoke.gd          prueba de humo (CI)
 
 ## Pendiente (siguientes etapas del diseño)
 
-Controles táctiles, entidades dinámicas (clones, torretas, trampas, barreras, zonas), API de scripts con
+Mover botones táctiles de sitio, entidades dinámicas (clones, torretas, trampas, barreras, zonas), API de scripts con
 sandbox para mods, tipos de daño registrables por mods, sprites y animaciones por hojas, audio, multijugador online.
