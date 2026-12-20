@@ -9,6 +9,8 @@ const MAX_CHA_BYTES := 20 * 1024 * 1024
 const MAX_ENTRIES := 400
 const MAX_JSON_BYTES := 512 * 1024
 const MAX_IMAGE_BYTES := 8 * 1024 * 1024
+## Techo técnico solo para evitar desbordes numéricos; en la práctica no hay límite.
+const FREE := 1.0e9
 const BUILTIN_DIR := "res://characters"
 const USER_DIR := "user://characters"
 
@@ -268,11 +270,11 @@ func _build(pack, source: String) -> Dictionary:
 		"version": str(man.version).substr(0, 16),
 		"color": _color(cj.get("color", ""), Color("#5aa9ff")),
 		"health": _num(stats, "health", 200.0, 5000.0, 1000.0, "stats", errors),
-		"speed": _num(stats, "speed", 1.0, 12.0, 5.0, "stats", errors),
-		"jump": _num(stats, "jump", 8.0, 22.0, 15.0, "stats", errors),
-		"energy_max": _num(stats, "energy_max", 50.0, 300.0, 100.0, "stats", errors),
-		"w": _num(stats, "width", 30.0, 140.0, 58.0, "stats", errors),
-		"h": _num(stats, "height", 70.0, 220.0, 120.0, "stats", errors),
+		"speed": _num(stats, "speed", 0.0, FREE, 5.0, "stats", errors),
+		"jump": _num(stats, "jump", 0.0, FREE, 15.0, "stats", errors),
+		"energy_max": _num(stats, "energy_max", 1.0, FREE, 100.0, "stats", errors),
+		"w": _num(stats, "width", 1.0, FREE, 58.0, "stats", errors),
+		"h": _num(stats, "height", 1.0, FREE, 120.0, "stats", errors),
 		"resist": {},
 		"immune": [],
 		"slots": {},
@@ -282,7 +284,7 @@ func _build(pack, source: String) -> Dictionary:
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
 		for k in res.keys():
-			ch.resist[str(k)] = clampf(float(res[k]), -1.0, 0.9)
+			ch.resist[str(k)] = clampf(float(res[k]), -FREE, 1.0)
 	var imm = cj.get("immunities", [])
 	if typeof(imm) == TYPE_ARRAY:
 		for k in imm:
@@ -327,8 +329,8 @@ func _norm_effects(list, label: String, errors: Array) -> Array:
 			continue
 		out.append({
 			"type": str(e.type),
-			"duration": int(_num(e, "duration", 1, 900, 60, label + " efecto", errors)),
-			"strength": _num(e, "strength", 0.0, 50.0, 1.0, label + " efecto", errors),
+			"duration": int(_num(e, "duration", 1, FREE, 60, label + " efecto", errors)),
+			"strength": _num(e, "strength", 0.0, FREE, 1.0, label + " efecto", errors),
 		})
 	return out
 
@@ -339,7 +341,6 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 	if kind != "melee" and kind != "projectile":
 		errors.append("%s: 'kind' debe ser melee o projectile" % label)
 		kind = "melee"
-	var max_dmg := 900.0 if slot == "ulti" else 400.0
 	var dmg: Array = []
 	var raw = a.get("damage", [])
 	if typeof(raw) != TYPE_ARRAY:
@@ -348,7 +349,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		if typeof(e) != TYPE_DICTIONARY or not e.has("type"):
 			errors.append("%s: entrada de daño inválida" % label)
 			continue
-		dmg.append({"type": str(e.type), "amount": _num(e, "amount", 0.0, max_dmg, 0.0, label + " daño", errors)})
+		dmg.append({"type": str(e.type), "amount": _num(e, "amount", 0.0, FREE, 0.0, label + " daño", errors)})
 	if dmg.is_empty():
 		errors.append("%s: debe declarar al menos un daño" % label)
 
@@ -356,18 +357,18 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"id": str(a.get("id", slot)),
 		"name": str(a.get("name", slot)).substr(0, 32),
 		"kind": kind,
-		"startup": int(_num(a, "startup", 1, 120, 8, label, errors)),
-		"active": int(_num(a, "active", 1, 60, 3, label, errors)),
-		"recovery": int(_num(a, "recovery", 1, 180, 12, label, errors)),
-		"cooldown": int(_num(a, "cooldown", 0, 1800, 0, label, errors)),
-		"cost": _num(a, "cost", 0.0, 300.0, 0.0, label, errors),
-		"gain": _num(a, "gain", 0.0, 100.0, 7.0, label, errors),
+		"startup": int(_num(a, "startup", 1, FREE, 8, label, errors)),
+		"active": int(_num(a, "active", 1, FREE, 3, label, errors)),
+		"recovery": int(_num(a, "recovery", 1, FREE, 12, label, errors)),
+		"cooldown": int(_num(a, "cooldown", 0, FREE, 0, label, errors)),
+		"cost": _num(a, "cost", 0.0, FREE, 0.0, label, errors),
+		"gain": _num(a, "gain", 0.0, FREE, 7.0, label, errors),
 		"damage": dmg,
-		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
-		"hitstop": int(_num(a, "hitstop", 0, 30, 6, label, errors)),
-		"lunge": _num(a, "lunge", -20.0, 20.0, 0.0, label, errors),
-		"max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
-		"rehit": int(_num(a, "rehit", 1, 60, 8, label, errors)),
+		"hitstun": int(_num(a, "hitstun", 0, FREE, 16, label, errors)),
+		"hitstop": int(_num(a, "hitstop", 0, FREE, 6, label, errors)),
+		"lunge": _num(a, "lunge", -FREE, FREE, 0.0, label, errors),
+		"max_hits": int(_num(a, "max_hits", 1, FREE, 1, label, errors)),
+		"rehit": int(_num(a, "rehit", 1, FREE, 8, label, errors)),
 		"effects": _norm_effects(a.get("effects", []), label, errors),
 		"knockback": Vector2(4, -3),
 		"hitbox": Rect2(20, -100, 80, 50),
@@ -376,30 +377,30 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 	}
 	var kb = a.get("knockback", {})
 	if typeof(kb) == TYPE_DICTIONARY:
-		out.knockback = Vector2(_num(kb, "x", -25.0, 25.0, 4.0, label + " knockback", errors), _num(kb, "y", -25.0, 25.0, -3.0, label + " knockback", errors))
+		out.knockback = Vector2(_num(kb, "x", -FREE, FREE, 4.0, label + " knockback", errors), _num(kb, "y", -FREE, FREE, -3.0, label + " knockback", errors))
 	if kind == "melee":
 		var hb = a.get("hitbox", null)
 		if typeof(hb) != TYPE_DICTIONARY:
 			errors.append("%s: falta 'hitbox'" % label)
 		else:
 			out.hitbox = Rect2(
-				_num(hb, "x", -400.0, 400.0, 20.0, label + " hitbox", errors),
-				_num(hb, "y", -400.0, 50.0, -100.0, label + " hitbox", errors),
-				_num(hb, "w", 4.0, 400.0, 80.0, label + " hitbox", errors),
-				_num(hb, "h", 4.0, 400.0, 50.0, label + " hitbox", errors))
+				_num(hb, "x", -FREE, FREE, 20.0, label + " hitbox", errors),
+				_num(hb, "y", -FREE, FREE, -100.0, label + " hitbox", errors),
+				_num(hb, "w", 1.0, FREE, 80.0, label + " hitbox", errors),
+				_num(hb, "h", 1.0, FREE, 50.0, label + " hitbox", errors))
 	else:
 		var pj = a.get("projectile", null)
 		if typeof(pj) != TYPE_DICTIONARY:
 			errors.append("%s: falta 'projectile'" % label)
 		else:
 			out.projectile = {
-				"speed": _num(pj, "speed", 1.0, 30.0, 10.0, label + " proyectil", errors),
-				"lifetime": int(_num(pj, "lifetime", 1, 300, 80, label + " proyectil", errors)),
-				"w": _num(pj, "w", 4.0, 240.0, 30.0, label + " proyectil", errors),
-				"h": _num(pj, "h", 4.0, 240.0, 30.0, label + " proyectil", errors),
-				"spawn_x": _num(pj, "spawn_x", -100.0, 200.0, 50.0, label + " proyectil", errors),
-				"spawn_y": _num(pj, "spawn_y", -250.0, 0.0, -80.0, label + " proyectil", errors),
-				"vy": _num(pj, "vy", -10.0, 10.0, 0.0, label + " proyectil", errors),
+				"speed": _num(pj, "speed", 0.0, FREE, 10.0, label + " proyectil", errors),
+				"lifetime": int(_num(pj, "lifetime", 1, FREE, 80, label + " proyectil", errors)),
+				"w": _num(pj, "w", 1.0, FREE, 30.0, label + " proyectil", errors),
+				"h": _num(pj, "h", 1.0, FREE, 30.0, label + " proyectil", errors),
+				"spawn_x": _num(pj, "spawn_x", -FREE, FREE, 50.0, label + " proyectil", errors),
+				"spawn_y": _num(pj, "spawn_y", -FREE, FREE, -80.0, label + " proyectil", errors),
+				"vy": _num(pj, "vy", -FREE, FREE, 0.0, label + " proyectil", errors),
 				"pierce": bool(pj.get("pierce", false)),
 				"color": _color(pj.get("color", ""), out.color),
 			}
@@ -418,9 +419,9 @@ func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"kind": "guard",
 		"mitigation": _num(g, "mitigation", 0.0, 1.0, 0.6, slot, errors),
 		"by": by,
-		"parry_window": int(_num(g, "parry_window", 0, 20, 6, slot, errors)),
-		"meter": _num(g, "meter", 20.0, 300.0, 100.0, slot, errors),
-		"regen": _num(g, "regen", 0.0, 2.0, 0.4, slot, errors),
+		"parry_window": int(_num(g, "parry_window", 0, FREE, 6, slot, errors)),
+		"meter": _num(g, "meter", 1.0, FREE, 100.0, slot, errors),
+		"regen": _num(g, "regen", 0.0, FREE, 0.4, slot, errors),
 		"color": _color(g.get("color", ""), Color("#8fd3ff")),
 		"cost": 0.0,
 		"cooldown": 0,

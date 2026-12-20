@@ -40,7 +40,7 @@ static func compute_damage(dmg_list: Array, resist: Dictionary, immune: Array, g
 			amt *= (1.0 - clampf(m, 0.0, 1.0))
 		if immune.has(t) or immune.has(family_of(t)):
 			amt = 0.0
-		var r := clampf(lookup(resist, t, 0.0), -1.0, 0.9)
+		var r := clampf(lookup(resist, t, 0.0), -1.0e9, 1.0)
 		amt *= (1.0 - r)
 		total += amt
 	return total
