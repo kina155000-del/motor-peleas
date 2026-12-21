@@ -197,12 +197,17 @@ func _touch_move(idx: int, pos: Vector2) -> void:
 		if d.length() > stick_max:
 			d = d.normalized() * stick_max
 		stick_pos = stick_origin + d
+		# Los eventos ScreenDrag se repiten mientras el dedo permanece en
+		# la misma dirección. No contar cada movimiento como un dedo nuevo:
+		# de lo contrario un solo touch_up deja la acción atascada.
 		if d.x < -DEAD_ZONE * ui_scale:
 			_release("right")
-			_press("left")
+			if not pressed.has("left"):
+				_press("left")
 		elif d.x > DEAD_ZONE * ui_scale:
 			_release("left")
-			_press("right")
+			if not pressed.has("right"):
+				_press("right")
 		else:
 			_release("left")
 			_release("right")
