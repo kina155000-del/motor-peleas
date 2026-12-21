@@ -1,0 +1,37 @@
+{
+  "id": "desgarro_vacio",
+  "name": "Desgarro del vacío",
+  "kind": "melee",
+  "color": "#b18aff",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "dark",
+      "amount": 88
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "bleed",
+      "duration": 120,
+      "strength": 6
+    }
+  ],
+  "hitbox": {
+    "x": 0,
+    "y": -130,
+    "w": 170,
+    "h": 115
+  }
+}
