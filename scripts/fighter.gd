@@ -94,12 +94,13 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 func set_phase(id: String) -> bool:
 	if id == phase_id or phase_lock > 0 or state == S.KO:
 		return false
+	if id != "base" and not base_data.get("phases", {}).has(id):
+		return false
+	restore_copied_skill()
 	if id == "base":
 		data = base_data
 	else:
 		var phs: Dictionary = base_data.get("phases", {})
-		if not phs.has(id):
-			return false
 		var pd: Dictionary = phs[id]
 		var d: Dictionary = base_data.duplicate(false)
 		var sl: Dictionary = base_data.slots.duplicate(false)
@@ -501,6 +502,13 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	if source == null or source.last_cast_slot == "" or not data.slots.has(source.last_cast_slot):
 		return false
 	if not CharDB.ATTACK_SLOTS.has(destination_slot):
+		return false
+	var source_attack: Dictionary = source.data.slots[source.last_cast_slot]
+	if source_attack.kind == "spawn" and not base_data.get("permissions", []).has("spawn"):
+		return false
+	if int(source_attack.get("timestop", 0)) > 0 and not base_data.get("permissions", []).has("time"):
+		return false
+	if str(source_attack.get("phase", "")) != "" and not base_data.get("permissions", []).has("phase"):
 		return false
 	if copied_slot != "":
 		restore_copied_skill()
