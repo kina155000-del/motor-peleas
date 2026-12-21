@@ -50,7 +50,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
-  Límites: `max_alive` por habilidad, 8 por luchador y 16 en total.
+  Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) tienen un máximo de 150 de daño por impacto.
 - NPC con IA básica y pantalla de selección para dos jugadores independientes.
 - Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
@@ -81,7 +81,7 @@ personaje.cha
 Las cinco ranuras (`ataque_1`, `ataque_2`, `ataque_3`, `ulti`, `escudo`) son obligatorias. Si falta el
 retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta && zip -r ../mi_personaje.cha .`
 
-**Validación al importar:** extensión y tamaño (≤ 20 MB), ZIP válido, rutas seguras (sin `..`, `/` inicial,
+**Validación al importar:** extensión y tamaño (≤ 512 MB comprimidos), ZIP válido, rutas seguras (sin `..`, `/` inicial,
 `\` ni `:`), ≤ 20 000 entradas, JSON ≤ 16 MB, `api_version` compatible y rangos de balance
 (vida 1–5000, daño ≤ 400 por golpe / 900 la ulti, hasta 1024 frames por hoja, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
@@ -250,7 +250,7 @@ tests/smoke.gd          prueba de humo (CI)
 
 ## Hoja de ruta
 
-Entre las mejoras futuras se contemplan controles táctiles reubicables, órdenes para entidades, efectos visuales de impacto por personaje, opciones de volumen y multijugador online. Estas funciones no deben considerarse disponibles hasta que se implementen y documenten.
+La hoja de ruta activa está organizada en cuatro fases: (1) estabilización, coherencia de límites y pruebas de combate; (2) motor visual con partículas, auras, ondas y articulaciones; (3) agarres, lanzamientos, combos aéreos, remates e IA; (4) escenarios seleccionables y herramientas de edición/laboratorio. Cada función se considerará disponible solo cuando tenga implementación, pruebas y documentación.
 
 ## Pendiente (siguientes etapas del diseño)
 
