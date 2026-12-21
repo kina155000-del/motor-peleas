@@ -24,6 +24,9 @@ var stick_finger := -1
 var stick_origin := Vector2(170, 560)
 var stick_pos := Vector2(170, 560)
 var jump_latched := false
+var aim_finger := -1
+var aim_origin := Vector2.ZERO
+var aim_pos := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -61,6 +64,9 @@ func _rebuild_layout() -> void:
 		"pause": {"pos": Vector2(w * 0.5, top + 140.0 * scale), "r": 26.0 * scale, "label": "II", "col": Color("#aab3d6")},
 	}
 	stick_home = Vector2(left + 170.0 * scale, y0 - 160.0 * scale)
+	if aim_finger == -1:
+		aim_origin = Vector2(w - right - 150.0 * scale, top + 155.0 * scale)
+		aim_pos = aim_origin
 	stick_origin = stick_home
 	stick_pos = stick_home
 
@@ -118,6 +124,8 @@ func release_all() -> void:
 	press_counts.clear()
 	fingers.clear()
 	stick_finger = -1
+	aim_finger = -1
+	Controls.touch_aim = Vector2.ZERO
 	jump_latched = false
 	stick_origin = stick_home
 	stick_pos = stick_home
@@ -161,6 +169,11 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 	if id != "":
 		fingers[idx] = {"kind": "btn", "id": id}
 		_press(id)
+	elif aim_finger == -1 and pos.x > get_viewport_rect().size.x * 0.58 and pos.y < get_viewport_rect().size.y * 0.62:
+		aim_finger = idx
+		aim_origin = pos
+		aim_pos = pos
+		fingers[idx] = {"kind": "aim", "id": ""}
 	elif stick_finger == -1 and _in_stick_zone(pos):
 		stick_finger = idx
 		stick_origin = pos
@@ -176,6 +189,10 @@ func _touch_up(idx: int) -> void:
 	if f.kind == "btn":
 		if f.id != "pause":
 			_release(f.id)
+	elif f.kind == "aim":
+		aim_finger = -1
+		Controls.touch_aim = Vector2.ZERO
+		_rebuild_layout()
 	else:
 		stick_finger = -1
 		stick_origin = stick_home
@@ -191,7 +208,15 @@ func _touch_move(idx: int, pos: Vector2) -> void:
 	if not fingers.has(idx):
 		return
 	var f: Dictionary = fingers[idx]
-	if f.kind == "stick":
+	if f.kind == "aim":
+		var d := pos - aim_origin
+		var ui_scale := minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
+		var aim_max := 76.0 * ui_scale
+		if d.length() > aim_max:
+			d = d.normalized() * aim_max
+		aim_pos = aim_origin + d
+		Controls.touch_aim = d.normalized() if d.length() > 18.0 * ui_scale else Vector2.ZERO
+	elif f.kind == "stick":
 		var d := pos - stick_origin
 		var ui_scale := minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
 		var stick_max := STICK_MAX * ui_scale
@@ -233,6 +258,11 @@ func _touch_move(idx: int, pos: Vector2) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	# Zona táctil de apuntado (arriba a la derecha).
+	var aim_scale := minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
+	draw_circle(aim_origin, 58.0 * aim_scale, Color(0.3, 0.8, 1.0, 0.08))
+	draw_arc(aim_origin, 58.0 * aim_scale, 0.0, TAU, 32, Color(0.3, 0.8, 1.0, 0.3), 2.0)
+	draw_circle(aim_pos, 22.0 * aim_scale, Color(0.3, 0.8, 1.0, 0.35 if aim_finger != -1 else 0.12))
 	# Joystick
 	var base := stick_origin if stick_finger != -1 else stick_home
 	var br := 100.0 * Controls.touch_scale * minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
