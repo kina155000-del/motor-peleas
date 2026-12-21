@@ -1,0 +1,33 @@
+{
+  "id": "erupcion",
+  "name": "Erupción",
+  "kind": "spawn",
+  "color": "#ff613e",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 48
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [],
+  "spawn": {
+    "w": 130,
+    "h": 80,
+    "hp": 180,
+    "duration": 300,
+    "interval": 36,
+    "range": 170
+  }
+}
