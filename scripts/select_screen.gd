@@ -306,8 +306,8 @@ func _refresh_grid() -> void:
 		elif id == _ids()[idx[2]]:
 			skin_id = _skins_of(2)[skin_i[2]].id
 		data.portrait.set_character(ch, skin_id)
-		var p1 := id == _ids()[idx[1]]
-		var p2 := id == _ids()[idx[2]]
+		var p1: bool = id == _ids()[int(idx[1])]
+		var p2: bool = id == _ids()[int(idx[2])]
 		var bg := Color("#202a3d")
 		var border := Color("#52617d")
 		var width := 1
