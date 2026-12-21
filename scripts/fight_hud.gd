@@ -51,7 +51,7 @@ func _bar(r: Rect2, ratio: float, col: Color, from_right: bool, trail: float = -
 	draw_rect(Rect2(fr.position.x, fr.position.y, fr.size.x, r.size.y * 0.4), Color(1, 1, 1, 0.2))
 	draw_rect(Rect2(fr.position.x, fr.end.y - r.size.y * 0.2, fr.size.x, r.size.y * 0.2), Color(0, 0, 0, 0.18))
 	for q in [0.25, 0.5, 0.75]:
-		var x := r.position.x + r.size.x * q
+		var x: float = r.position.x + r.size.x * float(q)
 		draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color(0, 0, 0, 0.35), 1.0)
 	if label != "":
 		var al := HORIZONTAL_ALIGNMENT_RIGHT if from_right else HORIZONTAL_ALIGNMENT_LEFT
