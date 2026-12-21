@@ -819,6 +819,27 @@ func _asset_tests() -> int:
 	# Las rutas de recursos deben tener longitud acotada incluso antes de abrir el ZIP.
 	fails += _ok("rutas .CHA: rechaza rutas vacías o mayores de 1024 caracteres", not CharDB._safe_path("x".repeat(1025)) and not CharDB._safe_path(""))
 
+	# El límite del paquete comprimido se aplica antes de copiarlo a la ubicación temporal.
+	var old_cha_limit: int = CharDB.MAX_CHA_BYTES
+	var size_probe_path := "user://phase1_size_limit.cha"
+	var size_probe := FileAccess.open(size_probe_path, FileAccess.WRITE)
+	if size_probe != null:
+		size_probe.store_buffer(PackedByteArray([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00]))
+		size_probe.close()
+	CharDB.MAX_CHA_BYTES = 4
+	var oversized_pack: Dictionary = CharDB.import_cha(size_probe_path)
+	CharDB.MAX_CHA_BYTES = old_cha_limit
+	DirAccess.remove_absolute(size_probe_path)
+	fails += _ok(".CHA: rechaza el tamaño comprimido antes de copiar el archivo", not oversized_pack.ok and str(oversized_pack.error).contains("Tamaño inválido"))
+	var bad_signature_path := "user://phase1_bad_signature.cha"
+	var bad_signature_file := FileAccess.open(bad_signature_path, FileAccess.WRITE)
+	if bad_signature_file != null:
+		bad_signature_file.store_buffer("NOPE".to_utf8_buffer())
+		bad_signature_file.close()
+	var bad_signature_result: Dictionary = CharDB.import_cha(bad_signature_path)
+	DirAccess.remove_absolute(bad_signature_path)
+	fails += _ok(".CHA: rechaza archivos que no tienen cabecera ZIP", not bad_signature_result.ok and str(bad_signature_result.error).contains("no es un paquete"))
+
 	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
 	var sk := CharDB.get_skin_res("arcano", "default")
 	fails += _ok("arcano: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
