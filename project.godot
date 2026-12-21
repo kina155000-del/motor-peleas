@@ -1,12 +1,12 @@
 ; Engine configuration file.
-; Motor de Peleas 2D modular - Godot 4.4
+; ightCHA - juego de combate 2D modular - Godot 4.4
 
 config_version=5
 
 [application]
 
-config/name="Motor de Peleas"
-config/description="Motor de peleas 2D modular con personajes en paquetes .CHA"
+config/name="ightCHA"
+config/description="ightCHA: juego de combate 2D con personajes modulares en paquetes .CHA"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"
