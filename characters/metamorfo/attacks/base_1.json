@@ -1,0 +1,37 @@
+{
+  "id": "corte_morfogeno",
+  "name": "Corte morfógeno",
+  "kind": "melee",
+  "color": "#56d6b2",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 58
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "bleed",
+      "duration": 75,
+      "strength": 3
+    }
+  ],
+  "hitbox": {
+    "x": 15,
+    "y": -110,
+    "w": 125,
+    "h": 90
+  }
+}
