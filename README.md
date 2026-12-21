@@ -281,6 +281,35 @@ estados, entidades, estadísticas de scripts y registro de eventos.
   y entidades quedan congelados y el reloj de la ronda se pausa; solo actúa el que lo lanzó. Tras terminar hay 4 s de enfriamiento global (no se encadena).
 
 
+### Transformaciones, corrupción y manipulación visual (API de scripts)
+
+Los paquetes pueden declarar el permiso `visual` para cambiar la presentación sin alterar las reglas de daño ni la identidad mecánica del personaje. Los efectos son temporales y vuelven automáticamente a su estado anterior; `restore_visual` los cancela de inmediato.
+
+Acciones disponibles en `do`:
+
+```json
+[
+  {"act":"phase","to":"coloso"},
+  {"act":"visual_form","target":"self","style":"electric","tint":"#70eaff","scale":1.2,"duration":420},
+  {"act":"corrupt","target":"enemy","style":"digital","level":3,"duration":360},
+  {"act":"disguise","target":"enemy","duration":240},
+  {"act":"afterimage","count":5,"duration":28,"color":"#b58cff"},
+  {"act":"portal","target":"self","mode":"behind_enemy"},
+  {"act":"cinematic","frames":100,"title":"MUTACIÓN DESATADA"},
+  {"act":"restore_visual","target":"enemy"}
+]
+```
+
+- `visual_form`: estilos `aura`, `glitch`, `shadow`, `fire`, `ice`, `electric` y `normal`; admite tinte, escala y duración.
+- `corrupt`: corrupción progresiva de nivel 1–3, con estilos `digital`, `dark`, `infected`, `ice` y `stone`.
+- `disguise`: el objetivo adopta temporalmente la skin visual del personaje que ejecuta la regla. No copia sus estadísticas ni ataques.
+- `afterimage`: crea hasta 8 siluetas residuales.
+- `portal`: teletransporta al objetivo detrás de su rival o mediante un desplazamiento.
+- `cinematic`: presenta barras cinematográficas y un rótulo durante un máximo de 240 frames.
+- `phase`: reutiliza el sistema de fases ya existente para cambiar estadísticas y ranuras; puede combinarse con `visual_form`.
+
+Los clones siguen disponibles como entidad `clone` dentro de `spawn`; las animaciones propias siguen declarándose mediante hojas de sprites o `code_visual`. Todos estos recursos son declarativos: el paquete no ejecuta GDScript arbitrario.
+
 ### Eventos ambientales y curación avanzada (API de scripts)
 
 Los paquetes pueden declarar el permiso `environment` para usar `set_background`, `shake_zone` y `break_structure`. El permiso `spawn` habilita `spawn_structure`; el permiso `heal` habilita `heal_percent`, `heal_area` y `heal_all`.

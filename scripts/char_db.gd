@@ -19,6 +19,7 @@ const PERMISSIONS := {
 	"status": "Aplicar estados mediante scripts (veneno, lentitud, bonificaciones...)",
 	"movement": "Mover o teletransportar personajes mediante scripts",
 	"environment": "Modificar el escenario, crear efectos ambientales y estructuras",
+	"visual": "Alterar la apariencia, corrupción y efectos visuales de personajes",
 	"phase": "Cambiar de fase: transformarse y cambiar de habilidades durante el combate",
 	"time": "Detener el tiempo (el rival y sus entidades quedan congelados)",
 }
@@ -27,6 +28,8 @@ const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
 	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "", "heal_percent": "heal", "heal_all": "heal", "heal_area": "heal",
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
+	"visual_form": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
+	"afterimage": "visual", "portal": "movement", "cinematic": "visual",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -1416,4 +1419,47 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
 			out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
 			out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
+		"visual_form":
+			var form_style := str(a.get("style", "aura"))
+			if not ["aura", "glitch", "shadow", "fire", "ice", "electric", "normal"].has(form_style):
+				errors.append("script: estilo visual no permitido")
+				form_style = "aura"
+			var tint_text := str(a.get("tint", "#a78bfa"))
+			if not Color.html_is_valid(tint_text):
+				errors.append("script: visual_form.tint debe ser un color hexadecimal")
+				tint_text = "#a78bfa"
+			out["style"] = form_style
+			out["tint"] = Color(tint_text)
+			out["scale"] = _num(a, "scale", 0.5, 1.8, 1.0, lab, errors, true)
+			out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+		"corrupt":
+			var corrupt_style := str(a.get("style", "digital"))
+			if not ["digital", "dark", "infected", "ice", "stone"].has(corrupt_style):
+				errors.append("script: estilo de corrupción no permitido")
+				corrupt_style = "digital"
+			out["style"] = corrupt_style
+			out["level"] = int(_num(a, "level", 1, 3, 1, lab, errors, true))
+			out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+		"disguise":
+			out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
+		"restore_visual":
+			pass
+		"afterimage":
+			out["count"] = int(_num(a, "count", 1, 8, 4, lab, errors, true))
+			out["duration"] = int(_num(a, "duration", 6, 60, 24, lab, errors, true))
+			var trail_color := str(a.get("color", "#9fe8ff"))
+			if not Color.html_is_valid(trail_color):
+				errors.append("script: afterimage.color debe ser hexadecimal")
+				trail_color = "#9fe8ff"
+			out["color"] = Color(trail_color)
+		"portal":
+			var portal_mode := str(a.get("mode", "behind_enemy"))
+			if not ["behind_enemy", "offset"].has(portal_mode):
+				errors.append("script: portal.mode debe ser behind_enemy u offset")
+				portal_mode = "behind_enemy"
+			out["mode"] = portal_mode
+			out["x"] = _num(a, "x", -400.0, 400.0, 140.0, lab, errors)
+		"cinematic":
+			out["frames"] = int(_num(a, "frames", 10, 240, 90, lab, errors, true))
+			out["title"] = str(a.get("title", "¡TRANSFORMACIÓN!")).substr(0, 32)
 	return out

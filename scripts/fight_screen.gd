@@ -25,6 +25,10 @@ var debug := false
 var shake := 0.0                # temblor de pantalla (solo presentación)
 var stage_theme := "night"
 var zone_shakes: Array = []
+var afterimages: Array = []
+var portal_fx: Array = []
+var cinematic_t := 0
+var cinematic_label := ""
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
 var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
 var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
@@ -228,6 +232,7 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 			_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_projectiles()
 	_tick_entities()
+	_tick_visual_fx()
 	if freezer == null or freezer.state == Fighter.S.KO or freeze_t <= 0:
 		_stop_timestop()
 	if f1.health <= 0.0 or f2.health <= 0.0:
@@ -257,6 +262,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_projectiles()
 	_tick_entities()
+	_tick_visual_fx()
 	if f1.health <= 0.0 or f2.health <= 0.0 or timer_frames <= 0:
 		_end_round()
 
@@ -801,6 +807,62 @@ func _tick_zone_shakes() -> void:
 		if effect.life > 0:
 			keep.append(effect)
 	zone_shakes = keep
+
+
+func add_afterimages(who: Fighter, count: int, duration: int, color: Color) -> void:
+	if who == null:
+		return
+	for i in range(clampi(count, 1, 8)):
+		if afterimages.size() >= 64:
+			afterimages.pop_front()
+		var offset := float(i + 1) * 13.0 * float(who.facing)
+		afterimages.append({"pos": who.pos - Vector2(offset, 0), "w": who.data.w, "h": who.data.h,
+			"color": color, "life": duration, "max": duration, "facing": who.facing})
+
+
+func portal_teleport(who: Fighter, caster: Fighter, mode: String, offset: float) -> void:
+	if who == null:
+		return
+	var origin: Vector2 = who.pos
+	var destination := origin
+	if mode == "behind_enemy" and who.opp != null:
+		destination.x = who.opp.pos.x - who.opp.facing * 82.0
+	else:
+		var dir := caster.facing if caster != null else who.facing
+		destination.x += dir * offset
+	destination.x = clampf(destination.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	_add_portal(origin, Color("#a78bfa"))
+	who.pos = destination
+	who.vel = Vector2.ZERO
+	who.sync_node()
+	_add_portal(destination, Color("#9fe8ff"))
+
+
+func _add_portal(at: Vector2, color: Color) -> void:
+	if portal_fx.size() >= 16:
+		portal_fx.pop_front()
+	portal_fx.append({"pos": at, "color": color, "life": 28, "max": 28})
+	add_spark(at, color, 1.1, "")
+
+
+func start_cinematic(frames: int, label: String) -> void:
+	cinematic_t = clampi(frames, 10, 240)
+	cinematic_label = label
+	add_spark(Vector2(640, 350), Color("#ffd166"), 1.5, label)
+
+
+func _tick_visual_fx() -> void:
+	for list_name in ["afterimages", "portal_fx"]:
+		var keep: Array = []
+		for effect in get(list_name):
+			effect.life -= 1
+			if effect.life > 0:
+				keep.append(effect)
+		set(list_name, keep)
+	if cinematic_t > 0:
+		cinematic_t -= 1
+		if cinematic_t == 0:
+			cinematic_label = ""
 
 
 func break_structure(center: Vector2, radius: float) -> void:

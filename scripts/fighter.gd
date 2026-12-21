@@ -22,6 +22,13 @@ var born_tick := 0
 var base_data: Dictionary = {}   # datos del personaje en su fase base
 var phase_id := "base"
 var phase_lock := 0              # enfriamiento entre cambios de fase (fotogramas)
+var visual_timer := 0
+var visual_level := 0
+var visual_style := ""
+var visual_tint := Color.WHITE
+var visual_scale := 1.0
+var visual_original_skin: Dictionary = {}
+var disguise_timer := 0
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -115,6 +122,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	data = base_data
 	phase_id = "base"
 	phase_lock = 0
+	restore_visual()
 	if runner != null:
 		runner.reset()
 	pos = start_pos
@@ -147,7 +155,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 
 func sync_node() -> void:
 	position = pos
-	scale.x = float(facing)
+	scale = Vector2(float(facing), visual_scale)
 	if state != _last_state or (state == S.ATTACK and slot_in_use != _last_slot):
 		_last_state = state
 		_last_slot = slot_in_use
@@ -243,6 +251,18 @@ func tick(inp: Dictionary) -> void:
 		combo_t -= 1
 	if phase_lock > 0:
 		phase_lock -= 1
+	if visual_timer > 0:
+		visual_timer -= 1
+		if visual_timer <= 0:
+			visual_level = 0
+			visual_style = ""
+			visual_tint = Color.WHITE
+			visual_scale = 1.0
+	if disguise_timer > 0:
+		disguise_timer -= 1
+		if disguise_timer <= 0 and not visual_original_skin.is_empty():
+			skin = visual_original_skin
+			visual_original_skin = {}
 	if dash_cd > 0:
 		dash_cd -= 1
 	if guard_break_t > 0:
@@ -446,6 +466,50 @@ func ko(dir: int) -> void:
 	vel = Vector2(dir * 6.0, -8.0)
 
 
+func apply_visual_form(style: String, tint: Color, scale_factor: float, duration: int, level: int = 0) -> void:
+	visual_style = style
+	visual_tint = tint
+	visual_scale = clampf(scale_factor, 0.5, 1.8)
+	visual_level = clampi(level, 0, 3)
+	visual_timer = clampi(duration, 1, 3600)
+	sync_node()
+
+
+func apply_corruption(style: String, level: int, duration: int) -> void:
+	var palette := Color("#b36bff")
+	match style:
+		"dark": palette = Color("#54216f")
+		"infected": palette = Color("#75d65a")
+		"ice": palette = Color("#83eaff")
+		"stone": palette = Color("#a4a7b0")
+		_: palette = Color("#b36bff")
+	apply_visual_form("glitch" if style == "digital" else style, palette, 1.0 + float(level) * 0.025, duration, level)
+
+
+func disguise_with(source, duration: int) -> void:
+	if source == null:
+		return
+	if visual_original_skin.is_empty():
+		visual_original_skin = skin
+	skin = source.skin
+	disguise_timer = clampi(duration, 1, 1800)
+	queue_redraw()
+
+
+func restore_visual() -> void:
+	if not visual_original_skin.is_empty():
+		skin = visual_original_skin
+	visual_original_skin = {}
+	disguise_timer = 0
+	visual_timer = 0
+	visual_level = 0
+	visual_style = ""
+	visual_tint = Color.WHITE
+	visual_scale = 1.0
+	if is_inside_tree():
+		sync_node()
+
+
 func add_status(t: String, dur: int, k: float) -> void:
 	if status.has(t):
 		status[t].t = maxi(status[t].t, dur)
@@ -524,7 +588,7 @@ func _draw_sprite(a: Dictionary) -> void:
 	var src := Rect2(_anim_frame(a) * fw, 0.0, fw, fh)
 	# el punto de anclaje es el centro de los pies; 1 px del sprite = 1 px del juego (x escala)
 	var dest := Rect2(-fw * sc * 0.5 + skin.anchor.x, -fh * sc + skin.anchor.y, fw * sc, fh * sc)
-	var tint: Color = skin.tint
+	var tint: Color = skin.tint * visual_tint
 	if flash > 0:
 		tint = Color(2.2, 2.2, 2.2, tint.a)
 	elif status.has("slow"):
@@ -552,7 +616,7 @@ func _draw() -> void:
 		return
 	var w: float = data.w
 	var h: float = data.h
-	var col: Color = skin.get("color", data.color)
+	var col: Color = skin.get("color", data.color) * visual_tint
 	if flash > 0:
 		col = col.lerp(Color.WHITE, 0.7)
 	if status.has("burn"):
@@ -574,6 +638,8 @@ func _draw() -> void:
 		pass
 	else:
 		_draw_shape(col, w, h)
+	if visual_level > 0 or visual_style != "":
+		_draw_visual_overlay(w, h)
 
 	# Efectos propios de cada skin; el escudo procedural sigue como respaldo.
 	if state == S.GUARD and data.id != "operador":
@@ -622,6 +688,41 @@ func _draw() -> void:
 			_: c = Color("#cccccc")
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0
+
+func _draw_visual_overlay(w: float, h: float) -> void:
+	var strength := clampf(float(maxi(visual_level, 1)) / 3.0, 0.35, 1.0)
+	var pulse := 0.65 + 0.35 * sin(float(anim_t) * 0.24)
+	var c := visual_tint
+	match visual_style:
+		"glitch":
+			for i in range(visual_level + 2):
+				var yy := -h * (0.2 + float((i * 17 + anim_t * 3) % 70) / 100.0)
+				var shift := float((anim_t * 7 + i * 19) % 18) - 9.0
+				draw_rect(Rect2(-w * 0.58 + shift, yy, w * (0.55 + 0.08 * i), 3.0 + visual_level), Color(c, 0.35 + 0.35 * pulse))
+				draw_line(Vector2(-w * 0.45, yy), Vector2(w * 0.45, yy - 5), Color.WHITE, 1.2)
+		"dark", "infected", "shadow":
+			for i in range(visual_level + 2):
+				var side := -1.0 if i % 2 == 0 else 1.0
+				var y0 := -h * (0.28 + float(i) * 0.12)
+				draw_line(Vector2(side * w * 0.12, y0), Vector2(side * w * 0.32, y0 - 12), Color(c, 0.8 * pulse), 2.0 + visual_level)
+				draw_circle(Vector2(side * w * 0.3, y0 - 12), 3.0 + visual_level, Color(c, 0.75))
+		"ice":
+			for i in range(visual_level + 2):
+				var xx := -w * 0.45 + float(i) * w * 0.28
+				draw_colored_polygon(PackedVector2Array([Vector2(xx, -h * 0.45), Vector2(xx + 7, -h * 0.45 - 16 - visual_level * 3), Vector2(xx + 12, -h * 0.35)]), Color(c, 0.7))
+		"stone":
+			draw_rect(Rect2(-w * 0.48, -h * 0.92, w * 0.96, h * 0.82), Color(c, 0.12), false, 3.0)
+		"fire", "electric", "aura":
+			var radius := maxf(w, h) * (0.42 + 0.06 * visual_level)
+			draw_arc(Vector2(0, -h * 0.52), radius, -PI * 0.85, PI * 0.85, 32, Color(c, 0.45 * pulse), 3.0 + visual_level)
+			if visual_style == "electric":
+				for i in range(visual_level + 1):
+					var xx := float((anim_t * 11 + i * 23) % int(maxf(w, 1.0))) - w * 0.5
+					draw_line(Vector2(xx, -h * 0.8), Vector2(xx + 7, -h * 0.55), Color.WHITE, 2.0)
+		_: pass
+	if visual_level >= 2:
+		draw_arc(Vector2(0, -h * 0.52), maxf(w, h) * 0.52, 0.0, TAU, 40, Color(c, 0.3 * strength), 2.0)
+
 
 ## Dibuja la animación de código definida en character.json. Coordenadas desde los pies.
 

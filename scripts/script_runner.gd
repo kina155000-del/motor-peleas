@@ -170,3 +170,17 @@ func _do(a: Dictionary) -> void:
 			fight.break_structure(me.pos, a.radius)
 		"spawn_structure":
 			fight.spawn_structure(me, a.w, a.h, a.hp, a.duration)
+		"visual_form":
+			target.apply_visual_form(a.style, a.tint, a.scale, a.duration)
+		"corrupt":
+			target.apply_corruption(a.style, a.level, a.duration)
+		"disguise":
+			target.disguise_with(me, a.duration)
+		"restore_visual":
+			target.restore_visual()
+		"afterimage":
+			fight.add_afterimages(target, a.count, a.duration, a.color)
+		"portal":
+			fight.portal_teleport(target, me, a.mode, a.x)
+		"cinematic":
+			fight.start_cinematic(a.frames, a.title)
