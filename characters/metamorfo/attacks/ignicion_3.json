@@ -28,6 +28,7 @@
     "hp": 180,
     "duration": 300,
     "interval": 36,
-    "range": 170
+    "range": 170,
+    "entity": "zone"
   }
 }
