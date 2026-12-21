@@ -49,6 +49,7 @@ var jump_buf := 0
 var dash_t := 0
 var dash_cd := 0
 var dash_dir := 1
+var guard_break_t := 0
 var status := {}
 var combo_taken := 0
 var invuln := 0
@@ -136,6 +137,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	dash_t = 0
 	dash_cd = 0
 	dash_dir = face
+	guard_break_t = 0
 	sync_node()
 
 
@@ -236,6 +238,8 @@ func tick(inp: Dictionary) -> void:
 		phase_lock -= 1
 	if dash_cd > 0:
 		dash_cd -= 1
+	if guard_break_t > 0:
+		guard_break_t -= 1
 	_tick_status()
 	# Recuperación pasiva: la vida y la energía suben gradualmente durante el combate.
 	if state != S.KO:
@@ -274,7 +278,7 @@ func _tick_free(inp: Dictionary) -> void:
 	if dash_t > 0:
 		dash_t -= 1
 		vel.x = float(dash_dir) * data.speed * 2.8
-		state = S.WALK
+		state = S.WALK if on_ground else S.AIR
 		if dash_t <= 0:
 			vel.x *= 0.55
 		return
@@ -282,7 +286,7 @@ func _tick_free(inp: Dictionary) -> void:
 		facing = 1 if opp.pos.x >= pos.x else -1
 	if _try_attacks():
 		return
-	if on_ground and bool(inp.get("dash", false)) and dash_cd <= 0:
+	if bool(inp.get("dash", false)) and dash_cd <= 0:
 		var dash_input := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
 		dash_dir = int(signf(dash_input)) if absf(dash_input) > 0.1 else facing
 		dash_t = 10
@@ -585,7 +589,7 @@ func _draw() -> void:
 		var hit_fx: Dictionary = skin.get("effects", {}).get("hit_flash", {})
 		if not hit_fx.is_empty():
 			_draw_effect_anim(hit_fx, Rect2(-w * 0.9, -h * 1.05, w * 1.8, h * 1.1))
-	if state == S.HIT and guard_meter <= 0.0:
+	if guard_break_t > 0:
 		var break_fx: Dictionary = skin.get("effects", {}).get("guard_break", {})
 		if not break_fx.is_empty():
 			_draw_effect_anim(break_fx, Rect2(-w, -h * 1.15, w * 2.0, h * 1.2))
