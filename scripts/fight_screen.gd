@@ -234,7 +234,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		return
 	if freeze_lock > 0:
 		freeze_lock -= 1
-	timer_frames -= 1
+	if not Game.unlimited_time:
+		timer_frames -= 1
 	tick_count += 1
 	f1.tick(in1)
 	f2.tick(in2)
