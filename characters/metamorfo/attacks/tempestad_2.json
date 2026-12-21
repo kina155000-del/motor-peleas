@@ -1,0 +1,41 @@
+{
+  "id": "arco_voltaico",
+  "name": "Arco voltaico",
+  "kind": "projectile",
+  "color": "#73dfff",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "electric",
+      "amount": 74
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 70,
+      "strength": 0.3
+    }
+  ],
+  "projectile": {
+    "speed": 15,
+    "lifetime": 70,
+    "w": 28,
+    "h": 28,
+    "burst_count": 3,
+    "spread_degrees": 16,
+    "steerable": true,
+    "turn_rate": 0.11
+  }
+}
