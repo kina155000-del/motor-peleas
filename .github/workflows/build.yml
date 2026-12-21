@@ -18,7 +18,7 @@ jobs:
     container:
       image: barichello/godot-ci:4.4.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Generar assets faltantes de personajes
         run: |
@@ -72,7 +72,7 @@ jobs:
           godot --headless --path . --export-debug "Android" build/android/MotorPeleas.apk
           ls -la build/android
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MotorPeleas-Android
           path: build/android/MotorPeleas.apk
@@ -83,7 +83,7 @@ jobs:
     container:
       image: barichello/godot-ci:4.4.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Generar assets faltantes de personajes
         run: |
@@ -111,7 +111,7 @@ jobs:
           godot --headless --path . --export-release "Linux" build/linux/MotorPeleas.x86_64
           cd build/linux && zip -r ../MotorPeleas-Linux.zip . && cd ../..
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MotorPeleas-PC
           path: |
@@ -124,10 +124,10 @@ jobs:
     if: always() && needs.android.result == 'success'
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: build-${{ github.run_number }}
           name: Compilación ${{ github.run_number }}
