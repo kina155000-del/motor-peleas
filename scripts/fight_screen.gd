@@ -328,6 +328,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_last_hit = att.atk_frame
 		if def.guard_meter <= 0.0:
 			def.guard_meter = 0.0
+			def.guard_break_t = 42
 			def.start_hit(55, Vector2(dir * 5.0, -4.0))
 			add_spark(hit_pos, Color("#ff5a5a"), 1.4, "¡GUARDIA ROTA!")
 			play_sound(def, "guard_break")
