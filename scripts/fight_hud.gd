@@ -127,6 +127,8 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 	var nm: String = f.data.name
 	if idx == 1 and Game.mode == "npc":
 		nm += "  (NPC)"
+	if f.phase_id != "base":
+		nm += "  ‹%s›" % str(f.data.get("phase_name", f.phase_id))
 	_text(nm, Vector2(px if not right else 720.0, 130), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
 	# Combo
 	if f.combo_t > 0 and f.combo_display >= 2:

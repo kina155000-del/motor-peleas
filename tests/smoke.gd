@@ -296,6 +296,40 @@ func _entity_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
+	# --- Fases: Titán cambia de habilidades y estadísticas
+	Game.mode = "versus"
+	Game.p1_id = "titan"
+	Game.p2_id = "filo"
+	fight = load("res://scripts/fight_screen.gd").new()
+	add_child(fight)
+	fight.phase = "fight"
+	var tf: Fighter = fight.f1
+	var a1_base: String = tf.data.slots.ataque_1.id
+	var spd_base: float = tf.data.speed
+	var ok_phase := tf.set_phase("coloso")
+	var changed: bool = tf.phase_id == "coloso" and tf.data.slots.ataque_1.id != a1_base and tf.data.speed < spd_base
+	var locked: bool = not tf.set_phase("base")            # enfriamiento de 3 s
+	fight.f1.health = fight.f1.max_health * 0.2
+	tf.phase_lock = 0
+	tf.set_phase("base")
+	fight.fire(tf, "hurt", {})                              # regla: poca vida => despierta solo
+	var auto: bool = tf.phase_id == "coloso"
+	tf.reset_round(Vector2(430, 600), 1)
+	var restored: bool = tf.phase_id == "base" and tf.data.slots.ataque_1.id == a1_base
+	print("fases: cambio=", ok_phase and changed, " enfriamiento=", locked, " auto=", auto, " reinicio=", restored)
+	if not (ok_phase and changed and locked and auto and restored):
+		fails += 1
+	var pa := base.duplicate(true)
+	pa["phase"] = "coloso"
+	CharDB._perms = []
+	var perr: Array = []
+	CharDB._norm_attack(pa, "ataque_1", perr)
+	print("phase sin permiso rechazado=", perr.size() > 0)
+	if perr.is_empty():
+		fails += 1
+	fight.queue_free()
+	await get_tree().process_frame
+
 	# --- Invocación: camina hacia el rival y lo golpea
 	fight = _new_fight()
 	var minion := base.duplicate(true)

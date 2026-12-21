@@ -1,0 +1,29 @@
+{
+  "id": "despertar",
+  "name": "Despertar del Coloso",
+  "kind": "melee",
+  "color": "#ff9a6a",
+  "cost": 100,
+  "startup": 20,
+  "active": 6,
+  "recovery": 30,
+  "hitstop": 12,
+  "phase": "coloso",
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 120
+    }
+  ],
+  "hitbox": {
+    "x": -110,
+    "y": -150,
+    "w": 260,
+    "h": 150
+  },
+  "knockback": {
+    "x": 10,
+    "y": -9
+  },
+  "hitstun": 40
+}

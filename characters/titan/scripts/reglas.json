@@ -1,0 +1,18 @@
+{
+  "rules": [
+    {
+      "on": "hurt",
+      "if": {
+        "hp_lt": 0.25,
+        "phase_is": "base"
+      },
+      "cooldown": 600,
+      "do": [
+        {
+          "act": "phase",
+          "to": "coloso"
+        }
+      ]
+    }
+  ]
+}

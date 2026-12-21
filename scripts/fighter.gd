@@ -19,6 +19,9 @@ var opp = null
 var fight = null
 var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
 var born_tick := 0
+var base_data: Dictionary = {}   # datos del personaje en su fase base
+var phase_id := "base"
+var phase_lock := 0              # enfriamiento entre cambios de fase (fotogramas)
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -61,6 +64,7 @@ var combo_t := 0
 
 func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}) -> void:
 	data = ch
+	base_data = ch
 	index = idx
 	skin = skin_res
 	sounds = snd
@@ -68,7 +72,43 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 	energy_max = ch.energy_max
 
 
+## Cambia de fase ("base" o una definida por el personaje). Devuelve false si no existe,
+## ya está en ella o hay enfriamiento (3 s) para evitar cambios continuos.
+func set_phase(id: String) -> bool:
+	if id == phase_id or phase_lock > 0 or state == S.KO:
+		return false
+	if id == "base":
+		data = base_data
+	else:
+		var phs: Dictionary = base_data.get("phases", {})
+		if not phs.has(id):
+			return false
+		var pd: Dictionary = phs[id]
+		var d: Dictionary = base_data.duplicate(false)
+		var sl: Dictionary = base_data.slots.duplicate(false)
+		for k in pd.slots.keys():
+			sl[k] = pd.slots[k]
+		d["slots"] = sl
+		d["speed"] = pd.speed
+		d["jump"] = pd.jump
+		d["color"] = pd.color
+		d["phase_name"] = pd.name
+		data = d
+	phase_id = id
+	phase_lock = 180
+	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
+	flash = 10
+	var label: String = "BASE" if id == "base" else str(data.get("phase_name", id)).to_upper()
+	if fight != null:
+		fight.add_spark(Vector2(pos.x, pos.y - data.h * 0.6), data.color, 1.8, label)
+		fight.log_line("J%d cambia a fase %s" % [index, id])
+	return true
+
+
 func reset_round(start_pos: Vector2, face: int) -> void:
+	data = base_data
+	phase_id = "base"
+	phase_lock = 0
 	if runner != null:
 		runner.reset()
 	pos = start_pos
@@ -182,6 +222,8 @@ func tick(inp: Dictionary) -> void:
 		invuln -= 1
 	if combo_t > 0:
 		combo_t -= 1
+	if phase_lock > 0:
+		phase_lock -= 1
 	_tick_status()
 	if runner != null and state != S.KO:
 		runner.tick()
@@ -271,6 +313,8 @@ func _tick_attack() -> void:
 	if atk_frame == a.startup + 1:
 		if a.get("timestop", 0) > 0:
 			fight.start_timestop(self, a.timestop)
+		if str(a.get("phase", "")) != "":
+			set_phase(str(a.phase))
 		if a.kind == "projectile":
 			fight.spawn_projectile(self, a)
 		elif a.kind == "spawn":

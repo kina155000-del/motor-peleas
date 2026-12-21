@@ -1,0 +1,9 @@
+{
+  "id": "guardia_pesada",
+  "name": "Guardia pesada",
+  "mitigation": 0.75,
+  "parry_window": 6,
+  "meter": 120,
+  "regen": 0.35,
+  "color": "#cfe0ff"
+}

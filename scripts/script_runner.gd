@@ -93,6 +93,8 @@ func _check(c: Dictionary, ctx: Dictionary) -> bool:
 		return false
 	if c.has("hp_gt") and not (ratio > c.hp_gt):
 		return false
+	if c.has("phase_is") and me.phase_id != c.phase_is:
+		return false
 	if c.has("energy_gte") and me.energy < c.energy_gte:
 		return false
 	if c.has("combo_gte") and int(ctx.get("combo", 0)) < c.combo_gte:
@@ -148,6 +150,8 @@ func _do(a: Dictionary) -> void:
 			else:
 				me.pos.x = clampf(me.pos.x + me.facing * a.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 			me.sync_node()
+		"phase":
+			me.set_phase(a.to)
 		"timestop":
 			fight.start_timestop(me, a.frames)
 		"add_var":

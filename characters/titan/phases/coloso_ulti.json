@@ -1,0 +1,29 @@
+{
+  "id": "caida",
+  "name": "Caída del Coloso",
+  "kind": "melee",
+  "color": "#ffd0a8",
+  "cost": 100,
+  "startup": 18,
+  "active": 6,
+  "recovery": 30,
+  "hitstop": 14,
+  "phase": "base",
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 180
+    }
+  ],
+  "hitbox": {
+    "x": -130,
+    "y": -170,
+    "w": 300,
+    "h": 170
+  },
+  "knockback": {
+    "x": 12,
+    "y": -10
+  },
+  "hitstun": 48
+}

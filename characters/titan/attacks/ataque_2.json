@@ -1,0 +1,28 @@
+{
+  "id": "embestida",
+  "name": "Embestida",
+  "kind": "melee",
+  "color": "#aecbff",
+  "startup": 10,
+  "active": 6,
+  "recovery": 20,
+  "cooldown": 20,
+  "lunge": 8,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 62
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -100,
+    "w": 100,
+    "h": 90
+  },
+  "knockback": {
+    "x": 8,
+    "y": -3
+  },
+  "hitstun": 20
+}

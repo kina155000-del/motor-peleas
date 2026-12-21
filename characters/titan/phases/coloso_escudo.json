@@ -1,0 +1,9 @@
+{
+  "id": "coraza",
+  "name": "Coraza de piedra",
+  "mitigation": 0.85,
+  "parry_window": 4,
+  "meter": 160,
+  "regen": 0.3,
+  "color": "#ffb08a"
+}

@@ -18,12 +18,13 @@ const PERMISSIONS := {
 	"damage": "Causar daño directo mediante scripts",
 	"status": "Aplicar estados mediante scripts (veneno, lentitud, bonificaciones...)",
 	"movement": "Mover o teletransportar personajes mediante scripts",
+	"phase": "Cambiar de fase: transformarse y cambiar de habilidades durante el combate",
 	"time": "Detener el tiempo (el rival y sus entidades quedan congelados)",
 }
 const SCRIPT_EVENTS := ["round_start", "tick", "cast", "hit", "hurt", "block", "parry", "ko"]
 const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
-	"knockback": "movement", "teleport": "movement", "timestop": "time", "add_var": "",
+	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "",
 }
 const MAX_RULES := 24
 const MAX_DO := 12
@@ -461,6 +462,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"portrait": null,
 		"permissions": perms,
 		"scripts": [],
+		"phases": {},
 		"source": source,
 		"pack_ref": ref,
 		"api_version": int(man.api_version),
@@ -494,6 +496,58 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 			ch.slots[s] = _norm_guard(data, s, errors)
 		else:
 			ch.slots[s] = _norm_attack(data, s, errors)
+	var raw_ph = cj.get("phases", [])
+	if typeof(raw_ph) == TYPE_ARRAY and raw_ph.size() > 0:
+		if not perms.has("phase"):
+			errors.append("character.json declara 'phases' pero el manifiesto no declara el permiso 'phase'")
+		elif raw_ph.size() > 3:
+			errors.append("Demasiadas fases (máximo 3 además de la base)")
+		else:
+			var prx := RegEx.new()
+			prx.compile("^[a-z0-9_]{2,24}$")
+			for ph in raw_ph:
+				if typeof(ph) != TYPE_DICTIONARY:
+					errors.append("fase inválida")
+					continue
+				var pid := str(ph.get("id", ""))
+				if prx.search(pid) == null or pid == "base" or ch.phases.has(pid):
+					errors.append("fase: id inválido o repetido '%s'" % pid)
+					continue
+				var pst = ph.get("stats", {})
+				if typeof(pst) != TYPE_DICTIONARY:
+					pst = {}
+				var pd := {
+					"name": str(ph.get("name", pid)).substr(0, 24),
+					"color": _color(ph.get("color", ""), ch.color),
+					"speed": _num(pst, "speed", 1.0, 12.0, ch.speed, "fase " + pid, errors),
+					"jump": _num(pst, "jump", 8.0, 22.0, ch.jump, "fase " + pid, errors),
+					"slots": {},
+				}
+				var psl = ph.get("slots", {})
+				if typeof(psl) == TYPE_DICTIONARY:
+					for sk in psl.keys():
+						if not SLOTS.has(str(sk)):
+							errors.append("fase %s: ranura desconocida '%s'" % [pid, str(sk)])
+							continue
+						var prel := str(psl[sk])
+						if not _safe_path(prel):
+							errors.append("Ruta de fase no permitida: %s" % prel)
+							continue
+						var pdata = _read_json(pack, prel)
+						if pdata == null:
+							errors.append("No se pudo leer %s (fase %s)" % [prel, pid])
+							continue
+						pd.slots[str(sk)] = _norm_guard(pdata, str(sk), errors) if str(sk) == "escudo" else _norm_attack(pdata, str(sk), errors)
+				ch.phases[pid] = pd
+			# los ataques solo pueden cambiar a fases que existen
+			var all_slots: Array = ch.slots.values()
+			for pd2 in ch.phases.values():
+				all_slots.append_array(pd2.slots.values())
+			for sl in all_slots:
+				var tgt: String = str(sl.get("phase", ""))
+				if tgt != "" and tgt != "base" and not ch.phases.has(tgt):
+					errors.append("%s: la fase '%s' no existe" % [sl.get("id", "?"), tgt])
+
 	var script_files = cj.get("scripts", [])
 	if typeof(script_files) == TYPE_ARRAY:
 		if script_files.size() > MAX_SCRIPT_FILES:
@@ -581,6 +635,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"damage": dmg,
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
 		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
+		"phase": str(a.get("phase", "")).substr(0, 24),
 		"hitstop": int(_num(a, "hitstop", 0, 30, 6, label, errors)),
 		"lunge": _num(a, "lunge", -20.0, 20.0, 0.0, label, errors),
 		"max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
@@ -592,6 +647,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	if out.phase != "" and not _perms.has("phase"):
+		errors.append("%s usa 'phase' pero el manifiesto no declara el permiso 'phase'" % label)
 	if out.timestop > 0 and not _perms.has("time"):
 		errors.append("%s usa 'timestop' pero el manifiesto no declara el permiso 'time'" % label)
 	var kb = a.get("knockback", {})
@@ -1100,6 +1157,8 @@ func _norm_cond(c, errors: Array) -> Dictionary:
 				out[k] = float(c[k])
 			"airborne":
 				out[k] = bool(c[k])
+			"phase_is":
+				out[k] = str(c[k]).substr(0, 24)
 			"has_status", "enemy_has_status":
 				out[k] = str(c[k]).substr(0, 16)
 			"var_gte":
@@ -1153,6 +1212,8 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 				mode = "offset"
 			out["mode"] = mode
 			out["x"] = _num(a, "x", -400.0, 400.0, 100.0, lab, errors)
+		"phase":
+			out["to"] = str(a.get("to", "base")).substr(0, 24)
 		"timestop":
 			out["frames"] = int(_num(a, "frames", 10, 180, 60, lab, errors))
 		"add_var":

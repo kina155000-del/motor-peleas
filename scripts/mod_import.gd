@@ -71,7 +71,7 @@ func _show_confirm(ch: Dictionary, perms: Array, warnings: Array) -> void:
 	vb.add_child(UI.make_label("Este mod pide permisos", 36, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
 	vb.add_child(UI.make_label("%s  ·  %s  ·  v%s" % [ch.name, ch.author, ch.version], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
 	for p in perms:
-		var l := UI.make_label("• " + str(PERM_TEXT.get(p, p)), 22, Color("#c9d0ea"))
+		var l := UI.make_label("• " + str(CharDB.PERMISSIONS.get(p, p)), 22, Color("#c9d0ea"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(l)
 	if warnings.size() > 0:

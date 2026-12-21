@@ -383,7 +383,7 @@ func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: boo
 func state_hash() -> int:
 	var s := "%d|" % tick_count
 	for f in [f1, f2]:
-		s += "%.2f,%.2f,%.1f,%.1f,%d;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state]
+		s += "%.2f,%.2f,%.1f,%.1f,%d,%s;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state, f.phase_id]
 	s += "E%d,P%d,W%d%d,F%d" % [entities.size(), projectiles.size(), wins[0], wins[1], freeze_t]
 	return s.hash()
 

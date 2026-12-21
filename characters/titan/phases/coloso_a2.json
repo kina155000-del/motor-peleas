@@ -1,0 +1,29 @@
+{
+  "id": "onda_sismica",
+  "name": "Onda sísmica",
+  "kind": "projectile",
+  "color": "#ff7a4a",
+  "startup": 14,
+  "active": 2,
+  "recovery": 24,
+  "cooldown": 50,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 70
+    }
+  ],
+  "projectile": {
+    "speed": 9,
+    "lifetime": 70,
+    "w": 60,
+    "h": 40,
+    "spawn_x": 60,
+    "spawn_y": -30
+  },
+  "knockback": {
+    "x": 6,
+    "y": -4
+  },
+  "hitstun": 22
+}

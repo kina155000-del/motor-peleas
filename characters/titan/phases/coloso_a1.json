@@ -1,0 +1,28 @@
+{
+  "id": "puñetazo",
+  "name": "Puñetazo colosal",
+  "kind": "melee",
+  "color": "#ffb08a",
+  "startup": 10,
+  "active": 4,
+  "recovery": 16,
+  "gain": 8,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 85
+    }
+  ],
+  "hitbox": {
+    "x": 20,
+    "y": -120,
+    "w": 130,
+    "h": 80
+  },
+  "knockback": {
+    "x": 9,
+    "y": -3
+  },
+  "hitstun": 22,
+  "hitstop": 7
+}

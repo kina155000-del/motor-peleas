@@ -1,0 +1,28 @@
+{
+  "id": "martillazo",
+  "name": "Martillazo",
+  "kind": "melee",
+  "color": "#cfe0ff",
+  "startup": 8,
+  "active": 4,
+  "recovery": 14,
+  "gain": 8,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 48
+    }
+  ],
+  "hitbox": {
+    "x": 20,
+    "y": -105,
+    "w": 95,
+    "h": 60
+  },
+  "knockback": {
+    "x": 4,
+    "y": -2
+  },
+  "hitstun": 16,
+  "hitstop": 5
+}

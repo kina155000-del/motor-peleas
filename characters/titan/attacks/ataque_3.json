@@ -1,0 +1,27 @@
+{
+  "id": "golpe_suelo",
+  "name": "Golpe al suelo",
+  "kind": "melee",
+  "color": "#8fb8ff",
+  "startup": 14,
+  "active": 5,
+  "recovery": 26,
+  "cooldown": 40,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 75
+    }
+  ],
+  "hitbox": {
+    "x": -60,
+    "y": -50,
+    "w": 240,
+    "h": 50
+  },
+  "knockback": {
+    "x": 3,
+    "y": -11
+  },
+  "hitstun": 30
+}

@@ -1,0 +1,44 @@
+{
+  "name": "Titán",
+  "description": "Guerrero pesado con dos fases. Su ulti lo transforma en Coloso (más lento, mucho más fuerte); si queda con poca vida, despierta solo.",
+  "color": "#7fb2ff",
+  "stats": {
+    "health": 1150,
+    "speed": 4.8,
+    "jump": 14,
+    "energy_max": 100,
+    "width": 62,
+    "height": 126
+  },
+  "resistances": {
+    "physical": 0.15
+  },
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  },
+  "phases": [
+    {
+      "id": "coloso",
+      "name": "Coloso",
+      "color": "#ff6a3d",
+      "stats": {
+        "speed": 3.9,
+        "jump": 12.5
+      },
+      "slots": {
+        "ataque_1": "phases/coloso_a1.json",
+        "ataque_2": "phases/coloso_a2.json",
+        "ataque_3": "phases/coloso_a3.json",
+        "ulti": "phases/coloso_ulti.json",
+        "escudo": "phases/coloso_escudo.json"
+      }
+    }
+  ],
+  "scripts": [
+    "scripts/reglas.json"
+  ]
+}

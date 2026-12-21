@@ -1,0 +1,27 @@
+{
+  "id": "pisoton",
+  "name": "Pisotón",
+  "kind": "melee",
+  "color": "#ff6a3d",
+  "startup": 16,
+  "active": 6,
+  "recovery": 28,
+  "cooldown": 50,
+  "damage": [
+    {
+      "type": "blunt",
+      "amount": 100
+    }
+  ],
+  "hitbox": {
+    "x": -90,
+    "y": -60,
+    "w": 300,
+    "h": 60
+  },
+  "knockback": {
+    "x": 4,
+    "y": -13
+  },
+  "hitstun": 36
+}
