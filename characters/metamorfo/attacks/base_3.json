@@ -1,0 +1,31 @@
+{
+  "id": "raiz_guardiana",
+  "name": "Raíz guardiana",
+  "kind": "spawn",
+  "color": "#51b77d",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 25
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [],
+  "spawn": {
+    "w": 46,
+    "h": 120,
+    "hp": 280,
+    "duration": 420
+  }
+}
