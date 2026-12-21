@@ -52,7 +52,7 @@ resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y est
 
 ## Formato `.CHA`
 
-ZIP renombrado. Ejemplo completo en `samples/sombra/` (ya empaquetado como `samples/sombra.cha`)
+ZIP renombrado (máximo 512 MB comprimido, 20 000 entradas y 2 GB descomprimidos). Ejemplo completo en `samples/sombra/` (ya empaquetado como `samples/sombra.cha`)
 y en `characters/`. Estructura:
 
 ```
@@ -71,8 +71,8 @@ Las cinco ranuras (`ataque_1`, `ataque_2`, `ataque_3`, `ulti`, `escudo`) son obl
 retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta && zip -r ../mi_personaje.cha .`
 
 **Validación al importar:** extensión y tamaño (≤ 20 MB), ZIP válido, rutas seguras (sin `..`, `/` inicial,
-`\` ni `:`), ≤ 400 entradas, JSON ≤ 512 KB, `api_version` compatible y rangos de balance
-(vida 200–5000, daño ≤ 400 por golpe / 900 la ulti, frames acotados, etc.). Los errores se muestran en pantalla.
+`\` ni `:`), ≤ 20 000 entradas, JSON ≤ 16 MB, `api_version` compatible y rangos de balance
+(vida 1–5000, daño ≤ 400 por golpe / 900 la ulti, hasta 1024 frames por hoja, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
 
 ### Animaciones propias por código, assets o modo híbrido
@@ -173,7 +173,7 @@ para heredar sus hojas y cambiar solo `tint` (tinte multiplicativo: dibuja los s
 `color` (color de las formas de respaldo y del retrato sin imagen), `portrait`, `scale` (0.25–4) o `anchor`.
 En la pantalla de selección cada jugador cambia de skin con los botones ◄ ► de su panel o con **escudo**.
 
-**Sprites y efectos.** Una imagen PNG/WebP/JPG por animación con los `frames` cuadros iguales en horizontal (máx. 32 cuadros, 4096×1024 px).
+**Sprites y efectos.** Una imagen PNG/WebP/JPG por animación con los `frames` cuadros iguales en horizontal (máx. 1024 cuadros, 16384×16384 px).
 El personaje mira a la **derecha**; el anclaje es el **centro de los pies**; 1 px del sprite = 1 px del juego (el hurtbox mide
 `stats.width × stats.height`). Estados: `idle`, `walk`, `air`, `hit`, `guard`, `ko` (y `attack` genérico). `idle`, `walk`, `air` y
 `guard` hacen bucle; `hit` y `ko` no. En `attacks.<ranura>` (`ataque_1`…`ulti`) el ataque reparte sus cuadros a lo largo de
@@ -190,7 +190,7 @@ hasta 4 variantes (se elige una al azar). Eventos: `jump`, `hurt` (al recibir da
 
 **Seguridad.** Se aplican las reglas de rutas del `.CHA` y, además: tamaño **descomprimido** real de cada entrada (≤ 256 MB) y total
 (≤ 2048 MB) leído del directorio central del ZIP (anti zip-bomb), formatos permitidos, límites de dimensiones y cuadros, y un
-presupuesto de 64 MB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate
+presupuesto de 1 GB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate
 permanecen en memoria).
 
 ### Habilidades que crean entidades (`"kind": "spawn"`)
