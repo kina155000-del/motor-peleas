@@ -128,6 +128,7 @@ func set_phase(id: String) -> bool:
 		var phase_skin := CharDB.get_skin_res(str(base_data.id), str(pd.get("skin_id", "default")))
 		if not phase_skin.is_empty():
 			skin = phase_skin
+	_reset_rig_pose()
 	phase_id = id
 	visual_level = 3
 	visual_timer = 0
@@ -314,6 +315,7 @@ func tick(inp: Dictionary) -> void:
 		disguise_timer -= 1
 		if disguise_timer <= 0 and not visual_original_skin.is_empty():
 			skin = visual_original_skin
+			_reset_rig_pose()
 			visual_original_skin = {}
 	if copied_slot_timer > 0:
 		copied_slot_timer -= 1
@@ -597,6 +599,7 @@ func set_visual_skin(skin_id: String, duration: int) -> bool:
 	if loaded.is_empty():
 		return false
 	skin = loaded
+	_reset_rig_pose()
 	disguise_timer = clampi(duration, 1, 1800)
 	queue_redraw()
 	return true
@@ -608,6 +611,7 @@ func disguise_with(source, duration: int) -> void:
 	if visual_original_skin.is_empty():
 		visual_original_skin = skin
 	skin = source.skin
+	_reset_rig_pose()
 	disguise_timer = clampi(duration, 1, 1800)
 	queue_redraw()
 
@@ -615,6 +619,7 @@ func disguise_with(source, duration: int) -> void:
 func restore_visual() -> void:
 	if not visual_original_skin.is_empty():
 		skin = visual_original_skin
+	_reset_rig_pose()
 	visual_original_skin = {}
 	disguise_timer = 0
 	visual_timer = 0
