@@ -37,9 +37,20 @@ jobs:
 
       - name: Prueba de humo (combates simulados y pantallas)
         run: |
-          timeout 180 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log || true
+          set -o pipefail
+          timeout 180 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then echo "::error::La prueba de humo encontró errores"; exit 1; fi
           grep -q "SMOKE OK" smoke.log
+
+      - name: Guardar registros de diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostico-android-${{ github.run_number }}
+          path: |
+            smoke.log
+            import.log
+          if-no-files-found: ignore
 
       - name: Configurar firma debug y SDK
         run: |
