@@ -12,7 +12,9 @@ var _t := 0
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	Controls.two_players = true
+	# Mantiene el enrutamiento correcto según el modo real: P1 puede usar
+	# cualquier mando en modo NPC y cada jugador su propio mando en versus.
+	Controls.two_players = Game.mode == "versus"
 	Controls.rebuild()
 	add_child(UI.make_bg(Color("#0b0e17")))
 
@@ -26,13 +28,13 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	outer.add_child(top)
-	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(220, 60))
+	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(168, 56))
 	top.add_child(back)
 	var title := UI.make_label("CONTROLES", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	var balance := Control.new()
-	balance.custom_minimum_size = Vector2(220, 0)
+	balance.custom_minimum_size = Vector2(168, 0)
 	top.add_child(balance)
 
 	pad_lbl = UI.make_label(Controls.pads_summary(), 18, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -49,7 +51,12 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 12)
 	scroll.add_child(body)
 
-	var row := HBoxContainer.new()
+	# En pantallas estrechas apila las tarjetas para evitar columnas comprimidas.
+	var row: BoxContainer
+	if get_viewport_rect().size.x < 1050.0:
+		row = VBoxContainer.new()
+	else:
+		row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	body.add_child(row)
 	row.add_child(_build_player(1))
@@ -120,9 +127,13 @@ func _build_touch_row() -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
 	row.add_child(UI.make_label("Táctil · tamaño", 20, Color("#8a93b8")))
-	row.add_child(_slider(0.7, 1.2, Controls.touch_scale, func(v): Controls.touch_scale = v))
+	row.add_child(_slider(0.7, 1.2, Controls.touch_scale, func(v):
+		Controls.touch_scale = v
+		Controls.save_cfg()))
 	row.add_child(UI.make_label("transparencia", 20, Color("#8a93b8")))
-	row.add_child(_slider(0.25, 1.0, Controls.touch_opacity, func(v): Controls.touch_opacity = v))
+	row.add_child(_slider(0.25, 1.0, Controls.touch_opacity, func(v):
+		Controls.touch_opacity = v
+		Controls.save_cfg()))
 	return row
 
 
@@ -146,7 +157,10 @@ func _wait(p: int, act: String, kind: String) -> void:
 
 
 func _cycle_device(p: int) -> void:
-	var order := [Controls.DEVICE_AUTO, Controls.DEVICE_ANY, 0, 1, 2, 3]
+	var order := [Controls.DEVICE_AUTO, Controls.DEVICE_ANY]
+	for id in Input.get_connected_joypads():
+		if not order.has(id):
+			order.append(id)
 	var cur := order.find(Controls.device[p])
 	Controls.device[p] = order[(cur + 1) % order.size()]
 	_apply()
