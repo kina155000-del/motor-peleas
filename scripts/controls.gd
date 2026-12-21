@@ -3,9 +3,9 @@ extends Node
 ## El personaje solo conoce acciones lógicas (ataque_1, ataque_2, ataque_3,
 ## ulti, escudo...). Aquí se traducen teclado y mando a esas acciones, por jugador.
 
-const ACTIONS := ["left", "right", "jump", "a1", "a2", "a3", "ulti", "shield"]
+const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield"]
 const LABELS := {
-	"left": "Izquierda", "right": "Derecha", "jump": "Saltar",
+	"left": "Izquierda", "right": "Derecha", "up": "Arriba", "down": "Abajo", "jump": "Saltar",
 	"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3",
 	"ulti": "ulti", "shield": "escudo",
 }
@@ -36,6 +36,8 @@ func reset_player(p: int) -> void:
 		bindings[1] = {
 			"left": {"key": KEY_A, "joy": -1},
 			"right": {"key": KEY_D, "joy": -1},
+			"up": {"key": KEY_W, "joy": JOY_BUTTON_DPAD_UP},
+			"down": {"key": KEY_S, "joy": JOY_BUTTON_DPAD_DOWN},
 			"jump": {"key": KEY_W, "joy": JOY_BUTTON_A},
 			"a1": {"key": KEY_J, "joy": JOY_BUTTON_X},
 			"a2": {"key": KEY_K, "joy": JOY_BUTTON_Y},
@@ -47,6 +49,8 @@ func reset_player(p: int) -> void:
 		bindings[2] = {
 			"left": {"key": KEY_LEFT, "joy": -1},
 			"right": {"key": KEY_RIGHT, "joy": -1},
+			"up": {"key": KEY_UP, "joy": JOY_BUTTON_DPAD_UP},
+			"down": {"key": KEY_DOWN, "joy": JOY_BUTTON_DPAD_DOWN},
 			"jump": {"key": KEY_UP, "joy": JOY_BUTTON_A},
 			"a1": {"key": KEY_COMMA, "joy": JOY_BUTTON_X},
 			"a2": {"key": KEY_PERIOD, "joy": JOY_BUTTON_Y},
@@ -89,6 +93,12 @@ func rebuild() -> void:
 				"right":
 					_add_joy_button(aname, JOY_BUTTON_DPAD_RIGHT, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_X, 1.0, dev)
+				"up":
+					_add_joy_button(aname, JOY_BUTTON_DPAD_UP, dev)
+					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, -1.0, dev)
+				"down":
+					_add_joy_button(aname, JOY_BUTTON_DPAD_DOWN, dev)
+					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, 1.0, dev)
 				"jump":
 					_add_joy_button(aname, JOY_BUTTON_DPAD_UP, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, -1.0, dev)
