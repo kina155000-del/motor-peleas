@@ -31,7 +31,7 @@ const SCRIPT_ACTIONS := {
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
 	"copy_skill": "phase",
-	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual", "particles": "visual",
+	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual", "particles": "visual", "aura": "visual",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -1460,6 +1460,16 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
 			out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
 			out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
+		"aura":
+			var aura_color := str(a.get("color", "#9fe8ff"))
+			if not Color.html_is_valid(aura_color):
+				errors.append("script: aura.color debe ser hexadecimal")
+				aura_color = "#9fe8ff"
+			out["color"] = Color(aura_color)
+			out["radius"] = _num(a, "radius", 12.0, 180.0, 54.0, lab, errors, true)
+			out["intensity"] = _num(a, "intensity", 0.05, 0.9, 0.55, lab, errors, true)
+			out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+			out["pulse"] = _num(a, "pulse", 0.0, 0.5, 0.08, lab, errors, true)
 		"particles":
 			var particle_color := str(a.get("color", "#9fe8ff"))
 			if not Color.html_is_valid(particle_color):
