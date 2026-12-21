@@ -62,7 +62,7 @@ func _draw() -> void:
 					draw_line(event.pos + Vector2(cos(angle), sin(angle)) * radius * 0.25, event.pos + Vector2(cos(angle), sin(angle)) * radius, Color(color, ratio), 2.0)
 			"lightning":
 				for bolt in range(3):
-					var x0 := event.pos.x + float(bolt - 1) * radius * 0.35
+					var x0: float = event.pos.x + float(bolt - 1) * radius * 0.35
 					var prev := Vector2(x0, event.pos.y - radius)
 					for seg in range(1, 6):
 						var next := Vector2(x0 + sin(float(seg * 9 + bolt * 13 + event.life) * 1.7) * radius * 0.22, event.pos.y - radius + float(seg) * radius * 0.4)
@@ -75,12 +75,12 @@ func _draw() -> void:
 			"shards":
 				for shard in range(7):
 					var angle := TAU * float(shard) / 7.0 + age * 1.4
-					var center := event.pos + Vector2(cos(angle), sin(angle)) * radius * 0.6
-					var tip := center + Vector2(cos(angle), sin(angle)) * radius * 0.18
+					var center: Vector2 = event.pos + Vector2(cos(angle), sin(angle)) * radius * 0.6
+					var tip: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius * 0.18
 					draw_colored_polygon(PackedVector2Array([center, tip, center + Vector2(-sin(angle), cos(angle)) * radius * 0.08]), Color(color, ratio))
 			"glitch":
 				for strip in range(5):
-					var yy := event.pos.y - radius * 0.5 + float(strip) * radius * 0.25
+					var yy: float = event.pos.y - radius * 0.5 + float(strip) * radius * 0.25
 					var shift := sin(float(strip * 19 + event.life * 7)) * radius * 0.35
 					draw_rect(Rect2(event.pos.x - radius * 0.65 + shift, yy, radius * 1.3, 3.0 + ratio * 3.0), Color(color, ratio * 0.75))
 	for s in fight.sparks:
