@@ -23,6 +23,8 @@ var msg := ""
 var msg_t := 0
 var debug := false
 var shake := 0.0                # temblor de pantalla (solo presentación)
+var stage_theme := "night"
+var zone_shakes: Array = []
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
 var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
 var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
@@ -114,6 +116,8 @@ func _ready() -> void:
 func _start_round() -> void:
 	Engine.time_scale = 1.0
 	shake = 0.0
+	stage_theme = "night"
+	zone_shakes.clear()
 	freeze_t = 0
 	freezer = null
 	freeze_lock = 0
@@ -178,6 +182,7 @@ func _physics_process(_delta: float) -> void:
 					round_no += 1
 					_start_round()
 	_tick_sparks()
+	_tick_zone_shakes()
 	if msg_t > 0:
 		msg_t -= 1
 	if shake > 0.3:
@@ -758,6 +763,75 @@ func _tick_sparks() -> void:
 	sparks = keep
 
 
+
+## API ambiental segura para paquetes .CHA. Las acciones se validan y limitan en CharDB.
+func heal_all(ratio: float, source) -> void:
+	for fighter in [f1, f2]:
+		if fighter != null and fighter.state != Fighter.S.KO and (source == null or fighter == source or fighter == source.opp):
+			fighter.health = minf(fighter.max_health, fighter.health + fighter.max_health * clampf(ratio, 0.0, 1.0))
+			add_spark(Vector2(fighter.pos.x, fighter.pos.y - fighter.data.h), Color("#7bd957"), 1.0, "CURACIÓN")
+
+
+func heal_area(center: Vector2, radius: float, ratio: float, source) -> void:
+	for fighter in [f1, f2]:
+		if fighter == null or fighter.state == Fighter.S.KO or fighter.pos.distance_to(center) > radius:
+			continue
+		if source != null and fighter != source and fighter != source.opp:
+			continue
+		fighter.health = minf(fighter.max_health, fighter.health + fighter.max_health * clampf(ratio, 0.0, 1.0))
+		add_spark(Vector2(fighter.pos.x, fighter.pos.y - fighter.data.h), Color("#7bd957"), 0.9, "SANACIÓN")
+
+
+func set_stage_theme(theme: String) -> void:
+	if ["night", "sunset", "storm", "void", "forest"].has(theme):
+		stage_theme = theme
+		add_spark(Vector2(640, 360), Color("#9fe8ff"), 1.2, "ESCENARIO ALTERADO")
+
+
+func shake_zone(center: Vector2, radius: float, strength: float, frames: int) -> void:
+	if zone_shakes.size() >= 16:
+		zone_shakes.pop_front()
+	zone_shakes.append({"center": center, "radius": radius, "strength": strength, "life": frames, "max": frames})
+
+
+func _tick_zone_shakes() -> void:
+	var keep: Array = []
+	for effect in zone_shakes:
+		effect.life -= 1
+		if effect.life > 0:
+			keep.append(effect)
+	zone_shakes = keep
+
+
+func break_structure(center: Vector2, radius: float) -> void:
+	var chosen = null
+	var best := radius
+	for entity in entities:
+		if entity.kind != "barrier" and entity.kind != "turret":
+			continue
+		var distance: float = entity.pos.distance_to(center)
+		if distance <= best:
+			best = distance
+			chosen = entity
+	if chosen != null:
+		_damage_entity(chosen, maxf(chosen.hp, 1.0))
+		add_spark(chosen.pos - Vector2(0, chosen.h * 0.5), Color("#ffb347"), 2.0, "¡DESTRUIDO!")
+
+
+func spawn_structure(who: Fighter, width: float, height: float, hp: float, duration: int) -> void:
+	if entities.size() >= MAX_ENTITIES or who == null:
+		return
+	var x := clampf(who.pos.x + who.facing * 100.0, Game.STAGE_LEFT + width * 0.5, Game.STAGE_RIGHT - width * 0.5)
+	var spec := {"hp": hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": Color("#8fd3ff")}
+	var atk := {"id": "estructura_ambiental", "damage": [], "effects": [], "hitstun": 1, "knockback": Vector2.ZERO, "color": Color("#8fd3ff"), "slot": "ambiente"}
+	_entity_seq += 1
+	entities.append({"seq": _entity_seq, "owner": who, "atk": atk, "atk_id": "estructura_ambiental",
+		"kind": "barrier", "spec": spec, "pos": Vector2(x, Game.GROUND_Y), "w": width, "h": height,
+		"life": duration, "hp": hp, "t": 0, "cd": 0, "dir": who.facing, "melee_cd": 0,
+		"flash": 0, "color": Color("#8fd3ff"), "anim": null})
+	add_spark(Vector2(x, Game.GROUND_Y - height), Color("#8fd3ff"), 1.4, "ESTRUCTURA")
+
+
 # ================================================================ rondas
 
 func _end_round() -> void:
@@ -915,14 +989,27 @@ func _show_menu(title: String, items: Array) -> void:
 # ================================================================ dibujo del escenario
 
 func _draw() -> void:
+	var top := Color("#10182b")
+	var horizon := Color("#3a2a5e")
+	var ground := Color("#26233a")
+	var ridge := Color("#1b2140")
+	match stage_theme:
+		"sunset":
+			top = Color("#351d3e"); horizon = Color("#d46b55"); ground = Color("#4b2938"); ridge = Color("#713b50")
+		"storm":
+			top = Color("#101b2b"); horizon = Color("#354f68"); ground = Color("#202c3a"); ridge = Color("#263e50")
+		"void":
+			top = Color("#090713"); horizon = Color("#30204c"); ground = Color("#171326"); ridge = Color("#211637")
+		"forest":
+			top = Color("#102a25"); horizon = Color("#47765b"); ground = Color("#233b2e"); ridge = Color("#294b37")
 	for i in range(12):
-		draw_rect(Rect2(0, i * 50, 1280, 51), Color("#10182b").lerp(Color("#3a2a5e"), i / 11.0))
+		draw_rect(Rect2(0, i * 50, 1280, 51), top.lerp(horizon, i / 11.0))
 	draw_circle(Vector2(1000, 160), 70, Color("#f4e9c8", 0.9))
 	draw_circle(Vector2(1022, 146), 62, Color("#10182b", 0.25))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(0, 600), Vector2(0, 470), Vector2(150, 430), Vector2(300, 520), Vector2(520, 380),
 		Vector2(760, 540), Vector2(980, 420), Vector2(1280, 560), Vector2(1280, 600)]), Color("#1b2140"))
-	draw_rect(Rect2(0, 600, 1280, 120), Color("#26233a"))
+	draw_rect(Rect2(0, 600, 1280, 120), ground)
 	draw_rect(Rect2(0, 600, 1280, 6), Color("#5b4f8a"))
 	for i in range(0, 1280, 80):
 		draw_line(Vector2(i, 606), Vector2(i - 40, 720), Color("#322e4a"), 2.0)
