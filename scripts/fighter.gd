@@ -712,8 +712,10 @@ func _draw() -> void:
 	if visual_level > 0 or visual_style != "":
 		_draw_visual_overlay(w, h)
 
-	# Efectos propios de cada skin; el escudo procedural sigue como respaldo.
-	if state == S.GUARD and data.id != "operador":
+	# Un estado guard dibujado en code_visual es dueño de su escudo; no superponer el prefab.
+	var code_has_guard: bool = visual_mode == "code" and data.get("code_visual", {}).has("guard")
+	# Efectos propios de cada skin; props.shield sustituye el escudo procedural.
+	if state == S.GUARD and data.id != "operador" and not code_has_guard:
 		var g: Dictionary = data.slots.escudo
 		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
 		var gc: Color = g.color
