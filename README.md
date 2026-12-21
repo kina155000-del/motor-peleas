@@ -25,6 +25,7 @@ También en la pestaña **Actions → última ejecución → Artifacts**.
 | ulti | R1 / RB | U | ; |
 | escudo | L1 / LB | I | ' |
 | dash | L3 (pulsar stick izq.) | Shift | 0 del teclado numérico |
+| Apuntar proyectiles | Stick derecho | W/S + A/D para diagonales | ↑/↓ + ←/→ para diagonales |
 
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.
