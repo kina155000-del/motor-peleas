@@ -285,7 +285,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		return
 	if freeze_lock > 0:
 		freeze_lock -= 1
-	if not Game.unlimited_time:
+	if not Game.unlimited_time and Game.mode != "training":
 		timer_frames -= 1
 	tick_count += 1
 	f1.tick(in1)
@@ -301,7 +301,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_tick_projectiles()
 	_tick_entities()
 	_tick_visual_fx()
-	if f1.health <= 0.0 or f2.health <= 0.0 or timer_frames <= 0:
+	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
 		_end_round()
 
 
