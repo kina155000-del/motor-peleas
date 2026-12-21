@@ -142,6 +142,10 @@ func sync_node() -> void:
 		state_t = 0
 	else:
 		state_t += 1
+	# Godot solo vuelve a ejecutar _draw() cuando se solicita un redibujado.
+	# Sin esto, walk/idle/air y las animaciones procedurales quedan congeladas
+	# aunque el estado y el contador de frames sí estén avanzando.
+	queue_redraw()
 
 
 func _snd(event: String) -> void:
