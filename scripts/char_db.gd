@@ -1008,23 +1008,28 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 		return out
 	if source.size() > 24:
 		warnings.append("%s.rig: máximo 24 huesos; se ignoran los restantes" % label)
+	var source_indices: Array[int] = []
+	var valid_source_indices := {}
 	for i in range(mini(source.size(), 24)):
 		var bone = source[i]
 		if typeof(bone) != TYPE_DICTIONARY:
 			warnings.append("%s.rig: hueso %d inválido" % [label, i])
 			continue
 		var parent := int(bone.get("parent", -1))
-		if parent < -1 or parent >= i:
-			warnings.append("%s.rig: el padre del hueso %d debe ser -1 o un índice anterior" % [label, i])
+		if parent < -1 or parent >= i or (parent >= 0 and not valid_source_indices.has(parent)):
+			warnings.append("%s.rig: el padre del hueso %d debe ser una raíz o un hueso anterior válido" % [label, i])
 			continue
-		var item := {
+		var normalized_parent := int(valid_source_indices[parent]) if parent >= 0 else -1
+		var item :=
 			"name": str(bone.get("name", "bone_%d" % i)).substr(0, 24),
-			"parent": parent,
+			"parent": normalized_parent,
 			"attach": clampf(float(bone.get("attach", 1.0)), 0.0, 1.0),
 			"length": _num(bone, "length", 4.0, 240.0, 24.0, label + ".rig bone", warnings),
 			"width": _num(bone, "width", 1.0, 32.0, 6.0, label + ".rig bone", warnings),
 			"angle": deg_to_rad(clampf(float(bone.get("angle", 0.0)), -180.0, 180.0)),
 		}
+		valid_source_indices[i] = out.bones.size()
+		source_indices.append(i)
 		out.bones.append(item)
 	var poses = raw.get("poses", {})
 	if typeof(poses) == TYPE_DICTIONARY:
@@ -1038,10 +1043,11 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 				continue
 			var angles: Array = []
 			for i in range(out.bones.size()):
+				var source_index: int = source_indices[i]
 				var fallback: float = rad_to_deg(float(out.bones[i].angle))
 				var degrees: float = fallback
-				if i < poses[state_name].size():
-					degrees = clampf(float(poses[state_name][i]), -180.0, 180.0)
+				if source_index < poses[state_name].size():
+					degrees = clampf(float(poses[state_name][source_index]), -180.0, 180.0)
 				angles.append(deg_to_rad(degrees))
 			out.poses[state_key] = angles
 	return out
