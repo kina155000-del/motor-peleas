@@ -735,7 +735,9 @@ func _draw() -> void:
 
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
-	if data.id == "operador":
+	if data.id == "metamorfo":
+		_draw_metamorfo(w, h, col)
+	elif data.id == "operador":
 		_draw_operator(w, h)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -801,6 +803,72 @@ func _draw() -> void:
 			_: c = Color("#cccccc")
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0
+
+## Silueta procedural propia de Metamorfo: cada fase sustituye anatomía y pose, no solo el tinte.
+func _draw_metamorfo(w: float, h: float, col: Color) -> void:
+	var step := sin(float(anim_t) * 0.22) * 6.0 if state == S.WALK else 0.0
+	var bob := absf(cos(float(anim_t) * 0.44)) * 2.0 if state == S.WALK else 0.0
+	var strike := 9.0 if state == S.ATTACK and is_active() else 0.0
+	var dark := col.darkened(0.48)
+	var light := col.lightened(0.42)
+	match phase_id:
+		"ignicion":
+			# Armadura ígnea: hombros anchos, cresta de fuego, placas y cola.
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.42,-h*0.78),Vector2(-w*0.72,-h*0.92),Vector2(-w*0.52,-h*0.56),Vector2(-w*0.2,-h*0.48)]),light)
+			draw_colored_polygon(PackedVector2Array([Vector2(w*0.42,-h*0.78),Vector2(w*0.72,-h*0.92),Vector2(w*0.52,-h*0.56),Vector2(w*0.2,-h*0.48)]),light)
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.42,-h*0.82),Vector2(-w*0.3,-h*0.98),Vector2(-w*0.12,-h*0.84),Vector2(0,-h*1.08),Vector2(w*0.14,-h*0.86),Vector2(w*0.34,-h*1.0),Vector2(w*0.43,-h*0.8)]),Color("#ffb15b"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.42,-h*0.78),Vector2(w*0.42,-h*0.78),Vector2(w*0.32,-h*0.34),Vector2(0,-h*0.26),Vector2(-w*0.32,-h*0.34)]),col)
+			draw_circle(Vector2(0,-h*0.88),w*0.25,light)
+			draw_circle(Vector2(0,-h*0.88),w*0.16,dark)
+			draw_line(Vector2(-w*0.22,-h*0.38),Vector2(-w*0.3+step,-h*0.06),dark, maxf(8,w*0.18))
+			draw_line(Vector2(w*0.22,-h*0.38),Vector2(w*0.3-step,-h*0.06),dark, maxf(8,w*0.18))
+			draw_line(Vector2(-w*0.18,-h*0.28),Vector2(-w*0.24+step,-2),light,maxf(8,w*0.17))
+			draw_line(Vector2(w*0.18,-h*0.28),Vector2(w*0.24-step,-2),light,maxf(8,w*0.17))
+			for i in range(4):
+				draw_colored_polygon(PackedVector2Array([Vector2(-w*0.3+i*w*0.2,-h*0.4),Vector2(-w*0.22+i*w*0.2,-h*0.6),Vector2(-w*0.12+i*w*0.2,-h*0.38)]),Color("#ffd078"))
+		"tempestad":
+			# Forma aérea: cuerpo estrecho, alas segmentadas y antenas eléctricas.
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.16,-h*0.62),Vector2(-w*1.0,-h*0.9),Vector2(-w*0.72,-h*0.48),Vector2(-w*0.12,-h*0.36)]),Color("#8deaff"))
+			draw_colored_polygon(PackedVector2Array([Vector2(w*0.16,-h*0.62),Vector2(w*1.0,-h*0.9),Vector2(w*0.72,-h*0.48),Vector2(w*0.12,-h*0.36)]),Color("#8deaff"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.22,-h*0.72),Vector2(0,-h*0.94),Vector2(w*0.22,-h*0.72),Vector2(w*0.13,-h*0.26),Vector2(-w*0.13,-h*0.26)]),col)
+			draw_circle(Vector2(0,-h*0.84),w*0.17,light)
+			draw_circle(Vector2(0,-h*0.84),w*0.1,dark)
+			draw_line(Vector2(-w*0.08,-h*0.78),Vector2(-w*0.28,-h*1.05),light,4)
+			draw_line(Vector2(w*0.08,-h*0.78),Vector2(w*0.28,-h*1.05),light,4)
+			draw_line(Vector2(-w*0.12,-h*0.28),Vector2(-w*0.18+step,-2),dark,maxf(6,w*0.12))
+			draw_line(Vector2(w*0.12,-h*0.28),Vector2(w*0.18-step,-2),dark,maxf(6,w*0.12))
+			for side in [-1.0,1.0]:
+				draw_line(Vector2(side*w*0.35,-h*0.65),Vector2(side*w*0.62,-h*0.32),Color.WHITE,3)
+				draw_line(Vector2(side*w*0.62,-h*0.32),Vector2(side*w*0.48,-h*0.18),light,3)
+		"abismo":
+			# Cuerpo pesado, corona de cuernos, placas y apéndices del vacío.
+			for side in [-1.0,1.0]:
+				draw_colored_polygon(PackedVector2Array([Vector2(side*w*0.25,-h*0.72),Vector2(side*w*0.78,-h*0.98),Vector2(side*w*0.62,-h*0.55),Vector2(side*w*0.28,-h*0.4)]),dark)
+				draw_line(Vector2(side*w*0.3,-h*0.42),Vector2(side*w*0.66,-h*0.22+step),light,maxf(7,w*0.14))
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.52,-h*0.72),Vector2(-w*0.32,-h*0.9),Vector2(0,-h*0.82),Vector2(w*0.32,-h*0.9),Vector2(w*0.52,-h*0.72),Vector2(w*0.42,-h*0.25),Vector2(0,-h*0.18),Vector2(-w*0.42,-h*0.25)]),col)
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.22,-h*0.82),Vector2(-w*0.1,-h*1.08),Vector2(0,-h*0.88),Vector2(w*0.1,-h*1.08),Vector2(w*0.22,-h*0.82)]),light)
+			draw_circle(Vector2(0,-h*0.76),w*0.22,dark)
+			draw_circle(Vector2(-w*0.08,-h*0.77),4,Color("#ffffff"))
+			draw_circle(Vector2(w*0.08,-h*0.77),4,Color("#ffffff"))
+			draw_line(Vector2(-w*0.28,-h*0.24),Vector2(-w*0.34+step,-2),dark,maxf(10,w*0.2))
+			draw_line(Vector2(w*0.28,-h*0.24),Vector2(w*0.34-step,-2),dark,maxf(10,w*0.2))
+			for i in range(3):
+				draw_line(Vector2(-w*0.35,-h*0.5+float(i)*14),Vector2(-w*0.72,-h*0.36+float(i)*20),light,3)
+				draw_line(Vector2(w*0.35,-h*0.5+float(i)*14),Vector2(w*0.72,-h*0.36+float(i)*20),light,3)
+		_:
+			# Organismo primordial: silueta humanoide orgánica con núcleo expuesto.
+			draw_line(Vector2(-w*0.18,-h*0.32),Vector2(-w*0.22+step,-2),dark,maxf(7,w*0.16))
+			draw_line(Vector2(w*0.18,-h*0.32),Vector2(w*0.22-step,-2),dark,maxf(7,w*0.16))
+			draw_colored_polygon(PackedVector2Array([Vector2(-w*0.34,-h*0.72),Vector2(-w*0.24,-h*0.42),Vector2(0,-h*0.32),Vector2(w*0.24,-h*0.42),Vector2(w*0.34,-h*0.72),Vector2(w*0.2,-h*0.3),Vector2(-w*0.2,-h*0.3)]),col)
+			draw_circle(Vector2(0,-h*0.82),w*0.19,light)
+			draw_circle(Vector2(0,-h*0.82),w*0.1,Color("#eafff5"))
+			draw_line(Vector2(-w*0.28,-h*0.65),Vector2(-w*0.52,-h*0.38-strike),light,maxf(6,w*0.13))
+			draw_line(Vector2(w*0.28,-h*0.65),Vector2(w*0.52,-h*0.38+strike),light,maxf(6,w*0.13))
+	# Núcleo pulsante común, con distinta geometría según la fase.
+	var core_y := -h * (0.58 if phase_id == "abismo" else 0.55)
+	draw_circle(Vector2(0,core_y),maxf(5.0,w*0.09),Color.WHITE)
+	draw_circle(Vector2(0,core_y),maxf(8.0,w*0.16),Color(col,0.38+0.22*sin(float(anim_t)*0.18)))
+
 
 func _draw_visual_overlay(w: float, h: float) -> void:
 	var strength := clampf(float(maxi(visual_level, 1)) / 3.0, 0.35, 1.0)
