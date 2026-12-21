@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080d1b"/><stop offset=".52" stop-color="#151a31"/><stop offset="1" stop-color="#090d19"/></linearGradient>
+  <radialGradient id="gold"><stop stop-color="#f6c96b" stop-opacity=".28"/><stop offset="1" stop-color="#f6c96b" stop-opacity="0"/></radialGradient>
+  <radialGradient id="violet"><stop stop-color="#8066ff" stop-opacity=".26"/><stop offset="1" stop-color="#8066ff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="line" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8b85c" stop-opacity="0"/><stop offset=".5" stop-color="#e8b85c" stop-opacity=".22"/><stop offset="1" stop-color="#e8b85c" stop-opacity="0"/></linearGradient>
+  <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#9aabd8" stroke-opacity=".055" stroke-width="1"/></pattern>
+</defs>
+<rect width="1280" height="720" fill="url(#bg)"/>
+<rect width="1280" height="720" fill="url(#grid)"/>
+<ellipse cx="260" cy="230" rx="430" ry="330" fill="url(#gold)"/>
+<ellipse cx="1080" cy="520" rx="440" ry="360" fill="url(#violet)"/>
+<path d="M-80 590 360 150M70 760 650 180M820 760 1430 150" stroke="url(#line)" stroke-width="2" fill="none"/>
+<path d="M0 590 250 510 430 570 650 440 850 555 1080 420 1280 500V720H0Z" fill="#11182a" opacity=".62"/>
+<path d="M0 625 250 545 430 605 650 475 850 590 1080 455 1280 535" fill="none" stroke="#8b78d6" stroke-opacity=".15" stroke-width="2"/>
+<circle cx="640" cy="360" r="245" fill="none" stroke="#d8b76d" stroke-opacity=".09" stroke-width="1"/>
+<circle cx="640" cy="360" r="210" fill="none" stroke="#d8b76d" stroke-opacity=".07" stroke-width="1" stroke-dasharray="5 12"/>
+<path d="M640 95V625M375 360H905" stroke="#d8b76d" stroke-opacity=".07" stroke-width="1"/>
+<path d="M0 0H1280V720H0Z" fill="none" stroke="#d9b76b" stroke-opacity=".16" stroke-width="2"/>
+<path d="M28 28H190M28 28V110M1252 28H1090M1252 28V110M28 692H190M28 692V610M1252 692H1090M1252 692V610" stroke="#e6c274" stroke-opacity=".38" stroke-width="2" fill="none"/>
+</svg>
