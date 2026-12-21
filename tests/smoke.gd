@@ -539,6 +539,13 @@ func _asset_tests() -> int:
 	)
 	var alias_skin := CharDB.get_skin_res("t_alias", "default") if r.ok else {}
 	fails += _ok("alias shield/attack_1: se conectan a guard/ataque_1", r.ok and alias_skin.anims.has("guard") and alias_skin.attacks.has("ataque_1"))
+	r = _import_variant("t_effects", func(f):
+		_edit_cj(f, func(cj):
+			cj.skins[0]["effects"] = {"shield": {"file": "assets/skins/base/idle.png", "frames": 4, "fps": 8}, "dash": {"file": "assets/skins/base/walk.png", "frames": 6, "fps": 12}}
+		)
+	)
+	var effect_skin := CharDB.get_skin_res("t_effects", "default") if r.ok else {}
+	fails += _ok(".CHA: carga efectos visuales propios de escudo y dash", r.ok and effect_skin.effects.has("shield") and effect_skin.effects.has("dash"))
 	r = _import_variant("t_codevisual", func(f):
 		_edit_cj(f, func(cj):
 			cj.visual_mode = "code"
@@ -560,6 +567,7 @@ func _asset_tests() -> int:
 	fails += _ok("modo visual desconocido se rechaza", not r.ok)
 	CharDB.remove_user("t_nested")
 	CharDB.remove_user("t_alias")
+	CharDB.remove_user("t_effects")
 
 	# 3) Mods hostiles o defectuosos: avisos, nunca cierres; el personaje sigue siendo jugable
 	#    (se usan límites pequeños para probar el mecanismo; los reales son enormes)
@@ -656,6 +664,15 @@ func _asset_tests() -> int:
 	Game.p1_skin = ""
 	Game.p2_skin = ""
 
+	# Dash: dirección de entrada, desplazamiento y enfriamiento.
+	var dash_fight = _new_fight()
+	var dash_start_x: float = dash_fight.f1.pos.x
+	dash_fight.f1.tick({"move": 1.0, "dash": true})
+	var dash_started: bool = dash_fight.f1.dash_t > 0 and dash_fight.f1.dash_cd > 0
+	dash_fight.f1.tick({"move": 1.0})
+	fails += _ok("dash: activa, se desplaza y aplica enfriamiento", dash_started and dash_fight.f1.pos.x > dash_start_x)
+	dash_fight.queue_free()
+	await get_tree().process_frame
 	# 4b) Enlace explícito de animaciones de guardia, ulti, proyectil y entidad.
 	var anim_fight = _new_fight()
 	anim_fight.f1.state = Fighter.S.GUARD
