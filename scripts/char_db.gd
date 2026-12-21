@@ -241,7 +241,7 @@ func get_character(id: String):
 
 func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 	var ext := path.get_extension().to_lower()
-	if ext != "cha" and ext != "zip":
+	if not path.begins_with("content://") and ext != "cha" and ext != "zip":
 		return _err("El archivo debe tener extensión .cha")
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
