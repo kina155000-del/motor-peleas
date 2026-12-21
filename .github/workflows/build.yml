@@ -25,6 +25,7 @@ jobs:
           apt-get update && apt-get install -y ffmpeg
           python3 -m pip install --quiet pillow numpy
           python3 tools/gen_characters.py
+          mkdir -p build
           zip -qr build/MotorPeleas-Fuentes.zip . -x ".git/*" "build/*" ".godot/*"
 
       - name: Preparar plantillas de exportación
