@@ -190,3 +190,5 @@ func _do(a: Dictionary) -> void:
 			fight.start_cinematic(a.frames, a.title)
 		"visual_event":
 			fight.emit_visual_event(target.pos + Vector2(a.offset_x, a.offset_y), a.event, a.color, a.size, a.duration)
+		"particles":
+			fight.emit_particles(target.pos + Vector2(a.offset_x, a.offset_y), a.color, a.count, a.life, a.speed, a.gravity, a.size, a.spread)
