@@ -914,15 +914,31 @@ func _draw_code_visual() -> bool:
 		frame_index = (k % frames.size()) if bool(spec.get("loop", true)) else mini(k, frames.size() - 1)
 	for part in frames[frame_index]:
 		var color: Color = part.get("color", Color.WHITE)
+		var pivot := Vector2(float(part.get("pivot_x", 0.0)), float(part.get("pivot_y", 0.0)))
+		var part_scale := Vector2(float(part.get("scale_x", 1.0)), float(part.get("scale_y", 1.0)))
+		var part_rotation := deg_to_rad(float(part.get("rotation", 0.0)))
+		var transformed: bool = pivot != Vector2.ZERO or part_scale != Vector2.ONE or not is_zero_approx(part_rotation)
+		if transformed:
+			draw_set_transform(pivot, part_rotation, part_scale)
 		match str(part.get("type", "")):
 			"rect":
-				draw_rect(Rect2(float(part.get("x", 0.0)), float(part.get("y", 0.0)), float(part.get("w", 1.0)), float(part.get("h", 1.0))), color)
+				var rect_pos := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))) - pivot
+				draw_rect(Rect2(rect_pos, Vector2(float(part.get("w", 1.0)), float(part.get("h", 1.0)))), color)
 			"circle":
-				draw_circle(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), maxf(0.5, float(part.get("r", 1.0))), color)
+				var circle_pos := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))) - pivot
+				draw_circle(circle_pos, maxf(0.5, float(part.get("r", 1.0))), color)
 			"line":
-				draw_line(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), Vector2(float(part.get("x2", 0.0)), float(part.get("y2", 0.0))), color, maxf(1.0, float(part.get("w", 2.0))))
+				var line_start := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))) - pivot
+				var line_end := Vector2(float(part.get("x2", 0.0)), float(part.get("y2", 0.0))) - pivot
+				draw_line(line_start, line_end, color, maxf(1.0, float(part.get("w", 2.0))))
 			"polygon":
-				draw_colored_polygon(part.get("points", PackedVector2Array()), color)
+				var points: PackedVector2Array = part.get("points", PackedVector2Array())
+				var local_points := PackedVector2Array()
+				for point in points:
+					local_points.append(point - pivot)
+				draw_colored_polygon(local_points, color)
+		if transformed:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	return true
 
 
