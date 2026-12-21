@@ -21,8 +21,8 @@ var fingers := {}                   # índice de dedo -> {"kind": "btn"|"stick",
 var pressed := {}                   # acción -> true mientras está pulsada
 var press_counts := {}               # admite varios dedos sobre la misma acción
 var stick_finger := -1
-var stick_origin := STICK_HOME
-var stick_pos := STICK_HOME
+var stick_origin := stick_home
+var stick_pos := stick_home
 var jump_latched := false
 
 
@@ -84,7 +84,7 @@ func _press(name: String) -> void:
 			fight._toggle_pause()
 		return
 	var count := int(press_counts.get(name, 0))
-		press_counts[name] = count + 1
+	press_counts[name] = count + 1
 	if count > 0:
 		return
 	var a := _act(name)
@@ -117,8 +117,8 @@ func release_all() -> void:
 	fingers.clear()
 	stick_finger = -1
 	jump_latched = false
-	stick_origin = STICK_HOME
-	stick_pos = STICK_HOME
+	stick_origin = stick_home
+	stick_pos = stick_home
 
 
 # ---------------------------------------------------------------- geometría
