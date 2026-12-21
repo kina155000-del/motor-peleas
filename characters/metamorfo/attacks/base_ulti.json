@@ -1,0 +1,38 @@
+{
+  "id": "metamorfosis_ignicion",
+  "name": "Metamorfosis: Ignición",
+  "kind": "melee",
+  "color": "#ff754c",
+  "cost": 100,
+  "startup": 12,
+  "active": 4,
+  "recovery": 25,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 70
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "burn",
+      "duration": 120,
+      "strength": 5
+    }
+  ],
+  "hitbox": {
+    "x": 0,
+    "y": -130,
+    "w": 170,
+    "h": 150
+  },
+  "phase": "ignicion"
+}
