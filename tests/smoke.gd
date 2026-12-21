@@ -312,6 +312,7 @@ func _entity_tests() -> int:
 	fight.f1.health = fight.f1.max_health * 0.2
 	tf.phase_lock = 0
 	tf.set_phase("base")
+	tf.phase_lock = 0
 	fight.fire(tf, "hurt", {})                              # regla: poca vida => despierta solo
 	var auto: bool = tf.phase_id == "coloso"
 	tf.reset_round(Vector2(430, 600), 1)
