@@ -41,7 +41,7 @@ func _ready() -> void:
 	info_lbl = UI.make_label("Pulsa un botón de la tabla y luego la tecla o botón del mando que quieras. Esc cancela. Al pulsar en el juego, la fila se ilumina para probar.", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(info_lbl)
-	var back := UI.make_button("Volver", func(): _back(), Vector2(260, 60))
+	var back := UI.make_button("◄ Volver", func(): _back(), Vector2(260, 60))
 	outer.add_child(back)
 	back.grab_focus()
 	_refresh()
@@ -140,6 +140,11 @@ func _apply() -> void:
 
 
 func _back() -> void:
+	if waiting != null:
+		# Con una asignación en curso, "Volver" solo la cancela (útil sin teclado).
+		waiting = null
+		_refresh()
+		return
 	Controls.save_cfg()
 	Game.goto("menu")
 

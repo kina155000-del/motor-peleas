@@ -81,6 +81,13 @@ func _ready() -> void:
 	hud = FightHud.new()
 	hud.fight = self
 	layer.add_child(hud)
+	if not Controls.touch_enabled():
+		# Botón de pausa clicable (el táctil trae el suyo): da acceso al menú y a "volver".
+		var pb := UI.make_small_button("⏸ Pausa", _toggle_pause, Vector2(104, 34), 18)
+		pb.theme = Game.ui_theme
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.position = Vector2(588, 118)
+		layer.add_child(pb)
 	if Controls.touch_enabled():
 		var tc := TouchControls.new()
 		tc.fight = self

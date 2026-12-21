@@ -496,7 +496,7 @@ func _asset_tests() -> int:
 
 # ================================================================ permisos, scripts y determinismo
 
-func _new_fight(p1: String, p2: String, seed_value: int):
+func _mk_fight(p1: String, p2: String, seed_value: int):
 	Game.mode = "versus"
 	Game.p1_id = p1
 	Game.p2_id = p2
@@ -507,7 +507,7 @@ func _new_fight(p1: String, p2: String, seed_value: int):
 	return fight
 
 
-func _run_fight(fight, ticks: int) -> void:
+func _sim_fight(fight, ticks: int) -> void:
 	var b1 := NpcBrain.new(11)
 	var b2 := NpcBrain.new(22)
 	for i in range(ticks):
@@ -520,7 +520,7 @@ func _run_fight(fight, ticks: int) -> void:
 			break
 
 
-func _read_dir(base: String, rel: String, out: Dictionary) -> void:
+func _read_json_dir(base: String, rel: String, out: Dictionary) -> void:
 	var d := DirAccess.open(base.path_join(rel))
 	if d == null:
 		return
@@ -529,10 +529,10 @@ func _read_dir(base: String, rel: String, out: Dictionary) -> void:
 			out[rel.path_join(f) if rel != "" else f] = FileAccess.get_file_as_bytes(base.path_join(rel).path_join(f))
 	for sub in d.get_directories():
 		if sub != "assets" and sub != "audio":
-			_read_dir(base, rel.path_join(sub) if rel != "" else sub, out)
+			_read_json_dir(base, rel.path_join(sub) if rel != "" else sub, out)
 
 
-func _zip_files(path: String, files: Dictionary) -> void:
+func _zip_dict(path: String, files: Dictionary) -> void:
 	var zp := ZIPPacker.new()
 	zp.open(path)
 	for n in files.keys():
@@ -549,8 +549,8 @@ func _mod_tests() -> int:
 	# Determinismo: misma semilla y mismas decisiones => mismo estado
 	var hashes: Array = []
 	for k in range(2):
-		var f = _new_fight("ingeniero", "filo", 1234)
-		_run_fight(f, 900)
+		var f = _mk_fight("ingeniero", "filo", 1234)
+		_sim_fight(f, 900)
 		hashes.append(f.state_hash())
 		f.queue_free()
 		await get_tree().process_frame
@@ -558,13 +558,13 @@ func _mod_tests() -> int:
 	fails += _ok("determinismo: misma semilla => mismo hash", hashes[0] == hashes[1])
 
 	# Sandbox: un script que excede el presupuesto de acciones se desactiva
-	var fight = _new_fight("filo", "arcano", 5)
+	var fight = _mk_fight("filo", "arcano", 5)
 	var acts: Array = []
 	for q in range(30):
 		acts.append({"act": "heal", "target": "self", "amount": 1.0})
 	var rule := {"on": "tick", "slot": "", "every": 5, "chance": 1.0, "cooldown": 0, "cond": {}, "do": acts}
 	fight.f1.runner = ScriptRunner.new(fight, fight.f1, [rule], "abusivo")
-	_run_fight(fight, 400)
+	_sim_fight(fight, 400)
 	fails += _ok("sandbox: script abusivo desactivado", fight.f1.runner.disabled)
 	fight.queue_free()
 	await get_tree().process_frame
@@ -572,7 +572,7 @@ func _mod_tests() -> int:
 	# Un script válido con permisos funciona (cura al golpear)
 	var good := {"on": "round_start", "slot": "", "every": 30, "chance": 1.0, "cooldown": 0, "cond": {},
 		"do": [{"act": "status", "target": "self", "type": "armor", "duration": 120, "strength": 0.5}]}
-	var f3 = _new_fight("filo", "arcano", 6)
+	var f3 = _mk_fight("filo", "arcano", 6)
 	f3.f1.runner = ScriptRunner.new(f3, f3.f1, [good], "ok")
 	f3.fire(f3.f1, "round_start", {})
 	fails += _ok("script válido aplica el estado armor", f3.f1.status.has("armor") and absf(f3.f1.in_mult() - 0.5) < 0.01)
@@ -581,7 +581,7 @@ func _mod_tests() -> int:
 
 	# Validación de paquetes: spawn sin permiso, permiso desconocido, script sin permiso
 	var files := {}
-	_read_dir("res://characters/ingeniero", "", files)
+	_read_json_dir("res://characters/ingeniero", "", files)
 	fails += _ok("leer archivos del Ingeniero", files.has("manifest.json"))
 	var man: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
 
@@ -589,7 +589,7 @@ func _mod_tests() -> int:
 	man["id"] = "t_sinperm"
 	man["permissions"] = []
 	nop["manifest.json"] = JSON.stringify(man).to_utf8_buffer()
-	_zip_files("user://t_sinperm.cha", nop)
+	_zip_dict("user://t_sinperm.cha", nop)
 	var r1 := CharDB.import_cha("user://t_sinperm.cha")
 	print("  spawn sin permiso: ", r1.error)
 	fails += _ok("rechaza spawn sin permiso 'spawn'", not r1.ok)
@@ -598,7 +598,7 @@ func _mod_tests() -> int:
 	man["id"] = "t_permmalo"
 	man["permissions"] = ["spawn", "root"]
 	bad["manifest.json"] = JSON.stringify(man).to_utf8_buffer()
-	_zip_files("user://t_permmalo.cha", bad)
+	_zip_dict("user://t_permmalo.cha", bad)
 	var r2 := CharDB.import_cha("user://t_permmalo.cha")
 	fails += _ok("rechaza permiso desconocido", not r2.ok)
 
@@ -610,7 +610,7 @@ func _mod_tests() -> int:
 	cj["scripts"] = ["scripts/reglas.json"]
 	scr["character.json"] = JSON.stringify(cj).to_utf8_buffer()
 	scr["scripts/reglas.json"] = JSON.stringify({"rules": [{"on": "hit", "do": [{"act": "heal", "amount": 5}]}]}).to_utf8_buffer()
-	_zip_files("user://t_script.cha", scr)
+	_zip_dict("user://t_script.cha", scr)
 	var r3 := CharDB.import_cha("user://t_script.cha")
 	print("  script sin permiso: ", r3.error)
 	fails += _ok("rechaza acción de script sin permiso 'heal'", not r3.ok)
@@ -619,7 +619,7 @@ func _mod_tests() -> int:
 	man["permissions"] = ["spawn", "heal"]
 	man["id"] = "t_conperm"
 	scr["manifest.json"] = JSON.stringify(man).to_utf8_buffer()
-	_zip_files("user://t_conperm.cha", scr)
+	_zip_dict("user://t_conperm.cha", scr)
 	var r4 := CharDB.import_cha("user://t_conperm.cha", false)
 	fails += _ok("pide confirmación de permisos", r4.get("needs_permissions", false) and CharDB.get_character("t_conperm") == null)
 	var r5 := CharDB.import_cha("user://t_conperm.cha", true)
