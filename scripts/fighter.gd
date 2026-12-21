@@ -123,6 +123,15 @@ func set_phase(id: String) -> bool:
 		if not phase_skin.is_empty():
 			skin = phase_skin
 	phase_id = id
+	visual_level = 3
+	visual_timer = 0
+	visual_scale = 1.0
+	visual_tint = data.color
+	match id:
+		"ignicion": visual_style = "fire"
+		"tempestad": visual_style = "electric"
+		"abismo": visual_style = "dark"
+		_: visual_style = "aura"
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
 	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
 	flash = 10
@@ -136,6 +145,11 @@ func set_phase(id: String) -> bool:
 func reset_round(start_pos: Vector2, face: int) -> void:
 	restore_copied_skill()
 	data = base_data
+	skin = base_skin
+	visual_level = 0
+	visual_style = ""
+	visual_tint = Color.WHITE
+	visual_scale = 1.0
 	phase_id = "base"
 	phase_lock = 0
 	last_cast_slot = ""
