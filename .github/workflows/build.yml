@@ -33,7 +33,9 @@ jobs:
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
       - name: Importar recursos
-        run: godot --headless --path . --import 2>&1 | tee import.log || true
+        run: |
+          set -o pipefail
+          godot --headless --path . --import 2>&1 | tee import.log
 
       - name: Prueba de humo (combates simulados y pantallas)
         shell: bash
@@ -125,7 +127,7 @@ jobs:
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
       - name: Importar recursos
-        run: godot --headless --path . --import || true
+        run: godot --headless --path . --import
 
       - name: Exportar Windows
         run: |
@@ -149,7 +151,7 @@ jobs:
   release:
     name: Publicar descargas
     needs: [android, desktop]
-    if: always() && needs.android.result == 'success'
+    if: always() && needs.android.result == 'success' && needs.desktop.result == 'success'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v8
