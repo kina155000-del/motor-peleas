@@ -69,6 +69,9 @@ var invuln := 0
 var flash := 0
 var anim_t := 0
 var skin: Dictionary = {}         # recursos visuales de la skin elegida (CharDB.get_skin_res)
+var base_skin: Dictionary = {}
+var training_dummy := false
+var training_anchor := Vector2.ZERO
 var sounds: Dictionary = {}       # evento -> [AudioStream] (CharDB.get_sounds)
 var state_t := 0                  # ticks desde el último cambio de estado (para animar sprites)
 var _last_state := -1
@@ -84,6 +87,7 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 	base_data = ch
 	index = idx
 	skin = skin_res
+	base_skin = skin_res
 	sounds = snd
 	max_health = ch.health
 	energy_max = ch.energy_max
@@ -99,6 +103,7 @@ func set_phase(id: String) -> bool:
 	restore_copied_skill()
 	if id == "base":
 		data = base_data
+		skin = base_skin
 	else:
 		var phs: Dictionary = base_data.get("phases", {})
 		var pd: Dictionary = phs[id]
@@ -109,9 +114,14 @@ func set_phase(id: String) -> bool:
 		d["slots"] = sl
 		d["speed"] = pd.speed
 		d["jump"] = pd.jump
+		d["w"] = pd.w
+		d["h"] = pd.h
 		d["color"] = pd.color
 		d["phase_name"] = pd.name
 		data = d
+		var phase_skin := CharDB.get_skin_res(str(base_data.id), str(pd.get("skin_id", "default")))
+		if not phase_skin.is_empty():
+			skin = phase_skin
 	phase_id = id
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
 	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
@@ -250,6 +260,14 @@ func record_input(inp: Dictionary) -> void:
 
 func tick(inp: Dictionary) -> void:
 	anim_t += 1
+	if training_dummy:
+		health = max_health
+		state = S.IDLE
+		attack = null
+		vel = Vector2.ZERO
+		pos = training_anchor
+		sync_node()
+		return
 	if flash > 0:
 		flash -= 1
 	if invuln > 0:
