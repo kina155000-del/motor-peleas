@@ -39,6 +39,7 @@ var match_seed := 1
 var script_stats := {"actions": 0, "violations": 0}
 var debug_log: Array = []
 var brain = null
+var brain1 = null
 var fx: FxLayer
 var sfx: Sfx
 var hud: FightHud
@@ -51,7 +52,7 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
-	var cpu := Game.mode == "npc"
+	var cpu := Game.mode != "versus"
 	match_seed = Game.match_seed if Game.match_seed != 0 else randi()
 	rng.seed = match_seed
 	Controls.two_players = not cpu
@@ -113,7 +114,10 @@ func _ready() -> void:
 		tc.fight = self
 		layer.add_child(tc)
 
-	if cpu:
+	if Game.mode == "npc":
+		brain = NpcBrain.new(rng.randi())
+	elif Game.mode == "ai_vs_ai":
+		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
 	_start_round()
 
@@ -149,11 +153,12 @@ func _start_round() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var in1 := Controls.read(1)
-	var in2 := {}
-	if brain != null:
-		in2 = brain.think(f2, f1) if phase == "fight" else {}
-	else:
-		in2 = Controls.read(2)
+	var in2 := Controls.read(2)
+	if phase == "fight":
+		if brain1 != null:
+			in1 = brain1.think(f1, f2)
+		if brain != null:
+			in2 = brain.think(f2, f1)
 	if phase == "fight":
 		f1.record_input(in1)
 		f2.record_input(in2)
