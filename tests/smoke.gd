@@ -58,6 +58,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 
 	fails += await _entity_tests()
+	fails += await _environment_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 
@@ -479,6 +480,28 @@ func _has_warning(r: Dictionary, needle: String) -> bool:
 			return true
 	return false
 
+
+
+
+func _environment_tests() -> int:
+	var fails := 0
+	var fight = _new_fight()
+	fight.f1.health = fight.f1.max_health * 0.25
+	fight.heal_percent(0.5, fight.f1) if fight.has_method("heal_percent") else fight.heal_area(fight.f1.pos, 80.0, 0.5, fight.f1)
+	var healed := fight.f1.health > fight.f1.max_health * 0.25
+	fight.set_stage_theme("storm")
+	fight.shake_zone(fight.f1.pos, 200.0, 8.0, 30)
+	fight.spawn_structure(fight.f1, 100.0, 120.0, 200.0, 300)
+	var structure_ok := fight.entities.size() == 1 and fight.entities[0].kind == "barrier"
+	fight.break_structure(fight.f1.pos + Vector2(fight.f1.facing * 100.0, 0.0), 220.0)
+	var broken := fight.entities[0].hp <= 0.0
+	var theme_ok := fight.stage_theme == "storm" and fight.zone_shakes.size() == 1
+	print("entorno: curación=", healed, " tema=", theme_ok, " estructura=", structure_ok, " destrucción=", broken)
+	if not (healed and theme_ok and structure_ok and broken):
+		fails += 1
+	fight.queue_free()
+	await get_tree().process_frame
+	return fails
 
 func _asset_tests() -> int:
 	var fails := 0
