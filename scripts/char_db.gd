@@ -520,6 +520,16 @@ func _norm_code_visual(raw, errors: Array) -> Dictionary:
 							errors.append("code_visual.%s: '%s' debe ser numérico" % [state, key])
 							value = 0.0
 						item[key] = clampf(float(value), -512.0, 512.0)
+				# Transformación local por pieza: escala no uniforme, giro y pivote.
+				for key in ["scale_x", "scale_y", "rotation", "pivot_x", "pivot_y"]:
+					if part.has(key):
+						var value = part[key]
+						if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+							errors.append("code_visual.%s: '%s' debe ser numérico" % [state, key])
+							value = 1.0 if key.begins_with("scale_") else 0.0
+						var low := 0.1 if key.begins_with("scale_") else (-180.0 if key == "rotation" else -512.0)
+						var high := 3.0 if key.begins_with("scale_") else (180.0 if key == "rotation" else 512.0)
+						item[key] = clampf(float(value), low, high)
 				if kind == "polygon":
 					var pts = part.get("points", [])
 					if typeof(pts) != TYPE_ARRAY or pts.size() < 3 or pts.size() > 32:
