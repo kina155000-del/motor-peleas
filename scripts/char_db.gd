@@ -642,8 +642,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"sounds": {},
 		"music": "",
 	}
-	if not ["code", "assets", "hybrid"].has(ch.visual_mode):
-		errors.append("character.json: visual_mode debe ser code, assets o hybrid")
+	if not ["code", "assets", "hybrid", "rig"].has(ch.visual_mode):
+		errors.append("character.json: visual_mode debe ser code, assets, hybrid o rig")
 		ch.visual_mode = "assets"
 	ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
 	var res = cj.get("resistances", {})
@@ -998,6 +998,55 @@ func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, w
 	return out
 
 
+## Rig 2D declarativo: hasta 24 huesos, padre anterior y poses angulares por estado.
+func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
+	var out := {"bones": [], "poses": {}}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var source = raw.get("bones", [])
+	if typeof(source) != TYPE_ARRAY or source.is_empty():
+		return out
+	if source.size() > 24:
+		warnings.append("%s.rig: máximo 24 huesos; se ignoran los restantes" % label)
+	for i in range(mini(source.size(), 24)):
+		var bone = source[i]
+		if typeof(bone) != TYPE_DICTIONARY:
+			warnings.append("%s.rig: hueso %d inválido" % [label, i])
+			continue
+		var parent := int(bone.get("parent", -1))
+		if parent < -1 or parent >= i:
+			warnings.append("%s.rig: el padre del hueso %d debe ser -1 o un índice anterior" % [label, i])
+			continue
+		var item := {
+			"name": str(bone.get("name", "bone_%d" % i)).substr(0, 24),
+			"parent": parent,
+			"attach": clampf(float(bone.get("attach", 1.0)), 0.0, 1.0),
+			"length": _num(bone, "length", 4.0, 240.0, 24.0, label + ".rig bone", warnings),
+			"width": _num(bone, "width", 1.0, 32.0, 6.0, label + ".rig bone", warnings),
+			"angle": deg_to_rad(clampf(float(bone.get("angle", 0.0)), -180.0, 180.0)),
+		}
+		out.bones.append(item)
+	var poses = raw.get("poses", {})
+	if typeof(poses) == TYPE_DICTIONARY:
+		for state_name in poses.keys():
+			var state_key := str(state_name).to_lower()
+			if not ANIM_STATES.has(state_key) and state_key != "attack":
+				warnings.append("%s.rig: pose desconocida '%s'" % [label, state_key])
+				continue
+			if typeof(poses[state_name]) != TYPE_ARRAY:
+				warnings.append("%s.rig: pose '%s' debe ser una lista de ángulos" % [label, state_key])
+				continue
+			var angles: Array = []
+			for i in range(out.bones.size()):
+				var fallback: float = rad_to_deg(float(out.bones[i].angle))
+				var degrees: float = fallback
+				if i < poses[state_name].size():
+					degrees = clampf(float(poses[state_name][i]), -180.0, 180.0)
+				angles.append(deg_to_rad(degrees))
+			out.poses[state_key] = angles
+	return out
+
+
 func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, warnings: Array) -> Array:
 	var out: Array = []
 	var rx := RegEx.new()
@@ -1026,7 +1075,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
-				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {},
+				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {},
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
 			var bid := str(s.get("base", ""))
@@ -1044,6 +1093,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.entities = o.entities.duplicate()
 						skin.effects = o.effects.duplicate()
 						skin.props = o.props.duplicate()
+						skin.rig = o.rig.duplicate(true)
 				if not found:
 					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
 			var lb := "skin " + sid
@@ -1062,10 +1112,12 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
 			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect"], lb + " effects", true, warnings), true)
 			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
+			if s.has("rig"):
+				skin.rig = _norm_rig(s.rig, lb, warnings)
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
-			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}})
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}})
 	return out
 
 
@@ -1217,7 +1269,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		return _skin_cache[key]
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
-		"scale": spec.scale, "anchor": spec.anchor,
+		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true),
 		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
 	var pack = _open_pack(ch)
