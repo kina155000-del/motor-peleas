@@ -289,6 +289,7 @@ func _tick_free(inp: Dictionary) -> void:
 		dash_cd = 42
 		vel.x = float(dash_dir) * data.speed * 2.8
 		state = S.WALK
+		_snd("dash")
 		return
 	if on_ground and inp.get("shield", false) and guard_meter > 5.0:
 		state = S.GUARD
@@ -580,6 +581,18 @@ func _draw() -> void:
 		var dash_fx: Dictionary = skin.get("effects", {}).get("dash", {})
 		if not dash_fx.is_empty():
 			_draw_effect_anim(dash_fx, Rect2(-w * 1.2, -h * 0.72, w * 2.4, h * 0.65))
+	if flash > 0:
+		var hit_fx: Dictionary = skin.get("effects", {}).get("hit_flash", {})
+		if not hit_fx.is_empty():
+			_draw_effect_anim(hit_fx, Rect2(-w * 0.9, -h * 1.05, w * 1.8, h * 1.1))
+	if state == S.HIT and guard_meter <= 0.0:
+		var break_fx: Dictionary = skin.get("effects", {}).get("guard_break", {})
+		if not break_fx.is_empty():
+			_draw_effect_anim(break_fx, Rect2(-w, -h * 1.15, w * 2.0, h * 1.2))
+	if state == S.KO:
+		var ko_fx: Dictionary = skin.get("effects", {}).get("ko_effect", {})
+		if not ko_fx.is_empty():
+			_draw_effect_anim(ko_fx, Rect2(-w, -h * 1.1, w * 2.0, h * 1.2))
 	# marcas de estado
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sx := -w * 0.4
