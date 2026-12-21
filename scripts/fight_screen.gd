@@ -27,6 +27,7 @@ var stage_theme := "night"
 var zone_shakes: Array = []
 var afterimages: Array = []
 var portal_fx: Array = []
+var visual_events: Array = []
 var cinematic_t := 0
 var cinematic_label := ""
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
@@ -187,6 +188,7 @@ func _physics_process(_delta: float) -> void:
 					_start_round()
 	_tick_sparks()
 	_tick_zone_shakes()
+	_tick_visual_events()
 	if msg_t > 0:
 		msg_t -= 1
 	if shake > 0.3:
@@ -807,6 +809,24 @@ func _tick_zone_shakes() -> void:
 		if effect.life > 0:
 			keep.append(effect)
 	zone_shakes = keep
+
+
+func emit_visual_event(at: Vector2, event_kind: String, color: Color, size: float, duration: int) -> void:
+	if not ["ring", "burst", "lightning", "smoke", "shards", "glitch"].has(event_kind):
+		return
+	if visual_events.size() >= 64:
+		visual_events.pop_front()
+	var safe_duration := clampi(duration, 4, 180)
+	visual_events.append({"kind": event_kind, "pos": at, "color": color, "size": clampf(size, 8.0, 220.0), "life": safe_duration, "max": safe_duration})
+
+
+func _tick_visual_events() -> void:
+	var keep: Array = []
+	for effect in visual_events:
+		effect.life -= 1
+		if effect.life > 0:
+			keep.append(effect)
+	visual_events = keep
 
 
 func add_afterimages(who: Fighter, count: int, duration: int, color: Color) -> void:

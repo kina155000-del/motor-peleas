@@ -34,6 +34,12 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 
 - **Operador**: luchador táctico de media distancia. A1 pistola, A2 escopeta, A3 lanzamisiles y ulti **Lluvia de balas** (16 proyectiles que puedes seguir guiando mientras están en vuelo). Su defensa cambia directamente a una pose con escudo antidisturbios blindado, sin burbuja genérica.
 
+## Eventos visuales personalizados
+
+Los scripts `.CHA` pueden emitir `ring`, `burst`, `lightning`, `smoke`, `shards` y `glitch` con color, tamaño, duración y desplazamiento configurables. La cantidad de eventos y su duración están limitadas para proteger el rendimiento.
+
+Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,"duration":30}`.
+
 ## Mecánicas implementadas
 
 - Simulación a **60 ticks fijos**, tiempos en **frames** (determinista, preparada para online).

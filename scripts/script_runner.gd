@@ -188,3 +188,5 @@ func _do(a: Dictionary) -> void:
 			fight.portal_teleport(target, me, a.mode, a.x)
 		"cinematic":
 			fight.start_cinematic(a.frames, a.title)
+		"visual_event":
+			fight.emit_visual_event(target.pos + Vector2(a.offset_x, a.offset_y), a.event, a.color, a.size, a.duration)

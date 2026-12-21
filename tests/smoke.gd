@@ -200,6 +200,8 @@ func _visual_tests() -> int:
 	var old_x: float = fight.f1.pos.x
 	fight.portal_teleport(fight.f1, fight.f1, "offset", 100.0)
 	var teleported: bool = fight.f1.pos.x != old_x and fight.portal_fx.size() == 2
+	fight.emit_visual_event(fight.f1.pos, "lightning", Color("#9fe8ff"), 72.0, 30)
+	var event_fx_ok: bool = fight.visual_events.size() == 1 and fight.visual_events[0].kind == "lightning"
 	fight.start_cinematic(60, "FORMA DESATADA")
 	var cinematic: bool = fight.cinematic_t == 60
 	fight.f2.restore_visual()
@@ -209,9 +211,10 @@ func _visual_tests() -> int:
 	CharDB._norm_action({"act":"corrupt","target":"enemy","style":"digital","level":3,"duration":60}, CharDB._perms, action_errors)
 	CharDB._norm_action({"act":"set_skin","skin":"eclipse","duration":60}, CharDB._perms, action_errors)
 	CharDB._norm_action({"act":"portal","mode":"behind_enemy"}, CharDB._perms, action_errors)
+	CharDB._norm_action({"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,"duration":30}, CharDB._perms, action_errors)
 	CharDB._perms = []
 	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " acciones válidas=", action_errors.is_empty())
-	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and action_errors.is_empty()):
+	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and event_fx_ok and action_errors.is_empty()):
 		fails += 1
 	fight.queue_free()
 	await get_tree().process_frame

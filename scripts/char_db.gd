@@ -30,7 +30,7 @@ const SCRIPT_ACTIONS := {
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
 	"copy_skill": "phase",
-	"afterimage": "visual", "portal": "movement", "cinematic": "visual",
+	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -1422,6 +1422,21 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
 			out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
 			out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
+		"visual_event":
+			var event_kind := str(a.get("event", "burst"))
+			if not ["ring", "burst", "lightning", "smoke", "shards", "glitch"].has(event_kind):
+				errors.append("script: visual_event no permitido")
+				event_kind = "burst"
+			var event_color := str(a.get("color", "#9fe8ff"))
+			if not Color.html_is_valid(event_color):
+				errors.append("script: visual_event.color debe ser hexadecimal")
+				event_color = "#9fe8ff"
+			out["event"] = event_kind
+			out["color"] = Color(event_color)
+			out["size"] = _num(a, "size", 8.0, 220.0, 64.0, lab, errors)
+			out["duration"] = int(_num(a, "duration", 4, 180, 36, lab, errors, true))
+			out["offset_x"] = _num(a, "offset_x", -500.0, 500.0, 0.0, lab, errors)
+			out["offset_y"] = _num(a, "offset_y", -500.0, 500.0, -60.0, lab, errors)
 		"visual_form":
 			var form_style := str(a.get("style", "aura"))
 			if not ["aura", "glitch", "shadow", "fire", "ice", "electric", "normal"].has(form_style):

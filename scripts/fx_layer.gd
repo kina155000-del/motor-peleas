@@ -47,6 +47,42 @@ func _draw() -> void:
 			_draw_anim(p.anim, p.pos, p.dir, int(p.get("anim_t", p.max_life - p.life)), false)
 			continue
 		_draw_weapon_projectile(p)
+	for event in fight.visual_events:
+		var ratio := float(event.life) / float(event.max)
+		var age := 1.0 - ratio
+		var radius: float = event.size * (0.25 + age * 0.75)
+		var color: Color = event.color
+		match event.kind:
+			"ring":
+				draw_arc(event.pos, radius, 0.0, TAU, 40, Color(color, ratio), 3.0 + 2.0 * ratio)
+			"burst":
+				draw_arc(event.pos, radius * 0.55, 0.0, TAU, 24, Color(color, ratio), 2.0)
+				for ray in range(12):
+					var angle := TAU * float(ray) / 12.0
+					draw_line(event.pos + Vector2(cos(angle), sin(angle)) * radius * 0.25, event.pos + Vector2(cos(angle), sin(angle)) * radius, Color(color, ratio), 2.0)
+			"lightning":
+				for bolt in range(3):
+					var x0 := event.pos.x + float(bolt - 1) * radius * 0.35
+					var prev := Vector2(x0, event.pos.y - radius)
+					for seg in range(1, 6):
+						var next := Vector2(x0 + sin(float(seg * 9 + bolt * 13 + event.life) * 1.7) * radius * 0.22, event.pos.y - radius + float(seg) * radius * 0.4)
+						draw_line(prev, next, Color(color, ratio), 2.5)
+						prev = next
+			"smoke":
+				for puff in range(5):
+					var drift := Vector2(sin(float(puff * 17 + event.life) * 0.08) * radius * 0.35, -age * radius * 0.6 - float(puff) * radius * 0.12)
+					draw_circle(event.pos + drift, radius * (0.12 + float(puff) * 0.035), Color(color.darkened(0.3), ratio * 0.35))
+			"shards":
+				for shard in range(7):
+					var angle := TAU * float(shard) / 7.0 + age * 1.4
+					var center := event.pos + Vector2(cos(angle), sin(angle)) * radius * 0.6
+					var tip := center + Vector2(cos(angle), sin(angle)) * radius * 0.18
+					draw_colored_polygon(PackedVector2Array([center, tip, center + Vector2(-sin(angle), cos(angle)) * radius * 0.08]), Color(color, ratio))
+			"glitch":
+				for strip in range(5):
+					var yy := event.pos.y - radius * 0.5 + float(strip) * radius * 0.25
+					var shift := sin(float(strip * 19 + event.life * 7)) * radius * 0.35
+					draw_rect(Rect2(event.pos.x - radius * 0.65 + shift, yy, radius * 1.3, 3.0 + ratio * 3.0), Color(color, ratio * 0.75))
 	for s in fight.sparks:
 		var t := float(s.t) / float(s.dur)
 		var rad: float = s.rad * (1.0 - t) * 60.0 + 8.0
