@@ -6,6 +6,7 @@ extends Control
 var base := Color("#0b0e17")
 var _t := 0.0
 var _acc := 0.0
+const BACKDROP: Texture2D = preload("res://assets/ui/arena_backdrop.svg")
 
 
 func _process(delta: float) -> void:
@@ -23,21 +24,23 @@ func _draw() -> void:
 		return
 	var top := base.darkened(0.25)
 	var bot := base.lerp(Color("#2a1d4a"), 0.55)
-	var bands := 14
+	var bands := 18
 	for i in range(bands):
 		var k := float(i) / float(bands - 1)
 		draw_rect(Rect2(0, h * float(i) / bands, w, h / bands + 1.0), top.lerp(bot, k))
+	# Ilustración vectorial de arena, con capas animadas por encima.
+	draw_texture_rect(BACKDROP, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 0.58))
 	# Franjas diagonales suaves en movimiento
 	for i in range(7):
 		var x := fposmod(float(i) * w / 5.0 + _t * 18.0, w + 400.0) - 200.0
-		var col := Color("#7b6cff", 0.05 + 0.02 * float(i % 3))
+		var col := Color("#8d7bff", 0.035 + 0.018 * float(i % 3))
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(x, 0), Vector2(x + 90.0, 0), Vector2(x - 130.0, h), Vector2(x - 220.0, h)]), col)
 	# Motas de luz que suben
-	for i in range(18):
+	for i in range(26):
 		var px := fposmod(float(i) * 197.0, w)
 		var py := h - fposmod(_t * (14.0 + float(i % 5) * 6.0) + float(i) * 83.0, h + 40.0)
-		draw_circle(Vector2(px + sin(_t * 0.6 + i) * 14.0, py), 1.5 + float(i % 3), Color("#ffd166", 0.16))
+		draw_circle(Vector2(px + sin(_t * 0.6 + i) * 14.0, py), 1.5 + float(i % 3), Color("#f5d28a", 0.20))
 	# Viñeta
 	for i in range(6):
 		var a := 0.09 * float(6 - i)
