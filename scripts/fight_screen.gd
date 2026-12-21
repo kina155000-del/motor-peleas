@@ -1008,7 +1008,7 @@ func _draw() -> void:
 	draw_circle(Vector2(1022, 146), 62, Color("#10182b", 0.25))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(0, 600), Vector2(0, 470), Vector2(150, 430), Vector2(300, 520), Vector2(520, 380),
-		Vector2(760, 540), Vector2(980, 420), Vector2(1280, 560), Vector2(1280, 600)]), Color("#1b2140"))
+		Vector2(760, 540), Vector2(980, 420), Vector2(1280, 560), Vector2(1280, 600)]), ridge)
 	draw_rect(Rect2(0, 600, 1280, 120), ground)
 	draw_rect(Rect2(0, 600, 1280, 6), Color("#5b4f8a"))
 	for i in range(0, 1280, 80):
