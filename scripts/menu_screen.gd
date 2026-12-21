@@ -59,7 +59,7 @@ func _ready() -> void:
 		emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0,-30) * k, c + Vector2(23,0) * k, c + Vector2(0,30) * k, c + Vector2(-23,0) * k]), Color("#d8b76d"))
 	)
 	brand.add_child(emblem)
-	var title := UI.make_label("MOTOR\nDE PELEAS", 38 if compact else 48, Color("#fff0c8"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("ightCHA", 38 if compact else 48, Color("#fff0c8"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_color_override("font_outline_color", Color("#10172a"))
 	title.add_theme_constant_override("outline_size", 7)
 	brand.add_child(title)
@@ -85,11 +85,11 @@ func _ready() -> void:
 	actions_margin.add_child(vb)
 	vb.add_child(UI.make_label("MODO DE JUEGO", 16, Color("#d9b66e")))
 	var button_w := clampf(viewport.x - (112.0 if compact else 80.0), 210.0, 420.0)
-	var b1 := UI.primary(UI.make_button("⚔   1 JUGADOR  ·  VS CPU", func(): _start("npc"), Vector2(button_w, 54 if compact else 62)))
+	var b1 := UI.primary(UI.make_button("1 JUGADOR  ·  VS CPU", func(): _start("npc"), Vector2(button_w, 54 if compact else 62)))
 	vb.add_child(b1)
-	vb.add_child(UI.make_button("⚔   2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 50 if compact else 58)))
-	vb.add_child(UI.make_button("🤖   IA VS IA  ·  OBSERVAR", func(): _start("ai_vs_ai"), Vector2(button_w, 50 if compact else 58)))
-	vb.add_child(UI.make_button("🎯   ENTRENAMIENTO  ·  NPC INFINITO", func(): _start("training"), Vector2(button_w, 50 if compact else 58)))
+	vb.add_child(UI.make_button("2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 50 if compact else 58)))
+	vb.add_child(UI.make_button("IA VS IA  ·  OBSERVAR", func(): _start("ai_vs_ai"), Vector2(button_w, 50 if compact else 58)))
+	vb.add_child(UI.make_button("ENTRENAMIENTO  ·  MUÑECO INFINITO", func(): _start("training"), Vector2(button_w, 50 if compact else 58)))
 	var sep := ColorRect.new()
 	sep.custom_minimum_size.y = 1
 	sep.color = Color("#3b4965")
@@ -102,10 +102,10 @@ func _ready() -> void:
 	vb.add_child(pads_label)
 	var info := " %d luchadores disponibles " % CharDB.characters.size()
 	if CharDB.load_errors.size() > 0:
-		info += " · ⚠ %d avisos" % CharDB.load_errors.size()
+		info += " · %d avisos" % CharDB.load_errors.size()
 	vb.add_child(UI.make_label(info, 13, Color("#7786a9"), HORIZONTAL_ALIGNMENT_CENTER))
 
-	var ver_text := "v0.3" if Controls.touch_enabled() else "v0.3  ·  Pausa: Esc / Start  ·  Depuración: F3 / Select"
+	var ver_text := "ightCHA" if Controls.touch_enabled() else "ightCHA  ·  Pausa: Esc / Start  ·  Depuración: F3 / Select"
 	var ver := UI.make_label(ver_text, 13, Color("#657493"))
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.position += Vector2(12, -22)

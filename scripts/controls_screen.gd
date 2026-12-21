@@ -66,7 +66,7 @@ func _ready() -> void:
 
 	info_lbl = UI.make_label("", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_lbl.custom_minimum_size = Vector2(900, 0)
+	info_lbl.custom_minimum_size = Vector2(minf(900.0, get_viewport_rect().size.x - 60.0), 0)
 	info_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	body.add_child(info_lbl)
 
@@ -251,7 +251,7 @@ func _refresh() -> void:
 				conflicts.append("J%d: %s y %s comparten tecla" % [p, Controls.LABELS[seen[k]], Controls.LABELS[act]])
 			seen[k] = act
 	if conflicts.size() > 0:
-		info_lbl.text = "⚠ Conflicto: " + "; ".join(conflicts)
+		info_lbl.text = "Conflicto: " + "; ".join(conflicts)
 		info_lbl.add_theme_color_override("font_color", Color("#ff9a5a"))
 	else:
 		info_lbl.text = _hint()

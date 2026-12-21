@@ -117,7 +117,7 @@ func _ready() -> void:
 	layer.add_child(hud)
 	if not Controls.touch_enabled():
 		# Botón de pausa clicable (el táctil trae el suyo): da acceso al menú y a "volver".
-		var pb := UI.make_small_button("⏸ Pausa", _toggle_pause, Vector2(104, 34), 18)
+		var pb := UI.make_small_button("II  Pausa", _toggle_pause, Vector2(104, 34), 18)
 		pb.theme = Game.ui_theme
 		pb.focus_mode = Control.FOCUS_NONE
 		pb.position = Vector2(588, 118)

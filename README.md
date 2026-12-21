@@ -50,7 +50,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
-  Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Hay hasta 1500 proyectiles simultáneos (750 por luchador). Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) tienen un máximo de 150 de daño por impacto.
+  Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Hay hasta 1500 proyectiles simultáneos (750 por luchador).
 - NPC con IA básica y pantalla de selección para dos jugadores independientes.
 - Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
@@ -221,7 +221,7 @@ La ranura sigue siendo la misma (`ataque_1`…`ulti`); lo que cambia es lo que h
 
 Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w`, `h`, `max_alive` (1–50), `count` (1–20) y `color`.
 El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque (`damage`, `knockback`, `hitstun`, `effects`).
-Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) no pueden pasar de 150 de daño por impacto.
+El daño de las entidades repetitivas no tiene tope de balance (solo se rechazan valores absurdos, mayores de 10 millones).
 
 ## Configuración de partida y reglas de recuperación
 
@@ -275,7 +275,7 @@ permisos se muestra una pantalla de confirmación; sin permiso, el paquete se re
 - Condiciones: `hp_lt`, `hp_gt`, `energy_gte`, `combo_gte`, `airborne`, `enemy_dist_lt/gt`, `has_status`, `enemy_has_status`, `var_gte`.
 - Acciones: `heal`, `energy` (permiso `heal`), `damage`, `status` (`slow`, `burn`, `poison`, `bleed`, `haste`, `might`, `armor`, `regen`),
   `knockback`, `teleport` (`movement`), `add_var`.
-- Sandbox: máximo 128 acciones por tick y por personaje; tras 5 infracciones de presupuesto el script se desactiva y se registra en `user://mod_log.txt`.
+- Sandbox: máximo 1000 acciones por tick y por personaje; tras 5 infracciones de presupuesto el script se desactiva y se registra en `user://mod_log.txt`.
 
 ## Determinismo y depuración
 

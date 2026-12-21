@@ -256,7 +256,7 @@ func _draw_debug_panel(font: Font) -> void:
 			st.append("%s%d" % [k, int(f.status[k].t)])
 		lines.append("J%d %s[%s] %s hp%d en%d %s" % [f.index, f.data.id, f.phase_id, Fighter.S.keys()[f.state], int(f.health), int(f.energy), " ".join(st)])
 		if f.runner != null and f.runner.disabled:
-			lines.append("   ⚠ script desactivado")
+			lines.append("   ! script desactivado")
 	lines.append("--- registro ---")
 	lines.append_array(fight.debug_log)
 	var y := 176.0

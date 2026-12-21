@@ -387,15 +387,15 @@ func _entity_tests() -> int:
 	var base := {"kind": "spawn", "startup": 5, "active": 2, "recovery": 10, "damage": [{"type": "physical", "amount": 40}],
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
-	# Las entidades de daño repetido nunca deben superar 150 por impacto.
+	# Sin topes de balance: el daño repetido solo se rechaza si es absurdo (>1e7).
 	CharDB._perms = ["spawn"]
 	var repeat_ok_errors: Array = []
-	var repeat_ok := {"kind": "spawn", "damage": [{"type": "fire", "amount": 150}], "spawn": {"entity": "zone"}}
+	var repeat_ok := {"kind": "spawn", "damage": [{"type": "fire", "amount": 5000}], "spawn": {"entity": "zone"}}
 	CharDB._norm_attack(repeat_ok, "ataque_1", repeat_ok_errors)
 	var repeat_bad_errors: Array = []
-	var repeat_bad := {"kind": "spawn", "damage": [{"type": "fire", "amount": 151}], "spawn": {"entity": "zone"}}
+	var repeat_bad := {"kind": "spawn", "damage": [{"type": "fire", "amount": 1.0e8}], "spawn": {"entity": "zone"}}
 	CharDB._norm_attack(repeat_bad, "ataque_1", repeat_bad_errors)
-	fails += _ok("límite de daño repetido: 150 permitido y 151 rechazado", repeat_ok_errors.is_empty() and not repeat_bad_errors.is_empty())
+	fails += _ok("daño repetido: 5000 permitido y 1e8 rechazado", repeat_ok_errors.is_empty() and not repeat_bad_errors.is_empty())
 
 	# --- Validador
 	CharDB._perms = ["spawn"]
@@ -541,10 +541,10 @@ func _entity_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
-	# --- Topes de balance: entidades repetitivas respetan el daño máximo
+	# --- Sin topes de balance: entidades repetitivas aceptan daño alto
 	var big := base.duplicate(true)
 	big["id"] = "enorme"
-	big["damage"] = [{"type": "physical", "amount": 150.0}]
+	big["damage"] = [{"type": "physical", "amount": 5000.0}]
 	big["startup"] = 5000
 	big["active"] = 2000
 	big["knockback"] = {"x": 500, "y": -500}
@@ -555,7 +555,7 @@ func _entity_tests() -> int:
 	CharDB._perms = ["spawn", "time"]
 	var ba: Dictionary = CharDB._norm_attack(big, "ataque_1", berr)
 	print("tope de daño repetitivo: errores=", berr, " daño=", ba.damage[0].amount)
-	if berr.size() > 0 or not is_equal_approx(ba.damage[0].amount, 150.0):
+	if berr.size() > 0 or not is_equal_approx(ba.damage[0].amount, 5000.0):
 		fails += 1
 
 	# --- Fases: Titán cambia de habilidades y estadísticas
@@ -776,7 +776,7 @@ func _phase1_regression_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
-	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 128)
+	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 1000)
 	return fails
 
 

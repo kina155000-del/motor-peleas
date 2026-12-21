@@ -18,7 +18,7 @@ func _ready() -> void:
 	outer.add_theme_constant_override("separation", 10)
 	margin.add_child(outer)
 
-	outer.add_child(UI.make_label("PERSONAJES Y MODS", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	outer.add_child(UI.make_label("PERSONAJES Y MODS", 40 if get_viewport_rect().size.x >= 760.0 else 28, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
 	status_lbl = UI.make_label("", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(status_lbl)
@@ -36,8 +36,8 @@ func _ready() -> void:
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 24)
 	outer.add_child(bar)
-	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(260, 60)))
-	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(300, 60))
+	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(220, 60)))
+	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(260, 60))
 	bar.add_child(imp)
 	imp.grab_focus()
 	_rebuild()
@@ -67,11 +67,12 @@ func _rebuild() -> void:
 	for id in ids:
 		list_box.add_child(_row(CharDB.get_character(id)))
 	if CharDB.load_errors.size() > 0:
-		list_box.add_child(UI.make_label("⚠ Paquetes con errores (no se pueden usar)", 22, Color("#ff9a5a")))
+		list_box.add_child(UI.make_label("Paquetes con errores (no se pueden usar)", 22, Color("#ff9a5a")))
 		for e in CharDB.load_errors:
 			var l := UI.make_label("• " + str(e), 18, Color("#ffb88a"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(1100, 0)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.custom_minimum_size = Vector2(120, 0)
 			list_box.add_child(l)
 	if status_lbl.text == "":
 		_say("%d personajes instalados · los integrados no se pueden eliminar" % ids.size())
@@ -93,7 +94,9 @@ func _row(ch: Dictionary) -> Control:
 	hb.add_child(vb)
 	vb.add_child(UI.make_label(ch.name, 28))
 	var kind := "integrado" if ch.source == "builtin" else "mod importado"
-	vb.add_child(UI.make_label("%s · v%s · %s · API %s · HP %d" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health)], 17, Color("#8a93b8")))
+	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health)], 17, Color("#8a93b8"))
+	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(meta)
 
 	if ch.source == "user":
 		var del := UI.make_button("Eliminar", func(): _ask_delete(ch), Vector2(170, 56))

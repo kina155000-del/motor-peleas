@@ -7,7 +7,7 @@ Este documento es el registro de implementación. Una tarea solo pasa a **comple
 Estado: **cerrada por decisión del proyecto; la validación física Android queda como seguimiento posterior**.
 
 - [x] Corregir la documentación del tamaño máximo de `.CHA` (512 MB comprimidos), entidades, proyectiles y presupuesto de scripts.
-- [x] Aplicar el límite de 150 de daño por impacto a entidades de daño repetido.
+- [x] Sin tope de balance para el daño de entidades de daño repetido (solo se rechazan valores absurdos).
 - [x] Añadir prueba de regresión: 150 permitido y 151 rechazado.
 - [x] Centralizar la admisión de proyectiles: máximo 1500 globales y 750 por luchador, incluidos los disparos de torretas.
 - [x] Aplicar el mismo límite de 200 entidades por luchador a estructuras ambientales y entidades de habilidades.
@@ -15,7 +15,7 @@ Estado: **cerrada por decisión del proyecto; la validación física Android que
 - [x] Copiar paquetes `.CHA` en bloques de 1 MiB para evitar duplicar en memoria archivos de hasta 512 MB.
 - [x] Rechazar rutas duplicadas y verificar tamaños de todas las entradas del ZIP antes de validar el contenido.
 - [x] Acotar rutas de paquetes a 1024 caracteres y directorios centrales ZIP a 64 MiB para limitar memoria durante la validación.
-- [x] Limitar el intérprete de mods a 128 acciones por tick y por personaje.
+- [x] Limitar el intérprete de mods a 1000 acciones por tick y por personaje.
 - [x] Añadir regresiones para impactos simultáneos, guard break, KO durante hitstop, límites de proyectiles/entidades y reinicio de ronda.
 - [x] Añadir regresiones para rechazar paquetes `.CHA` por tamaño comprimido y archivos que no tienen cabecera ZIP.
 - [x] Documentar una matriz reproducible de pruebas Android físicas en [ANDROID_DEVICE_TESTS.md](ANDROID_DEVICE_TESTS.md); su ejecución real sigue pendiente.

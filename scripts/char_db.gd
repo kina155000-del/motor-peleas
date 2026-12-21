@@ -11,7 +11,6 @@ const MAX_CENTRAL_DIRECTORY_BYTES := 64 * 1024 * 1024
 var MAX_JSON_BYTES := 16 * 1024 * 1024
 var MAX_IMAGE_BYTES := 64 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon", "clone"]
-const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
 ## Permisos que un mod puede solicitar (se muestran al usuario al importar).
 const PERMISSIONS := {
 	"spawn": "Crear entidades: torretas, muros, trampas, zonas o invocaciones",
@@ -909,11 +908,6 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 			out.projectile = _norm_projectile(pj, out.color, lb, errors)
 			out.projectile.pierce = false
 	out.count = mini(out.count, out.max_alive)
-	if ent == "zone" or ent == "turret" or ent == "summon" or ent == "clone":
-		for e in atk.damage:
-			if e.amount > MAX_REPEAT_HIT:
-				errors.append("%s: el daño por golpe de una entidad repetitiva no puede pasar de %d" % [lb, int(MAX_REPEAT_HIT)])
-				break
 	return out
 
 
