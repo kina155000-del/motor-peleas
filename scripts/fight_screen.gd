@@ -7,6 +7,8 @@ const MAX_PER_OWNER := 200
 const MAX_PROJECTILES := 1500
 const MAX_PROJECTILES_PER_OWNER := 750
 const MAX_SPARKS := 400
+const MAX_PARTICLES := 1200
+const MAX_PARTICLES_PER_EFFECT := 64
 
 var f1: Fighter
 var f2: Fighter
@@ -14,6 +16,7 @@ var projectiles: Array = []
 var entities: Array = []      # torretas, muros, trampas, zonas e invocaciones
 var _entity_seq := 0
 var sparks: Array = []
+var particles: Array = []
 var hitstop := 0
 var round_no := 1
 var wins := [0, 0]
@@ -156,6 +159,7 @@ func _start_round() -> void:
 	projectiles.clear()
 	entities.clear()
 	sparks.clear()
+	particles.clear()
 	afterimages.clear()
 	portal_fx.clear()
 	visual_events.clear()
@@ -228,6 +232,7 @@ func _physics_process(_delta: float) -> void:
 		if ai_lab_stats != null:
 			ai_lab_stats.text = _ai_lab_stats_text()
 	_tick_sparks()
+	_tick_particles()
 	_tick_zone_shakes()
 	_tick_visual_events()
 	if msg_t > 0:
@@ -858,6 +863,39 @@ func _tick_sparks() -> void:
 			keep.append(s)
 	sparks = keep
 
+
+
+## Partículas declarativas: sin scripts externos, con topes y trayectoria determinista.
+## spread es el arco total en radianes; speed/gravity se expresan por tick.
+func emit_particles(at: Vector2, color: Color, count: int, life: int = 36, speed: float = 3.0, gravity: float = 0.08, size: float = 3.0, spread: float = TAU) -> int:
+	var safe_count := clampi(count, 1, MAX_PARTICLES_PER_EFFECT)
+	var safe_life := clampi(life, 2, 180)
+	var safe_speed := clampf(speed, 0.0, 24.0)
+	var safe_gravity := clampf(gravity, -1.5, 1.5)
+	var safe_size := clampf(size, 0.5, 12.0)
+	var safe_spread := clampf(spread, 0.0, TAU)
+	var emitted := 0
+	for i in range(safe_count):
+		if particles.size() >= MAX_PARTICLES:
+			break
+		var angle := -safe_spread * 0.5 + safe_spread * (float(i) + 0.5) / float(safe_count)
+		angle += float(tick_count % 97) * 0.013
+		var velocity := Vector2(cos(angle), sin(angle)) * safe_speed
+		particles.append({"pos": at, "vel": velocity, "gravity": safe_gravity,
+			"life": safe_life, "max": safe_life, "size": safe_size, "color": color})
+		emitted += 1
+	return emitted
+
+
+func _tick_particles() -> void:
+	var keep: Array = []
+	for particle in particles:
+		particle.vel.y += particle.gravity
+		particle.pos += particle.vel
+		particle.life -= 1
+		if particle.life > 0:
+			keep.append(particle)
+	particles = keep
 
 
 ## API ambiental segura para paquetes .CHA. Las acciones se validan y limitan en CharDB.
