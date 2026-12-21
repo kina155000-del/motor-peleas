@@ -227,7 +227,8 @@ func record_input(inp: Dictionary) -> void:
 	if inp.get("jump", false):
 		jump_buf = 6
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
-	aim_input = next_aim.normalized() if next_aim.length() > 0.2 else Vector2.ZERO
+	if next_aim.length() > 0.2:
+		aim_input = next_aim.normalized()
 
 
 # ================================================================ tick
@@ -563,7 +564,9 @@ func _draw() -> void:
 
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
-	if visual_mode != "code" and anim != null:
+	if data.id == "operador":
+		_draw_operator(w, h)
+	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
@@ -573,7 +576,7 @@ func _draw() -> void:
 		_draw_shape(col, w, h)
 
 	# Efectos propios de cada skin; el escudo procedural sigue como respaldo.
-	if state == S.GUARD:
+	if state == S.GUARD and data.id != "operador":
 		var g: Dictionary = data.slots.escudo
 		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
 		var gc: Color = g.color
@@ -621,6 +624,85 @@ func _draw() -> void:
 		sx += 14.0
 
 ## Dibuja la animación de código definida en character.json. Coordenadas desde los pies.
+
+func _draw_operator(_w: float, h: float) -> void:
+	var sc := h / 124.0
+	var rot := -PI * 0.5 if state == S.KO else 0.0
+	draw_set_transform(Vector2.ZERO, rot, Vector2(sc, sc))
+	var step := sin(float(anim_t) * 0.22) * 5.0 if state == S.WALK else 0.0
+	var bob := absf(cos(float(anim_t) * 0.44)) * 2.0 if state == S.WALK else 0.0
+	var kick := 2.0 if state == S.ATTACK and is_active() else 0.0
+	draw_circle(Vector2(0,-1),28,Color(0.04,0.06,0.07,0.35))
+	# Piernas, botas y rodilleras
+	draw_line(Vector2(-10,-48+bob),Vector2(-15+step,-20),Color("#303b34"),13)
+	draw_line(Vector2(10,-48+bob),Vector2(15-step,-20),Color("#4a5745"),13)
+	draw_line(Vector2(-15+step,-20),Vector2(-17+step,-5),Color("#3d493b"),10)
+	draw_line(Vector2(15-step,-20),Vector2(17-step,-5),Color("#4d5945"),10)
+	draw_rect(Rect2(-25+step,-8,17,7),Color("#171e1d"))
+	draw_rect(Rect2(10-step,-8,17,7),Color("#171e1d"))
+	draw_rect(Rect2(-21+step,-30,12,9),Color("#777a60"))
+	draw_rect(Rect2(9-step,-30,12,9),Color("#777a60"))
+	# Armadura y chaleco
+	draw_colored_polygon(PackedVector2Array([Vector2(-23,-94+bob),Vector2(16,-94+bob),Vector2(23,-53+bob),Vector2(0,-45+bob),Vector2(-24,-54+bob)]),Color("#465343"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-16,-91+bob),Vector2(13,-91+bob),Vector2(17,-62+bob),Vector2(-17,-62+bob)]),Color("#68745a"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-10,-88+bob),Vector2(10,-88+bob),Vector2(12,-66+bob),Vector2(-12,-66+bob)]),Color("#2b3730"))
+	draw_rect(Rect2(-7,-84+bob,14,5),Color("#b99a55"))
+	draw_rect(Rect2(-20,-59+bob,40,7),Color("#1d2824"))
+	for px in [-16.0,-5.0,7.0]:
+		draw_rect(Rect2(px,-58+bob,7,8),Color("#8b784b"))
+	draw_line(Vector2(-15,-89+bob),Vector2(12,-63+bob),Color("#252e29"),3)
+	draw_line(Vector2(15,-89+bob),Vector2(-12,-63+bob),Color("#252e29"),3)
+	# Hombreras, brazos y guantes
+	draw_circle(Vector2(-21,-88+bob),7.5,Color("#69745b"))
+	draw_circle(Vector2(20,-88+bob),7.5,Color("#69745b"))
+	draw_line(Vector2(-20,-87+bob),Vector2(-7,-76+bob),Color("#4b5947"),10)
+	draw_line(Vector2(20,-87+bob),Vector2(34,-78+bob-kick),Color("#53604b"),10)
+	draw_circle(Vector2(-7,-76+bob),4.5,Color("#1b2420"))
+	draw_circle(Vector2(34,-78+bob-kick),4.5,Color("#1b2420"))
+	# Casco, visor y máscara
+	draw_rect(Rect2(-5,-103+bob,10,9),Color("#29352f"))
+	draw_circle(Vector2(0,-111+bob),12.5,Color("#3e4c40"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-13,-112+bob),Vector2(-10,-123+bob),Vector2(0,-128+bob),Vector2(11,-122+bob),Vector2(13,-112+bob)]),Color("#758064"))
+	draw_rect(Rect2(-12,-115+bob,24,5),Color("#e3a44b"))
+	draw_rect(Rect2(-8,-109+bob,16,7),Color("#222d29"))
+	# Arma visible según la ranura activa
+	if state == S.ATTACK:
+		match slot_in_use:
+			"ataque_1":
+				draw_rect(Rect2(28,-83-kick,25,6),Color("#20292c"))
+				draw_rect(Rect2(34,-78-kick,8,11),Color("#4b5147"))
+				draw_line(Vector2(32,-85-kick),Vector2(52,-85-kick),Color("#a9a88e"),2)
+			"ataque_2":
+				draw_rect(Rect2(24,-85-kick,36,8),Color("#252e30"))
+				draw_rect(Rect2(35,-78-kick,13,7),Color("#686047"))
+				draw_rect(Rect2(55,-84-kick,9,5),Color("#12191b"))
+			"ataque_3":
+				draw_rect(Rect2(22,-91-kick,43,14),Color("#465344"))
+				draw_rect(Rect2(57,-92-kick,12,16),Color("#b65f37"))
+				draw_rect(Rect2(30,-95-kick,16,4),Color("#7b8569"))
+			"ulti":
+				draw_rect(Rect2(22,-91-kick,35,15),Color("#36433a"))
+				draw_rect(Rect2(51,-90-kick,20,13),Color("#202a2c"))
+				for yy in [-87.0,-82.0,-77.0]:
+					draw_line(Vector2(67,yy-kick),Vector2(91,yy-kick),Color("#151b1c"),5)
+					draw_circle(Vector2(92,yy-kick),2,Color("#bda15f"))
+				draw_line(Vector2(31,-77-kick),Vector2(53,-66-kick),Color("#c1a15e"),3)
+		if is_active() and (slot_in_use != "ulti" or anim_t % 3 != 0):
+			var muzzle := 70.0 if slot_in_use == "ulti" else (68.0 if slot_in_use == "ataque_3" else 61.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(muzzle,-84),Vector2(muzzle+8,-94),Vector2(muzzle+7,-84),Vector2(muzzle+17,-81),Vector2(muzzle+7,-76)]),Color("#ffe08a"))
+	else:
+		draw_rect(Rect2(13,-52,13,5),Color("#222a28"))
+		draw_rect(Rect2(20,-49,5,8),Color("#4a5148"))
+	# Escudo antidisturbios físico: sustituye la burbuja genérica.
+	if state == S.GUARD:
+		draw_colored_polygon(PackedVector2Array([Vector2(16,-104),Vector2(43,-99),Vector2(48,-43),Vector2(32,-25),Vector2(15,-42)]),Color("#26343b"))
+		draw_polyline(PackedVector2Array([Vector2(16,-104),Vector2(43,-99),Vector2(48,-43),Vector2(32,-25),Vector2(15,-42),Vector2(16,-104)]),Color("#9ba8a5"),2.5)
+		draw_colored_polygon(PackedVector2Array([Vector2(20,-98),Vector2(40,-94),Vector2(42,-84),Vector2(20,-87)]),Color("#71838b"))
+		draw_rect(Rect2(24,-77,14,22),Color("#1a252b"))
+		draw_colored_polygon(PackedVector2Array([Vector2(31,-82),Vector2(37,-76),Vector2(31,-69),Vector2(25,-76)]),Color("#d4a64f"))
+	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
+
 func _draw_code_visual() -> bool:
 	var visuals: Dictionary = data.get("code_visual", {})
 	if visuals.is_empty():
