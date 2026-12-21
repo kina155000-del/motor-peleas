@@ -125,7 +125,7 @@ Todo es **opcional**: un personaje sin assets se dibuja con formas y suena en si
 (falta, está corrupto, pesa demasiado…) se muestra un aviso, se usa el respaldo y el combate sigue.
 Los assets son solo presentación: **no alteran la simulación** (mismo resultado con cualquier skin o sonido).
 Ejemplo completo: `characters/arcano/` (carpeta) y `samples/sombra.cha` (ZIP con WAV + OGG + MP3).
-`python3 tools/gen_characters.py` los regenera (usa `tools/gen_assets.py`).
+`python3 tools/gen_characters.py` los regenera (usa `tools/gen_assets.py`). El generador también crea recursos visuales y sonoros propios para Cronos y Titán sin sobrescribir sus ataques, fases ni scripts.
 
 Se declaran en `character.json`:
 
