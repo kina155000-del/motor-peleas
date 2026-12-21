@@ -47,6 +47,7 @@ var layer: CanvasLayer
 var overlay = null
 var ai_lab_panel: PanelContainer
 var ai_lab_stats: Label
+var ai_pause_button: Button
 var ai_speed := 1
 var ai_damage := [0.0, 0.0]
 var ai_hits := [0, 0]
@@ -131,9 +132,10 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
-	Engine.time_scale = 1.0
+	Engine.time_scale = float(ai_speed) if Game.mode == "ai_vs_ai" else 1.0
 	shake = 0.0
-	stage_theme = "night"
+	if Game.mode != "ai_vs_ai":
+		stage_theme = "night"
 	zone_shakes.clear()
 	freeze_t = 0
 	freezer = null
@@ -201,8 +203,14 @@ func _physics_process(_delta: float) -> void:
 					round_no += 1
 					_start_round()
 	if Game.mode == "ai_vs_ai" and phase == "fight":
-		ai_damage[0] += maxf(0.0, hp_before[1] - f2.health)
-		ai_damage[1] += maxf(0.0, hp_before[0] - f1.health)
+		var dealt_1 := maxf(0.0, hp_before[1] - f2.health)
+		var dealt_2 := maxf(0.0, hp_before[0] - f1.health)
+		ai_damage[0] += dealt_1
+		ai_damage[1] += dealt_2
+		if dealt_1 > 0.0:
+			ai_hits[0] += 1
+		if dealt_2 > 0.0:
+			ai_hits[1] += 1
 		if bool(in1.get("a1", false)) or bool(in1.get("a2", false)) or bool(in1.get("a3", false)) or bool(in1.get("ulti", false)):
 			ai_skills[0] += 1
 		if bool(in2.get("a1", false)) or bool(in2.get("a2", false)) or bool(in2.get("a3", false)) or bool(in2.get("ulti", false)):
@@ -1008,7 +1016,8 @@ func _build_ai_lab() -> void:
 	for speed in [1, 2, 4]:
 		var speed_button := UI.make_small_button("x%d" % speed, _set_ai_speed.bind(speed), Vector2(54, 28), 12)
 		row.add_child(speed_button)
-	row.add_child(UI.make_small_button("PAUSAR", _toggle_ai_pause, Vector2(76, 28), 11))
+	ai_pause_button = UI.make_small_button("PAUSAR", _toggle_ai_pause, Vector2(76, 28), 11)
+	row.add_child(ai_pause_button)
 	row.add_child(UI.make_small_button("REINICIAR", _rematch, Vector2(88, 28), 11))
 	row.add_child(UI.make_small_button("ESCENARIO", _cycle_ai_stage, Vector2(90, 28), 10))
 	layer.add_child(ai_lab_panel)
@@ -1032,8 +1041,12 @@ func _toggle_ai_pause() -> void:
 	if get_tree().paused:
 		get_tree().paused = false
 		Engine.time_scale = float(ai_speed)
+		if ai_pause_button != null:
+			ai_pause_button.text = "PAUSAR"
 	else:
 		get_tree().paused = true
+		if ai_pause_button != null:
+			ai_pause_button.text = "CONTINUAR"
 
 
 func _cycle_ai_stage() -> void:
