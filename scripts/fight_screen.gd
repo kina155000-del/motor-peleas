@@ -2,7 +2,6 @@ extends Node2D
 ## Pantalla de combate: bucle de simulación a 60 ticks fijos, rondas y resolución de impactos.
 
 const ROUND_FRAMES := 99 * 60
-const WINS_NEEDED := 2
 const MAX_ENTITIES := 400       # tope técnico global (el rendimiento del dispositivo es el límite real)
 const MAX_PER_OWNER := 200
 const MAX_PROJECTILES := 1500
@@ -118,8 +117,14 @@ func _start_round() -> void:
 	freeze_t = 0
 	freezer = null
 	freeze_lock = 0
+	# La ulti es un recurso de la serie completa: se conserva entre rondas.
+	var saved_energy_1: float = f1.energy if round_no > 1 else 0.0
+	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
 	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	if round_no > 1:
+		f1.energy = clampf(saved_energy_1, 0.0, f1.energy_max)
+		f2.energy = clampf(saved_energy_2, 0.0, f2.energy_max)
 	projectiles.clear()
 	entities.clear()
 	sparks.clear()
@@ -168,7 +173,7 @@ func _physics_process(_delta: float) -> void:
 			if phase_t <= 110 and Engine.time_scale < 1.0:
 				Engine.time_scale = 1.0
 			if phase_t <= 0:
-				if wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED:
+				if wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
 					_match_end()
 				else:
 					round_no += 1
