@@ -29,6 +29,7 @@
     "duration": 480,
     "interval": 28,
     "range": 420,
-    "speed": 9
+    "speed": 9,
+    "entity": "summon"
   }
 }
