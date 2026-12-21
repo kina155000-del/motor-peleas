@@ -301,8 +301,8 @@ func _visual_tests() -> int:
 	var invalid_event_errors: Array = []
 	CharDB._norm_action({"act":"visual_event","event":"execute_code"}, CharDB._perms, invalid_event_errors)
 	var invalid_event_rejected: bool = not invalid_event_errors.is_empty()
-	var emitted_particles := fight.emit_particles(Vector2(500, 400), Color("#9fe8ff"), 100, 30, 4.0, 0.1, 3.0)
-	var bounded_particles := fight.emit_particles(Vector2(500, 400), Color.WHITE, 5000, 300, 100.0, 20.0, 40.0)
+	var emitted_particles: int = fight.emit_particles(Vector2(500, 400), Color("#9fe8ff"), 100, 30, 4.0, 0.1, 3.0)
+	var bounded_particles: int = fight.emit_particles(Vector2(500, 400), Color.WHITE, 5000, 300, 100.0, 20.0, 40.0)
 	var particle_bounds_ok: bool = emitted_particles == 64 and bounded_particles <= 64 and fight.particles.size() <= 128
 	var particle_snapshot: Array = fight.particles.duplicate(true)
 	fight._tick_particles()
@@ -312,8 +312,8 @@ func _visual_tests() -> int:
 		fight.emit_particles(Vector2(500, 400), Color.WHITE, 64, 180)
 	particle_global_ok = fight.particles.size() == fight.MAX_PARTICLES
 	fight.particles.clear()
-	var aura_added := fight.add_aura(fight.f1, Color("#a78bfa"), 70.0, 0.6, 120, 0.1)
-	var aura_follows := aura_added and fight.auras.size() == 1
+	var aura_added: bool = fight.add_aura(fight.f1, Color("#a78bfa"), 70.0, 0.6, 120, 0.1)
+	var aura_follows: bool = aura_added and fight.auras.size() == 1
 	var aura_pos_before: Vector2 = fight.auras[0].pos if aura_follows else Vector2.ZERO
 	fight.f1.pos.x += 30.0
 	fight._tick_auras()
@@ -338,7 +338,7 @@ func _visual_tests() -> int:
 	fight.start_cinematic(60, "FORMA DESATADA")
 	var cinematic: bool = fight.cinematic_t == 60
 	particle_bounds_ok = particle_bounds_ok and emitted_particles == 64 and bounded_particles == 64
-	var particle_tests_ok := particle_bounds_ok and particle_motion_ok and particle_lifetime_ok and particle_global_ok and particle_action_ok and particle_bad_ok and aura_follows and aura_limit_ok and aura_action_ok
+	var particle_tests_ok: bool = particle_bounds_ok and particle_motion_ok and particle_lifetime_ok and particle_global_ok and particle_action_ok and particle_bad_ok and aura_follows and aura_limit_ok and aura_action_ok
 	fight.f2.restore_visual()
 	var restored: bool = fight.f2.skin == original_skin and fight.f2.visual_level == 0
 	var action_errors: Array = []
