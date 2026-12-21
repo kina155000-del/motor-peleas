@@ -187,23 +187,23 @@ func _visual_tests() -> int:
 	fight.phase = "fight"
 	var original_skin: Dictionary = fight.f2.skin
 	fight.f1.last_cast_slot = "ataque_1"
-	var copied_skill := fight.f2.copy_skill_from(fight.f1, "ulti", 60)
-	var copy_ok := copied_skill and fight.f2.data.slots.ulti.id == "copied_arcano_ataque_1"
+	var copied_skill: bool = bool(fight.f2.copy_skill_from(fight.f1, "ulti", 60))
+	var copy_ok: bool = copied_skill and fight.f2.data.slots.ulti.id == "copied_arcano_ataque_1"
 	fight.f2.restore_copied_skill()
-	var copy_restored := fight.f2.data.slots.ulti.id != "copied_arcano_ataque_1"
+	var copy_restored: bool = fight.f2.data.slots.ulti.id != "copied_arcano_ataque_1"
 	fight.f2.apply_corruption("digital", 3, 60)
-	var corrupted := fight.f2.visual_level == 3 and fight.f2.visual_style == "glitch"
+	var corrupted: bool = fight.f2.visual_level == 3 and fight.f2.visual_style == "glitch"
 	fight.f2.disguise_with(fight.f1, 30)
-	var disguised := fight.f2.skin == fight.f1.skin
+	var disguised: bool = fight.f2.skin == fight.f1.skin
 	fight.add_afterimages(fight.f1, 4, 20, Color("#9fe8ff"))
-	var trails := fight.afterimages.size() == 4
+	var trails: bool = fight.afterimages.size() == 4
 	var old_x: float = fight.f1.pos.x
 	fight.portal_teleport(fight.f1, fight.f1, "offset", 100.0)
-	var teleported := fight.f1.pos.x != old_x and fight.portal_fx.size() == 2
+	var teleported: bool = fight.f1.pos.x != old_x and fight.portal_fx.size() == 2
 	fight.start_cinematic(60, "FORMA DESATADA")
-	var cinematic := fight.cinematic_t == 60
+	var cinematic: bool = fight.cinematic_t == 60
 	fight.f2.restore_visual()
-	var restored := fight.f2.skin == original_skin and fight.f2.visual_level == 0
+	var restored: bool = fight.f2.skin == original_skin and fight.f2.visual_level == 0
 	var action_errors: Array = []
 	CharDB._perms = ["visual", "movement"]
 	CharDB._norm_action({"act":"corrupt","target":"enemy","style":"digital","level":3,"duration":60}, CharDB._perms, action_errors)
