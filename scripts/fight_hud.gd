@@ -150,6 +150,8 @@ func _draw() -> void:
 	var tcol := Color.WHITE if secs > 10 else Color("#ff5a5a")
 	_text("∞" if Game.unlimited_time else str(maxi(secs, 0)), Vector2(588, 70), 46, Color("#ffd166") if Game.unlimited_time else tcol, HORIZONTAL_ALIGNMENT_CENTER, 104)
 	_text("RONDA %d" % fight.round_no, Vector2(588, 106), 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER, 104)
+	var series_label := "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
+	_text(series_label, Vector2(588, 126), 11, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER, 104)
 	for i in range(maxi(1, Game.rounds_to_win)):
 		draw_circle(Vector2(576 - i * 22, 52), 7, Color("#ffd166") if fight.wins[0] > i else Color("#3a3f58"))
 		draw_circle(Vector2(704 + i * 22, 52), 7, Color("#ffd166") if fight.wins[1] > i else Color("#3a3f58"))
