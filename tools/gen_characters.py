@@ -272,6 +272,12 @@ if __name__ == "__main__":
         write_character(base, spec)
         # Arcano trae música .ogg; Filo e Ingeniero solo efectos (la música es opcional)
         gen_assets.add_assets(base, cid, spec["character"]["color"], music_fmt="ogg" if cid == "arcano" else None)
+    # Cronos y Titán conservan sus ataques, fases y scripts originales.
+    # Aquí solo se crean retratos, sprites, skins y sonidos propios.
+    for cid, color, name in (("cronos", "#c9a0ff", "Cronos"), ("titan", "#7fb2ff", "Titán")):
+        base = os.path.join(ROOT, "characters", cid)
+        make_portrait(os.path.join(base, "assets", "portraits", "profile.png"), name, color)
+        gen_assets.add_assets(base, cid, color)
     for cid, spec in SAMPLE.items():
         src = os.path.join(ROOT, "samples", cid)
         write_character(src, spec)
