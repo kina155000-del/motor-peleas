@@ -1,0 +1,33 @@
+{
+  "id": "portal_devora",
+  "name": "Portal devorador",
+  "kind": "spawn",
+  "color": "#9a65e8",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 65
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [],
+  "spawn": {
+    "w": 150,
+    "h": 150,
+    "hp": 500,
+    "duration": 600,
+    "interval": 24,
+    "range": 260
+  }
+}
