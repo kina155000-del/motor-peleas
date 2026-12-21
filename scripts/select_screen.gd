@@ -21,7 +21,7 @@ var time_option: OptionButton
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cpu = Game.mode == "npc"
+	cpu = Game.mode == "npc" or Game.mode == "training"
 	Controls.two_players = not cpu
 	Controls.rebuild()
 	var ids := CharDB.ids()
