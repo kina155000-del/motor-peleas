@@ -94,33 +94,40 @@ func _ready() -> void:
 		var ulti_pos: Vector2 = tc.layout.ulti.pos
 		var a2_pos: Vector2 = tc.layout.a2.pos
 		var a3_pos: Vector2 = tc.layout.a3.pos
-		var stick_start := Vector2(vp.x * 0.16, vp.y * 0.70)
-		var stick_right := stick_start + Vector2(80.0, 0.0)
-		var stick_left := stick_start + Vector2(-80.0, 0.0)
-		var stick_up := stick_left + Vector2(0.0, -100.0)
+		# Partir del origen real del joystick; su posición depende de safe insets
+		# y escala de pantalla. Mantener los desplazamientos dentro del radio útil.
+		var ui_scale := minf(vp.x / 1280.0, vp.y / 720.0)
+		var stick_start: Vector2 = tc.stick_home
+		var stick_right := stick_start + Vector2(80.0 * ui_scale, 0.0)
+		var stick_left := stick_start + Vector2(-80.0 * ui_scale, 0.0)
+		var stick_up := stick_left + Vector2(0.0, -75.0 * ui_scale)
 		down.call(0, a1_pos, true)                              # A1
 		down.call(4, a1_pos, true)                              # segundo dedo en A1
 		down.call(1, ulti_pos, true)                            # ULTI a la vez
-		var ok := Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
+		var multi_ok := Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
 		down.call(0, a1_pos, false)
-		ok = ok and Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
+		multi_ok = multi_ok and Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
 		down.call(4, a1_pos, false)
-		ok = ok and not Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
+		multi_ok = multi_ok and not Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
 		down.call(1, ulti_pos, false)
+		var stick_started := false
 		down.call(2, stick_start, true)                         # joystick flotante
+		stick_started = tc.fingers.has(2) and tc.fingers[2].kind == "stick"
 		drag.call(2, stick_right)
-		ok = ok and Input.is_action_pressed("p1_right") and not Input.is_action_pressed("p1_left")
+		var right_ok := Input.is_action_pressed("p1_right") and not Input.is_action_pressed("p1_left")
 		drag.call(2, stick_left)
-		ok = ok and Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_right")
+		var left_ok := Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_right")
 		drag.call(2, stick_up)                                  # deslizar arriba = salto
-		ok = ok and Input.is_action_pressed("p1_jump")
+		var jump_ok := Input.is_action_pressed("p1_jump")
 		down.call(2, stick_up, false)
-		ok = ok and not Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_jump")
+		var release_ok := not Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_jump")
 		down.call(3, a2_pos, true)                              # A2 y deslizar a A3
 		drag.call(3, a3_pos)
-		ok = ok and not Input.is_action_pressed("p1_a2") and Input.is_action_pressed("p1_a3")
+		var swipe_ok := not Input.is_action_pressed("p1_a2") and Input.is_action_pressed("p1_a3")
 		down.call(3, a3_pos, false)
-		ok = ok and not Input.is_action_pressed("p1_a3")
+		var button_release_ok := not Input.is_action_pressed("p1_a3")
+		print("  táctil diagnóstico: multi=", multi_ok, " stick=", stick_started, " derecha=", right_ok, " izquierda=", left_ok, " salto=", jump_ok, " liberar=", release_ok, " deslizar botones=", swipe_ok, " liberar botón=", button_release_ok)
+		var ok := multi_ok and stick_started and right_ok and left_ok and jump_ok and release_ok and swipe_ok and button_release_ok
 		print("táctil multitáctil/joystick: ", ok)
 		if not ok:
 			fails += 1
