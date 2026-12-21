@@ -24,9 +24,10 @@ Criterio de salida: suite headless completa, exportaciones Android/Windows/Linux
 
 ## Fase 2 — Motor visual
 
-Estado: **pendiente**
+Estado: **en curso — primer sistema de partículas acotado integrado; auras, ondas, huesos y transiciones pendientes**
 
-- [ ] Partículas declarativas con límites de cantidad, vida, velocidad, gravedad y presupuesto por efecto.
+- [x] Partículas declarativas con límites de cantidad (1200 globales, 64 por emisión), vida, velocidad, gravedad, tamaño y actualización determinista.
+- [ ] Añadir pruebas de saturación global, múltiples emisores simultáneos y coste sostenido en Android.
 - [ ] Auras persistentes y ondas de choque con actualización determinista y colisiones opcionales.
 - [ ] Esqueleto 2D por huesos y articulaciones, jerarquías acotadas y poses interpoladas.
 - [ ] Transiciones entre animaciones, curvas de interpolación y cancelación segura de estados.
