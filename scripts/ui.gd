@@ -7,6 +7,7 @@ static func _box(bg: Color, border: Color, radius: int = 12, bw: int = 2, shadow
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
+	sb.anti_aliasing = true
 	sb.set_border_width_all(bw)
 	sb.border_color = border
 	sb.content_margin_left = 16
@@ -14,8 +15,8 @@ static func _box(bg: Color, border: Color, radius: int = 12, bw: int = 2, shadow
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	if shadow:
-		sb.shadow_color = Color(0, 0, 0, 0.35)
-		sb.shadow_size = 4
+		sb.shadow_color = Color(0, 0, 0, 0.48)
+		sb.shadow_size = 7
 		sb.shadow_offset = Vector2(0, 2)
 	return sb
 
@@ -44,13 +45,13 @@ static func build_theme() -> Theme:
 	t.set_color("font_color", "Label", Color("#e8ecff"))
 
 	# Botones: normal y variantes (principal, peligro, volver)
-	_button_set(t, "Button", "", Color("#1e2433"), Color("#3a4766"), Color("#5a6ca0"), Color.WHITE)
-	_button_set(t, "PrimaryButton", "Button", Color("#3b3012"), Color("#c99a2e"), Color("#ffd166"), Color("#ffe6a8"))
+	_button_set(t, "Button", "", Color("#182238"), Color("#526486"), Color("#8ea5d8"), Color.WHITE)
+	_button_set(t, "PrimaryButton", "Button", Color("#3a2b16"), Color("#bd9146"), Color("#ffe0a0"), Color("#ffe6a8"))
 	_button_set(t, "DangerButton", "Button", Color("#3a1a22"), Color("#a84a58"), Color("#ff6b7a"), Color("#ffc2c9"))
-	_button_set(t, "BackButton", "Button", Color("#141a2a"), Color("#3a4766"), Color("#7f8fc4"), Color("#c9d0ea"))
+	_button_set(t, "BackButton", "Button", Color("#111a2b"), Color("#425675"), Color("#91a8d4"), Color("#c9d0ea"))
 
 	# Paneles
-	var panel := _box(Color("#121829"), Color("#2b3552"), 16, 2)
+	var panel := _box(Color("#111a2b"), Color("#394b6b"), 18, 2)
 	panel.shadow_size = 8
 	t.set_stylebox("panel", "PanelContainer", panel)
 
