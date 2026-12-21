@@ -17,10 +17,12 @@ Estado: **en curso — endurecimiento del código y pruebas automatizadas amplia
 - [x] Acotar rutas de paquetes a 1024 caracteres y directorios centrales ZIP a 64 MiB para limitar memoria durante la validación.
 - [x] Limitar el intérprete de mods a 128 acciones por tick y por personaje.
 - [x] Añadir regresiones para impactos simultáneos, guard break, KO durante hitstop, límites de proyectiles/entidades y reinicio de ronda.
+- [x] Añadir regresiones para rechazar paquetes `.CHA` por tamaño comprimido y archivos que no tienen cabecera ZIP.
+- [x] Documentar una matriz reproducible de pruebas Android físicas en [ANDROID_DEVICE_TESTS.md](ANDROID_DEVICE_TESTS.md); su ejecución real sigue pendiente.
 - [ ] Medir CPU y memoria en Android de gama baja bajo carga sostenida antes de modificar los límites de texturas y recursos.
 - [ ] Validar instalación, controles táctiles, audio, suspensión/reanudación y partidas largas en dispositivos Android físicos.
 
-Criterio de salida: suite headless completa, exportaciones Android/Windows/Linux exitosas y matriz de pruebas físicas documentada.
+Criterio de salida: suite headless completa, exportaciones Android/Windows/Linux exitosas y matriz de pruebas físicas ejecutada y registrada. La documentación de la matriz está disponible, pero no sustituye su ejecución.
 
 ## Fase 2 — Motor visual
 
