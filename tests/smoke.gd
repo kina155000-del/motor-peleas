@@ -132,6 +132,7 @@ func _ready() -> void:
 
 func _atk(d: Dictionary) -> Dictionary:
 	var errors: Array = []
+	CharDB._perms = ["spawn"]      # el validador exige el permiso para usar 'spawn'
 	var a: Dictionary = CharDB._norm_attack(d, "ataque_1", errors)
 	if errors.size() > 0:
 		print("  ataque de prueba inválido: ", errors)
