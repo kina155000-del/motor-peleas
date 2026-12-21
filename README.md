@@ -50,7 +50,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
-  Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) tienen un máximo de 150 de daño por impacto.
+  Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Hay hasta 1500 proyectiles simultáneos (750 por luchador). Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) tienen un máximo de 150 de daño por impacto.
 - NPC con IA básica y pantalla de selección para dos jugadores independientes.
 - Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
@@ -219,9 +219,9 @@ La ranura sigue siendo la misma (`ataque_1`…`ulti`); lo que cambia es lo que h
 | `zone` | Área persistente que golpea cada `interval` frames mientras el rival está dentro. | `interval`, `arm`, `w`, `h` |
 | `summon` | Camina hacia el rival y lo golpea cada `interval` frames. Tiene vida. | `speed`, `interval`, `hp` |
 
-Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w`, `h`, `max_alive` (1–4), `color`.
+Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w`, `h`, `max_alive` (1–50), `count` (1–20) y `color`.
 El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque (`damage`, `knockback`, `hitstun`, `effects`).
-Las entidades que golpean repetidamente (`zone`, `turret`, `summon`) no pueden pasar de 150 de daño por golpe.
+Las entidades repetitivas (`zone`, `turret`, `summon`, `clone`) no pueden pasar de 150 de daño por impacto.
 
 ## Configuración de partida y reglas de recuperación
 
@@ -263,7 +263,7 @@ pantalla de opciones de volumen, multijugador online.
 El `manifest.json` declara `"permissions"`: `spawn`, `heal`, `damage`, `status`, `movement`. Al importar un `.CHA` que pide
 permisos se muestra una pantalla de confirmación; sin permiso, el paquete se rechaza (p. ej. usar `spawn` o una acción de script).
 
-`character.json` puede listar `"scripts": ["scripts/reglas.json"]` (máx. 4 archivos, 24 reglas). Son **reglas JSON**, no código:
+`character.json` puede listar hasta 32 archivos JSON de reglas y 500 reglas en total. Cada regla admite hasta 100 acciones. Son **reglas JSON**, no código:
 
 ```json
 { "rules": [ { "on": "hurt", "if": {"hp_lt": 0.3}, "cooldown": 900,
@@ -274,7 +274,7 @@ permisos se muestra una pantalla de confirmación; sin permiso, el paquete se re
 - Condiciones: `hp_lt`, `hp_gt`, `energy_gte`, `combo_gte`, `airborne`, `enemy_dist_lt/gt`, `has_status`, `enemy_has_status`, `var_gte`.
 - Acciones: `heal`, `energy` (permiso `heal`), `damage`, `status` (`slow`, `burn`, `poison`, `bleed`, `haste`, `might`, `armor`, `regen`),
   `knockback`, `teleport` (`movement`), `add_var`.
-- Sandbox: máx. 24 acciones por tick; tras 5 infracciones el script se desactiva y se registra en `user://mod_log.txt`.
+- Sandbox: máximo 128 acciones por tick y por personaje; tras 5 infracciones de presupuesto el script se desactiva y se registra en `user://mod_log.txt`.
 
 ## Determinismo y depuración
 
@@ -287,7 +287,7 @@ estados, entidades, estadísticas de scripts y registro de eventos.
 - **Clon** (`"entity": "clone"` dentro de `spawn`, permiso `spawn`): copia translúcida del dueño que camina hacia el rival y lo golpea con el daño de la
   habilidad. Admite `count` (1–3, ≤ `max_alive`) y `spread`. Ejemplo: `characters/cronos/`.
 - **Tiempo detenido** (`"timestop": 1–180` fotogramas en cualquier ataque, o acción de script `timestop`; permiso `time`): el rival, sus proyectiles
-  y entidades quedan congelados y el reloj de la ronda se pausa; solo actúa el que lo lanzó. Tras terminar hay 4 s de enfriamiento global (no se encadena).
+  y entidades quedan congelados y el reloj de la ronda se pausa; solo actúa el que lo lanzó. El coste y enfriamiento de la habilidad controlan su uso.
 
 
 ### Transformaciones, corrupción y manipulación visual (API de scripts)

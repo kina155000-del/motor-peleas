@@ -5,6 +5,7 @@ const ROUND_FRAMES := 99 * 60
 const MAX_ENTITIES := 400       # tope técnico global (el rendimiento del dispositivo es el límite real)
 const MAX_PER_OWNER := 200
 const MAX_PROJECTILES := 1500
+const MAX_PROJECTILES_PER_OWNER := 750
 const MAX_SPARKS := 400
 
 var f1: Fighter
@@ -155,6 +156,11 @@ func _start_round() -> void:
 	projectiles.clear()
 	entities.clear()
 	sparks.clear()
+	afterimages.clear()
+	portal_fx.clear()
+	visual_events.clear()
+	cinematic_t = 0
+	cinematic_label = ""
 	hitstop = 0
 	timer_frames = ROUND_FRAMES
 	phase = "intro"
@@ -501,7 +507,30 @@ func dot_damage(def: Fighter, amount: float, kind: String) -> void:
 
 # ================================================================ proyectiles y chispas
 
+func _append_projectile(projectile: Dictionary) -> bool:
+	var owner = projectile.get("owner", null)
+	if owner == null:
+		return false
+	var owner_count := 0
+	var oldest_owner_index := -1
+	for i in range(projectiles.size()):
+		if projectiles[i].get("owner", null) == owner:
+			owner_count += 1
+			if oldest_owner_index < 0:
+				oldest_owner_index = i
+	if owner_count >= MAX_PROJECTILES_PER_OWNER and oldest_owner_index >= 0:
+		projectiles.remove_at(oldest_owner_index)
+	elif projectiles.size() >= MAX_PROJECTILES:
+		projectiles.pop_front()
+	if projectiles.size() >= MAX_PROJECTILES:
+		return false
+	projectiles.append(projectile)
+	return true
+
+
 func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
+	if who == null or not atk.has("projectile"):
+		return
 	var p: Dictionary = atk.projectile
 	var count := int(p.get("burst_count", 1))
 	var spread := deg_to_rad(float(p.get("spread_degrees", 0.0)))
@@ -510,7 +539,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		var offset := 0.0 if count <= 1 else (float(i) / float(count - 1) - 0.5) * spread
 		var velocity := base_vel.rotated(offset)
 		var direction := int(signf(velocity.x)) if absf(velocity.x) > 0.2 else who.facing
-		projectiles.append({
+		_append_projectile({
 			"owner": who, "atk": atk,
 			"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
 			"vel": velocity, "speed": velocity.length(),
@@ -585,32 +614,40 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 		_spawn_one(who, atk, (i - (n - 1) * 0.5) * float(atk.spawn.get("spread", 80.0)))
 
 
+func _make_entity_room(who: Fighter) -> bool:
+	var owned := 0
+	var oldest_owned_index := -1
+	for i in range(entities.size()):
+		if entities[i].owner == who:
+			owned += 1
+			if oldest_owned_index < 0:
+				oldest_owned_index = i
+	while owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES:
+		var victim_index := oldest_owned_index if owned >= MAX_PER_OWNER else (0 if not entities.is_empty() else -1)
+		if victim_index < 0:
+			return false
+		if entities[victim_index].owner == who:
+			owned -= 1
+		entities.remove_at(victim_index)
+		oldest_owned_index = -1
+		for i in range(entities.size()):
+			if entities[i].owner == who:
+				oldest_owned_index = i
+				break
+	return entities.size() < MAX_ENTITIES and owned < MAX_PER_OWNER
+
+
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
 	# Límite por habilidad: la más antigua desaparece al superar max_alive.
 	var mine: Array = []
-	var owned := 0
 	for e in entities:
-		if e.owner == who:
-			owned += 1
-			if e.atk_id == atk.id:
-				mine.append(e)
+		if e.owner == who and e.atk_id == atk.id:
+			mine.append(e)
 	while mine.size() >= sp.max_alive:
-		entities.erase(mine[0])
-		mine.remove_at(0)
-		owned -= 1
-	while (owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES) and not entities.is_empty():
-		var victim = null
-		if owned >= MAX_PER_OWNER:
-			for e in entities:
-				if e.owner == who:
-					victim = e
-					break
-		if victim == null:
-			victim = entities[0]
-		if victim.owner == who:
-			owned -= 1
-		entities.erase(victim)
+		entities.erase(mine.pop_front())
+	if not _make_entity_room(who):
+		return
 	_entity_seq += 1
 	var x := clampf(who.pos.x + who.facing * (sp.x + dx), Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	var kind: String = sp.entity
@@ -761,7 +798,7 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 	if absf(def.pos.x - e.pos.x) > e.spec.range:
 		return
 	var p: Dictionary = e.spec.projectile
-	projectiles.append({
+	_append_projectile({
 		"owner": e.owner,
 		"atk": e.atk,
 		"pos": Vector2(e.pos.x + e.dir * e.w * 0.5, e.pos.y - e.h * 0.7),
@@ -952,7 +989,7 @@ func break_structure(center: Vector2, radius: float) -> void:
 
 
 func spawn_structure(who: Fighter, width: float, height: float, hp: float, duration: int) -> void:
-	if entities.size() >= MAX_ENTITIES or who == null:
+	if who == null or not _make_entity_room(who):
 		return
 	var x := clampf(who.pos.x + who.facing * 100.0, Game.STAGE_LEFT + width * 0.5, Game.STAGE_RIGHT - width * 0.5)
 	var spec := {"hp": hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": Color("#8fd3ff")}

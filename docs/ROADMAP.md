@@ -4,13 +4,19 @@ Este documento es el registro de implementación. Una tarea solo pasa a **comple
 
 ## Fase 1 — Estabilización
 
-Estado: **en curso**
+Estado: **en curso — endurecimiento del código y pruebas automatizadas ampliadas; validación física pendiente**.
 
-- [x] Corregir la documentación del tamaño máximo de `.CHA` (512 MB comprimidos) y los límites reales de entidades.
+- [x] Corregir la documentación del tamaño máximo de `.CHA` (512 MB comprimidos), entidades, proyectiles y presupuesto de scripts.
 - [x] Aplicar el límite de 150 de daño por impacto a entidades de daño repetido.
 - [x] Añadir prueba de regresión: 150 permitido y 151 rechazado.
-- [ ] Ampliar pruebas de combate: colisiones simultáneas, KO en hitstop, guard break, proyectiles y entidades al límite, reinicio de ronda y persistencia de energía.
-- [ ] Revisar presupuestos de CPU/memoria para Android de gama baja y medirlos antes de cambiar límites globales.
+- [x] Centralizar la admisión de proyectiles: máximo 1500 globales y 750 por luchador, incluidos los disparos de torretas.
+- [x] Aplicar el mismo límite de 200 entidades por luchador a estructuras ambientales y entidades de habilidades.
+- [x] Limpiar proyectiles, entidades, estados visuales transitorios y cinemáticas al iniciar cada ronda, conservando la energía de ulti.
+- [x] Copiar paquetes `.CHA` en bloques de 1 MiB para evitar duplicar en memoria archivos de hasta 512 MB.
+- [x] Rechazar rutas duplicadas y verificar tamaños de todas las entradas del ZIP antes de validar el contenido.
+- [x] Limitar el intérprete de mods a 128 acciones por tick y por personaje.
+- [x] Añadir regresiones para impactos simultáneos, guard break, KO durante hitstop, límites de proyectiles/entidades y reinicio de ronda.
+- [ ] Medir CPU y memoria en Android de gama baja bajo carga sostenida antes de modificar los límites de texturas y recursos.
 - [ ] Validar instalación, controles táctiles, audio, suspensión/reanudación y partidas largas en dispositivos Android físicos.
 
 Criterio de salida: suite headless completa, exportaciones Android/Windows/Linux exitosas y matriz de pruebas físicas documentada.

@@ -150,6 +150,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	fails += await _entity_tests()
+	fails += await _phase1_regression_tests()
 	fails += await _visual_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
@@ -581,6 +582,139 @@ func _entity_tests() -> int:
 		fails += 1
 	fight.queue_free()
 	await get_tree().process_frame
+	return fails
+
+
+func _phase1_regression_tests() -> int:
+	var fails := 0
+	print("--- Fase 1: regresiones de estabilidad")
+
+	# Dos hitboxes activas en el mismo tick deben resolver ambos impactos no letales.
+	var fight = _new_fight()
+	var atk := {
+		"kind": "melee", "startup": 0, "active": 4, "max_hits": 1, "rehit": 8,
+		"hitbox": Rect2(0, -100, 100, 100),
+		"damage": [{"type": "physical", "amount": 10.0}],
+		"knockback": Vector2(2, -1), "hitstun": 12, "effects": [],
+		"hitstop": 6, "gain": 0.0, "color": Color.WHITE, "slot": "ataque_1"
+	}
+	fight.f1.pos = Vector2(600, Game.GROUND_Y)
+	fight.f2.pos = Vector2(640, Game.GROUND_Y)
+	fight.f1.facing = 1
+	fight.f2.facing = -1
+	for fighter in [fight.f1, fight.f2]:
+		fighter.attack = atk.duplicate(true)
+		fighter.state = Fighter.S.ATTACK
+		fighter.atk_frame = 1
+		fighter.atk_hits = 0
+	var hit_1 = fight._melee_check(fight.f1, fight.f2)
+	var hit_2 = fight._melee_check(fight.f2, fight.f1)
+	if hit_1 != null:
+		fight._apply_hit(fight.f1, fight.f2, hit_1, 1, true)
+	if hit_2 != null:
+		fight._apply_hit(fight.f2, fight.f1, hit_2, -1, true)
+	var trade_ok := hit_1 != null and hit_2 != null and fight.f1.health < fight.f1.max_health and fight.f2.health < fight.f2.max_health
+	fails += _ok("impactos simultáneos no letales se resuelven para ambos", trade_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# El guard break debe vaciar el medidor y sacar al defensor del estado de guardia.
+	fight = _new_fight()
+	fight.f2.state = Fighter.S.GUARD
+	fight.f2.facing = -1
+	fight.f2.guard_frames = 120
+	fight.f2.guard_meter = 1.0
+	var guard_result: String = fight._apply_hit(fight.f1, fight.f2, atk, 1, true)
+	var guard_break_ok := guard_result == "block" and fight.f2.guard_meter == 0.0 and fight.f2.guard_break_t > 0 and fight.f2.state == Fighter.S.HIT
+	fails += _ok("guard break: medidor agotado y estado recuperable", guard_break_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# Un KO durante hitstop conserva el estado y no avanza la simulación hasta reanudar.
+	fight = _new_fight()
+	fight.f2.health = 1.0
+	var ko_result: String = fight._apply_hit(fight.f1, fight.f2, atk, 1, false)
+	var frozen_tick := fight.tick_count
+	var frozen_frames := fight.hitstop
+	for i in range(frozen_frames):
+		fight._fight_tick({}, {})
+	var ko_hitstop_ok := ko_result == "hit" and fight.f2.state == Fighter.S.KO and fight.f2.health == 0.0 and fight.tick_count == frozen_tick and fight.hitstop == 0
+	fails += _ok("KO durante hitstop no adelanta ticks de combate", ko_hitstop_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# Proyectiles normales y de torreta pasan por el mismo límite global y por dueño.
+	fight = _new_fight()
+	var projectile_attack := {
+		"slot": "ataque_1",
+		"projectile": {"burst_count": 1, "spread_degrees": 0.0, "speed": 8.0, "vy": 0.0,
+			"spawn_x": 20.0, "spawn_y": -40.0, "lifetime": 120, "w": 12.0, "h": 12.0,
+			"color": Color.WHITE, "pierce": false, "steerable": false, "turn_rate": 0.08}
+	}
+	for i in range(1600):
+		fight.spawn_projectile(fight.f1 if i % 2 == 0 else fight.f2, projectile_attack)
+	var p1_count := 0
+	var p2_count := 0
+	for p in fight.projectiles:
+		if p.owner == fight.f1:
+			p1_count += 1
+		elif p.owner == fight.f2:
+			p2_count += 1
+	var projectile_caps_ok := fight.projectiles.size() == fight.MAX_PROJECTILES and p1_count <= fight.MAX_PROJECTILES_PER_OWNER and p2_count <= fight.MAX_PROJECTILES_PER_OWNER
+	fails += _ok("proyectiles: límites global y por luchador", projectile_caps_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# El tope por propietario también se aplica a entidades y estructuras ambientales.
+	fight = _new_fight()
+	var spawn_spec := {"entity": "barrier", "x": 0.0, "w": 20.0, "h": 30.0, "hp": 10.0,
+		"duration": 600, "interval": 30, "max_alive": 50, "color": Color.WHITE}
+	for i in range(250):
+		fight._spawn_one(fight.f1, {"id": "p1_%d" % i, "slot": "ataque_1", "spawn": spawn_spec}, 0.0)
+	for i in range(250):
+		fight._spawn_one(fight.f2, {"id": "p2_%d" % i, "slot": "ataque_1", "spawn": spawn_spec}, 0.0)
+	var owner1 := 0
+	var owner2 := 0
+	for e in fight.entities:
+		if e.owner == fight.f1:
+			owner1 += 1
+		elif e.owner == fight.f2:
+			owner2 += 1
+	var entity_caps_ok := fight.entities.size() == fight.MAX_ENTITIES and owner1 == fight.MAX_PER_OWNER and owner2 == fight.MAX_PER_OWNER
+	fight.entities.clear()
+	for i in range(fight.MAX_PER_OWNER + 20):
+		fight.spawn_structure(fight.f1, 20.0, 30.0, 10.0, 600)
+	var structure_cap_ok := fight.entities.size() == fight.MAX_PER_OWNER
+	fails += _ok("entidades y estructuras: límites global y por propietario", entity_caps_ok and structure_cap_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# Al iniciar la ronda siguiente se limpia el estado transitorio y se conserva la energía.
+	fight = _new_fight()
+	fight.round_no = 2
+	fight.f1.energy = 42.0
+	fight.f2.energy = 57.0
+	fight.f1.health = 1.0
+	fight.f1.add_status("burn", 60, 1.0)
+	fight.spawn_projectile(fight.f1, projectile_attack)
+	fight._spawn_one(fight.f1, {"id": "round_entity", "slot": "ataque_1", "spawn": spawn_spec}, 0.0)
+	fight.add_afterimages(fight.f1, 2, 60, Color.WHITE)
+	fight.portal_fx.append({"pos": Vector2.ZERO, "life": 10, "max": 10, "color": Color.WHITE})
+	fight.visual_events.append({"kind": "ring", "pos": Vector2.ZERO, "life": 10, "max": 10, "color": Color.WHITE, "size": 20.0})
+	fight.zone_shakes.append({"center": Vector2.ZERO, "radius": 100.0, "strength": 2.0, "life": 10, "max": 10})
+	fight.cinematic_t = 60
+	fight.cinematic_label = "PRUEBA"
+	fight._start_round()
+	var round_reset_ok := is_equal_approx(fight.f1.energy, 42.0) and is_equal_approx(fight.f2.energy, 57.0)
+	round_reset_ok = round_reset_ok and fight.f1.health == fight.f1.max_health and fight.f1.status.is_empty()
+	round_reset_ok = round_reset_ok and fight.projectiles.is_empty() and fight.entities.is_empty()
+	round_reset_ok = round_reset_ok and fight.afterimages.is_empty() and fight.portal_fx.is_empty() and fight.visual_events.is_empty()
+	round_reset_ok = round_reset_ok and fight.zone_shakes.is_empty() and fight.cinematic_t == 0 and fight.cinematic_label == ""
+	fails += _ok("reinicio de ronda limpia estados/FX y conserva energía", round_reset_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 128)
 	return fails
 
 

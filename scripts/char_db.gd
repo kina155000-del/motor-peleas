@@ -261,24 +261,38 @@ func get_character(id: String):
 # ================================================================ importación
 
 func import_cha(path: String, confirmed: bool = true) -> Dictionary:
-	# La extensión no se exige: en Android el selector puede devolver rutas content:// o nombres
-	# renombrados (.cha.zip, .cha.txt, sin extensión). Se valida por contenido (firma ZIP) más abajo.
+	# La extensión no se exige: Android puede entregar rutas/nombres sin .cha.
+	# Copiar en bloques evita mantener el paquete completo en RAM (límite comprimido: 512 MB).
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return _err("No se pudo abrir el archivo (permiso o ruta). Código %d" % FileAccess.get_open_error())
 	var length := f.get_length()
 	if length <= 0 or length > MAX_CHA_BYTES:
+		f.close()
 		return _err("Tamaño inválido (máximo %d MB)" % (MAX_CHA_BYTES / 1048576))
-	var bytes := f.get_buffer(length)
-	f.close()
-	if bytes.size() < 4 or bytes[0] != 0x50 or bytes[1] != 0x4B:
+	var signature := f.get_buffer(4)
+	if signature.size() != 4 or signature[0] != 0x50 or signature[1] != 0x4B:
+		f.close()
 		return _err("El archivo no es un paquete .CHA válido (debe ser un ZIP, aunque tenga otra extensión)")
+	f.seek(0)
 
 	var tmp := USER_DIR.path_join("_importando.cha")
 	var w := FileAccess.open(tmp, FileAccess.WRITE)
 	if w == null:
+		f.close()
 		return _err("No se pudo guardar el archivo temporal")
-	w.store_buffer(bytes)
+	var remaining := length
+	while remaining > 0:
+		var chunk_size := mini(1024 * 1024, remaining)
+		var chunk := f.get_buffer(chunk_size)
+		if chunk.size() != chunk_size:
+			f.close()
+			w.close()
+			DirAccess.remove_absolute(tmp)
+			return _err("No se pudo leer el archivo completo")
+		w.store_buffer(chunk)
+		remaining -= chunk.size()
+	f.close()
 	w.close()
 
 	var r := load_cha_file(tmp, "user")
@@ -336,10 +350,20 @@ func load_cha_file(path: String, source: String) -> Dictionary:
 			z.close()
 			return _err("Ruta no permitida dentro del paquete: %s" % n)
 	# Tamaños descomprimidos reales (directorio central): protege contra zip-bombs.
+	var seen_paths := {}
+	for n in names:
+		if seen_paths.has(n):
+			z.close()
+			return _err("El paquete contiene una ruta duplicada: %s" % n)
+		seen_paths[n] = true
 	var sizes = _zip_sizes(path)
 	if sizes == null:
 		z.close()
 		return _err("Estructura ZIP no compatible (usa un ZIP estándar, sin zip64)")
+	for n in names:
+		if not sizes.has(n):
+			z.close()
+			return _err("No se pudo verificar el tamaño de la entrada '%s'" % n)
 	var total := 0
 	for n in sizes.keys():
 		total += int(sizes[n])
