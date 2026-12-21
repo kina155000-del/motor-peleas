@@ -301,6 +301,17 @@ func _visual_tests() -> int:
 	var invalid_event_errors: Array = []
 	CharDB._norm_action({"act":"visual_event","event":"execute_code"}, CharDB._perms, invalid_event_errors)
 	var invalid_event_rejected: bool = not invalid_event_errors.is_empty()
+	var shockwave_action_errors: Array = []
+	var shockwave_action: Dictionary = CharDB._norm_action({"act":"shockwave","radius":180,"duration":30,"thickness":10,"color":"#9fe8ff"}, ["visual"], shockwave_action_errors)
+	var shockwave_action_ok: bool = shockwave_action_errors.is_empty() and shockwave_action.radius == 180.0 and shockwave_action.duration == 30
+	var shockwave_created: bool = fight.emit_shockwave(Vector2(500, 400), Color("#9fe8ff"), 180.0, 30, 10.0)
+	var shockwave_bounded: bool = true
+	for i in range(40):
+		shockwave_bounded = shockwave_bounded and fight.emit_shockwave(Vector2(500, 400), Color.WHITE, 180.0, 30)
+	shockwave_bounded = shockwave_bounded and not fight.emit_shockwave(Vector2.ZERO, Color.WHITE, 180.0, 30) and fight.shockwaves.size() == 32
+	fight._tick_shockwaves()
+	var shockwave_tick_ok: bool = fight.shockwaves.size() == 32 and fight.shockwaves[0].life == 29
+	fails += _ok("ondas de choque declarativas: validación, límite global, expansión temporal", shockwave_action_ok and shockwave_created and shockwave_bounded and shockwave_tick_ok)
 	var emitted_particles: int = fight.emit_particles(Vector2(500, 400), Color("#9fe8ff"), 100, 30, 4.0, 0.1, 3.0)
 	var bounded_particles: int = fight.emit_particles(Vector2(500, 400), Color.WHITE, 5000, 300, 100.0, 20.0, 40.0)
 	var particle_bounds_ok: bool = emitted_particles == 64 and bounded_particles <= 64 and fight.particles.size() <= 128
