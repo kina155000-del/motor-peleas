@@ -103,7 +103,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ightCHA-Android
-          path: build/android/MotorPeleas.apk
+          path: build/android/ightCHA.apk
 
   desktop:
     name: Windows y Linux
@@ -143,8 +143,8 @@ jobs:
         with:
           name: ightCHA-PC
           path: |
-            build/MotorPeleas-Windows.zip
-            build/MotorPeleas-Linux.zip
+            build/ightCHA-Windows.zip
+            build/ightCHA-Linux.zip
 
   release:
     name: Publicar descargas
