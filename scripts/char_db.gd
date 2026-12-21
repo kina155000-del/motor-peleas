@@ -31,7 +31,7 @@ const SCRIPT_ACTIONS := {
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
 	"copy_skill": "phase",
-	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual",
+	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual", "particles": "visual",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -1460,6 +1460,20 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
 			out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
 			out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
+		"particles":
+			var particle_color := str(a.get("color", "#9fe8ff"))
+			if not Color.html_is_valid(particle_color):
+				errors.append("script: particles.color debe ser hexadecimal")
+				particle_color = "#9fe8ff"
+			out["color"] = Color(particle_color)
+			out["count"] = int(_num(a, "count", 1, 64, 16, lab, errors, true))
+			out["life"] = int(_num(a, "life", 2, 180, 36, lab, errors, true))
+			out["speed"] = _num(a, "speed", 0.0, 24.0, 3.0, lab, errors, true)
+			out["gravity"] = _num(a, "gravity", -1.5, 1.5, 0.08, lab, errors, true)
+			out["size"] = _num(a, "size", 0.5, 12.0, 3.0, lab, errors, true)
+			out["spread"] = _num(a, "spread", 0.0, TAU, TAU, lab, errors, true)
+			out["offset_x"] = _num(a, "offset_x", -500.0, 500.0, 0.0, lab, errors)
+			out["offset_y"] = _num(a, "offset_y", -500.0, 500.0, -60.0, lab, errors)
 		"visual_event":
 			var event_kind := str(a.get("event", "burst"))
 			if not ["ring", "burst", "lightning", "smoke", "shards", "glitch"].has(event_kind):
