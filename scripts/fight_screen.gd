@@ -439,23 +439,25 @@ func dot_damage(def: Fighter, amount: float, kind: String) -> void:
 
 func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 	var p: Dictionary = atk.projectile
-	projectiles.append({
-		"owner": who,
-		"atk": atk,
-		"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
-		"vel": _projectile_velocity(who, p),
-		"life": p.lifetime,
-		"w": p.w,
-		"h": p.h,
-		"dir": who.facing if who.attack_aim.length() < 0.2 or absf(who.attack_aim.x) < 0.2 else int(signf(who.attack_aim.x)),
-		"color": p.color,
-		"pierce": p.pierce,
-		"hit": false,
-		"ents": {},
-		"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
-		"anim_t": 0,
-		"max_life": p.lifetime,
-	})
+	var count := int(p.get("burst_count", 1))
+	var spread := deg_to_rad(float(p.get("spread_degrees", 0.0)))
+	var base_vel := _projectile_velocity(who, p)
+	for i in range(count):
+		var offset := 0.0 if count <= 1 else (float(i) / float(count - 1) - 0.5) * spread
+		var velocity := base_vel.rotated(offset)
+		var direction := int(signf(velocity.x)) if absf(velocity.x) > 0.2 else who.facing
+		projectiles.append({
+			"owner": who, "atk": atk,
+			"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
+			"vel": velocity, "speed": velocity.length(),
+			"life": p.lifetime, "w": p.w, "h": p.h, "dir": direction,
+			"color": p.color, "pierce": p.pierce,
+			"steerable": bool(p.get("steerable", false)),
+			"turn_rate": float(p.get("turn_rate", 0.08)),
+			"hit": false, "ents": {},
+			"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
+			"anim_t": 0, "max_life": p.lifetime,
+		})
 
 
 func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
@@ -473,6 +475,13 @@ func _tick_projectiles() -> void:
 		if freeze_t > 0 and p.owner != freezer:
 			keep.append(p)
 			continue
+		if bool(p.get("steerable", false)) and p.owner.state == Fighter.S.ATTACK and p.owner.slot_in_use == "ulti" and p.owner.aim_input.length() > 0.2:
+			var current_dir: Vector2 = p.vel.normalized()
+			var target_dir: Vector2 = p.owner.aim_input.normalized()
+			var angle_delta := current_dir.angle_to(target_dir)
+			var turn := clampf(angle_delta, -float(p.get("turn_rate", 0.08)), float(p.get("turn_rate", 0.08)))
+			p.vel = current_dir.rotated(turn) * float(p.get("speed", p.vel.length()))
+			p.dir = int(signf(p.vel.x)) if absf(p.vel.x) > 0.2 else p.owner.facing
 		p.pos = p.pos + p.vel
 		p.life -= 1
 		p.anim_t = int(p.get("anim_t", 0)) + 1
