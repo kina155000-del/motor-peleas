@@ -191,8 +191,13 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
     line(d, hip, (px + fl, py - lift[0]), 11, DARK)
     line(d, hip, (px + fr, py - lift[1]), 11, DARK)
     # cuerpo
-    robe = char == "arcano"
-    if robe:
+    robe = char in ("arcano", "cronos")
+    if char == "titan":
+        # Armadura pesada y hombros anchos.
+        d.polygon(P((px - 30, sho[1] + 8), (px + 30, sho[1] + 8), (px + 25, hip[1] + 8), (px - 25, hip[1] + 8)), fill=LIGHT, outline=LINE)
+        d.polygon(P((px - 38, sho[1] + 5), (px - 20, sho[1] - 8), (px - 5, sho[1] + 12), (px - 30, sho[1] + 24)), fill=MID, outline=LINE)
+        d.polygon(P((px + 38, sho[1] + 5), (px + 20, sho[1] - 8), (px + 5, sho[1] + 12), (px + 30, sho[1] + 24)), fill=MID, outline=LINE)
+    elif robe:
         d.polygon(P((hip[0] - 22, py - 4), (hip[0] + 22, py - 4), (sho[0] + 12, sho[1]), (sho[0] - 12, sho[1])), fill=MID, outline=LINE)
     else:
         d.rounded_rectangle([(hip[0] - 15) * S, sho[1] * S, (hip[0] + 15) * S, (hip[1] + 4) * S], radius=8 * S, fill=LIGHT, outline=LINE, width=S)
@@ -208,6 +213,16 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
     elif char == "filo":
         d.rectangle([(head[0] - 16) * S, (head[1] - 8) * S, (head[0] + 16) * S, (head[1] - 3) * S], fill=DARK)
         line(d, (head[0] - 14, head[1] - 5), (head[0] - 34, head[1] + 4 + pose.get("bob", 0) * 0.5), 5, MID)
+    elif char == "cronos":
+        # Capucha y reloj en el pecho.
+        d.pieslice([(head[0] - 19) * S, (head[1] - 23) * S, (head[0] + 19) * S, (head[1] + 17) * S], 180, 360, fill=DARK, outline=LINE, width=S)
+        d.ellipse([(px - 13) * S, (py - 78) * S, (px + 13) * S, (py - 52) * S], outline=LIGHT, width=3 * S)
+        d.line(P((px, py - 76), (px + 7, py - 66)), fill=LIGHT, width=2 * S)
+    elif char == "titan":
+        # Yelmo con cuernos y visor.
+        d.polygon(P((head[0] - 16, head[1] - 7), (head[0] - 28, head[1] - 28), (head[0] - 5, head[1] - 17)), fill=LIGHT, outline=LINE)
+        d.polygon(P((head[0] + 16, head[1] - 7), (head[0] + 28, head[1] - 28), (head[0] + 5, head[1] - 17)), fill=LIGHT, outline=LINE)
+        d.rectangle([(head[0] - 13) * S, (head[1] - 3) * S, (head[0] + 14) * S, (head[1] + 3) * S], fill=LINE)
     elif char == "ingeniero":
         d.pieslice([(head[0] - 17) * S, (head[1] - 20) * S, (head[0] + 17) * S, (head[1] + 14) * S], 180, 360, fill=DARK, outline=LINE, width=S)
     else:   # sombra: capucha
@@ -229,6 +244,14 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         line(d, (hand[0] - math.sin(wa) * 8, hand[1] + math.cos(wa) * 8), (hand[0] + math.sin(wa) * 8, hand[1] - math.cos(wa) * 8), 5, DARK)
     elif char == "ingeniero":
         d.rounded_rectangle([hand[0] * S, (hand[1] - 7) * S, (hand[0] + 28 * wl) * S, (hand[1] + 7) * S], radius=3 * S, fill=DARK, outline=LINE, width=S)
+    elif char == "cronos":
+        tip = (hand[0] + math.cos(wa) * 48 * wl, hand[1] + math.sin(wa) * 48 * wl)
+        line(d, hand, tip, 5, LIGHT)
+        circle(d, tip, 11, MID, LIGHT)
+    elif char == "titan":
+        tip = (hand[0] + math.cos(wa) * 44 * wl, hand[1] + math.sin(wa) * 44 * wl)
+        line(d, hand, tip, 12, DARK)
+        line(d, (hand[0], hand[1] - 8), (hand[0], hand[1] + 8), 5, LIGHT)
     else:
         tip = (hand[0] + math.cos(wa) * 26 * wl, hand[1] + math.sin(wa) * 26 * wl)
         line(d, hand, tip, 4, LIGHT)
@@ -365,12 +388,14 @@ def mix(color, t, other=(255, 255, 255)):
 
 
 ALT_SKINS = {
+    "cronos": [("paradoja", "Paradoja", "#75e6d2")],
+    "titan": [("obsidiana", "Obsidiana", "#8c9bb5")],
     "arcano": [("hielo", "Hielo", "#9fe8ff"), ("eclipse", "Eclipse", "#c79bff")],
     "filo": [("acero", "Acero", "#cfd6e6")],
     "ingeniero": [("oxido", "Óxido", "#d98c4a")],
     "sombra": [("carmesi", "Carmesí", "#ff6b6b")],
 }
-PITCH = {"arcano": 1.0, "filo": 0.85, "ingeniero": 0.7, "sombra": 1.25}
+PITCH = {"arcano": 1.0, "filo": 0.85, "ingeniero": 0.7, "sombra": 1.25, "cronos": 0.92, "titan": 0.58}
 
 
 def add_assets(base, cid, color, music_fmt=None, wav_events=()):
