@@ -172,6 +172,8 @@ func _do(a: Dictionary) -> void:
 			fight.spawn_structure(me, a.w, a.h, a.hp, a.duration)
 		"visual_form":
 			target.apply_visual_form(a.style, a.tint, a.scale, a.duration)
+		"copy_skill":
+			target.copy_skill_from(me.opp, a.slot, a.duration)
 		"set_skin":
 			target.set_visual_skin(a.skin, a.duration)
 		"corrupt":

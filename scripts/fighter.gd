@@ -29,6 +29,10 @@ var visual_tint := Color.WHITE
 var visual_scale := 1.0
 var visual_original_skin: Dictionary = {}
 var disguise_timer := 0
+var last_cast_slot := ""
+var copied_slot := ""
+var copied_slot_timer := 0
+var copied_slot_original: Dictionary = {}
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -122,6 +126,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	data = base_data
 	phase_id = "base"
 	phase_lock = 0
+	restore_copied_skill()
 	restore_visual()
 	if runner != null:
 		runner.reset()
@@ -263,6 +268,10 @@ func tick(inp: Dictionary) -> void:
 		if disguise_timer <= 0 and not visual_original_skin.is_empty():
 			skin = visual_original_skin
 			visual_original_skin = {}
+	if copied_slot_timer > 0:
+		copied_slot_timer -= 1
+		if copied_slot_timer <= 0:
+			restore_copied_skill()
 	if dash_cd > 0:
 		dash_cd -= 1
 	if guard_break_t > 0:
@@ -355,6 +364,7 @@ func _try_attacks() -> bool:
 func start_attack(slot: String) -> void:
 	var a = data.slots[slot]
 	attack = a
+	last_cast_slot = slot
 	attack_aim = aim_input
 	slot_in_use = slot
 	atk_frame = 0
@@ -484,6 +494,39 @@ func apply_corruption(style: String, level: int, duration: int) -> void:
 		"stone": palette = Color("#a4a7b0")
 		_: palette = Color("#b36bff")
 	apply_visual_form("glitch" if style == "digital" else style, palette, 1.0 + float(level) * 0.025, duration, level)
+
+
+func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
+	if source == null or source.last_cast_slot == "" or not data.slots.has(source.last_cast_slot):
+		return false
+	if not CharDB.ATTACK_SLOTS.has(destination_slot):
+		return false
+	if copied_slot != "":
+		restore_copied_skill()
+	copied_slot_original = {destination_slot: data.slots[destination_slot]}
+	var copied: Dictionary = source.data.slots[source.last_cast_slot].duplicate(true)
+	copied["slot"] = destination_slot
+	copied["id"] = "copied_" + str(source.data.id) + "_" + str(source.last_cast_slot)
+	var next_data: Dictionary = data.duplicate(false)
+	var next_slots: Dictionary = data.slots.duplicate(false)
+	next_slots[destination_slot] = copied
+	next_data["slots"] = next_slots
+	data = next_data
+	copied_slot = destination_slot
+	copied_slot_timer = clampi(duration, 1, 1800)
+	return true
+
+
+func restore_copied_skill() -> void:
+	if copied_slot != "" and copied_slot_original.has(copied_slot):
+		var next_data: Dictionary = data.duplicate(false)
+		var next_slots: Dictionary = data.slots.duplicate(false)
+		next_slots[copied_slot] = copied_slot_original[copied_slot]
+		next_data["slots"] = next_slots
+		data = next_data
+	copied_slot = ""
+	copied_slot_timer = 0
+	copied_slot_original.clear()
 
 
 func set_visual_skin(skin_id: String, duration: int) -> bool:

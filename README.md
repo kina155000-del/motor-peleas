@@ -293,6 +293,7 @@ Acciones disponibles en `do`:
   {"act":"visual_form","target":"self","style":"electric","tint":"#70eaff","scale":1.2,"duration":420},
   {"act":"corrupt","target":"enemy","style":"digital","level":3,"duration":360},
   {"act":"set_skin","target":"self","skin":"eclipse","duration":300},
+  {"act":"copy_skill","slot":"ulti","duration":240},
   {"act":"disguise","target":"enemy","duration":240},
   {"act":"afterimage","count":5,"duration":28,"color":"#b58cff"},
   {"act":"portal","target":"self","mode":"behind_enemy"},
@@ -303,6 +304,7 @@ Acciones disponibles en `do`:
 
 - `visual_form`: estilos `aura`, `glitch`, `shadow`, `fire`, `ice`, `electric` y `normal`; admite tinte, escala y duración.
 - `set_skin`: cambia temporalmente a una skin declarada en el propio paquete del objetivo.
+- `copy_skill`: copia la última ranura de ataque usada por el rival en una ranura propia durante un tiempo limitado; no copia estados ni estadísticas.
 - `corrupt`: corrupción progresiva de nivel 1–3, con estilos `digital`, `dark`, `infected`, `ice` y `stone`.
 - `disguise`: el objetivo adopta temporalmente la skin visual del personaje que ejecuta la regla. No copia sus estadísticas ni ataques.
 - `afterimage`: crea hasta 8 siluetas residuales.

@@ -186,6 +186,11 @@ func _visual_tests() -> int:
 	add_child(fight)
 	fight.phase = "fight"
 	var original_skin: Dictionary = fight.f2.skin
+	fight.f1.last_cast_slot = "ataque_1"
+	var copied_skill := fight.f2.copy_skill_from(fight.f1, "ulti", 60)
+	var copy_ok := copied_skill and fight.f2.data.slots.ulti.id == "copied_arcano_ataque_1"
+	fight.f2.restore_copied_skill()
+	var copy_restored := fight.f2.data.slots.ulti.id != "copied_arcano_ataque_1"
 	fight.f2.apply_corruption("digital", 3, 60)
 	var corrupted := fight.f2.visual_level == 3 and fight.f2.visual_style == "glitch"
 	fight.f2.disguise_with(fight.f1, 30)
@@ -205,8 +210,8 @@ func _visual_tests() -> int:
 	CharDB._norm_action({"act":"set_skin","skin":"eclipse","duration":60}, CharDB._perms, action_errors)
 	CharDB._norm_action({"act":"portal","mode":"behind_enemy"}, CharDB._perms, action_errors)
 	CharDB._perms = []
-	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " acciones válidas=", action_errors.is_empty())
-	if not (corrupted and disguised and trails and teleported and cinematic and restored and action_errors.is_empty()):
+	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " acciones válidas=", action_errors.is_empty())
+	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and action_errors.is_empty()):
 		fails += 1
 	fight.queue_free()
 	await get_tree().process_frame

@@ -29,6 +29,7 @@ const SCRIPT_ACTIONS := {
 	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "", "heal_percent": "heal", "heal_all": "heal", "heal_area": "heal",
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
+	"copy_skill": "phase",
 	"afterimage": "visual", "portal": "movement", "cinematic": "visual",
 }
 const MAX_RULES := 500
@@ -1432,6 +1433,13 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["tint"] = Color(tint_text)
 			out["scale"] = _num(a, "scale", 0.5, 1.8, 1.0, lab, errors, true)
 			out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+		"copy_skill":
+			var copy_slot := str(a.get("slot", "ulti"))
+			if not ATTACK_SLOTS.has(copy_slot):
+				errors.append("script: copy_skill.slot debe ser una ranura de ataque")
+				copy_slot = "ulti"
+			out["slot"] = copy_slot
+			out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
 		"set_skin":
 			var skin_id := str(a.get("skin", "default"))
 			var skin_rx := RegEx.new()
