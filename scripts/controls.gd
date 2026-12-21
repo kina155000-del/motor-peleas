@@ -19,6 +19,7 @@ var two_players := false
 var touch_scale := 1.0          # tamaño de los botones táctiles (0.7 – 1.2)
 var touch_opacity := 0.75       # transparencia de los botones táctiles (0.25 – 1.0)
 var touch_force := false        # forzar controles táctiles (pruebas)
+var touch_aim := Vector2.ZERO   # dirección del joystick táctil de apuntado (jugador 1)
 
 
 func _ready() -> void:
@@ -112,6 +113,17 @@ func rebuild() -> void:
 						if kp.has(act):
 							_add_key(aname, kp[act])
 
+		# Stick derecho: apuntado analógico independiente del movimiento.
+		for aim_act in ["aim_left", "aim_right", "aim_up", "aim_down"]:
+			var aim_name := "p%d_%s" % [p, aim_act]
+			if InputMap.has_action(aim_name):
+				InputMap.erase_action(aim_name)
+			InputMap.add_action(aim_name, 0.25)
+		_add_joy_axis("p%d_aim_left" % p, JOY_AXIS_RIGHT_X, -1.0, dev)
+		_add_joy_axis("p%d_aim_right" % p, JOY_AXIS_RIGHT_X, 1.0, dev)
+		_add_joy_axis("p%d_aim_up" % p, JOY_AXIS_RIGHT_Y, -1.0, dev)
+		_add_joy_axis("p%d_aim_down" % p, JOY_AXIS_RIGHT_Y, 1.0, dev)
+
 
 func _add_key(action: String, keycode: int) -> void:
 	var ev := InputEventKey.new()
@@ -144,8 +156,22 @@ func touch_enabled() -> bool:
 
 func read(p: int) -> Dictionary:
 	var pre := "p%d_" % p
+	var move := Input.get_axis(pre + "left", pre + "right")
+	var vertical := Input.get_axis(pre + "up", pre + "down")
+	var aim := Vector2(
+		Input.get_axis(pre + "aim_left", pre + "aim_right"),
+		Input.get_axis(pre + "aim_up", pre + "aim_down")
+	)
+	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
+	if aim.length() < 0.2 and absf(vertical) > 0.2:
+		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
+	if p == 1 and touch_aim.length() > 0.2:
+		aim = touch_aim
+	if aim.length() > 1.0:
+		aim = aim.normalized()
 	return {
-		"move": Input.get_axis(pre + "left", pre + "right"),
+		"move": move,
+		"aim": aim,
 		"jump": Input.is_action_just_pressed(pre + "jump"),
 		"a1": Input.is_action_just_pressed(pre + "a1"),
 		"a2": Input.is_action_just_pressed(pre + "a2"),
