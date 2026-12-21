@@ -18,13 +18,15 @@ const PERMISSIONS := {
 	"damage": "Causar daño directo mediante scripts",
 	"status": "Aplicar estados mediante scripts (veneno, lentitud, bonificaciones...)",
 	"movement": "Mover o teletransportar personajes mediante scripts",
+	"environment": "Modificar el escenario, crear efectos ambientales y estructuras",
 	"phase": "Cambiar de fase: transformarse y cambiar de habilidades durante el combate",
 	"time": "Detener el tiempo (el rival y sus entidades quedan congelados)",
 }
 const SCRIPT_EVENTS := ["round_start", "tick", "cast", "hit", "hurt", "block", "parry", "ko"]
 const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
-	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "",
+	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "", "heal_percent": "heal", "heal_all": "heal", "heal_area": "heal",
+	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -1392,4 +1394,26 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 		"add_var":
 			out["name"] = str(a.get("name", "v")).substr(0, 16)
 			out["amount"] = _num(a, "amount", -50.0, 50.0, 1.0, lab, errors)
+		"heal_percent", "heal_all":
+			out["amount"] = _num(a, "amount", 0.0, 1.0, 0.5, lab, errors)
+		"heal_area":
+			out["amount"] = _num(a, "amount", 0.0, 1.0, 0.5, lab, errors)
+			out["radius"] = _num(a, "radius", 20.0, 900.0, 260.0, lab, errors)
+		"set_background":
+			var theme := str(a.get("theme", "night"))
+			if not ["night", "sunset", "storm", "void", "forest"].has(theme):
+				errors.append("script: tema de fondo no permitido")
+				theme = "night"
+			out["theme"] = theme
+		"shake_zone":
+			out["radius"] = _num(a, "radius", 20.0, 900.0, 240.0, lab, errors)
+			out["strength"] = _num(a, "strength", 1.0, 24.0, 8.0, lab, errors)
+			out["frames"] = int(_num(a, "frames", 1, 180, 36, lab, errors))
+		"break_structure":
+			out["radius"] = _num(a, "radius", 20.0, 900.0, 240.0, lab, errors)
+		"spawn_structure":
+			out["w"] = _num(a, "w", 20.0, 400.0, 100.0, lab, errors)
+			out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
+			out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
+			out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
 	return out
