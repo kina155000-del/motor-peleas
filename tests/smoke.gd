@@ -99,6 +99,17 @@ func _ready() -> void:
 		var right_input: Dictionary = spectator_fight.brain.think(spectator_fight.f2, spectator_fight.f1)
 		ai_mode_ok = left_input.has("move") and right_input.has("move")
 	fails += _ok("modo IA vs IA: ambos luchadores reciben cerebros independientes", ai_mode_ok)
+	fails += _ok("laboratorio IA: panel de observación y estadísticas en vivo", spectator_fight.ai_lab_panel != null and spectator_fight.ai_lab_stats != null and spectator_fight.ai_lab_stats.text.contains("daño"))
+	var stage_before: String = spectator_fight.stage_theme
+	spectator_fight._cycle_ai_stage()
+	fails += _ok("laboratorio IA: selector de escenario cambia el fondo", spectator_fight.stage_theme != stage_before)
+	spectator_fight._set_ai_speed(2)
+	fails += _ok("laboratorio IA: velocidad x2 aplicada", is_equal_approx(Engine.time_scale, 2.0))
+	spectator_fight._toggle_ai_pause()
+	var paused_ok: bool = get_tree().paused
+	spectator_fight._toggle_ai_pause()
+	fails += _ok("laboratorio IA: pausa y reanudación", paused_ok and not get_tree().paused)
+	spectator_fight._set_ai_speed(1)
 	spectator_fight.queue_free()
 	await get_tree().process_frame
 
