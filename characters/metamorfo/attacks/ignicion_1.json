@@ -1,0 +1,37 @@
+{
+  "id": "garra_solar",
+  "name": "Garra solar",
+  "kind": "melee",
+  "color": "#ff8a50",
+  "cost": 0,
+  "startup": 5,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 72
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "burn",
+      "duration": 90,
+      "strength": 4
+    }
+  ],
+  "hitbox": {
+    "x": 15,
+    "y": -110,
+    "w": 125,
+    "h": 90
+  }
+}
