@@ -25,6 +25,7 @@ jobs:
           apt-get update && apt-get install -y ffmpeg
           python3 -m pip install --quiet pillow numpy
           python3 tools/gen_characters.py
+          zip -qr build/MotorPeleas-Fuentes.zip . -x ".git/*" "build/*" ".godot/*"
 
       - name: Preparar plantillas de exportación
         run: |
@@ -74,6 +75,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: MotorPeleas-Fuentes
+          path: build/MotorPeleas-Fuentes.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: MotorPeleas-Android
           path: build/android/MotorPeleas.apk
 
@@ -84,6 +90,12 @@ jobs:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v4
+
+      - name: Generar assets faltantes de personajes
+        run: |
+          apt-get update && apt-get install -y ffmpeg
+          python3 -m pip install --quiet pillow numpy
+          python3 tools/gen_characters.py
 
       - name: Preparar plantillas de exportación
         run: |
