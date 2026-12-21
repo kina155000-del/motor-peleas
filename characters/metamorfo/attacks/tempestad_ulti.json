@@ -1,0 +1,38 @@
+{
+  "id": "metamorfosis_abismo",
+  "name": "Metamorfosis: Abismo",
+  "kind": "melee",
+  "color": "#b08cff",
+  "cost": 100,
+  "startup": 8,
+  "active": 6,
+  "recovery": 25,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "electric",
+      "amount": 105
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 120,
+      "strength": 0.35
+    }
+  ],
+  "hitbox": {
+    "x": -10,
+    "y": -160,
+    "w": 250,
+    "h": 190
+  },
+  "phase": "abismo"
+}
