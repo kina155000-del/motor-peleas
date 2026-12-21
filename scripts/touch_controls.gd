@@ -54,6 +54,7 @@ func _rebuild_layout() -> void:
 		"a1": {"pos": Vector2(x0 - 400.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A1", "col": Color("#ff7a59")},
 		"a2": {"pos": Vector2(x0 - 280.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A2", "col": Color("#ffd166")},
 		"a3": {"pos": Vector2(x0 - 160.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A3", "col": Color("#46d17a")},
+		"dash": {"pos": Vector2(x0 - 42.0 * scale, y0 - 95.0 * scale), "r": 44.0 * scale, "label": "DASH", "col": Color("#ff9f43")},
 		"jump": {"pos": Vector2(x0 - 340.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "SALTO", "col": Color("#8fd3ff")},
 		"shield": {"pos": Vector2(x0 - 220.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "ESCUDO", "col": Color("#4aa8ff")},
 		"ulti": {"pos": Vector2(x0 - 100.0 * scale, y0 - 220.0 * scale), "r": 54.0 * scale, "label": "ULTI", "col": Color("#c06bff")},
