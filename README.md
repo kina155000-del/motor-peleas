@@ -250,7 +250,7 @@ tests/smoke.gd          prueba de humo (CI)
 
 ## Hoja de ruta
 
-La hoja de ruta activa está organizada en cuatro fases: (1) estabilización, coherencia de límites y pruebas de combate; (2) motor visual con partículas, auras, ondas y articulaciones; (3) agarres, lanzamientos, combos aéreos, remates e IA; (4) escenarios seleccionables y herramientas de edición/laboratorio. Cada función se considerará disponible solo cuando tenga implementación, pruebas y documentación.
+La hoja de ruta activa está organizada en cuatro fases: (1) estabilización, coherencia de límites y pruebas de combate; (2) motor visual con partículas, auras, ondas y articulaciones; (3) agarres, lanzamientos, combos aéreos, remates e IA; (4) escenarios seleccionables y herramientas de edición/laboratorio. La Fase 2 ya incluye un emisor declarativo de partículas con límites de 1200 activas, 64 por emisión, vida, velocidad, gravedad y tamaño acotados; las demás funciones se incorporarán por etapas. Cada función se considerará disponible solo cuando tenga implementación, pruebas y documentación.
 
 ## Pendiente (siguientes etapas del diseño)
 
