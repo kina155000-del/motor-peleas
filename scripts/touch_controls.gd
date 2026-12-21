@@ -21,8 +21,8 @@ var fingers := {}                   # índice de dedo -> {"kind": "btn"|"stick",
 var pressed := {}                   # acción -> true mientras está pulsada
 var press_counts := {}               # admite varios dedos sobre la misma acción
 var stick_finger := -1
-var stick_origin := stick_home
-var stick_pos := stick_home
+var stick_origin := Vector2(170, 560)
+var stick_pos := Vector2(170, 560)
 var jump_latched := false
 
 
@@ -30,6 +30,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	get_viewport().size_changed.connect(_rebuild_layout)
 	_rebuild_layout()
 	modulate.a = Controls.touch_opacity
 	set_process(true)
