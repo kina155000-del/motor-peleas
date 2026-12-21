@@ -25,15 +25,7 @@ func _draw() -> void:
 		if p.anim != null:
 			_draw_anim(p.anim, p.pos, p.dir, int(p.get("anim_t", p.max_life - p.life)), false)
 			continue
-		var c: Color = p.color
-		var r := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
-		draw_line(Vector2(p.pos.x - p.dir * p.w * 1.2, p.pos.y), p.pos, Color(c, 0.45), maxf(2.0, p.h * 0.45))
-		draw_rect(r.grow(4), Color(c, 0.25))
-		if absf(p.w - p.h) < 8.0:
-			draw_circle(p.pos, p.w * 0.5, c)
-			draw_circle(p.pos, p.w * 0.25, Color.WHITE)
-		else:
-			draw_rect(r, c)
+		_draw_weapon_projectile(p)
 	for s in fight.sparks:
 		var t := float(s.t) / float(s.dur)
 		var rad: float = s.rad * (1.0 - t) * 60.0 + 8.0
@@ -55,6 +47,29 @@ func _draw() -> void:
 		for e in fight.entities:
 			draw_rect(fight.entity_rect(e), Color(1, 0.8, 0.1), false, 2.0)
 		_draw_debug_panel(font)
+
+
+
+func _draw_weapon_projectile(p: Dictionary) -> void:
+	var c: Color = p.color
+	var id := str(p.atk.get("id", ""))
+	draw_set_transform(p.pos, p.vel.angle(), Vector2.ONE)
+	if id == "lanzamisiles":
+		draw_line(Vector2(-28, 0), Vector2(-7, 0), Color(c, 0.55), 8.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(-12, -7), Vector2(17, -7), Vector2(28, 0), Vector2(17, 7), Vector2(-12, 7)]), Color("#465548"))
+		draw_colored_polygon(PackedVector2Array([Vector2(17, -7), Vector2(29, 0), Vector2(17, 7)]), Color("#d97842"))
+		draw_line(Vector2(-11, -4), Vector2(12, -4), Color("#c6cda8"), 2.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(-15, -4), Vector2(-29, 0), Vector2(-15, 4)]), Color("#ff8a3d"))
+	elif id == "escopeta":
+		for yy in [-5.0, 0.0, 5.0]:
+			draw_line(Vector2(-14, yy), Vector2(3, yy), Color(c, 0.55), 2.0)
+			draw_circle(Vector2(6, yy), 2.2, c)
+	else:
+		draw_line(Vector2(-p.w * 1.4, 0), Vector2(-2, 0), Color(c, 0.5), maxf(2.0, p.h * 0.6))
+		draw_rect(Rect2(-p.w * 0.5, -p.h * 0.5, p.w * 0.75, p.h), Color("#39433d"))
+		draw_colored_polygon(PackedVector2Array([Vector2(p.w * 0.2, -p.h * 0.5), Vector2(p.w * 0.5, 0), Vector2(p.w * 0.2, p.h * 0.5)]), c)
+		draw_line(Vector2(-p.w * 0.25, -p.h * 0.2), Vector2(p.w * 0.12, -p.h * 0.2), Color.WHITE, 1.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Dibuja un cuadro de una animación de sprites (hoja horizontal). `bottom`: ancla en la base
