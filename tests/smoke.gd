@@ -58,6 +58,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 
 	fails += await _entity_tests()
+	fails += await _visual_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 
@@ -173,6 +174,43 @@ func _new_fight():
 func _run(fight, n: int, in1: Dictionary, in2: Dictionary) -> void:
 	for i in range(n):
 		fight._fight_tick(in1, in2)
+
+
+
+func _visual_tests() -> int:
+	var fails := 0
+	Game.mode = "versus"
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
+	var fight = load("res://scripts/fight_screen.gd").new()
+	add_child(fight)
+	fight.phase = "fight"
+	var original_skin: Dictionary = fight.f2.skin
+	fight.f2.apply_corruption("digital", 3, 60)
+	var corrupted := fight.f2.visual_level == 3 and fight.f2.visual_style == "glitch"
+	fight.f2.disguise_with(fight.f1, 30)
+	var disguised := fight.f2.skin == fight.f1.skin
+	fight.add_afterimages(fight.f1, 4, 20, Color("#9fe8ff"))
+	var trails := fight.afterimages.size() == 4
+	var old_x: float = fight.f1.pos.x
+	fight.portal_teleport(fight.f1, fight.f1, "offset", 100.0)
+	var teleported := fight.f1.pos.x != old_x and fight.portal_fx.size() == 2
+	fight.start_cinematic(60, "FORMA DESATADA")
+	var cinematic := fight.cinematic_t == 60
+	fight.f2.restore_visual()
+	var restored := fight.f2.skin == original_skin and fight.f2.visual_level == 0
+	var action_errors: Array = []
+	CharDB._perms = ["visual", "movement"]
+	CharDB._norm_action({"act":"corrupt","target":"enemy","style":"digital","level":3,"duration":60}, CharDB._perms, action_errors)
+	CharDB._norm_action({"act":"set_skin","skin":"eclipse","duration":60}, CharDB._perms, action_errors)
+	CharDB._norm_action({"act":"portal","mode":"behind_enemy"}, CharDB._perms, action_errors)
+	CharDB._perms = []
+	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " acciones válidas=", action_errors.is_empty())
+	if not (corrupted and disguised and trails and teleported and cinematic and restored and action_errors.is_empty()):
+		fails += 1
+	fight.queue_free()
+	await get_tree().process_frame
+	return fails
 
 
 func _entity_tests() -> int:

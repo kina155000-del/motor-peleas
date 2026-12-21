@@ -28,7 +28,7 @@ const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
 	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "", "heal_percent": "heal", "heal_all": "heal", "heal_area": "heal",
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
-	"visual_form": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
+	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
 	"afterimage": "visual", "portal": "movement", "cinematic": "visual",
 }
 const MAX_RULES := 500
@@ -1432,6 +1432,15 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["tint"] = Color(tint_text)
 			out["scale"] = _num(a, "scale", 0.5, 1.8, 1.0, lab, errors, true)
 			out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+		"set_skin":
+			var skin_id := str(a.get("skin", "default"))
+			var skin_rx := RegEx.new()
+			skin_rx.compile("^[a-z0-9_]{1,24}$")
+			if skin_rx.search(skin_id) == null:
+				errors.append("script: id de skin inválido")
+				skin_id = "default"
+			out["skin"] = skin_id
+			out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
 		"corrupt":
 			var corrupt_style := str(a.get("style", "digital"))
 			if not ["digital", "dark", "infected", "ice", "stone"].has(corrupt_style):

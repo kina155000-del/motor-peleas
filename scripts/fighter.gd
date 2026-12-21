@@ -486,6 +486,25 @@ func apply_corruption(style: String, level: int, duration: int) -> void:
 	apply_visual_form("glitch" if style == "digital" else style, palette, 1.0 + float(level) * 0.025, duration, level)
 
 
+func set_visual_skin(skin_id: String, duration: int) -> bool:
+	var found := false
+	for spec in base_data.get("skins", []):
+		if str(spec.get("id", "")) == skin_id:
+			found = true
+			break
+	if not found:
+		return false
+	if visual_original_skin.is_empty():
+		visual_original_skin = skin
+	var loaded := CharDB.get_skin_res(str(base_data.get("id", "")), skin_id)
+	if loaded.is_empty():
+		return false
+	skin = loaded
+	disguise_timer = clampi(duration, 1, 1800)
+	queue_redraw()
+	return true
+
+
 func disguise_with(source, duration: int) -> void:
 	if source == null:
 		return
