@@ -113,6 +113,42 @@ func _ready() -> void:
 	spectator_fight.queue_free()
 	await get_tree().process_frame
 
+
+	# Metamorfo: cuatro fases con skins, siluetas, ataques y ultis de transición.
+	var meta = CharDB.get_character("metamorfo")
+	var meta_ok: bool = meta != null and meta.phases.size() == 3
+	if meta_ok:
+		Game.mode = "versus"
+		Game.p1_id = "metamorfo"
+		Game.p2_id = "filo"
+		var mf = load("res://scripts/fight_screen.gd").new()
+		add_child(mf)
+		var base_attack_id: String = mf.f1.data.slots.ataque_1.id
+		meta_ok = mf.f1.set_phase("ignicion") and mf.f1.data.slots.ataque_1.id == "garra_solar"
+		meta_ok = meta_ok and mf.f1.skin.color == Color("#ff7048")
+		meta_ok = meta_ok and mf.f1.set_phase("tempestad") and mf.f1.data.slots.ataque_1.id == "lanza_ciclon"
+		meta_ok = meta_ok and mf.f1.set_phase("abismo") and mf.f1.data.slots.ataque_1.id == "desgarro_vacio"
+		meta_ok = meta_ok and mf.f1.set_phase("base") and mf.f1.data.slots.ataque_1.id == base_attack_id
+		mf.queue_free()
+		await get_tree().process_frame
+	fails += _ok("Metamorfo: 4 fases, skin, silueta y arsenal distintos con ciclo completo", meta_ok)
+
+	# Campo de entrenamiento: el muñeco no se mueve, no ataca y recupera toda su vida al recibir daño.
+	Game.mode = "training"
+	Game.p1_id = "metamorfo"
+	Game.p2_id = "filo"
+	var dummy_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(dummy_fight)
+	var dummy_pos: Vector2 = dummy_fight.f2.pos
+	dummy_fight.f2.health = 1.0
+	dummy_fight.f2.tick({"move": 1.0, "a1": true, "ulti": true})
+	var dummy_still: bool = dummy_fight.f2.training_dummy and dummy_fight.f2.pos == dummy_pos and dummy_fight.f2.state == Fighter.S.IDLE
+	var dummy_hit: String = dummy_fight._apply_hit(dummy_fight.f1, dummy_fight.f2, dummy_fight.f1.data.slots.ataque_1, 1, false)
+	var dummy_infinite: bool = dummy_hit == "hit" and is_equal_approx(dummy_fight.f2.health, dummy_fight.f2.max_health) and dummy_fight.f2.pos == dummy_pos
+	fails += _ok("entrenamiento: NPC inmóvil, pasivo y con vida infinita", dummy_still and dummy_infinite)
+	dummy_fight.queue_free()
+	await get_tree().process_frame
+
 	fails += await _entity_tests()
 	fails += await _visual_tests()
 	fails += await _asset_tests()
