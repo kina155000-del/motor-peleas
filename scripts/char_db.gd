@@ -111,14 +111,40 @@ class ZipPack:
 	var z: ZIPReader
 	var files: PackedStringArray
 	var sizes: Dictionary = {}     # nombre -> tamaño descomprimido (del directorio central)
+	var root_prefix := ""
 
 	func _init(reader: ZIPReader, names: PackedStringArray, unpacked_sizes: Dictionary = {}) -> void:
 		z = reader
 		files = names
 		sizes = unpacked_sizes
+		# Algunos compresores crean el .CHA con una carpeta contenedora.
+		# Si todos los archivos están dentro de la misma carpeta, se trata como raíz.
+		var first := ""
+		var common := true
+		for entry in files:
+			if entry.ends_with("/") or entry == ".DS_Store" or entry.begins_with("__MACOSX/"):
+				continue
+			var slash := entry.find("/")
+			if slash <= 0:
+				common = false
+				break
+			var folder := entry.substr(0, slash)
+			if first == "":
+				first = folder
+			elif first != folder:
+				common = false
+				break
+		if common and first != "":
+			root_prefix = first + "/"
+
+	func _resolve(p: String) -> String:
+		if files.has(p):
+			return p
+		var nested := root_prefix + p
+		return nested if root_prefix != "" and files.has(nested) else p
 
 	func size_of(p: String) -> int:
-		return int(sizes.get(p, 0))
+		return int(sizes.get(_resolve(p), 0))
 
 	func close() -> void:
 		if z != null:
@@ -161,12 +187,13 @@ class ZipPack:
 		return null
 
 	func has(p: String) -> bool:
-		return files.has(p)
+		return files.has(_resolve(p))
 
 	func read(p: String) -> PackedByteArray:
-		if not files.has(p):
+		var actual := _resolve(p)
+		if not files.has(actual):
 			return PackedByteArray()
-		return z.read_file(p)
+		return z.read_file(actual)
 
 	func texture(p: String) -> Texture2D:
 		var bytes := read(p)
@@ -809,13 +836,17 @@ func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, w
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
 	for k in raw.keys():
-		if not keys.has(str(k)):
+		var key := str(k)
+		# Alias habituales en paquetes externos para la animación de escudo.
+		if keys.has("guard") and key in ["escudo", "shield"]:
+			key = "guard"
+		if not keys.has(key):
 			warnings.append("%s: clave desconocida '%s'" % [label, str(k)])
 			continue
-		var loop := loop_for_all or LOOP_STATES.has(str(k))
+		var loop := loop_for_all or LOOP_STATES.has(key)
 		var a = _norm_anim(pack, raw[k], "%s.%s" % [label, str(k)], loop, warnings)
 		if a != null:
-			out[str(k)] = a
+			out[key] = a
 	return out
 
 
@@ -992,7 +1023,14 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 			return null
 		budget[0] -= cost
 		loaded[a.file] = tex
-	var fw: int = tex.get_width() / int(a.frames)
+	var frame_count := int(a.frames)
+	if tex.get_width() > MAX_SHEET_W or tex.get_height() > MAX_SHEET_H:
+		warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+		return null
+	if frame_count < 1 or tex.get_width() % frame_count != 0:
+		warnings.append("%s: el ancho de %s no se divide exactamente entre sus %d cuadros" % [label, a.file, frame_count])
+		return null
+	var fw: int = tex.get_width() / frame_count
 	if fw < 4:
 		warnings.append("%s: %s tiene demasiados cuadros para su ancho" % [label, a.file])
 		return null
