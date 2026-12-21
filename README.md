@@ -24,6 +24,7 @@ También en la pestaña **Actions → última ejecución → Artifacts**.
 | ataque_3 | Círculo / B | L | / |
 | ulti | R1 / RB | U | ; |
 | escudo | L1 / LB | I | ' |
+| dash | L3 (pulsar stick izq.) | Shift | 0 del teclado numérico |
 
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.
@@ -43,7 +44,7 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
 - Temporizador configurable: sin límite o con límite de 99 segundos. El modo ilimitado es el predeterminado.
 - **Controles táctiles** (se activan solos en pantallas táctiles): joystick flotante a la izquierda (deslizar arriba = salto),
-  botones A1 · A2 · A3 · SALTO · ESCUDO · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
+  botones A1 · A2 · A3 · SALTO · ESCUDO · DASH · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
   Usan las mismas acciones lógicas que teclado y mando. Controlan al jugador 1; el jugador 2 usa mando o teclado.
 
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
@@ -62,6 +63,7 @@ personaje.cha
 ├── defenses/escudo.json guardia
 ├── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG, se reduce a 512 px)
 ├── assets/skins/…       hojas de sprites por skin (opcional)
+├── effects/…           efectos visuales propios por skin (opcional)
 └── audio/…              efectos, voces y música (opcional)
 ```
 
@@ -147,7 +149,13 @@ Se declaran en `character.json`:
         "ko":    { "file": "assets/skins/base/ko.png",    "frames": 3, "fps": 7 } },
       "attacks":     { "ataque_1": { "file": "…", "frames": 5, "fps": 12 } },
       "projectiles": { "ataque_1": { "file": "…", "frames": 4, "fps": 12 } },
-      "entities":    { "ulti":     { "file": "…", "frames": 4, "fps": 8 } } },
+      "entities":    { "ulti":     { "file": "…", "frames": 4, "fps": 8 } },
+      "effects":     { "shield": { "file": "assets/skins/base/escudo_fx.png", "frames": 6, "fps": 12 },
+                       "parry": { "file": "assets/skins/base/parry.png", "frames": 4, "fps": 16 },
+                       "dash": { "file": "assets/skins/base/dash.png", "frames": 5, "fps": 14 },
+                       "guard_break": { "file": "assets/skins/base/guard_break.png", "frames": 5, "fps": 12 },
+                       "hit_flash": { "file": "assets/skins/base/hit_flash.png", "frames": 3, "fps": 12 },
+                       "ko_effect": { "file": "assets/skins/base/ko_fx.png", "frames": 6, "fps": 10 } } },
     { "id": "hielo", "name": "Hielo", "base": "default", "tint": "#9fe8ff",
       "portrait": "assets/skins/hielo/portrait.png" }
   ],
@@ -160,28 +168,28 @@ Se declaran en `character.json`:
 }
 ```
 
-**Skins** (hasta 8). Si no declaras ninguna, existe una skin `default` implícita. Una skin puede usar `"base": "<id anterior>"`
+**Skins** (hasta 64). Si no declaras ninguna, existe una skin `default` implícita. Una skin puede usar `"base": "<id anterior>"`
 para heredar sus hojas y cambiar solo `tint` (tinte multiplicativo: dibuja los sprites en grises y una hoja sirve para muchas skins),
 `color` (color de las formas de respaldo y del retrato sin imagen), `portrait`, `scale` (0.25–4) o `anchor`.
 En la pantalla de selección cada jugador cambia de skin con los botones ◄ ► de su panel o con **escudo**.
 
-**Sprites.** Una imagen PNG/WebP/JPG por animación con los `frames` cuadros iguales en horizontal (máx. 32 cuadros, 4096×1024 px).
+**Sprites y efectos.** Una imagen PNG/WebP/JPG por animación con los `frames` cuadros iguales en horizontal (máx. 32 cuadros, 4096×1024 px).
 El personaje mira a la **derecha**; el anclaje es el **centro de los pies**; 1 px del sprite = 1 px del juego (el hurtbox mide
 `stats.width × stats.height`). Estados: `idle`, `walk`, `air`, `hit`, `guard`, `ko` (y `attack` genérico). `idle`, `walk`, `air` y
 `guard` hacen bucle; `hit` y `ko` no. En `attacks.<ranura>` (`ataque_1`…`ulti`) el ataque reparte sus cuadros a lo largo de
 *startup + active + recovery*, así la animación queda sincronizada con los frames de juego. `projectiles.<ranura>` anima los
 proyectiles (y los disparos de torretas) de esa ranura y `entities.<ranura>` las entidades que crea (tamaño nativo, anclaje en la base).
-Si a un estado le falta hoja se usa `idle`; si no hay ninguna, el personaje se dibuja con formas.
+Si a un estado le falta hoja se usa `idle`; si no hay ninguna, el personaje se dibuja con formas. Cada skin puede declarar `effects.shield`, `effects.parry`, `effects.dash`, `effects.guard_break`, `effects.hit_flash` y `effects.ko_effect`. Son hojas horizontales con `file`, `frames`, `fps` y `loop`; se dibujan sobre el luchador y, si faltan, el motor conserva los efectos de respaldo.
 
-**Sonidos.** Formatos `.ogg`, `.wav` (PCM 16 bits) y `.mp3`; máx. 2 MB cada uno, 40 archivos. Cada evento admite un archivo o
+**Sonidos.** Formatos `.ogg`, `.wav` (PCM 16 bits) y `.mp3`; máx. 64 MB cada uno, hasta 1000 archivos. Cada evento admite un archivo o
 hasta 4 variantes (se elige una al azar). Eventos: `jump`, `hurt` (al recibir daño), `hit` (golpe conectado),
-`block`, `parry`, `guard_break`, `ko`, `intro`, `win`, `escudo` (al levantar la guardia), una por ranura al lanzarla
+`block`, `parry`, `guard_break`, `ko`, `intro`, `win`, `escudo` (al levantar la guardia), `dash` (al impulsarse), una por ranura al lanzarla
 (`ataque_1`, `ataque_2`, `ataque_3`, `ulti`) y `<ranura>_hit` para un sonido de impacto propio de esa habilidad (si falta, suena `hit`).
-`music` (máx. 8 MB) suena en bucle durante el combate: la del jugador 1 o, si no tiene, la del 2. Los volúmenes están en
+`music` (máx. 256 MB) suena en bucle durante el combate: la del jugador 1 o, si no tiene, la del 2. Los volúmenes están en
 `Game.sfx_volume` / `Game.music_volume`. El motor reserva 10 voces y limita la repetición de un mismo evento.
 
-**Seguridad.** Se aplican las reglas de rutas del `.CHA` y, además: tamaño **descomprimido** real de cada entrada (≤ 16 MB) y total
-(≤ 64 MB) leído del directorio central del ZIP (anti zip-bomb), formatos permitidos, límites de dimensiones y cuadros, y un
+**Seguridad.** Se aplican las reglas de rutas del `.CHA` y, además: tamaño **descomprimido** real de cada entrada (≤ 256 MB) y total
+(≤ 2048 MB) leído del directorio central del ZIP (anti zip-bomb), formatos permitidos, límites de dimensiones y cuadros, y un
 presupuesto de 64 MB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate
 permanecen en memoria).
 
