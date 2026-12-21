@@ -466,6 +466,74 @@ func _color(v, fallback: Color) -> Color:
 	return fallback
 
 
+
+## Visuales animados declarativos por personaje. No se ejecuta código GDScript del paquete.
+## Formato: estado -> {fps, loop, frames:[[{type,x,y,w,h,r,color,points}]]}.
+func _norm_code_visual(raw, errors: Array) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		errors.append("character.json: 'code_visual' debe ser un objeto")
+		return out
+	var valid_states: Array = ANIM_STATES + ATTACK_SLOTS + ["attack"]
+	for state_key in raw.keys():
+		var state := str(state_key).to_lower()
+		if not valid_states.has(state):
+			errors.append("code_visual: estado desconocido '%s'" % state)
+			continue
+		var spec = raw[state_key]
+		if typeof(spec) != TYPE_DICTIONARY or typeof(spec.get("frames", null)) != TYPE_ARRAY:
+			errors.append("code_visual.%s: debe contener frames (lista)" % state)
+			continue
+		var raw_frames: Array = spec.frames
+		if raw_frames.is_empty() or raw_frames.size() > 64:
+			errors.append("code_visual.%s: debe tener entre 1 y 64 frames" % state)
+			continue
+		var frames: Array = []
+		for frame in raw_frames:
+			var parts = frame.get("parts", []) if typeof(frame) == TYPE_DICTIONARY else frame
+			if typeof(parts) != TYPE_ARRAY or parts.size() > 128:
+				errors.append("code_visual.%s: cada frame debe tener hasta 128 primitivas" % state)
+				continue
+			var clean: Array = []
+			for part in parts:
+				if typeof(part) != TYPE_DICTIONARY:
+					continue
+				var kind := str(part.get("type", "")).to_lower()
+				if not ["rect", "circle", "line", "polygon"].has(kind):
+					errors.append("code_visual.%s: tipo no permitido '%s'" % [state, kind])
+					continue
+				var item := {"type": kind, "color": _color(part.get("color", "#ffffff"), Color.WHITE)}
+				for key in ["x", "y", "w", "h", "r", "x2", "y2"]:
+					if part.has(key):
+						var value = part[key]
+						if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+							errors.append("code_visual.%s: '%s' debe ser numérico" % [state, key])
+							value = 0.0
+						item[key] = clampf(float(value), -512.0, 512.0)
+				if kind == "polygon":
+					var pts = part.get("points", [])
+					if typeof(pts) != TYPE_ARRAY or pts.size() < 3 or pts.size() > 32:
+						errors.append("code_visual.%s: polygon necesita de 3 a 32 puntos" % state)
+						continue
+					var clean_pts := PackedVector2Array()
+					for pt in pts:
+						if typeof(pt) == TYPE_ARRAY and pt.size() == 2:
+							clean_pts.append(Vector2(clampf(float(pt[0]), -512.0, 512.0), clampf(float(pt[1]), -512.0, 512.0)))
+					if clean_pts.size() < 3:
+						errors.append("code_visual.%s: polygon contiene puntos inválidos" % state)
+						continue
+					item["points"] = clean_pts
+				clean.append(item)
+			frames.append(clean)
+		if not frames.is_empty():
+			out[state] = {
+				"fps": _num(spec, "fps", 1.0, 60.0, 8.0, "code_visual." + state, errors),
+				"loop": bool(spec.get("loop", LOOP_STATES.has(state))),
+				"frames": frames,
+			}
+	return out
+
+
 func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	var warnings: Array = []
 	var man = _read_json(pack, "manifest.json")
@@ -524,9 +592,15 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"api_version": int(man.api_version),
 		"portrait_path": "",
 		"skins": [],
+		"visual_mode": str(cj.get("visual_mode", man.get("visual_mode", "assets"))).to_lower(),
+		"code_visual": {},
 		"sounds": {},
 		"music": "",
 	}
+	if not ["code", "assets", "hybrid"].has(ch.visual_mode):
+		errors.append("character.json: visual_mode debe ser code, assets o hybrid")
+		ch.visual_mode = "assets"
+	ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
 		for k in res.keys():
