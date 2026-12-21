@@ -671,6 +671,9 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"color": _color(ph.get("color", ""), ch.color),
 					"speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
 					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
+					"w": _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors),
+					"h": _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors),
+					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
 				var psl = ph.get("slots", {})
