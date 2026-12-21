@@ -523,6 +523,15 @@ func _draw_sprite(a: Dictionary) -> void:
 
 
 
+func _draw_effect_anim(a: Dictionary, dest: Rect2, tint: Color = Color.WHITE) -> void:
+	if a.is_empty() or a.get("tex") == null:
+		return
+	var n := maxi(1, int(a.get("frames", 1)))
+	var frame := int(float(anim_t) * float(a.get("fps", 8.0)) / 60.0) % n
+	var fw := float(a.get("fw", a.tex.get_width() / n))
+	var fh := float(a.get("fh", a.tex.get_height()))
+	draw_texture_rect_region(a.tex, dest, Rect2(frame * fw, 0.0, fw, fh), tint)
+
 func _draw() -> void:
 	if data.is_empty():
 		return
@@ -549,17 +558,28 @@ func _draw() -> void:
 	else:
 		_draw_shape(col, w, h)
 
-	# guardia
+	# Efectos propios de cada skin; el escudo procedural sigue como respaldo.
 	if state == S.GUARD:
 		var g: Dictionary = data.slots.escudo
 		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
 		var gc: Color = g.color
 		var cpos := Vector2(w * 0.35, -h * 0.5)
-		draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
-		draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
+		var shield_fx: Dictionary = skin.get("effects", {}).get("shield", {})
+		if not shield_fx.is_empty():
+			_draw_effect_anim(shield_fx, Rect2(cpos.x - h * 0.45, cpos.y - h * 0.55, h * 0.9, h * 1.1), Color(gc, 0.35 + 0.65 * ratio))
+		else:
+			draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
+			draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
 		if guard_frames <= g.parry_window:
-			draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
-
+			var parry_fx: Dictionary = skin.get("effects", {}).get("parry", {})
+			if not parry_fx.is_empty():
+				_draw_effect_anim(parry_fx, Rect2(cpos.x - h * 0.55, cpos.y - h * 0.65, h * 1.1, h * 1.3))
+			else:
+				draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
+	if dash_t > 0:
+		var dash_fx: Dictionary = skin.get("effects", {}).get("dash", {})
+		if not dash_fx.is_empty():
+			_draw_effect_anim(dash_fx, Rect2(-w * 1.2, -h * 0.72, w * 2.4, h * 0.65))
 	# marcas de estado
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sx := -w * 0.4
