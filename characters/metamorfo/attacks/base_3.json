@@ -26,6 +26,7 @@
     "w": 46,
     "h": 120,
     "hp": 280,
-    "duration": 420
+    "duration": 420,
+    "entity": "barrier"
   }
 }
