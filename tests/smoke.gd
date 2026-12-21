@@ -319,7 +319,7 @@ func _visual_tests() -> int:
 	fight._tick_auras()
 	aura_follows = aura_follows and fight.auras[0].pos != aura_pos_before
 	var aura_limit_ok := true
-	for i in range(5):
+	for i in range(4):
 		aura_limit_ok = aura_limit_ok and fight.add_aura(fight.f2, Color.WHITE, 40.0, 0.3, 90)
 	aura_limit_ok = aura_limit_ok and not fight.add_aura(fight.f2, Color.WHITE, 40.0, 0.3, 90)
 	var aura_action_errors: Array = []
