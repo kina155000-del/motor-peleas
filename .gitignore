@@ -4,3 +4,5 @@ build/
 .import/
 export_credentials.cfg
 *.keystore
+__pycache__/
+*.pyc
