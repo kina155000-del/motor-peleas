@@ -89,7 +89,7 @@ func _ready() -> void:
 			tc._input(ev)
 		# Usar las posiciones calculadas por el propio overlay: el viewport de CI,
 		# Android y escritorio no tiene por qué medir 1280x720.
-		var vp := get_viewport_rect().size
+		var vp: Vector2 = get_viewport().get_visible_rect().size
 		var a1_pos: Vector2 = tc.layout.a1.pos
 		var ulti_pos: Vector2 = tc.layout.ulti.pos
 		var a2_pos: Vector2 = tc.layout.a2.pos
