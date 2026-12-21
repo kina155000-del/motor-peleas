@@ -510,6 +510,25 @@ func _asset_tests() -> int:
 	)
 	var alias_skin := CharDB.get_skin_res("t_alias", "default") if r.ok else {}
 	fails += _ok("alias shield/attack_1: se conectan a guard/ataque_1", r.ok and alias_skin.anims.has("guard") and alias_skin.attacks.has("ataque_1"))
+	r = _import_variant("t_codevisual", func(f):
+		_edit_cj(f, func(cj):
+			cj.visual_mode = "code"
+			cj.code_visual = {
+				"idle": {"fps": 8, "loop": true, "frames": [[{"type": "circle", "x": 0, "y": -80, "r": 10, "color": "#ffffff"}]]},
+				"walk": {"fps": 12, "loop": true, "frames": [[{"type": "rect", "x": -8, "y": -30, "w": 16, "h": 30, "color": "#ffffff"}]]},
+				"ataque_1": {"fps": 12, "loop": false, "frames": [[{"type": "line", "x": 0, "y": -20, "x2": 20, "y2": -20, "w": 4, "color": "#ffffff"}]]}
+			}
+			cj.skins = []
+		)
+	)
+	fails += _ok(".CHA: modo code y frames propios se normalizan", r.ok and r.character.visual_mode == "code" and r.character.code_visual.idle.frames.size() == 1 and r.character.code_visual.has("walk") and r.character.code_visual.has("ataque_1"))
+	r = _import_variant("t_badvisual", func(f):
+		_edit_cj(f, func(cj):
+			cj.visual_mode = "invalid"
+			cj.code_visual = {"idle": {"frames": [[{"type": "script", "code": "malicioso"}]]}}
+		)
+	)
+	fails += _ok("modo visual desconocido se rechaza", not r.ok)
 	CharDB.remove_user("t_nested")
 	CharDB.remove_user("t_alias")
 
