@@ -87,28 +87,39 @@ func _ready() -> void:
 			ev.index = i
 			ev.position = pos
 			tc._input(ev)
-		down.call(0, Vector2(880, 625), true)                  # A1
-		down.call(4, Vector2(880, 625), true)                  # segundo dedo en A1
-		down.call(1, Vector2(1180, 500), true)                 # ULTI a la vez
+		# Usar las posiciones calculadas por el propio overlay: el viewport de CI,
+		# Android y escritorio no tiene por qué medir 1280x720.
+		var vp := get_viewport_rect().size
+		var a1_pos: Vector2 = tc.layout.a1.pos
+		var ulti_pos: Vector2 = tc.layout.ulti.pos
+		var a2_pos: Vector2 = tc.layout.a2.pos
+		var a3_pos: Vector2 = tc.layout.a3.pos
+		var stick_start := Vector2(vp.x * 0.16, vp.y * 0.70)
+		var stick_right := stick_start + Vector2(80.0, 0.0)
+		var stick_left := stick_start + Vector2(-80.0, 0.0)
+		var stick_up := stick_left + Vector2(0.0, -100.0)
+		down.call(0, a1_pos, true)                              # A1
+		down.call(4, a1_pos, true)                              # segundo dedo en A1
+		down.call(1, ulti_pos, true)                            # ULTI a la vez
 		var ok := Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(0, Vector2(880, 625), false)
+		down.call(0, a1_pos, false)
 		ok = ok and Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(4, Vector2(880, 625), false)
+		down.call(4, a1_pos, false)
 		ok = ok and not Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(1, Vector2(1180, 500), false)
-		down.call(2, Vector2(200, 500), true)                  # joystick flotante
-		drag.call(2, Vector2(280, 500))
+		down.call(1, ulti_pos, false)
+		down.call(2, stick_start, true)                         # joystick flotante
+		drag.call(2, stick_right)
 		ok = ok and Input.is_action_pressed("p1_right") and not Input.is_action_pressed("p1_left")
-		drag.call(2, Vector2(120, 500))
+		drag.call(2, stick_left)
 		ok = ok and Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_right")
-		drag.call(2, Vector2(120, 400))                        # deslizar arriba = salto
+		drag.call(2, stick_up)                                  # deslizar arriba = salto
 		ok = ok and Input.is_action_pressed("p1_jump")
-		down.call(2, Vector2(120, 400), false)
+		down.call(2, stick_up, false)
 		ok = ok and not Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_jump")
-		down.call(3, Vector2(1000, 625), true)                 # A2 y deslizar a A3
-		drag.call(3, Vector2(1120, 625))
+		down.call(3, a2_pos, true)                              # A2 y deslizar a A3
+		drag.call(3, a3_pos)
 		ok = ok and not Input.is_action_pressed("p1_a2") and Input.is_action_pressed("p1_a3")
-		down.call(3, Vector2(1120, 625), false)
+		down.call(3, a3_pos, false)
 		ok = ok and not Input.is_action_pressed("p1_a3")
 		print("táctil multitáctil/joystick: ", ok)
 		if not ok:
