@@ -527,8 +527,8 @@ func _norm_code_visual(raw, errors: Array) -> Dictionary:
 						if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
 							errors.append("code_visual.%s: '%s' debe ser numérico" % [state, key])
 							value = 1.0 if key.begins_with("scale_") else 0.0
-						var low := 0.1 if key.begins_with("scale_") else (-180.0 if key == "rotation" else -512.0)
-						var high := 3.0 if key.begins_with("scale_") else (180.0 if key == "rotation" else 512.0)
+						var low: float = 0.1 if key.begins_with("scale_") else (-180.0 if key == "rotation" else -512.0)
+						var high: float = 3.0 if key.begins_with("scale_") else (180.0 if key == "rotation" else 512.0)
 						item[key] = clampf(float(value), low, high)
 				if kind == "polygon":
 					var pts = part.get("points", [])
