@@ -1,14 +1,15 @@
-# Motor de Peleas 2D (Godot 4.4)
+# ightCHA — juego de combate 2D (Godot 4.4)
 
-Prototipo jugable del motor descrito en el documento de diseño: peleas 2D para Android (y PC),
-con personajes en paquetes `.CHA`, cinco ranuras universales y entrada por mando/teclado.
+**ightCHA** es un juego de combate 2D desarrollado con Godot 4.4 para Android y PC. Incluye combates locales, personajes modulares en paquetes `.CHA`, cinco ranuras universales de habilidades y controles por pantalla táctil, mando o teclado.
+
+El proyecto conserva una simulación de combate a 60 ticks fijos y una arquitectura modular en GDScript. Esta documentación describe cómo jugar, configurar partidas, crear personajes y ejecutar las pruebas.
 
 ## Descargar el APK
 
 Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Release* con:
 
-- `MotorPeleas.apk` → instalar en Android (permitir "instalar apps desconocidas").
-- `MotorPeleas-Windows.zip` / `MotorPeleas-Linux.zip` → para probar en PC.
+- `ightCHA.apk` → instalar en Android (permitir "instalar apps desconocidas").
+- `ightCHA-Windows.zip` / `ightCHA-Linux.zip` → versiones para PC.
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 
@@ -37,7 +38,10 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
   Límites: `max_alive` por habilidad, 8 por luchador y 16 en total.
-- NPC con IA básica, rondas al mejor de 3, pantalla de selección para dos jugadores independientes.
+- NPC con IA básica y pantalla de selección para dos jugadores independientes.
+- Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
+- Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
+- Temporizador configurable: sin límite o con límite de 99 segundos. El modo ilimitado es el predeterminado.
 - **Controles táctiles** (se activan solos en pantallas táctiles): joystick flotante a la izquierda (deslizar arriba = salto),
   botones A1 · A2 · A3 · SALTO · ESCUDO · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
   Usan las mismas acciones lógicas que teclado y mando. Controlan al jugador 1; el jugador 2 usa mando o teclado.
@@ -197,6 +201,20 @@ Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w
 El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque (`damage`, `knockback`, `hitstun`, `effects`).
 Las entidades que golpean repetidamente (`zone`, `turret`, `summon`) no pueden pasar de 150 de daño por golpe.
 
+## Configuración de partida y reglas de recuperación
+
+En la pantalla de selección se define el formato de la serie y el temporizador. En modo ilimitado el HUD muestra `∞`; en modo limitado se utiliza el reloj de 99 segundos. La energía de la ulti se mantiene entre rondas de una misma serie. La curación y la carga pasivas avanzan durante el combate, no durante la presentación de fin de ronda.
+
+## Compilar y probar desde el código
+
+Se requiere Godot **4.4.1** (renderer Compatibility / GL Compatibility). Abre `project.godot` desde el Project Manager de Godot para ejecutar el juego. Para validar la lógica y las pantallas en modo headless:
+
+```bash
+godot --headless --path . res://tests/smoke.tscn
+```
+
+La integración continua ejecuta la prueba de humo y exporta Android, Windows y Linux al subir cambios a `main`. Los archivos exportados se publican como artefactos de GitHub Actions y, cuando corresponde, como una Release automática.
+
 ## Estructura del código
 
 ```
@@ -207,6 +225,10 @@ scripts/char_db.gd      catálogo, validador,   scripts/npc_brain.gd    IA
 scripts/fight_screen.gd bucle, rondas, hits    scripts/*_screen.gd    pantallas
 tests/smoke.gd          prueba de humo (CI)
 ```
+
+## Hoja de ruta
+
+Entre las mejoras futuras se contemplan controles táctiles reubicables, órdenes para entidades, efectos visuales de impacto por personaje, opciones de volumen y multijugador online. Estas funciones no deben considerarse disponibles hasta que se implementen y documenten.
 
 ## Pendiente (siguientes etapas del diseño)
 
