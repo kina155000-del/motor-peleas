@@ -149,7 +149,11 @@ func _build_player_bar(p: int) -> Control:
 	box.bg_color = Color("#281923") if p == 1 else Color("#14243b")
 	box.border_color = Color("#ff5268") if p == 1 else Color("#55a8ff")
 	box.set_border_width_all(3)
-	box.set_corner_radius_all(8)
+	box.set_corner_radius_all(14)
+	box.anti_aliasing = true
+	box.shadow_color = Color(0, 0, 0, 0.42)
+	box.shadow_size = 7
+	box.shadow_offset = Vector2(0, 3)
 	panel.add_theme_stylebox_override("panel", box)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -180,7 +184,7 @@ func _build_player_bar(p: int) -> Control:
 	info.add_child(actions)
 	var skin_prev := UI.make_small_button("◀", func(): _next_skin(p, -1), Vector2(34, 30), 14)
 	actions.add_child(skin_prev)
-	var skin_l := UI.make_label("SKIN", 13, Color("#ffda7a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var skin_l := UI.make_label("SKIN", 13, Color("#f0d18c"), HORIZONTAL_ALIGNMENT_CENTER)
 	skin_l.custom_minimum_size.x = 110
 	actions.add_child(skin_l)
 	var skin_next := UI.make_small_button("▶", func(): _next_skin(p, 1), Vector2(34, 30), 14)
@@ -336,14 +340,26 @@ func _refresh_grid() -> void:
 		style.bg_color = bg
 		style.border_color = border
 		style.set_border_width_all(width)
-		style.set_corner_radius_all(5)
-		style.content_margin_left = 4
-		style.content_margin_right = 4
-		style.content_margin_top = 3
-		style.content_margin_bottom = 3
+		style.set_corner_radius_all(10)
+		style.anti_aliasing = true
+		style.shadow_color = Color(0, 0, 0, 0.32)
+		style.shadow_size = 5 if width > 1 else 2
+		style.shadow_offset = Vector2(0, 2)
+		style.content_margin_left = 5
+		style.content_margin_right = 5
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
+		var hover_style: StyleBoxFlat = style.duplicate()
+		hover_style.bg_color = bg.lightened(0.13)
+		hover_style.border_color = border.lightened(0.22)
+		hover_style.shadow_size = 8
+		var focus_style: StyleBoxFlat = hover_style.duplicate()
+		focus_style.border_color = Color("#fff0c8")
+		focus_style.set_border_width_all(maxi(width, 3))
 		data.button.add_theme_stylebox_override("normal", style)
-		data.button.add_theme_stylebox_override("hover", style)
-		data.button.add_theme_stylebox_override("pressed", style)
+		data.button.add_theme_stylebox_override("hover", hover_style)
+		data.button.add_theme_stylebox_override("pressed", hover_style)
+		data.button.add_theme_stylebox_override("focus", focus_style)
 		var marker := ""
 		if p1:
 			marker += "  P1"
