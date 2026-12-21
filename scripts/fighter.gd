@@ -128,10 +128,14 @@ func set_phase(id: String) -> bool:
 	visual_scale = 1.0
 	visual_tint = data.color
 	match id:
-		"ignicion": visual_style = "fire"
-		"tempestad": visual_style = "electric"
-		"abismo": visual_style = "dark"
-		_: visual_style = "aura"
+		"ignicion":
+			visual_style = "fire"
+		"tempestad":
+			visual_style = "electric"
+		"abismo":
+			visual_style = "dark"
+		_:
+			visual_style = "aura"
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
 	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
 	flash = 10
