@@ -456,6 +456,14 @@ func _asset_tests() -> int:
 	var fails := 0
 	print("--- assets por personaje")
 
+	# Cronos y Titán: validar recursos propios generados, sin alterar sus mecánicas.
+	for cid in ["cronos", "titan"]:
+		var visual := CharDB.get_skin_res(cid, "default")
+		fails += _ok("%s: sprites de estados y ataques cargados" % cid, visual.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return visual.anims.has(k)) and visual.attacks.size() == 4)
+		fails += _ok("%s: retrato cargado" % cid, CharDB.get_portrait(cid, "default") != null)
+		var audio := CharDB.get_sounds(cid)
+		fails += _ok("%s: sonidos decodificados" % cid, audio.has("jump") and audio.jump.size() > 0 and audio.jump[0] is AudioStream)
+
 	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
 	var sk := CharDB.get_skin_res("arcano", "default")
 	fails += _ok("arcano: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
