@@ -48,7 +48,7 @@ const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
 const LOOP_STATES := ["idle", "walk", "air", "guard"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const SOUND_EVENTS := [
-	"jump", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
+	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
 	"ataque_1", "ataque_2", "ataque_3", "ulti",
 	"ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit",
 ]
