@@ -1,0 +1,39 @@
+{
+  "id": "semilla_viva",
+  "name": "Semilla viva",
+  "kind": "projectile",
+  "color": "#70e6a5",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "nature",
+      "amount": 52
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 50,
+      "strength": 0.18
+    }
+  ],
+  "projectile": {
+    "speed": 9,
+    "lifetime": 110,
+    "w": 30,
+    "h": 30,
+    "burst_count": 2,
+    "spread_degrees": 9
+  }
+}
