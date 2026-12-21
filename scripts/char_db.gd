@@ -42,7 +42,7 @@ const MAX_FRAMES := 1024
 var MAX_SKINS := 64
 var MAX_SOUND_FILES := 1000
 var MAX_TEXTURE_BYTES := 1024 * 1024 * 1024     # memoria de texturas decodificadas por skin
-const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg"]
+const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg", "svg"]
 const AUDIO_EXTS := ["ogg", "wav", "mp3"]
 const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
 const LOOP_STATES := ["idle", "walk", "air", "guard"]
@@ -146,6 +146,8 @@ class ZipPack:
 		if err != OK:
 			err = img.load_jpg_from_buffer(bytes)
 		if err != OK:
+			err = img.load_svg_from_buffer(bytes)
+		if err != OK:
 			return null
 		return img
 
@@ -189,6 +191,8 @@ class ZipPack:
 			err = img.load_webp_from_buffer(bytes)
 		if err != OK:
 			err = img.load_jpg_from_buffer(bytes)
+		if err != OK:
+			err = img.load_svg_from_buffer(bytes)
 		if err != OK:
 			return null
 		if img.get_width() > 512 or img.get_height() > 512:
@@ -820,6 +824,10 @@ func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Ar
 		"spawn_y": _num(pj, "spawn_y", -250.0, 0.0, -80.0, label + " proyectil", errors),
 		"vy": _num(pj, "vy", -10.0, 10.0, 0.0, label + " proyectil", errors),
 		"pierce": bool(pj.get("pierce", false)),
+		"burst_count": int(_num(pj, "burst_count", 1, 24, 1, label + " proyectil", errors, true)),
+		"spread_degrees": _num(pj, "spread_degrees", 0.0, 60.0, 0.0, label + " proyectil", errors, true),
+		"steerable": bool(pj.get("steerable", false)),
+		"turn_rate": _num(pj, "turn_rate", 0.0, 0.5, 0.08, label + " proyectil", errors),
 		"color": _color(pj.get("color", ""), fallback),
 	}
 
