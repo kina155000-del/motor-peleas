@@ -136,6 +136,9 @@ static func make_bg(color: Color) -> Control:
 
 ## Abre el selector de archivos .CHA (nativo si existe, si no uno propio) y llama a cb(ruta).
 static func pick_file(parent: Node, cb: Callable) -> void:
+	if OS.get_name() == "Android":
+		# Pide los permisos declarados en el preset (lectura de almacenamiento).
+		OS.request_permissions()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		var filters := PackedStringArray()
 		if OS.get_name() != "Android":
@@ -143,7 +146,9 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		DisplayServer.file_dialog_show("Elegir personaje .CHA", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, filters,
 			func(status: bool, paths: PackedStringArray, _i: int):
 				if status and paths.size() > 0:
-					cb.call_deferred(paths[0]))
+					cb.call_deferred(paths[0])
+				elif status:
+					_notify(parent, "El selector no devolvió ningún archivo."))
 	else:
 		var fd := FileDialog.new()
 		fd.access = FileDialog.ACCESS_FILESYSTEM
@@ -152,6 +157,24 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		fd.use_native_dialog = false
 		fd.title = "Elegir personaje .CHA"
 		fd.size = Vector2i(900, 560)
+		if OS.get_name() == "Android":
+			fd.current_dir = "/storage/emulated/0/Download"
+			if not DirAccess.dir_exists_absolute(fd.current_dir):
+				_notify(parent, "No puedo leer la carpeta Descargas. Activa 'Acceso a todos los archivos' para esta app en Ajustes > Apps > Permisos.")
 		fd.file_selected.connect(cb)
 		parent.add_child(fd)
 		fd.popup_centered()
+
+
+## Aviso sencillo en pantalla (para fallos que antes eran silenciosos).
+static func _notify(parent: Node, text: String) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+	var d := AcceptDialog.new()
+	d.title = "Importar .CHA"
+	d.dialog_text = text
+	d.dialog_autowrap = true
+	d.confirmed.connect(d.queue_free)
+	d.canceled.connect(d.queue_free)
+	parent.add_child(d)
+	d.popup_centered(Vector2i(700, 260))
