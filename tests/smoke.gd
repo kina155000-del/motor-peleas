@@ -312,6 +312,19 @@ func _visual_tests() -> int:
 		fight.emit_particles(Vector2(500, 400), Color.WHITE, 64, 180)
 	particle_global_ok = fight.particles.size() == fight.MAX_PARTICLES
 	fight.particles.clear()
+	var aura_added := fight.add_aura(fight.f1, Color("#a78bfa"), 70.0, 0.6, 120, 0.1)
+	var aura_follows := aura_added and fight.auras.size() == 1
+	var aura_pos_before: Vector2 = fight.auras[0].pos if aura_follows else Vector2.ZERO
+	fight.f1.pos.x += 30.0
+	fight._tick_auras()
+	aura_follows = aura_follows and fight.auras[0].pos != aura_pos_before
+	var aura_limit_ok := true
+	for i in range(5):
+		aura_limit_ok = aura_limit_ok and fight.add_aura(fight.f2, Color.WHITE, 40.0, 0.3, 90)
+	aura_limit_ok = aura_limit_ok and not fight.add_aura(fight.f2, Color.WHITE, 40.0, 0.3, 90)
+	var aura_action_errors: Array = []
+	CharDB._norm_action({"act":"aura","radius":80,"intensity":0.7,"duration":300,"pulse":0.2,"color":"#bb88ff"}, ["visual"], aura_action_errors)
+	var aura_action_ok := aura_action_errors.is_empty()
 	var particle_action_errors: Array = []
 	CharDB._norm_action({"act":"particles","count":64,"life":90,"speed":5,"gravity":0.1,"size":4,"spread":6.28,"color":"#80ddff"}, ["visual"], particle_action_errors)
 	var particle_action_ok := particle_action_errors.is_empty()
@@ -325,7 +338,7 @@ func _visual_tests() -> int:
 	fight.start_cinematic(60, "FORMA DESATADA")
 	var cinematic: bool = fight.cinematic_t == 60
 	particle_bounds_ok = particle_bounds_ok and emitted_particles == 64 and bounded_particles == 64
-	var particle_tests_ok := particle_bounds_ok and particle_motion_ok and particle_lifetime_ok and particle_global_ok and particle_action_ok and particle_bad_ok
+	var particle_tests_ok := particle_bounds_ok and particle_motion_ok and particle_lifetime_ok and particle_global_ok and particle_action_ok and particle_bad_ok and aura_follows and aura_limit_ok and aura_action_ok
 	fight.f2.restore_visual()
 	var restored: bool = fight.f2.skin == original_skin and fight.f2.visual_level == 0
 	var action_errors: Array = []
@@ -335,7 +348,7 @@ func _visual_tests() -> int:
 	CharDB._norm_action({"act":"portal","mode":"behind_enemy"}, CharDB._perms, action_errors)
 	CharDB._norm_action({"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,"duration":30}, CharDB._perms, action_errors)
 	CharDB._perms = []
-	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " FX=", event_fx_ok, " caducidad=", event_expired, " evento hostil rechazado=", invalid_event_rejected, " partículas=", particle_tests_ok, " acción .CHA=", particle_action_ok, " saturación=", particle_global_ok, " acciones válidas=", action_errors.is_empty())
+	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " FX=", event_fx_ok, " caducidad=", event_expired, " evento hostil rechazado=", invalid_event_rejected, " partículas=", particle_tests_ok, " acción .CHA=", particle_action_ok, " saturación=", particle_global_ok, " aura=", aura_follows and aura_limit_ok and aura_action_ok, " acciones válidas=", action_errors.is_empty())
 	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and event_fx_ok and event_expired and invalid_event_rejected and particle_tests_ok and action_errors.is_empty()):
 		fails += 1
 	fight.queue_free()
