@@ -3,11 +3,11 @@ extends Node
 ## El personaje solo conoce acciones lógicas (ataque_1, ataque_2, ataque_3,
 ## ulti, escudo...). Aquí se traducen teclado y mando a esas acciones, por jugador.
 
-const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield"]
+const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash"]
 const LABELS := {
 	"left": "Izquierda", "right": "Derecha", "up": "Arriba", "down": "Abajo", "jump": "Saltar",
 	"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3",
-	"ulti": "ulti", "shield": "escudo",
+	"ulti": "ulti", "shield": "escudo", "dash": "dash",
 }
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
@@ -44,6 +44,7 @@ func reset_player(p: int) -> void:
 			"a3": {"key": KEY_L, "joy": JOY_BUTTON_B},
 			"ulti": {"key": KEY_U, "joy": JOY_BUTTON_RIGHT_SHOULDER},
 			"shield": {"key": KEY_I, "joy": JOY_BUTTON_LEFT_SHOULDER},
+			"dash": {"key": KEY_SHIFT, "joy": JOY_BUTTON_LEFT_STICK},
 		}
 	else:
 		bindings[2] = {
@@ -57,6 +58,7 @@ func reset_player(p: int) -> void:
 			"a3": {"key": KEY_SLASH, "joy": JOY_BUTTON_B},
 			"ulti": {"key": KEY_SEMICOLON, "joy": JOY_BUTTON_RIGHT_SHOULDER},
 			"shield": {"key": KEY_APOSTROPHE, "joy": JOY_BUTTON_LEFT_SHOULDER},
+			"dash": {"key": KEY_KP_0, "joy": JOY_BUTTON_LEFT_STICK},
 		}
 	device[p] = DEVICE_AUTO
 
@@ -106,7 +108,7 @@ func rebuild() -> void:
 						_add_key(aname, KEY_SPACE)
 				_:
 					if p == 2:
-						var kp := {"a1": KEY_KP_1, "a2": KEY_KP_2, "a3": KEY_KP_3, "ulti": KEY_KP_4, "shield": KEY_KP_5}
+						var kp := {"a1": KEY_KP_1, "a2": KEY_KP_2, "a3": KEY_KP_3, "ulti": KEY_KP_4, "shield": KEY_KP_5, "dash": KEY_KP_0}
 						if kp.has(act):
 							_add_key(aname, kp[act])
 
@@ -150,6 +152,7 @@ func read(p: int) -> Dictionary:
 		"a3": Input.is_action_just_pressed(pre + "a3"),
 		"ulti": Input.is_action_just_pressed(pre + "ulti"),
 		"shield": Input.is_action_pressed(pre + "shield"),
+		"dash": Input.is_action_just_pressed(pre + "dash"),
 	}
 
 
