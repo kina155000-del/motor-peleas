@@ -187,10 +187,6 @@ func _build_player_bar(p: int) -> Control:
 	var status_l := UI.make_label("ELIGIENDO", 13, Color("#ffda7a"))
 	info.add_child(status_l)
 	views[p] = {"portrait": portrait, "skin": skin_l, "skin_row": actions, "name": name_l, "meta": meta_l, "desc": desc_l, "slots": null, "status": status_l, "ready_btn": ready_btn}
-	panel.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.pressed:
-			selected_player = p
-			_refresh_grid())
 	return panel
 
 
