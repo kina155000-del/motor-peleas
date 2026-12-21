@@ -51,11 +51,11 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	var title := UI.make_label("V E R S U S", 30, Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("V E R S U S", 24 if get_viewport_rect().size.x < 850.0 else 30, Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var mode := UI.make_label("SELECCIÓN DE LUCHADORES", 15, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
-	mode.custom_minimum_size.x = 250
+	mode.custom_minimum_size.x = 170 if get_viewport_rect().size.x < 850.0 else 250
 	header.add_child(mode)
 
 	var roster_panel := PanelContainer.new()
@@ -83,7 +83,7 @@ func _ready() -> void:
 	_build_roster()
 
 	var players := HBoxContainer.new()
-	players.custom_minimum_size.y = 188
+	players.custom_minimum_size.y = 164 if get_viewport_rect().size.y < 650.0 else 188
 	players.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	players.add_theme_constant_override("separation", 12)
 	outer.add_child(players)
@@ -111,7 +111,11 @@ func _build_roster() -> void:
 		if ch == null:
 			continue
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(132, 108)
+		var viewport := get_viewport_rect().size
+		var compact := viewport.x < 900.0 or viewport.y < 620.0
+		var card_w := clampf((viewport.x - 64.0) / float(maxi(2, roster_grid.columns)) - 8.0, 88.0, 148.0)
+		var card_h := clampf(card_w * 0.78, 78.0, 112.0)
+		card.custom_minimum_size = Vector2(card_w, card_h)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.focus_mode = Control.FOCUS_ALL
 		card.pressed.connect(_select_card.bind(id))
@@ -125,11 +129,11 @@ func _build_roster() -> void:
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(content)
 		var portrait := PortraitView.new()
-		portrait.custom_minimum_size = Vector2(116, 76)
+		portrait.custom_minimum_size = Vector2(card_w - 12.0, card_h * 0.68)
 		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(portrait)
-		var name_l := UI.make_label(ch.name.to_upper(), 14, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
+		var name_l := UI.make_label(ch.name.to_upper(), 12 if compact else 14, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
 		name_l.clip_text = true
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(name_l)
@@ -155,7 +159,7 @@ func _build_player_bar(p: int) -> Control:
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
 	var portrait := PortraitView.new()
-	portrait.custom_minimum_size = Vector2(118, 132)
+	portrait.custom_minimum_size = Vector2(96, 112) if get_viewport_rect().size.x < 900.0 else Vector2(118, 132)
 	row.add_child(portrait)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
