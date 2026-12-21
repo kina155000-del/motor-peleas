@@ -14,11 +14,19 @@ func _ready() -> void:
 
 	var margin := UI.make_screen_margin(28)
 	add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
 	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(center)
+	scroll.add_child(center)
+	var viewport := get_viewport_rect().size
+	var compact := viewport.x < 900.0 or viewport.y < 680.0
 	var layout: BoxContainer
-	if get_viewport_rect().size.x < 780.0:
+	if compact:
 		layout = VBoxContainer.new()
 	else:
 		layout = HBoxContainer.new()
@@ -28,29 +36,30 @@ func _ready() -> void:
 
 	# Panel de identidad: marca, subtítulo y detalle visual.
 	var hero := PanelContainer.new()
-	hero.custom_minimum_size = Vector2(390, 390)
+	hero.custom_minimum_size = Vector2(minf(viewport.x - 56.0, 440.0), 260.0 if compact else 390.0)
 	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	layout.add_child(hero)
 	var hero_margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		hero_margin.add_theme_constant_override("margin_" + side, 28)
+		hero_margin.add_theme_constant_override("margin_" + side, 14 if compact else 28)
 	hero.add_child(hero_margin)
 	var brand := VBoxContainer.new()
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
-	brand.add_theme_constant_override("separation", 12)
+	brand.add_theme_constant_override("separation", 6 if compact else 12)
 	hero_margin.add_child(brand)
 	var eyebrow := UI.make_label("EL COMBATE COMIENZA AQUÍ", 15, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER)
 	brand.add_child(eyebrow)
 	var emblem := Control.new()
-	emblem.custom_minimum_size = Vector2(180, 112)
+	emblem.custom_minimum_size = Vector2(140, 74) if compact else Vector2(180, 112)
 	emblem.draw.connect(func():
 		var c := emblem.size * 0.5
-		emblem.draw_arc(c, 43.0, 0.0, TAU, 64, Color("#d8b76d", 0.85), 2.0, true)
-		emblem.draw_arc(c, 32.0, 0.0, TAU, 64, Color("#8b7bce", 0.9), 2.0, true)
-		emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0,-30), c + Vector2(23,0), c + Vector2(0,30), c + Vector2(-23,0)]), Color("#d8b76d"))
+		var k := minf(emblem.size.x / 180.0, emblem.size.y / 112.0)
+		emblem.draw_arc(c, 43.0 * k, 0.0, TAU, 64, Color("#d8b76d", 0.85), 2.0 * k, true)
+		emblem.draw_arc(c, 32.0 * k, 0.0, TAU, 64, Color("#8b7bce", 0.9), 2.0 * k, true)
+		emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0,-30) * k, c + Vector2(23,0) * k, c + Vector2(0,30) * k, c + Vector2(-23,0) * k]), Color("#d8b76d"))
 	)
 	brand.add_child(emblem)
-	var title := UI.make_label("MOTOR\nDE PELEAS", 48, Color("#fff0c8"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("MOTOR\nDE PELEAS", 38 if compact else 48, Color("#fff0c8"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_color_override("font_outline_color", Color("#10172a"))
 	title.add_theme_constant_override("outline_size", 7)
 	brand.add_child(title)
@@ -64,29 +73,29 @@ func _ready() -> void:
 
 	# Panel de acciones con jerarquía clara y zonas táctiles amplias.
 	var actions_panel := PanelContainer.new()
-	actions_panel.custom_minimum_size = Vector2(430, 390)
+	actions_panel.custom_minimum_size = Vector2(minf(viewport.x - 56.0, 460.0), 0 if compact else 390.0)
 	actions_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	layout.add_child(actions_panel)
 	var actions_margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		actions_margin.add_theme_constant_override("margin_" + side, 24)
+		actions_margin.add_theme_constant_override("margin_" + side, 12 if compact else 24)
 	actions_panel.add_child(actions_margin)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	actions_margin.add_child(vb)
 	vb.add_child(UI.make_label("MODO DE JUEGO", 16, Color("#d9b66e")))
-	var button_w := clampf(get_viewport_rect().size.x - 80.0, 280.0, 460.0)
-	var b1 := UI.primary(UI.make_button("⚔   1 JUGADOR  ·  VS CPU", func(): _start("npc"), Vector2(button_w, 62)))
+	var button_w := clampf(viewport.x - (112.0 if compact else 80.0), 210.0, 420.0)
+	var b1 := UI.primary(UI.make_button("⚔   1 JUGADOR  ·  VS CPU", func(): _start("npc"), Vector2(button_w, 54 if compact else 62)))
 	vb.add_child(b1)
-	vb.add_child(UI.make_button("⚔   2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 58)))
+	vb.add_child(UI.make_button("⚔   2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 50 if compact else 58)))
 	var sep := ColorRect.new()
 	sep.custom_minimum_size.y = 1
 	sep.color = Color("#3b4965")
 	vb.add_child(sep)
 	vb.add_child(UI.make_label("PERSONALIZA TU EXPERIENCIA", 14, Color("#9eacd0")))
-	vb.add_child(UI.make_button("PERSONAJES Y MODS", func(): Game.goto("mods"), Vector2(button_w, 52)))
+	vb.add_child(UI.make_button("PERSONAJES Y MODS", func(): Game.goto("mods"), Vector2(button_w, 46 if compact else 52)))
 	vb.add_child(UI.make_button("CONTROLES", func(): Game.goto("controls"), Vector2(button_w, 52)))
-	vb.add_child(UI.danger(UI.make_button("SALIR", func(): get_tree().quit(), Vector2(button_w, 48))))
+	vb.add_child(UI.danger(UI.make_button("SALIR", func(): get_tree().quit(), Vector2(button_w, 44 if compact else 48))))
 	pads_label = UI.make_label(Controls.pads_summary(), 14, Color("#9aa8c8"), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(pads_label)
 	var info := " %d luchadores disponibles " % CharDB.characters.size()
