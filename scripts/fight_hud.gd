@@ -105,6 +105,12 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		ecol = Color("#ffd166").lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 0.2))
 	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else "ULTI", 12)
 
+	# Victorias de la serie: debajo de las tres barras de este jugador.
+	for i in range(maxi(1, Game.rounds_to_win)):
+		var vx := bx + (bw - 10.0 - i * 22.0 if right else 10.0 + i * 22.0)
+		draw_circle(Vector2(vx, 106.0), 7.0, Color("#ffd166") if fight.wins[idx] > i else Color("#3a3f58"))
+		draw_arc(Vector2(vx, 106.0), 7.0, 0.0, TAU, 16, Color(1, 1, 1, 0.28), 1.0)
+
 	# Estados activos (iconos de color)
 	var sx := bx + (bw - 12.0 if right else 0.0)
 	var i := 0
@@ -119,8 +125,8 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 			"might": c = Color("#ff7a59")
 			"regen": c = Color("#69f0ae")
 		var cx := sx + (-i * 16.0 if right else i * 16.0 + 6.0)
-		draw_circle(Vector2(cx + (6.0 if right else 0.0), 112.0), 6.0, c)
-		draw_arc(Vector2(cx + (6.0 if right else 0.0), 112.0), 6.0, 0.0, TAU, 12, Color(0, 0, 0, 0.7), 1.5)
+		draw_circle(Vector2(cx + (6.0 if right else 0.0), 126.0), 6.0, c)
+		draw_arc(Vector2(cx + (6.0 if right else 0.0), 126.0), 6.0, 0.0, TAU, 12, Color(0, 0, 0, 0.7), 1.5)
 		i += 1
 
 	# Nombre
@@ -129,10 +135,10 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		nm += "  (NPC)"
 	if f.phase_id != "base":
 		nm += "  ‹%s›" % str(f.data.get("phase_name", f.phase_id))
-	_text(nm, Vector2(px if not right else 720.0, 130), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
+	_text(nm, Vector2(px if not right else 720.0, 150), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
 	# Combo
 	if f.combo_t > 0 and f.combo_display >= 2:
-		_text("%d HITS" % f.combo_display, Vector2(40 if not right else 840, 196), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 400)
+		_text("%d HITS" % f.combo_display, Vector2(40 if not right else 840, 204), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 400)
 
 
 func _draw() -> void:
@@ -157,9 +163,6 @@ func _draw() -> void:
 	_text("RONDA %d" % fight.round_no, Vector2(588, 106), 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER, 104)
 	var series_label := "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
 	_text(series_label, Vector2(588, 126), 11, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER, 104)
-	for i in range(maxi(1, Game.rounds_to_win)):
-		draw_circle(Vector2(576 - i * 22, 52), 7, Color("#ffd166") if fight.wins[0] > i else Color("#3a3f58"))
-		draw_circle(Vector2(704 + i * 22, 52), 7, Color("#ffd166") if fight.wins[1] > i else Color("#3a3f58"))
 
 	if fight.msg_t > 0:
 		_text(fight.msg, Vector2(0, 340), 84, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER, 1280)
