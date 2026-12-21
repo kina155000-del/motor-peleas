@@ -1,0 +1,14 @@
+{
+  "id": "escudo_antidisturbios",
+  "name": "Escudo antidisturbios blindado",
+  "mitigation": 0.78,
+  "mitigation_by": {
+    "physical": 0.82,
+    "pierce": 0.68,
+    "fire": 0.42
+  },
+  "parry_window": 5,
+  "meter": 150,
+  "regen": 0.42,
+  "color": "#aab7b6"
+}

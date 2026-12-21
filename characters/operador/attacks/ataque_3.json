@@ -1,0 +1,34 @@
+{
+  "id": "lanzamisiles",
+  "name": "Lanzamisiles",
+  "kind": "projectile",
+  "color": "#ff713d",
+  "startup": 26,
+  "active": 2,
+  "recovery": 38,
+  "cooldown": 110,
+  "gain": 4,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 118
+    }
+  ],
+  "knockback": {
+    "x": 11,
+    "y": -7
+  },
+  "hitstun": 32,
+  "hitstop": 10,
+  "projectile": {
+    "speed": 9,
+    "lifetime": 115,
+    "w": 38,
+    "h": 22,
+    "spawn_x": 64,
+    "spawn_y": -91,
+    "pierce": false,
+    "color": "#ff793f",
+    "burst_count": 1
+  }
+}

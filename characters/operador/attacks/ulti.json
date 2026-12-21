@@ -1,0 +1,37 @@
+{
+  "id": "lluvia_de_balas",
+  "name": "Lluvia de balas",
+  "kind": "projectile",
+  "color": "#ffcf68",
+  "cost": 100,
+  "startup": 10,
+  "active": 100,
+  "recovery": 24,
+  "cooldown": 0,
+  "hitstop": 2,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 13
+    }
+  ],
+  "knockback": {
+    "x": 1.4,
+    "y": -0.8
+  },
+  "hitstun": 7,
+  "projectile": {
+    "speed": 17,
+    "lifetime": 115,
+    "w": 16,
+    "h": 6,
+    "spawn_x": 72,
+    "spawn_y": -88,
+    "pierce": false,
+    "color": "#ffe09a",
+    "burst_count": 16,
+    "spread_degrees": 11,
+    "steerable": true,
+    "turn_rate": 0.105
+  }
+}

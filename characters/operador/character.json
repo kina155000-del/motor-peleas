@@ -1,0 +1,41 @@
+{
+  "name": "Operador",
+  "description": "Soldado táctico de élite. Alterna entre pistola, escopeta y lanzamisiles; su ulti desata una lluvia de balas que puedes dirigir incluso después de dispararla.",
+  "color": "#b7a66a",
+  "stats": {
+    "health": 1120,
+    "speed": 4.8,
+    "jump": 14.5,
+    "energy_max": 100,
+    "width": 62,
+    "height": 124
+  },
+  "resistances": {
+    "physical": 0.12,
+    "pierce": 0.18,
+    "fire": -0.08
+  },
+  "portrait": "assets/portraits/profile.svg",
+  "visual_mode": "code",
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  },
+  "skins": [
+    {
+      "id": "default",
+      "name": "Operaciones especiales",
+      "color": "#b7a66a",
+      "tint": "#ffffff",
+      "portrait": "assets/portraits/profile.svg",
+      "scale": 1,
+      "anchor": [
+        0,
+        0
+      ]
+    }
+  ]
+}

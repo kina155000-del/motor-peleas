@@ -30,6 +30,10 @@ También en la pestaña **Actions → última ejecución → Artifacts**.
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.
 
+## Personajes destacados
+
+- **Operador**: luchador táctico de media distancia. A1 pistola, A2 escopeta, A3 lanzamisiles y ulti **Lluvia de balas** (16 proyectiles que puedes seguir guiando mientras están en vuelo). Su defensa cambia directamente a una pose con escudo antidisturbios blindado, sin burbuja genérica.
+
 ## Mecánicas implementadas
 
 - Simulación a **60 ticks fijos**, tiempos en **frames** (determinista, preparada para online).
@@ -63,7 +67,7 @@ personaje.cha
 ├── character.json       stats, resistencias, color, retrato y ranuras
 ├── attacks/*.json       ataque_1, ataque_2, ataque_3, ulti
 ├── defenses/escudo.json guardia
-├── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG, se reduce a 512 px)
+├── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG/SVG, se reduce a 512 px)
 ├── assets/skins/…       sprites y efectos visuales propios por skin (opcional)
 └── audio/…              efectos, voces y música (opcional)
 ```

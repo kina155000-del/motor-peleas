@@ -1,0 +1,35 @@
+{
+  "id": "escopeta",
+  "name": "Escopetazo",
+  "kind": "projectile",
+  "color": "#ffad55",
+  "startup": 15,
+  "active": 2,
+  "recovery": 25,
+  "cooldown": 48,
+  "gain": 8,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 19
+    }
+  ],
+  "knockback": {
+    "x": 5,
+    "y": -3
+  },
+  "hitstun": 14,
+  "hitstop": 5,
+  "projectile": {
+    "speed": 15,
+    "lifetime": 62,
+    "w": 12,
+    "h": 8,
+    "spawn_x": 58,
+    "spawn_y": -82,
+    "pierce": false,
+    "color": "#ffb45f",
+    "burst_count": 6,
+    "spread_degrees": 13
+  }
+}

@@ -21,7 +21,7 @@ func _ready() -> void:
 	if ids.size() < 4:
 		fails += 1
 
-	var combos := [["arcano", "filo"], ["filo", "sombra"], ["sombra", "arcano"], ["arcano", "arcano"], ["ingeniero", "filo"], ["arcano", "ingeniero"], ["ingeniero", "ingeniero"]]
+	var combos := [["arcano", "filo"], ["filo", "sombra"], ["sombra", "arcano"], ["arcano", "arcano"], ["ingeniero", "filo"], ["arcano", "ingeniero"], ["ingeniero", "ingeniero"], ["operador", "filo"], ["ingeniero", "operador"]]
 	for c in combos:
 		Game.mode = "versus"
 		Game.p1_id = c[0]
@@ -504,6 +504,29 @@ func _asset_tests() -> int:
 	fails += _ok("ingeniero: sprites de entidades por ranura", ing.entities.size() > 0)
 	var fl := CharDB.get_skin_res("filo", "default")
 	fails += _ok("filo (sin música) también carga", fl.has_sprites and CharDB.get_music("filo") == null)
+	var op = CharDB.get_character("operador")
+	fails += _ok("Operador: retrato y visual táctico", op != null and CharDB.get_portrait("operador", "default") != null and op.id == "operador")
+	fails += _ok("Operador: pistola, escopeta, lanzamisiles y escudo blindado", op != null and op.slots.ataque_1.id == "pistola_rapida" and op.slots.ataque_2.id == "escopeta" and op.slots.ataque_3.id == "lanzamisiles" and op.slots.escudo.name == "Escudo antidisturbios blindado")
+	fails += _ok("Operador: ulti con 16 balas dirigibles", op != null and op.slots.ulti.projectile.burst_count == 16 and op.slots.ulti.projectile.steerable)
+	var op_fight = load("res://scripts/fight_screen.gd").new()
+	Game.mode = "versus"
+	Game.p1_id = "operador"
+	Game.p2_id = "filo"
+	add_child(op_fight)
+	op_fight.phase = "fight"
+	op_fight.f1.state = Fighter.S.ATTACK
+	op_fight.f1.slot_in_use = "ulti"
+	op_fight.f1.aim_input = Vector2.RIGHT
+	op_fight.f1.attack_aim = Vector2.RIGHT
+	op_fight.spawn_projectile(op_fight.f1, op_fight.f1.data.slots.ulti)
+	var volley_ok: bool = op_fight.projectiles.size() == 16
+	var before_aim: Vector2 = op_fight.projectiles[0].vel
+	op_fight.f1.aim_input = Vector2.UP
+	op_fight._tick_projectiles()
+	var steering_ok: bool = op_fight.projectiles.size() == 16 and op_fight.projectiles[0].vel.y < before_aim.y
+	fails += _ok("Operador: cambia el rumbo de la ráfaga en vuelo", volley_ok and steering_ok)
+	op_fight.queue_free()
+	await get_tree().process_frame
 	var snd := CharDB.get_sounds("arcano")
 	var all_ok: bool = snd.has("hit") and snd.hit.size() == 2 and snd.has("ataque_2_hit") and snd.has("ulti")
 	for ev in snd.keys():
