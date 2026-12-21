@@ -97,12 +97,12 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -v -p build/android
-          godot --headless --path . --export-debug "Android" build/android/MotorPeleas.apk
+          godot --headless --path . --export-debug "Android" build/android/ightCHA.apk
           ls -la build/android
 
       - uses: actions/upload-artifact@v7
         with:
-          name: MotorPeleas-Android
+          name: ightCHA-Android
           path: build/android/MotorPeleas.apk
 
   desktop:
@@ -130,18 +130,18 @@ jobs:
       - name: Exportar Windows
         run: |
           mkdir -v -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/MotorPeleas.exe
-          cd build/windows && zip -r ../MotorPeleas-Windows.zip . && cd ../..
+          godot --headless --path . --export-release "Windows Desktop" build/windows/ightCHA.exe
+          cd build/windows && zip -r ../ightCHA-Windows.zip . && cd ../..
 
       - name: Exportar Linux
         run: |
           mkdir -v -p build/linux
-          godot --headless --path . --export-release "Linux" build/linux/MotorPeleas.x86_64
-          cd build/linux && zip -r ../MotorPeleas-Linux.zip . && cd ../..
+          godot --headless --path . --export-release "Linux" build/linux/ightCHA.x86_64
+          cd build/linux && zip -r ../ightCHA-Linux.zip . && cd ../..
 
       - uses: actions/upload-artifact@v7
         with:
-          name: MotorPeleas-PC
+          name: ightCHA-PC
           path: |
             build/MotorPeleas-Windows.zip
             build/MotorPeleas-Linux.zip
@@ -158,6 +158,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: build-${{ github.run_number }}
-          name: Compilación ${{ github.run_number }}
-          body: "APK de Android (instalar en el teléfono) y versiones de PC. Generado automáticamente."
+          name: ightCHA · compilación ${{ github.run_number }}
+          body: "ightCHA para Android, Windows y Linux. Compilación automática del proyecto."
           files: dist/**/*
