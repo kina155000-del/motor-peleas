@@ -38,7 +38,7 @@ func reset_player(p: int) -> void:
 			"right": {"key": KEY_D, "joy": -1},
 			"up": {"key": KEY_W, "joy": JOY_BUTTON_DPAD_UP},
 			"down": {"key": KEY_S, "joy": JOY_BUTTON_DPAD_DOWN},
-			"jump": {"key": KEY_W, "joy": JOY_BUTTON_A},
+			"jump": {"key": KEY_SPACE, "joy": JOY_BUTTON_A},
 			"a1": {"key": KEY_J, "joy": JOY_BUTTON_X},
 			"a2": {"key": KEY_K, "joy": JOY_BUTTON_Y},
 			"a3": {"key": KEY_L, "joy": JOY_BUTTON_B},
