@@ -19,6 +19,15 @@ func _draw() -> void:
 			if f != fight.freezer:
 				draw_rect(f.hurtbox().grow(4), Color("#9fe8ff", 0.9), false, 3.0)
 				draw_string(font, Vector2(f.pos.x - 60, f.pos.y - f.data.h - 20), "CONGELADO", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, Color("#9fe8ff"))
+	for effect in fight.zone_shakes:
+		var ratio := float(effect.life) / float(effect.max)
+		var radius: float = effect.radius * (0.35 + 0.65 * ratio)
+		draw_arc(effect.center, radius, 0.0, TAU, 48, Color("#ffd166", 0.55 * ratio), 3.0)
+		for ray in range(8):
+			var angle := TAU * float(ray) / 8.0
+			var inner := effect.center + Vector2(cos(angle), sin(angle)) * radius * 0.82
+			var outer := effect.center + Vector2(cos(angle), sin(angle)) * (radius + 10.0 * sin(float(effect.life) * 0.7))
+			draw_line(inner, outer, Color("#ffd166", 0.45 * ratio), 2.0)
 	for e in fight.entities:
 		_draw_entity(e)
 	for p in fight.projectiles:
