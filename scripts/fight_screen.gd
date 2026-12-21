@@ -33,6 +33,7 @@ var zone_shakes: Array = []
 var afterimages: Array = []
 var portal_fx: Array = []
 var visual_events: Array = []
+var shockwaves: Array = []
 var cinematic_t := 0
 var cinematic_label := ""
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
@@ -981,6 +982,24 @@ func emit_visual_event(at: Vector2, event_kind: String, color: Color, size: floa
 	visual_events.append({"kind": event_kind, "pos": at, "color": color, "size": clampf(size, 8.0, 220.0), "life": safe_duration, "max": safe_duration})
 
 
+func emit_shockwave(at: Vector2, color: Color, radius: float, duration: int, thickness: float = 8.0) -> bool:
+	if shockwaves.size() >= 32:
+		return false
+	var safe_duration := clampi(duration, 4, 90)
+	shockwaves.append({"pos": at, "color": color, "radius": clampf(radius, 16.0, 360.0),
+		"thickness": clampf(thickness, 2.0, 40.0), "life": safe_duration, "max": safe_duration})
+	return true
+
+
+func _tick_shockwaves() -> void:
+	var keep: Array = []
+	for wave in shockwaves:
+		wave.life -= 1
+		if wave.life > 0:
+			keep.append(wave)
+	shockwaves = keep
+
+
 func _tick_visual_events() -> void:
 	var keep: Array = []
 	for effect in visual_events:
@@ -1033,6 +1052,7 @@ func start_cinematic(frames: int, label: String) -> void:
 
 
 func _tick_visual_fx() -> void:
+	_tick_shockwaves()
 	for list_name in ["afterimages", "portal_fx"]:
 		var keep: Array = []
 		for effect in get(list_name):
