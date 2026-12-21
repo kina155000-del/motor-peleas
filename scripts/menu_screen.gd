@@ -16,19 +16,22 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.add_child(vb)
 
-	var title := UI.make_label("MOTOR DE PELEAS", 68, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	var button_w := clampf(get_viewport_rect().size.x - 64.0, 280.0, 460.0)
+	var title_size := int(clampf(get_viewport_rect().size.x * 0.053, 34.0, 68.0))
+	var title := UI.make_label("MOTOR DE PELEAS", title_size, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_color_override("font_outline_color", Color("#2a1d4a"))
 	title.add_theme_constant_override("outline_size", 10)
 	vb.add_child(title)
-	vb.add_child(UI.make_label("2D · modular · personajes .CHA", 24, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER))
+	vb.add_child(UI.make_label("2D · modular · personajes .CHA", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 18)
+	sp.custom_minimum_size = Vector2(0, 8)
 	vb.add_child(sp)
 
-	var b1 := UI.make_button("1 Jugador  vs  NPC", func(): _start("npc"), Vector2(460, 64))
+	var b1 := UI.make_button("1 Jugador  vs  NPC", func(): _start("npc"), Vector2(button_w, 58))
 	vb.add_child(UI.primary(b1))
 	vb.add_child(UI.make_button("2 Jugadores (local)", func(): _start("versus"), Vector2(460, 64)))
 	vb.add_child(UI.make_button("Personajes y mods", func(): Game.goto("mods"), Vector2(460, 64)))
@@ -78,4 +81,6 @@ func go_back() -> void:
 
 func _start(mode: String) -> void:
 	Game.mode = mode
+	Controls.two_players = mode == "versus"
+	Controls.rebuild()
 	Game.goto("select")
