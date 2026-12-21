@@ -443,11 +443,11 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		"owner": who,
 		"atk": atk,
 		"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
-		"vel": Vector2(who.facing * p.speed, p.vy),
+		"vel": _projectile_velocity(who, p),
 		"life": p.lifetime,
 		"w": p.w,
 		"h": p.h,
-		"dir": who.facing,
+		"dir": who.facing if who.attack_aim.length() < 0.2 or absf(who.attack_aim.x) < 0.2 else int(signf(who.attack_aim.x)),
 		"color": p.color,
 		"pierce": p.pierce,
 		"hit": false,
@@ -456,6 +456,13 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		"anim_t": 0,
 		"max_life": p.lifetime,
 	})
+
+
+func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
+	var speed := float(spec.speed)
+	if who.attack_aim.length() > 0.2:
+		return who.attack_aim.normalized() * speed
+	return Vector2(who.facing * speed, float(spec.vy))
 
 
 func _tick_projectiles() -> void:
