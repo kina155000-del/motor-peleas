@@ -232,6 +232,16 @@ func _entity_tests() -> int:
 	var base := {"kind": "spawn", "startup": 5, "active": 2, "recovery": 10, "damage": [{"type": "physical", "amount": 40}],
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
+	# Las entidades de daño repetido nunca deben superar 150 por impacto.
+	CharDB._perms = ["spawn"]
+	var repeat_ok_errors: Array = []
+	var repeat_ok := {"kind": "spawn", "damage": [{"type": "fire", "amount": 150}], "spawn": {"entity": "zone"}}
+	CharDB._norm_attack(repeat_ok, "ataque_1", repeat_ok_errors)
+	var repeat_bad_errors: Array = []
+	var repeat_bad := {"kind": "spawn", "damage": [{"type": "fire", "amount": 151}], "spawn": {"entity": "zone"}}
+	CharDB._norm_attack(repeat_bad, "ataque_1", repeat_bad_errors)
+	fails += _ok("límite de daño repetido: 150 permitido y 151 rechazado", repeat_ok_errors.is_empty() and not repeat_bad_errors.is_empty())
+
 	# --- Validador
 	CharDB._perms = ["spawn"]
 	var errs: Array = []
