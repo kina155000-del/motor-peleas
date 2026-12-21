@@ -14,6 +14,7 @@ var hint_lbl: Label
 var roster_grid: GridContainer
 var roster_cards := {}
 var selected_player := 1
+var rounds_option: OptionButton
 
 
 func _ready() -> void:
@@ -58,6 +59,28 @@ func _ready() -> void:
 	mode.custom_minimum_size.x = 170 if get_viewport_rect().size.x < 850.0 else 250
 	header.add_child(mode)
 
+	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
+	var match_setup := HBoxContainer.new()
+	match_setup.alignment = BoxContainer.ALIGNMENT_CENTER
+	match_setup.add_theme_constant_override("separation", 12)
+	outer.add_child(match_setup)
+	match_setup.add_child(UI.make_label("FORMATO DEL COMBATE", 14, Color("#d9b66e")))
+	rounds_option = OptionButton.new()
+	rounds_option.custom_minimum_size = Vector2(190, 38)
+	rounds_option.add_item("UNA RONDA")
+	rounds_option.set_item_metadata(0, 1)
+	rounds_option.add_item("MEJOR DE 3")
+	rounds_option.set_item_metadata(1, 2)
+	rounds_option.add_item("MEJOR DE 5")
+	rounds_option.set_item_metadata(2, 3)
+	rounds_option.add_item("MEJOR DE 7")
+	rounds_option.set_item_metadata(3, 4)
+	var round_values := [1, 2, 3, 4]
+	rounds_option.select(maxi(0, round_values.find(Game.rounds_to_win)))
+	rounds_option.item_selected.connect(_on_rounds_selected)
+	match_setup.add_child(rounds_option)
+	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 12, Color("#8fa6d6")))
+
 	var roster_panel := PanelContainer.new()
 	# El selector no debe ocupar toda la altura disponible: mantiene una
 	# proporción compacta y deja visibles los dos paneles de jugadores.
@@ -99,6 +122,11 @@ func _ready() -> void:
 	toast_lbl.position.x -= 450
 	add_child(toast_lbl)
 	_refresh()
+
+
+func _on_rounds_selected(index: int) -> void:
+	if rounds_option != null:
+		Game.rounds_to_win = int(rounds_option.get_item_metadata(index))
 
 
 func _build_roster() -> void:
