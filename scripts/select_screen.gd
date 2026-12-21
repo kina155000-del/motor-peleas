@@ -41,6 +41,7 @@ func _ready() -> void:
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
+	outer.alignment = BoxContainer.ALIGNMENT_CENTER
 	margin.add_child(outer)
 
 	var header := HBoxContainer.new()
@@ -58,7 +59,10 @@ func _ready() -> void:
 	header.add_child(mode)
 
 	var roster_panel := PanelContainer.new()
-	roster_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# El selector no debe ocupar toda la altura disponible: mantiene una
+	# proporción compacta y deja visibles los dos paneles de jugadores.
+	roster_panel.custom_minimum_size.y = 258
+	roster_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	roster_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_child(roster_panel)
 	var roster_margin := MarginContainer.new()
@@ -80,6 +84,7 @@ func _ready() -> void:
 
 	var players := HBoxContainer.new()
 	players.custom_minimum_size.y = 174
+	players.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	players.add_theme_constant_override("separation", 12)
 	outer.add_child(players)
 	players.add_child(_build_player_bar(1))
@@ -137,8 +142,8 @@ func _build_player_bar(p: int) -> Control:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#101a2d") if p == 1 else Color("#211522")
-	box.border_color = Color("#43d9a3") if p == 1 else Color("#ff826b")
+	box.bg_color = Color("#281923") if p == 1 else Color("#14243b")
+	box.border_color = Color("#ff5268") if p == 1 else Color("#55a8ff")
 	box.set_border_width_all(3)
 	box.set_corner_radius_all(8)
 	panel.add_theme_stylebox_override("panel", box)
@@ -312,17 +317,17 @@ func _refresh_grid() -> void:
 		var border := Color("#52617d")
 		var width := 1
 		if p1 and p2:
-			bg = Color("#382f21")
+			bg = Color("#302b36")
 			border = Color("#ffd166")
-			width = 4
+			width = 5
 		elif p1:
-			bg = Color("#123c35")
-			border = Color("#43d9a3")
-			width = 4
+			bg = Color("#3b202b")
+			border = Color("#ff5268")
+			width = 5
 		elif p2:
-			bg = Color("#43252c")
-			border = Color("#ff826b")
-			width = 4
+			bg = Color("#1c304b")
+			border = Color("#55a8ff")
+			width = 5
 		var style := StyleBoxFlat.new()
 		style.bg_color = bg
 		style.border_color = border
