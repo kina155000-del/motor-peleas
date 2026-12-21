@@ -2,6 +2,8 @@ extends Control
 ## Menú principal.
 
 var pads_label: Label
+var exit_lbl: Label
+var _exit_t := 0
 var _t := 0
 
 
@@ -40,21 +42,38 @@ func _ready() -> void:
 		info += "   (⚠ %d con errores)" % CharDB.load_errors.size()
 	vb.add_child(UI.make_label(info, 20, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
 
-	var ver := UI.make_label("v0.3 · Pausa: Esc / Start · Depuración: F3 / Select", 16, Color("#4a5273"))
+	var ver_text := "v0.3" if Controls.touch_enabled() else "v0.3 · Pausa: Esc / Start · Depuración: F3 / Select"
+	var ver := UI.make_label(ver_text, 16, Color("#4a5273"))
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.position += Vector2(16, -30)
 	add_child(ver)
+
+	exit_lbl = UI.make_label("Pulsa atrás otra vez para salir", 24, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	exit_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	exit_lbl.position += Vector2(-200, -70)
+	exit_lbl.custom_minimum_size = Vector2(400, 0)
+	exit_lbl.visible = false
+	add_child(exit_lbl)
 	b1.grab_focus()
 
 
 func _process(_delta: float) -> void:
+	if _exit_t > 0:
+		_exit_t -= 1
+		if _exit_t == 0:
+			exit_lbl.visible = false
 	_t += 1
 	if _t % 30 == 0 and pads_label != null:
 		pads_label.text = Controls.pads_summary()
 
 
 func go_back() -> void:
-	get_tree().quit()
+	# Atrás en el menú: pide confirmar con una segunda pulsación (evita cierres accidentales).
+	if _exit_t > 0:
+		get_tree().quit()
+		return
+	_exit_t = 120
+	exit_lbl.visible = true
 
 
 func _start(mode: String) -> void:

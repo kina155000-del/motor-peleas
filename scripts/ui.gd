@@ -133,6 +133,35 @@ static func make_bg(color: Color) -> Control:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
+## Márgenes de zona segura (muescas, barras del sistema) en unidades del viewport 1280x720.
+static func safe_insets() -> Dictionary:
+	var out := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	if OS.get_name() != "Android":
+		return out
+	var win := Vector2(DisplayServer.window_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	if win.x <= 0.0 or win.y <= 0.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return out
+	var sc := minf(win.x / 1280.0, win.y / 720.0)
+	var off := (win - Vector2(1280.0, 720.0) * sc) / 2.0
+	out.left = clampf((float(safe.position.x) - off.x) / sc, 0.0, 120.0)
+	out.top = clampf((float(safe.position.y) - off.y) / sc, 0.0, 120.0)
+	out.right = clampf((off.x + 1280.0 * sc - float(safe.end.x)) / sc, 0.0, 120.0)
+	out.bottom = clampf((off.y + 720.0 * sc - float(safe.end.y)) / sc, 0.0, 120.0)
+	return out
+
+
+## Contenedor de margen a pantalla completa que respeta la zona segura de Android.
+static func make_screen_margin(base: int = 18) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var ins := safe_insets()
+	m.add_theme_constant_override("margin_left", base + int(ins.left))
+	m.add_theme_constant_override("margin_right", base + int(ins.right))
+	m.add_theme_constant_override("margin_top", base + int(ins.top))
+	m.add_theme_constant_override("margin_bottom", base + int(ins.bottom))
+	return m
+
 
 ## Abre el selector de archivos .CHA (nativo si existe, si no uno propio) y llama a cb(ruta).
 static func pick_file(parent: Node, cb: Callable) -> void:
@@ -153,7 +182,7 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		var fd := FileDialog.new()
 		fd.access = FileDialog.ACCESS_FILESYSTEM
 		fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP"])
+		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP", "* ; Todos los archivos"])
 		fd.use_native_dialog = false
 		fd.title = "Elegir personaje .CHA"
 		fd.size = Vector2i(900, 560)

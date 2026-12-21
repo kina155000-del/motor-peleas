@@ -34,19 +34,22 @@ func _ready() -> void:
 		_random_skin(2)
 
 	add_child(UI.make_bg(Color("#0b0e17")))
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 12)
+	var margin := UI.make_screen_margin(12)
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
 	margin.add_child(outer)
 
+	# Los paneles van en un área desplazable: si no caben en pantallas bajas, "Volver" sigue visible.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 18)
-	outer.add_child(row)
+	scroll.add_child(row)
 	row.add_child(_build_panel(1))
 	row.add_child(_build_panel(2))
 

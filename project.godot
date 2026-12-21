@@ -10,6 +10,7 @@ config/description="Motor de peleas 2D modular con personajes en paquetes .CHA"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [autoload]
 

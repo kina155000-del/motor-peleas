@@ -12,10 +12,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(UI.make_bg(Color("#0b0e17")))
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+	var margin := UI.make_screen_margin(18)
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 10)

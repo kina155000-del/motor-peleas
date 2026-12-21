@@ -16,33 +16,57 @@ func _ready() -> void:
 	Controls.rebuild()
 	add_child(UI.make_bg(Color("#0b0e17")))
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+	var margin := UI.make_screen_margin(18)
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
 	margin.add_child(outer)
 
-	outer.add_child(UI.make_label("CONTROLES", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	# Barra superior fija: "Volver" siempre queda visible y al alcance del dedo.
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	outer.add_child(top)
+	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(220, 60))
+	top.add_child(back)
+	var title := UI.make_label("CONTROLES", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	var balance := Control.new()
+	balance.custom_minimum_size = Vector2(220, 0)
+	top.add_child(balance)
+
 	pad_lbl = UI.make_label(Controls.pads_summary(), 18, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
 	outer.add_child(pad_lbl)
 
+	# El contenido va en un área desplazable: antes desbordaba la pantalla y el botón quedaba fuera.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	outer.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
+	scroll.add_child(body)
+
 	var row := HBoxContainer.new()
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 18)
-	outer.add_child(row)
+	body.add_child(row)
 	row.add_child(_build_player(1))
 	row.add_child(_build_player(2))
 
-	outer.add_child(_build_touch_row())
+	body.add_child(_build_touch_row())
 
-	info_lbl = UI.make_label("Pulsa un botón de la tabla y luego la tecla o botón del mando que quieras. Esc cancela. Al pulsar en el juego, la fila se ilumina para probar.", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
+	info_lbl = UI.make_label("", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	outer.add_child(info_lbl)
-	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(260, 60))
-	outer.add_child(back)
+	info_lbl.custom_minimum_size = Vector2(900, 0)
+	info_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	body.add_child(info_lbl)
+
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(bottom)
+	bottom.add_child(UI.back_button(func(): _back(), "◄ Volver", Vector2(260, 60)))
 	back.grab_focus()
 	_refresh()
 
@@ -108,7 +132,7 @@ func _slider(lo: float, hi: float, val: float, cb: Callable) -> HSlider:
 	s.max_value = hi
 	s.step = 0.05
 	s.value = val
-	s.custom_minimum_size = Vector2(260, 40)
+	s.custom_minimum_size = Vector2(260, 52)
 	s.value_changed.connect(cb)
 	return s
 
@@ -137,6 +161,17 @@ func _apply() -> void:
 	Controls.rebuild()
 	Controls.save_cfg()
 	_refresh()
+
+
+func _hint() -> String:
+	if Controls.touch_enabled():
+		return "Toca un botón de la tabla y luego pulsa la tecla o el botón del mando. «Volver» cancela la asignación."
+	return "Pulsa un botón de la tabla y luego la tecla o botón que quieras. Esc cancela. Pulsa en el juego: la fila se ilumina para probar."
+
+
+## Botón atrás de Android (lo llama main.gd).
+func go_back() -> void:
+	_back()
 
 
 func _back() -> void:
@@ -205,7 +240,7 @@ func _refresh() -> void:
 		info_lbl.text = "⚠ Conflicto: " + "; ".join(conflicts)
 		info_lbl.add_theme_color_override("font_color", Color("#ff9a5a"))
 	else:
-		info_lbl.text = "Pulsa un botón de la tabla y luego la tecla o botón que quieras. Esc cancela. Pulsa en el juego: la fila se ilumina para probar."
+		info_lbl.text = _hint()
 		info_lbl.add_theme_color_override("font_color", Color("#aab3d6"))
 
 

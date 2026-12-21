@@ -793,6 +793,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			debug = not debug
 
 
+func go_back() -> void:
+	# Botón atrás de Android: en combate abre/cierra la pausa; al terminar el combate vuelve al menú.
+	if phase == "match_end":
+		_to_menu()
+	else:
+		_toggle_pause()
+
+
 func _toggle_pause() -> void:
 	if phase == "match_end":
 		return

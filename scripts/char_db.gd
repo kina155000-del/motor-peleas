@@ -240,9 +240,8 @@ func get_character(id: String):
 # ================================================================ importación
 
 func import_cha(path: String, confirmed: bool = true) -> Dictionary:
-	var ext := path.get_extension().to_lower()
-	if not path.begins_with("content://") and ext != "cha" and ext != "zip":
-		return _err("El archivo debe tener extensión .cha")
+	# La extensión no se exige: en Android el selector puede devolver rutas content:// o nombres
+	# renombrados (.cha.zip, .cha.txt, sin extensión). Se valida por contenido (firma ZIP) más abajo.
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return _err("No se pudo abrir el archivo (permiso o ruta). Código %d" % FileAccess.get_open_error())
@@ -251,6 +250,8 @@ func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 		return _err("Tamaño inválido (máximo %d MB)" % (MAX_CHA_BYTES / 1048576))
 	var bytes := f.get_buffer(length)
 	f.close()
+	if bytes.size() < 4 or bytes[0] != 0x50 or bytes[1] != 0x4B:
+		return _err("El archivo no es un paquete .CHA válido (debe ser un ZIP, aunque tenga otra extensión)")
 
 	var tmp := USER_DIR.path_join("_importando.cha")
 	var w := FileAccess.open(tmp, FileAccess.WRITE)

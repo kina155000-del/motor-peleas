@@ -29,11 +29,10 @@ func show_screen(screen: String) -> void:
 
 
 func _notification(what: int) -> void:
-	# Botón "atrás" de Android y cierre de ventana
+	# Botón "atrás" de Android y cierre de ventana. Con quit_on_go_back=false el motor ya no
+	# cierra la app por su cuenta: cada pantalla decide qué hace "atrás" (go_back).
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if current_name == "menu":
-			get_tree().quit()
-		elif current != null and current.has_method("go_back"):
+		if current != null and current.has_method("go_back"):
 			current.go_back()
 		else:
 			get_tree().paused = false
