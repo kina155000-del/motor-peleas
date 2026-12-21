@@ -99,6 +99,8 @@ static func make_button(text: String, cb: Callable, min_size: Vector2 = Vector2(
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(cb)
 	return b
 
