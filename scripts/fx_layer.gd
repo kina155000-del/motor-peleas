@@ -83,6 +83,10 @@ func _draw() -> void:
 					var yy: float = event.pos.y - radius * 0.5 + float(strip) * radius * 0.25
 					var shift := sin(float(strip * 19 + event.life * 7)) * radius * 0.35
 					draw_rect(Rect2(event.pos.x - radius * 0.65 + shift, yy, radius * 1.3, 3.0 + ratio * 3.0), Color(color, ratio * 0.75))
+	for particle in fight.particles:
+		var ratio := float(particle.life) / float(particle.max)
+		var color: Color = particle.color
+		draw_circle(particle.pos, particle.size * (0.35 + ratio * 0.65), Color(color, ratio))
 	for s in fight.sparks:
 		var t := float(s.t) / float(s.dur)
 		var rad: float = s.rad * (1.0 - t) * 60.0 + 8.0
