@@ -34,7 +34,8 @@ Estado: **en curso — partículas, auras y ondas de choque visuales integradas;
 - [x] Auras persistentes ligadas al luchador, con límite de 4 por luchador/8 globales, radio, intensidad, pulso y duración acotados; accesibles desde `.CHA`.
 - [x] Ondas de choque visuales declarativas, expansión determinista, duración y límite global de 32 efectos.
 - [ ] Colisiones opcionales de ondas de choque con aplicación segura de impactos y pruebas de guardia/invulnerabilidad.
-- [ ] Esqueleto 2D por huesos y articulaciones, jerarquías acotadas y poses interpoladas.
+- [x] Primera versión de esqueleto 2D declarativo: jerarquía de hasta 24 huesos, articulaciones, poses por estado e interpolación de 8 ticks; modo visual `rig` opcional y compatible con el modo anterior por defecto.
+- [ ] Ampliar el rig con ciclos de varios fotogramas, deformación de malla/sprites por hueso y herramienta visual de edición.
 - [ ] Transiciones entre animaciones, curvas de interpolación y cancelación segura de estados.
 - [ ] Pruebas de límites, determinismo y rendimiento de cada sistema visual.
 
