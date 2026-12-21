@@ -1,0 +1,38 @@
+{
+  "id": "metamorfosis_tempestad",
+  "name": "Metamorfosis: Tempestad",
+  "kind": "melee",
+  "color": "#f7c85a",
+  "cost": 100,
+  "startup": 10,
+  "active": 5,
+  "recovery": 24,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "fire",
+      "amount": 95
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "burn",
+      "duration": 120,
+      "strength": 7
+    }
+  ],
+  "hitbox": {
+    "x": 0,
+    "y": -150,
+    "w": 210,
+    "h": 170
+  },
+  "phase": "tempestad"
+}
