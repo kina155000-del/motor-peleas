@@ -33,6 +33,7 @@ jobs:
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
       - name: Importar recursos
+        shell: bash
         run: |
           set -o pipefail
           godot --headless --path . --import 2>&1 | tee import.log
