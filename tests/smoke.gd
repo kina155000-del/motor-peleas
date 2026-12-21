@@ -301,6 +301,20 @@ func _visual_tests() -> int:
 	var invalid_event_errors: Array = []
 	CharDB._norm_action({"act":"visual_event","event":"execute_code"}, CharDB._perms, invalid_event_errors)
 	var invalid_event_rejected: bool = not invalid_event_errors.is_empty()
+	var rig_errors: Array = []
+	var rig_spec: Dictionary = CharDB._norm_rig({"bones":[{"name":"torso","parent":-1,"length":42,"width":12},{"name":"arm","parent":0,"attach":0.2,"length":28,"angle":-25}],"poses":{"idle":[0,0],"walk":[0,30],"attack":[0,-70]}}, "smoke", rig_errors)
+	var rig_valid: bool = rig_errors.is_empty() and rig_spec.bones.size() == 2 and rig_spec.poses.walk.size() == 2
+	var bad_rig_errors: Array = []
+	var bad_rig: Dictionary = CharDB._norm_rig({"bones":[{"parent":0,"length":3000}]}, "smoke", bad_rig_errors)
+	var bad_rig_rejected: bool = not bad_rig_errors.is_empty() and bad_rig.bones.is_empty()
+	fight.f1.skin["rig"] = rig_spec
+	fight.f1._reset_rig_pose()
+	fight.f1.state = Fighter.S.WALK
+	fight.f1._begin_rig_transition()
+	for i in range(8):
+		fight.f1._tick_rig_transition()
+	var rig_transition_ok: bool = fight.f1._rig_angles.size() == 2 and is_equal_approx(fight.f1._rig_angles[1], deg_to_rad(30.0))
+	fails += _ok("esqueleto 2D: validación, límites y transición interpolada de poses", rig_valid and bad_rig_rejected and rig_transition_ok)
 	var shockwave_action_errors: Array = []
 	var shockwave_action: Dictionary = CharDB._norm_action({"act":"shockwave","radius":180,"duration":30,"thickness":10,"color":"#9fe8ff"}, ["visual"], shockwave_action_errors)
 	var shockwave_action_ok: bool = shockwave_action_errors.is_empty() and shockwave_action.radius == 180.0 and shockwave_action.duration == 30
