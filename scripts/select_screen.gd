@@ -41,10 +41,16 @@ func _ready() -> void:
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(16)
 	add_child(margin)
+	var page_scroll := ScrollContainer.new()
+	page_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(page_scroll)
 	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_theme_constant_override("separation", 8)
 	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
-	margin.add_child(outer)
+	page_scroll.add_child(outer)
 
 	var header := HBoxContainer.new()
 	header.custom_minimum_size.y = 48
@@ -117,7 +123,7 @@ func _ready() -> void:
 	scroll.add_child(roster_grid)
 	_build_roster()
 
-	var players := HBoxContainer.new()
+	var players: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 760.0 else HBoxContainer.new()
 	players.custom_minimum_size.y = 0
 	players.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	players.add_theme_constant_override("separation", 8)
