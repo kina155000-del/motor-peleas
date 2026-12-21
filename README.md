@@ -279,3 +279,23 @@ estados, entidades, estadísticas de scripts y registro de eventos.
   habilidad. Admite `count` (1–3, ≤ `max_alive`) y `spread`. Ejemplo: `characters/cronos/`.
 - **Tiempo detenido** (`"timestop": 1–180` fotogramas en cualquier ataque, o acción de script `timestop`; permiso `time`): el rival, sus proyectiles
   y entidades quedan congelados y el reloj de la ronda se pausa; solo actúa el que lo lanzó. Tras terminar hay 4 s de enfriamiento global (no se encadena).
+
+
+### Eventos ambientales y curación avanzada (API de scripts)
+
+Los paquetes pueden declarar el permiso `environment` para usar `set_background`, `shake_zone` y `break_structure`. El permiso `spawn` habilita `spawn_structure`; el permiso `heal` habilita `heal_percent`, `heal_area` y `heal_all`.
+
+Ejemplos de acciones en `do`:
+```json
+[
+  {"act":"heal_percent","target":"self","amount":0.5},
+  {"act":"heal_area","amount":0.5,"radius":260},
+  {"act":"heal_all","amount":1.0},
+  {"act":"set_background","theme":"storm"},
+  {"act":"shake_zone","radius":300,"strength":12,"frames":45},
+  {"act":"break_structure","radius":260},
+  {"act":"spawn_structure","w":120,"h":150,"hp":350,"duration":600}
+]
+```
+
+Los porcentajes de curación se calculan sobre la vida máxima. Los escenarios admitidos son `night`, `sunset`, `storm`, `void` y `forest`. Las acciones están limitadas por el validador y el presupuesto de scripts; no ejecutan código externo.
