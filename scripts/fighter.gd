@@ -292,7 +292,7 @@ func _tick_free(inp: Dictionary) -> void:
 		dash_t = 10
 		dash_cd = 42
 		vel.x = float(dash_dir) * data.speed * 2.8
-		state = S.WALK
+		state = S.WALK if on_ground else S.AIR
 		_snd("dash")
 		return
 	if on_ground and inp.get("shield", false) and guard_meter > 5.0:
