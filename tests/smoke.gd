@@ -125,9 +125,9 @@ func _ready() -> void:
 		add_child(mf)
 		var base_attack_id: String = mf.f1.data.slots.ataque_1.id
 		meta_ok = mf.f1.set_phase("ignicion") and mf.f1.data.slots.ataque_1.id == "garra_solar"
-		meta_ok = meta_ok and mf.f1.skin.color == Color("#ff7048")
-		meta_ok = meta_ok and mf.f1.set_phase("tempestad") and mf.f1.data.slots.ataque_1.id == "lanza_ciclon"
-		meta_ok = meta_ok and mf.f1.set_phase("abismo") and mf.f1.data.slots.ataque_1.id == "desgarro_vacio"
+		meta_ok = meta_ok and mf.f1.skin.id == "ignicion" and mf.f1.skin.color == Color("#ff7048")
+		meta_ok = meta_ok and mf.f1.set_phase("tempestad") and mf.f1.skin.id == "tempestad" and mf.f1.data.slots.ataque_1.id == "lanza_ciclon"
+		meta_ok = meta_ok and mf.f1.set_phase("abismo") and mf.f1.skin.id == "abismo" and mf.f1.data.slots.ataque_1.id == "desgarro_vacio"
 		meta_ok = meta_ok and mf.f1.set_phase("base") and mf.f1.data.slots.ataque_1.id == base_attack_id
 		mf.queue_free()
 		await get_tree().process_frame
