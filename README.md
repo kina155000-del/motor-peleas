@@ -202,10 +202,10 @@ hasta 4 variantes (se elige una al azar). Eventos: `jump`, `hurt` (al recibir da
 `music` (máx. 256 MB) suena en bucle durante el combate: la del jugador 1 o, si no tiene, la del 2. Los volúmenes están en
 `Game.sfx_volume` / `Game.music_volume`. El motor reserva 10 voces y limita la repetición de un mismo evento.
 
-**Seguridad.** Se aplican las reglas de rutas del `.CHA` y, además: tamaño **descomprimido** real de cada entrada (≤ 256 MB) y total
-(≤ 2048 MB) leído del directorio central del ZIP (anti zip-bomb), formatos permitidos, límites de dimensiones y cuadros, y un
-presupuesto de 1 GB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate
-permanecen en memoria).
+**Seguridad.** Se aplican rutas de hasta 1024 caracteres, un directorio central ZIP de hasta 64 MB y, además: tamaño **descomprimido**
+real de cada entrada (≤ 256 MB) y total (≤ 2048 MB), verificado antes de cargar recursos (anti zip-bomb). La importación copia el
+paquete en bloques de 1 MiB para no duplicarlo completo en RAM. También se validan formatos, dimensiones y cuadros, con un
+presupuesto de 1 GB de texturas por skin. Los recursos se decodifican bajo demanda (solo los dos personajes en combate permanecen en memoria).
 
 ### Habilidades que crean entidades (`"kind": "spawn"`)
 

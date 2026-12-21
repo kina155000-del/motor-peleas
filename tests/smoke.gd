@@ -780,6 +780,9 @@ func _asset_tests() -> int:
 		var audio := CharDB.get_sounds(cid)
 		fails += _ok("%s: sonidos decodificados" % cid, audio.has("jump") and audio.jump.size() > 0 and audio.jump[0] is AudioStream)
 
+	# Las rutas de recursos deben tener longitud acotada incluso antes de abrir el ZIP.
+	fails += _ok("rutas .CHA: rechaza rutas vacías o mayores de 1024 caracteres", not CharDB._safe_path("x".repeat(1025)) and not CharDB._safe_path(""))
+
 	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
 	var sk := CharDB.get_skin_res("arcano", "default")
 	fails += _ok("arcano: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))

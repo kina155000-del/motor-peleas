@@ -7,6 +7,7 @@ extends Node
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]
 var MAX_CHA_BYTES := 512 * 1024 * 1024
 var MAX_ENTRIES := 20000
+const MAX_CENTRAL_DIRECTORY_BYTES := 64 * 1024 * 1024
 var MAX_JSON_BYTES := 16 * 1024 * 1024
 var MAX_IMAGE_BYTES := 64 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon", "clone"]
@@ -421,7 +422,7 @@ func _zip_sizes(path: String):
 	var count := tail.decode_u16(eocd + 10)
 	var cd_size := tail.decode_u32(eocd + 12)
 	var cd_off := tail.decode_u32(eocd + 16)
-	if count == 0xFFFF or cd_off == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+	if count == 0xFFFF or cd_off == 0xFFFFFFFF or cd_size == 0xFFFFFFFF or cd_size > MAX_CENTRAL_DIRECTORY_BYTES:
 		return null
 	if cd_off + cd_size > flen:
 		return null
@@ -444,7 +445,7 @@ func _zip_sizes(path: String):
 
 
 func _safe_path(n: String) -> bool:
-	if n.begins_with("/") or n.contains("\\") or n.contains(":"):
+	if n.is_empty() or n.length() > 1024 or n.begins_with("/") or n.contains("\\") or n.contains(":"):
 		return false
 	for part in n.split("/"):
 		if part == "..":

@@ -14,6 +14,7 @@ Estado: **en curso — endurecimiento del código y pruebas automatizadas amplia
 - [x] Limpiar proyectiles, entidades, estados visuales transitorios y cinemáticas al iniciar cada ronda, conservando la energía de ulti.
 - [x] Copiar paquetes `.CHA` en bloques de 1 MiB para evitar duplicar en memoria archivos de hasta 512 MB.
 - [x] Rechazar rutas duplicadas y verificar tamaños de todas las entradas del ZIP antes de validar el contenido.
+- [x] Acotar rutas de paquetes a 1024 caracteres y directorios centrales ZIP a 64 MiB para limitar memoria durante la validación.
 - [x] Limitar el intérprete de mods a 128 acciones por tick y por personaje.
 - [x] Añadir regresiones para impactos simultáneos, guard break, KO durante hitstop, límites de proyectiles/entidades y reinicio de ronda.
 - [ ] Medir CPU y memoria en Android de gama baja bajo carga sostenida antes de modificar los límites de texturas y recursos.
