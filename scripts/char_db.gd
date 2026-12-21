@@ -110,41 +110,26 @@ class DirPack:
 class ZipPack:
 	var z: ZIPReader
 	var files: PackedStringArray
-	var sizes: Dictionary = {}     # nombre -> tamaño descomprimido (del directorio central)
-	var root_prefix := ""
+	var sizes: Dictionary = {}     # rutas relativas -> tamaño descomprimido
+	var prefix := ""
 
-	func _init(reader: ZIPReader, names: PackedStringArray, unpacked_sizes: Dictionary = {}) -> void:
+	func _init(reader: ZIPReader, names: PackedStringArray, unpacked_sizes: Dictionary = {}, root_prefix: String = "") -> void:
 		z = reader
-		files = names
-		sizes = unpacked_sizes
-		# Algunos compresores crean el .CHA con una carpeta contenedora.
-		# Si todos los archivos están dentro de la misma carpeta, se trata como raíz.
-		var first := ""
-		var common := true
-		for entry in files:
-			if entry.ends_with("/") or entry == ".DS_Store" or entry.begins_with("__MACOSX/"):
-				continue
-			var slash := entry.find("/")
-			if slash <= 0:
-				common = false
-				break
-			var folder := entry.substr(0, slash)
-			if first == "":
-				first = folder
-			elif first != folder:
-				common = false
-				break
-		if common and first != "":
-			root_prefix = first + "/"
-
-	func _resolve(p: String) -> String:
-		if files.has(p):
-			return p
-		var nested := root_prefix + p
-		return nested if root_prefix != "" and files.has(nested) else p
+		prefix = root_prefix
+		files = PackedStringArray()
+		for name in names:
+			if prefix == "" or name.begins_with(prefix):
+				var rel := name.substr(prefix.length()) if prefix != "" else name
+				if rel != "" and not rel.ends_with("/"):
+					files.append(rel)
+		for name in unpacked_sizes.keys():
+			if prefix == "" or str(name).begins_with(prefix):
+				var rel := str(name).substr(prefix.length()) if prefix != "" else str(name)
+				if rel != "":
+					sizes[rel] = unpacked_sizes[name]
 
 	func size_of(p: String) -> int:
-		return int(sizes.get(_resolve(p), 0))
+		return int(sizes.get(p, 0))
 
 	func close() -> void:
 		if z != null:
@@ -187,13 +172,12 @@ class ZipPack:
 		return null
 
 	func has(p: String) -> bool:
-		return files.has(_resolve(p))
+		return files.has(p)
 
 	func read(p: String) -> PackedByteArray:
-		var actual := _resolve(p)
-		if not files.has(actual):
+		if not files.has(p):
 			return PackedByteArray()
-		return z.read_file(actual)
+		return z.read_file(prefix + p)
 
 	func texture(p: String) -> Texture2D:
 		var bytes := read(p)
@@ -299,9 +283,21 @@ func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 		DirAccess.remove_absolute(tmp)
 		return _err("Ya existe un personaje integrado con el id '%s'" % id)
 	var final_path := USER_DIR.path_join(id + ".cha")
-	if FileAccess.file_exists(final_path):
-		DirAccess.remove_absolute(final_path)
-	DirAccess.rename_absolute(tmp, final_path)
+	var backup_path := final_path + ".bak"
+	var had_previous := FileAccess.file_exists(final_path)
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(backup_path)
+	if had_previous and DirAccess.rename_absolute(final_path, backup_path) != OK:
+		DirAccess.remove_absolute(tmp)
+		return _err("No se pudo respaldar la importación anterior; no se modificó el personaje instalado")
+	if DirAccess.rename_absolute(tmp, final_path) != OK:
+		if had_previous and FileAccess.file_exists(backup_path):
+			DirAccess.rename_absolute(backup_path, final_path)
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(tmp)
+		return _err("No se pudo instalar el paquete; se restauró la versión anterior")
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(backup_path)
 	reload()
 	return {"ok": true, "character": characters.get(id, r.character), "warnings": r.warnings, "error": ""}
 
@@ -343,9 +339,31 @@ func load_cha_file(path: String, source: String) -> Dictionary:
 	if total > MAX_UNPACKED_BYTES:
 		z.close()
 		return _err("El paquete ocupa demasiado descomprimido (máximo %d MB)" % (MAX_UNPACKED_BYTES / 1048576))
-	var r := _build(ZipPack.new(z, names, sizes), source, {"kind": "zip", "path": path})
+	var root_prefix := _detect_pack_prefix(names)
+	if root_prefix == "!INVALID_ROOT!":
+		z.close()
+		return _err("El paquete debe contener manifest.json en la raíz o dentro de una única carpeta principal")
+	var r := _build(ZipPack.new(z, names, sizes, root_prefix), source, {"kind": "zip", "path": path, "prefix": root_prefix})
 	z.close()
 	return r
+
+
+## Detecta paquetes ZIP exportados dentro de una carpeta contenedora.
+## Devuelve "" para raíz, el prefijo terminado en / para una carpeta, o "!INVALID_ROOT!" si falta manifest.json.
+func _detect_pack_prefix(names: PackedStringArray) -> String:
+	if names.has("manifest.json"):
+		return ""
+	var candidates: Array[String] = []
+	for name in names:
+		if name.ends_with("/manifest.json"):
+			var candidate := name.substr(0, name.length() - "manifest.json".length())
+			if not candidates.has(candidate):
+				candidates.append(candidate)
+	# Se admite una carpeta contenedora aunque el ZIP incluya README, licencia o metadatos
+	# junto a ella. Dos manifiestos en carpetas distintas son ambiguos y se rechazan.
+	if candidates.size() == 1:
+		return candidates[0]
+	return "!INVALID_ROOT!"
 
 
 ## Lee el directorio central del ZIP y devuelve {nombre: tamaño descomprimido}, o null si no es válido.
@@ -835,18 +853,20 @@ func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, w
 	var out := {}
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
+	var aliases := {"shield": "guard", "defend": "guard", "defense": "guard", "idle": "idle", "walk": "walk", "airborne": "air", "jump": "air", "hurt": "hit", "death": "ko", "attack_1": "ataque_1", "attack_2": "ataque_2", "attack_3": "ataque_3", "ultimate": "ulti"}
 	for k in raw.keys():
-		var key := str(k)
-		# Alias habituales en paquetes externos para la animación de escudo.
-		if keys.has("guard") and key in ["escudo", "shield"]:
-			key = "guard"
-		if not keys.has(key):
+		var source_key := str(k).to_lower()
+		var canonical := str(aliases.get(source_key, source_key))
+		if not keys.has(canonical):
 			warnings.append("%s: clave desconocida '%s'" % [label, str(k)])
 			continue
-		var loop := loop_for_all or LOOP_STATES.has(key)
+		if out.has(canonical):
+			warnings.append("%s: alias duplicado para '%s'; se conserva el primero" % [label, canonical])
+			continue
+		var loop := loop_for_all or LOOP_STATES.has(canonical)
 		var a = _norm_anim(pack, raw[k], "%s.%s" % [label, str(k)], loop, warnings)
 		if a != null:
-			out[key] = a
+			out[canonical] = a
 	return out
 
 
@@ -972,7 +992,22 @@ func _open_pack(ch: Dictionary):
 	var z := ZIPReader.new()
 	if z.open(ref.path) != OK:
 		return null
-	return ZipPack.new(z, z.get_files())
+	var names := z.get_files()
+	var sizes = _zip_sizes(ref.path)
+	if sizes == null or names.size() > MAX_ENTRIES:
+		z.close()
+		return null
+	var total := 0
+	for entry in sizes.keys():
+		var entry_size := int(sizes[entry])
+		if entry_size > MAX_ENTRY_BYTES:
+			z.close()
+			return null
+		total += entry_size
+		if total > MAX_UNPACKED_BYTES:
+			z.close()
+			return null
+	return ZipPack.new(z, names, sizes, str(ref.get("prefix", "")))
 
 
 func skin_spec(ch: Dictionary, skin_id: String) -> Dictionary:
@@ -1017,6 +1052,10 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 		if tex == null:
 			warnings.append("%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
 			return null
+	if tex.get_width() > MAX_SHEET_W or tex.get_height() > MAX_SHEET_H:
+		warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+		return null
+	if not loaded.has(a.file):
 		var cost: int = tex.get_width() * tex.get_height() * 4
 		if budget[0] < cost:
 			warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
@@ -1024,15 +1063,12 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 		budget[0] -= cost
 		loaded[a.file] = tex
 	var frame_count := int(a.frames)
-	if tex.get_width() > MAX_SHEET_W or tex.get_height() > MAX_SHEET_H:
-		warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
-		return null
 	if frame_count < 1 or tex.get_width() % frame_count != 0:
-		warnings.append("%s: el ancho de %s no se divide exactamente entre sus %d cuadros" % [label, a.file, frame_count])
+		warnings.append("%s: el ancho de %s (%d px) no se divide exactamente entre %d cuadros" % [label, a.file, tex.get_width(), frame_count])
 		return null
 	var fw: int = tex.get_width() / frame_count
-	if fw < 4:
-		warnings.append("%s: %s tiene demasiados cuadros para su ancho" % [label, a.file])
+	if fw < 4 or tex.get_height() < 4:
+		warnings.append("%s: %s tiene cuadros demasiado pequeños" % [label, a.file])
 		return null
 	return {"tex": tex, "frames": int(a.frames), "fps": float(a.fps), "loop": bool(a.loop), "fw": fw, "fh": tex.get_height()}
 
@@ -1062,6 +1098,8 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 				if a != null:
 					res[group][k] = a
 		pack.close()
+	else:
+		res.warnings.append("No se pudo abrir el paquete de recursos; se usarán las formas de respaldo")
 	for w in res.warnings:
 		push_warning("Skin %s: %s" % [key, w])
 	res["has_sprites"] = not (res.anims.is_empty() and res.attacks.is_empty())

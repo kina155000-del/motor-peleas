@@ -51,6 +51,10 @@ func _ready() -> void:
 	Controls.two_players = not cpu
 	Controls.rebuild()
 	var ids := CharDB.ids()
+	if ids.is_empty():
+		push_error("No hay personajes válidos cargados; no se puede iniciar el combate")
+		phase = "error"
+		return
 	var c1 = CharDB.get_character(Game.p1_id)
 	var c2 = CharDB.get_character(Game.p2_id)
 	if c1 == null:
@@ -443,6 +447,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		"hit": false,
 		"ents": {},
 		"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
+		"anim_t": 0,
 		"max_life": p.lifetime,
 	})
 
@@ -457,6 +462,7 @@ func _tick_projectiles() -> void:
 			continue
 		p.pos = p.pos + p.vel
 		p.life -= 1
+		p.anim_t = int(p.get("anim_t", 0)) + 1
 		var alive: bool = p.life > 0 and p.pos.x > -150.0 and p.pos.x < 1430.0
 		var def: Fighter = p.owner.opp
 		if alive and phase == "fight":
@@ -683,6 +689,7 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 		"hit": false,
 		"ents": {},
 		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null),
+		"anim_t": 0,
 		"max_life": p.lifetime,
 	})
 	e.cd = e.spec.interval

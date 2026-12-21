@@ -488,6 +488,31 @@ func _asset_tests() -> int:
 	var skin_ids: Array = CharDB.get_character("sombra").skins.map(func(s): return s.id)
 	fails += _ok("sombra.cha: skins declaradas", skin_ids == ["default", "carmesi"])
 
+	# 2b) Compatibilidad con ZIP dentro de carpeta y alias habituales de nombres.
+	var r := _import_variant("t_nested", func(f):
+		var moved := {}
+		for path in f.keys():
+			moved["paquete_personaje/" + str(path)] = f[path]
+		f.clear()
+		f.merge(moved)	
+	)
+	var nested_skin := CharDB.get_skin_res("t_nested", "default") if r.ok else {}
+	fails += _ok(".CHA con carpeta raíz: carga skins y ataques desde rutas internas", r.ok and nested_skin.has_sprites and nested_skin.attacks.has("ataque_1"))
+	r = _import_variant("t_alias", func(f):
+		_edit_cj(f, func(cj):
+			var sprites = cj.skins[0].sprites
+			sprites["shield"] = sprites["guard"]
+			sprites.erase("guard")
+			var attacks = cj.skins[0].attacks
+			attacks["attack_1"] = attacks["ataque_1"]
+			attacks.erase("ataque_1")
+		)
+	)
+	var alias_skin := CharDB.get_skin_res("t_alias", "default") if r.ok else {}
+	fails += _ok("alias shield/attack_1: se conectan a guard/ataque_1", r.ok and alias_skin.anims.has("guard") and alias_skin.attacks.has("ataque_1"))
+	CharDB.remove_user("t_nested")
+	CharDB.remove_user("t_alias")
+
 	# 3) Mods hostiles o defectuosos: avisos, nunca cierres; el personaje sigue siendo jugable
 	#    (se usan límites pequeños para probar el mecanismo; los reales son enormes)
 	var old_lim := [CharDB.MAX_AUDIO_BYTES, CharDB.MAX_SHEET_W, CharDB.MAX_ENTRY_BYTES, CharDB.MAX_SKINS]
@@ -495,7 +520,7 @@ func _asset_tests() -> int:
 	CharDB.MAX_SHEET_W = 4096
 	CharDB.MAX_ENTRY_BYTES = 16 * 1024 * 1024
 	CharDB.MAX_SKINS = 8
-	var r := _import_variant("t_traversal", func(f): _edit_cj(f, func(cj): cj.sounds["hit"] = "../../etc/passwd.ogg"))
+	r = _import_variant("t_traversal", func(f): _edit_cj(f, func(cj): cj.sounds["hit"] = "../../etc/passwd.ogg"))
 	fails += _ok("ruta peligrosa en un sonido: aviso y se ignora", r.ok and _has_warning(r, "ruta no permitida") and not r.character.sounds.has("hit"))
 	r = _import_variant("t_big", func(f):
 		f["audio/big.ogg"] = PackedByteArray(); f["audio/big.ogg"].resize(3 * 1024 * 1024)
@@ -582,6 +607,33 @@ func _asset_tests() -> int:
 	fails += _ok("la skin NO altera la simulación: mismos resultados %s == %s" % [str(results[0]), str(results[1])], results[0] == results[1])
 	Game.p1_skin = ""
 	Game.p2_skin = ""
+
+	# 4b) Enlace explícito de animaciones de guardia, ulti, proyectil y entidad.
+	var anim_fight = _new_fight()
+	anim_fight.f1.state = Fighter.S.GUARD
+	anim_fight.f1.sync_node()
+	var guard_anim = anim_fight.f1._current_anim()
+	fails += _ok("guardia: usa la hoja guard al activar escudo", guard_anim != null and guard_anim == anim_fight.f1.skin.anims.get("guard"))
+	anim_fight.f1.start_attack("ulti")
+	var ulti_anim = anim_fight.f1._current_anim()
+	fails += _ok("ulti: usa la hoja de animación de la ranura definitiva", ulti_anim != null and ulti_anim == anim_fight.f1.skin.attacks.get("ulti"))
+	anim_fight.spawn_projectile(anim_fight.f1, anim_fight.f1.data.slots.ataque_1)
+	var projectile_anim_ok: bool = anim_fight.projectiles.size() == 1 and anim_fight.projectiles[0].anim != null
+	anim_fight._tick_projectiles()
+	projectile_anim_ok = projectile_anim_ok and int(anim_fight.projectiles[0].anim_t) == 1
+	fails += _ok("proyectil: hoja asignada y reloj de animación avanza", projectile_anim_ok)
+	anim_fight.queue_free()
+	await get_tree().process_frame
+	Game.p1_id = "ingeniero"
+	Game.p2_id = "filo"
+	var entity_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(entity_fight)
+	entity_fight.spawn_entity(entity_fight.f1, entity_fight.f1.data.slots.ataque_1)
+	fails += _ok("entidad: hoja de skin asignada al objeto invocado", entity_fight.entities.size() == 1 and entity_fight.entities[0].anim != null)
+	entity_fight.queue_free()
+	await get_tree().process_frame
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
 
 	# 5) Pantalla de selección: cambiar de skin
 	Game.mode = "versus"

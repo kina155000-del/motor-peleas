@@ -23,7 +23,7 @@ func _draw() -> void:
 		_draw_entity(e)
 	for p in fight.projectiles:
 		if p.anim != null:
-			_draw_anim(p.anim, p.pos, p.dir, p.max_life - p.life, false)
+			_draw_anim(p.anim, p.pos, p.dir, int(p.get("anim_t", p.max_life - p.life)), false)
 			continue
 		var c: Color = p.color
 		var r := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
