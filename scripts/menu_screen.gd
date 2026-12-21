@@ -89,6 +89,7 @@ func _ready() -> void:
 	vb.add_child(b1)
 	vb.add_child(UI.make_button("⚔   2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 50 if compact else 58)))
 	vb.add_child(UI.make_button("🤖   IA VS IA  ·  OBSERVAR", func(): _start("ai_vs_ai"), Vector2(button_w, 50 if compact else 58)))
+	vb.add_child(UI.make_button("🎯   ENTRENAMIENTO  ·  NPC INFINITO", func(): _start("training"), Vector2(button_w, 50 if compact else 58)))
 	var sep := ColorRect.new()
 	sep.custom_minimum_size.y = 1
 	sep.color = Color("#3b4965")
