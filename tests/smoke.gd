@@ -88,9 +88,12 @@ func _ready() -> void:
 			ev.position = pos
 			tc._input(ev)
 		down.call(0, Vector2(880, 625), true)                  # A1
+		down.call(4, Vector2(880, 625), true)                  # segundo dedo en A1
 		down.call(1, Vector2(1180, 500), true)                 # ULTI a la vez
 		var ok := Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
 		down.call(0, Vector2(880, 625), false)
+		ok = ok and Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
+		down.call(4, Vector2(880, 625), false)
 		ok = ok and not Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
 		down.call(1, Vector2(1180, 500), false)
 		down.call(2, Vector2(200, 500), true)                  # joystick flotante
