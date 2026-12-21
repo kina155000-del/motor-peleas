@@ -69,6 +69,56 @@ retrato se usa uno genérico y se muestra un aviso. Para empaquetar: `cd carpeta
 (vida 200–5000, daño ≤ 400 por golpe / 900 la ulti, frames acotados, etc.). Los errores se muestran en pantalla.
 Nada se extrae a disco ni se ejecuta código.
 
+### Animaciones propias por código, assets o modo híbrido
+
+Cada personaje puede elegir su sistema visual desde `character.json` (también se admite como valor predeterminado en `manifest.json`):
+
+- `"visual_mode": "assets"`: usa las hojas de sprites de sus skins; es el modo predeterminado para paquetes antiguos.
+- `"visual_mode": "code"`: dibuja el personaje desde `code_visual`, con frames propios para idle, caminar, salto, cada ataque, recibir daño, guardia y KO.
+- `"visual_mode": "hybrid"`: usa el sprite si existe para el estado actual y completa los estados que falten con `code_visual`.
+
+Ejemplo mínimo:
+
+```json
+{
+  "visual_mode": "hybrid",
+  "code_visual": {
+    "idle": {
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        [
+          {"type": "circle", "x": 0, "y": -105, "r": 13, "color": "#ffd166"},
+          {"type": "rect", "x": -14, "y": -88, "w": 28, "h": 48, "color": "#3867d6"}
+        ],
+        [
+          {"type": "circle", "x": 0, "y": -108, "r": 13, "color": "#ffd166"},
+          {"type": "rect", "x": -14, "y": -91, "w": 28, "h": 48, "color": "#3867d6"}
+        ]
+      ]
+    },
+    "walk": {
+      "fps": 12,
+      "loop": true,
+      "frames": [
+        [{"type": "rect", "x": -16, "y": -45, "w": 32, "h": 43, "color": "#3867d6"}],
+        [{"type": "rect", "x": -16, "y": -48, "w": 32, "h": 43, "color": "#3867d6"}]
+      ]
+    },
+    "ataque_1": {
+      "fps": 12,
+      "loop": false,
+      "frames": [
+        [{"type": "line", "x": 8, "y": -65, "x2": 35, "y2": -58, "w": 8, "color": "#ffd166"}],
+        [{"type": "line", "x": 8, "y": -65, "x2": 65, "y2": -58, "w": 8, "color": "#ffd166"}]
+      ]
+    }
+  }
+}
+```
+
+Estados admitidos: `idle`, `walk`, `air`, `hit`, `guard`, `ko`, `attack` y las ranuras `ataque_1`, `ataque_2`, `ataque_3`, `ulti`. Las coordenadas se miden en píxeles respecto al centro de los pies; Y negativo apunta hacia arriba. Cada frame admite hasta 128 primitivas: `rect`, `circle`, `line` y `polygon`. Se validan tamaños, tipos y rangos; el paquete no ejecuta GDScript arbitrario. Los frames de ataque se sincronizan con startup, active y recovery. Los estados sin definición usan idle o el dibujo procedural de respaldo.
+
 ### Assets por personaje: skins, sprites, sonidos y música
 
 Todo es **opcional**: un personaje sin assets se dibuja con formas y suena en silencio, y si un asset falla
