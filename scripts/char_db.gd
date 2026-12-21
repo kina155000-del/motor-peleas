@@ -10,7 +10,7 @@ var MAX_ENTRIES := 20000
 var MAX_JSON_BYTES := 16 * 1024 * 1024
 var MAX_IMAGE_BYTES := 64 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon", "clone"]
-const MAX_REPEAT_HIT := 1.0e9       # daño máximo por golpe de entidades que golpean repetidamente
+const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
 ## Permisos que un mod puede solicitar (se muestran al usuario al importar).
 const PERMISSIONS := {
 	"spawn": "Crear entidades: torretas, muros, trampas, zonas o invocaciones",
