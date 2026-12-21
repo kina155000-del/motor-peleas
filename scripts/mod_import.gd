@@ -66,7 +66,7 @@ func _show_confirm(ch: Dictionary, perms: Array, warnings: Array) -> void:
 	panel.add_child(mc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
-	vb.custom_minimum_size = Vector2(minf(760.0, get_viewport_rect().size.x - 48.0), 0)
+	vb.custom_minimum_size = Vector2(minf(760.0, host.get_viewport().get_visible_rect().size.x - 48.0), 0)
 	mc.add_child(vb)
 	vb.add_child(UI.make_label("Este mod pide permisos", 36, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
 	vb.add_child(UI.make_label("%s  ·  %s  ·  v%s" % [ch.name, ch.author, ch.version], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
