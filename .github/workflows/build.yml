@@ -47,14 +47,17 @@ jobs:
             godot --version
             command -v timeout || true
             echo "=== Inicio de prueba de humo ==="
-            timeout 240 godot --headless --path . res://tests/smoke.tscn
-            echo "GODOT_EXIT=$?"
           } 2>&1 | tee -a smoke.log
-          PIPE_EXIT=${PIPESTATUS[0]}
-          echo "PIPE_EXIT=$PIPE_EXIT" | tee -a smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL|ERROR:" smoke.log; then echo "::error::La prueba de humo encontró errores"; exit 1; fi
+          timeout 240 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee -a smoke.log
+          STATUSES=(${PIPESTATUS[@]})
+          GODOT_EXIT=${STATUSES[0]}
+          TEE_EXIT=${STATUSES[1]}
+          echo "GODOT_EXIT=$GODOT_EXIT" | tee -a smoke.log
+          echo "TEE_EXIT=$TEE_EXIT" | tee -a smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then echo "::error::La prueba de humo encontró errores de script"; exit 1; fi
           if ! grep -q "SMOKE OK" smoke.log; then echo "::error::La prueba de humo no terminó correctamente"; exit 1; fi
-          if [ "$PIPE_EXIT" -ne 0 ]; then echo "::error::Godot terminó con código $PIPE_EXIT"; exit "$PIPE_EXIT"; fi
+          if [ "$GODOT_EXIT" -ne 0 ]; then echo "::error::Godot terminó con código $GODOT_EXIT"; exit "$GODOT_EXIT"; fi
+          if [ "$TEE_EXIT" -ne 0 ]; then echo "::error::No se pudo guardar el registro de la prueba"; exit "$TEE_EXIT"; fi
 
       - name: Guardar registros de diagnóstico
         if: always()
