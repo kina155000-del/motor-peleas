@@ -487,7 +487,7 @@ func _environment_tests() -> int:
 	var fails := 0
 	var fight = _new_fight()
 	fight.f1.health = fight.f1.max_health * 0.25
-	fight.heal_percent(0.5, fight.f1) if fight.has_method("heal_percent") else fight.heal_area(fight.f1.pos, 80.0, 0.5, fight.f1)
+	fight.heal_area(fight.f1.pos, 80.0, 0.5, fight.f1)
 	var healed := fight.f1.health > fight.f1.max_health * 0.25
 	fight.set_stage_theme("storm")
 	fight.shake_zone(fight.f1.pos, 200.0, 8.0, 30)
