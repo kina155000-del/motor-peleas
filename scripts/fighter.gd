@@ -49,6 +49,8 @@ var jump_buf := 0
 var dash_t := 0
 var dash_cd := 0
 var dash_dir := 1
+var aim_input := Vector2.ZERO
+var attack_aim := Vector2.ZERO
 var guard_break_t := 0
 var status := {}
 var combo_taken := 0
@@ -222,6 +224,9 @@ func record_input(inp: Dictionary) -> void:
 			buffer[ACT_SLOT[k]] = BUFFER_FRAMES
 	if inp.get("jump", false):
 		jump_buf = 6
+	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
+	if next_aim.length() > 0.2:
+		aim_input = next_aim.normalized()
 
 
 # ================================================================ tick
@@ -328,6 +333,7 @@ func _try_attacks() -> bool:
 func start_attack(slot: String) -> void:
 	var a = data.slots[slot]
 	attack = a
+	attack_aim = aim_input
 	slot_in_use = slot
 	atk_frame = 0
 	atk_hits = 0
@@ -377,6 +383,7 @@ func _end_attack() -> void:
 	if attack != null:
 		cooldowns[slot_in_use] = attack.cooldown
 	attack = null
+	attack_aim = Vector2.ZERO
 	state = S.IDLE if grounded() else S.AIR
 
 
@@ -423,6 +430,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 	stun = stun_frames
 	vel = v
 	attack = null
+	attack_aim = Vector2.ZERO
 	guard_frames = 0
 	buffer.clear()
 
