@@ -306,9 +306,10 @@ func _visual_tests() -> int:
 	var shockwave_action_ok: bool = shockwave_action_errors.is_empty() and shockwave_action.radius == 180.0 and shockwave_action.duration == 30
 	var shockwave_created: bool = fight.emit_shockwave(Vector2(500, 400), Color("#9fe8ff"), 180.0, 30, 10.0)
 	var shockwave_bounded: bool = true
-	for i in range(40):
+	for i in range(31):
 		shockwave_bounded = shockwave_bounded and fight.emit_shockwave(Vector2(500, 400), Color.WHITE, 180.0, 30)
-	shockwave_bounded = shockwave_bounded and not fight.emit_shockwave(Vector2.ZERO, Color.WHITE, 180.0, 30) and fight.shockwaves.size() == 32
+	var shockwave_cap_rejected: bool = not fight.emit_shockwave(Vector2.ZERO, Color.WHITE, 180.0, 30) and fight.shockwaves.size() == 32
+	shockwave_bounded = shockwave_bounded and shockwave_cap_rejected
 	fight._tick_shockwaves()
 	var shockwave_tick_ok: bool = fight.shockwaves.size() == 32 and fight.shockwaves[0].life == 29
 	fails += _ok("ondas de choque declarativas: validación, límite global, expansión temporal", shockwave_action_ok and shockwave_created and shockwave_bounded and shockwave_tick_ok)
