@@ -139,6 +139,8 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	dash_t = 0
 	dash_cd = 0
 	dash_dir = face
+	aim_input = Vector2.ZERO
+	attack_aim = Vector2.ZERO
 	guard_break_t = 0
 	sync_node()
 
