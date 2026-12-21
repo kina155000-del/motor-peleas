@@ -386,10 +386,10 @@ func _entity_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
-	# --- Sin topes de balance: valores enormes se aceptan
+	# --- Topes de balance: entidades repetitivas respetan el daño máximo
 	var big := base.duplicate(true)
 	big["id"] = "enorme"
-	big["damage"] = [{"type": "physical", "amount": 999999}]
+	big["damage"] = [{"type": "physical", "amount": 150.0}]
 	big["startup"] = 5000
 	big["active"] = 2000
 	big["knockback"] = {"x": 500, "y": -500}
@@ -399,8 +399,8 @@ func _entity_tests() -> int:
 	var berr: Array = []
 	CharDB._perms = ["spawn", "time"]
 	var ba: Dictionary = CharDB._norm_attack(big, "ataque_1", berr)
-	print("sin topes: errores=", berr, " daño=", ba.damage[0].amount)
-	if berr.size() > 0 or ba.damage[0].amount < 999999.0:
+	print("tope de daño repetitivo: errores=", berr, " daño=", ba.damage[0].amount)
+	if berr.size() > 0 or not is_equal_approx(ba.damage[0].amount, 150.0):
 		fails += 1
 
 	# --- Fases: Titán cambia de habilidades y estadísticas
