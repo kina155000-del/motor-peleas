@@ -163,3 +163,27 @@ tests/smoke.gd          prueba de humo (CI)
 Mover botones táctiles de sitio, entidades que se puedan controlar por órdenes o que dañen al propio equipo (2 contra 1),
 API de scripts con sandbox para mods, tipos de daño registrables por mods, efectos visuales de impacto por personaje,
 pantalla de opciones de volumen, multijugador online.
+
+## Permisos y scripts de mods
+
+El `manifest.json` declara `"permissions"`: `spawn`, `heal`, `damage`, `status`, `movement`. Al importar un `.CHA` que pide
+permisos se muestra una pantalla de confirmación; sin permiso, el paquete se rechaza (p. ej. usar `spawn` o una acción de script).
+
+`character.json` puede listar `"scripts": ["scripts/reglas.json"]` (máx. 4 archivos, 24 reglas). Son **reglas JSON**, no código:
+
+```json
+{ "rules": [ { "on": "hurt", "if": {"hp_lt": 0.3}, "cooldown": 900,
+               "do": [ {"act": "status", "type": "armor", "duration": 300, "strength": 0.4} ] } ] }
+```
+
+- Eventos: `round_start`, `tick` (con `every`), `cast` (con `slot`), `hit`, `hurt`, `block`, `parry`, `ko`.
+- Condiciones: `hp_lt`, `hp_gt`, `energy_gte`, `combo_gte`, `airborne`, `enemy_dist_lt/gt`, `has_status`, `enemy_has_status`, `var_gte`.
+- Acciones: `heal`, `energy` (permiso `heal`), `damage`, `status` (`slow`, `burn`, `poison`, `bleed`, `haste`, `might`, `armor`, `regen`),
+  `knockback`, `teleport` (`movement`), `add_var`.
+- Sandbox: máx. 24 acciones por tick; tras 5 infracciones el script se desactiva y se registra en `user://mod_log.txt`.
+
+## Determinismo y depuración
+
+Toda la aleatoriedad del combate sale de una semilla (`Game.match_seed`; 0 = aleatoria). Mismas entradas + misma semilla ⇒ mismo
+`state_hash()` (verificado en la prueba automática). Con **F3 / Select** se muestran hitboxes y un panel con tick, semilla, hash,
+estados, entidades, estadísticas de scripts y registro de eventos.
