@@ -151,7 +151,7 @@ func _build_player_bar(p: int) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 2)
 	row.add_child(info)
-	var player_name := UI.make_label("JUGADOR %d" % p, 16, Color("#43d9a3") if p == 1 else Color("#ff826b"))
+	var player_name := UI.make_small_button("J%d · SELECCIONAR" % p, _set_active_player.bind(p), Vector2(150, 30), 12)
 	info.add_child(player_name)
 	var name_l := UI.make_label("", 23, Color.WHITE)
 	info.add_child(name_l)
@@ -192,6 +192,11 @@ func _build_player_bar(p: int) -> Control:
 			selected_player = p
 			_refresh_grid())
 	return panel
+
+
+func _set_active_player(p: int) -> void:
+	selected_player = p
+	_refresh_grid()
 
 
 func _select_card(id: String) -> void:
