@@ -57,6 +57,51 @@ func _ready() -> void:
 		fight.queue_free()
 		await get_tree().process_frame
 
+	# Matriz de compatibilidad: cada personaje disponible contra todos los demás.
+	var matchup_count := 0
+	var matchup_ok := true
+	for left_id in ids:
+		for right_id in ids:
+			Game.mode = "versus"
+			Game.p1_id = str(left_id)
+			Game.p2_id = str(right_id)
+			var matchup = load("res://scripts/fight_screen.gd").new()
+			add_child(matchup)
+			matchup.phase = "fight"
+			var ai_left := NpcBrain.new(100 + matchup_count)
+			var ai_right := NpcBrain.new(200 + matchup_count)
+			for tick in range(700):
+				var input_left := ai_left.think(matchup.f1, matchup.f2)
+				var input_right := ai_right.think(matchup.f2, matchup.f1)
+				matchup.f1.record_input(input_left)
+				matchup.f2.record_input(input_right)
+				matchup._fight_tick(input_left, input_right)
+				if matchup.phase != "fight":
+					break
+			matchup_ok = matchup_ok and is_finite(matchup.f1.health) and is_finite(matchup.f2.health)
+			matchup_ok = matchup_ok and matchup.f1.health >= 0.0 and matchup.f2.health >= 0.0
+			matchup_ok = matchup_ok and matchup.f1.health <= matchup.f1.max_health and matchup.f2.health <= matchup.f2.max_health
+			matchup_count += 1
+			matchup.queue_free()
+			await get_tree().process_frame
+	print("matriz IA: ", matchup_count, " enfrentamientos; estados válidos=", matchup_ok)
+	fails += _ok("IA adaptable: todos los cruces del roster completan simulación sin valores inválidos", matchup_ok and matchup_count == ids.size() * ids.size())
+
+	# Verifica el cableado real del modo de observación: dos cerebros independientes.
+	Game.mode = "ai_vs_ai"
+	Game.p1_id = str(ids[0])
+	Game.p2_id = str(ids[ids.size() - 1])
+	var spectator_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(spectator_fight)
+	var ai_mode_ok: bool = spectator_fight.brain1 != null and spectator_fight.brain != null
+	if ai_mode_ok:
+		var left_input: Dictionary = spectator_fight.brain1.think(spectator_fight.f1, spectator_fight.f2)
+		var right_input: Dictionary = spectator_fight.brain.think(spectator_fight.f2, spectator_fight.f1)
+		ai_mode_ok = left_input.has("move") and right_input.has("move")
+	fails += _ok("modo IA vs IA: ambos luchadores reciben cerebros independientes", ai_mode_ok)
+	spectator_fight.queue_free()
+	await get_tree().process_frame
+
 	fails += await _entity_tests()
 	fails += await _visual_tests()
 	fails += await _asset_tests()
