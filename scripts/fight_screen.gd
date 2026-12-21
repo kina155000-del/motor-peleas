@@ -17,6 +17,7 @@ var entities: Array = []      # torretas, muros, trampas, zonas e invocaciones
 var _entity_seq := 0
 var sparks: Array = []
 var particles: Array = []
+var auras: Array = []
 var hitstop := 0
 var round_no := 1
 var wins := [0, 0]
@@ -160,6 +161,7 @@ func _start_round() -> void:
 	entities.clear()
 	sparks.clear()
 	particles.clear()
+	auras.clear()
 	afterimages.clear()
 	portal_fx.clear()
 	visual_events.clear()
@@ -233,6 +235,7 @@ func _physics_process(_delta: float) -> void:
 			ai_lab_stats.text = _ai_lab_stats_text()
 	_tick_sparks()
 	_tick_particles()
+	_tick_auras()
 	_tick_zone_shakes()
 	_tick_visual_events()
 	if msg_t > 0:
@@ -885,6 +888,38 @@ func emit_particles(at: Vector2, color: Color, count: int, life: int = 36, speed
 			"life": safe_life, "max": safe_life, "size": safe_size, "color": color})
 		emitted += 1
 	return emitted
+
+
+## Auras ligadas al luchador: se actualizan con su posición, sin tocar la simulación.
+func add_aura(who: Fighter, color: Color, radius: float = 54.0, intensity: float = 0.55, duration: int = 300, pulse: float = 0.08) -> bool:
+	if who == null or who.state == Fighter.S.KO:
+		return false
+	var owner_count := 0
+	for aura in auras:
+		if aura.owner == who:
+			owner_count += 1
+	if owner_count >= 4:
+		return false
+	if auras.size() >= 8:
+		return false
+	var safe_duration := clampi(duration, 1, 3600)
+	auras.append({"owner": who, "pos": who.pos, "color": color,
+		"radius": clampf(radius, 12.0, 180.0), "intensity": clampf(intensity, 0.05, 0.9),
+		"life": safe_duration, "max": safe_duration, "pulse": clampf(pulse, 0.0, 0.5)})
+	return true
+
+
+func _tick_auras() -> void:
+	var keep: Array = []
+	for aura in auras:
+		var owner: Fighter = aura.owner
+		if owner == null or owner.state == Fighter.S.KO:
+			continue
+		aura.pos = owner.pos - Vector2(0.0, owner.data.h * 0.48)
+		aura.life -= 1
+		if aura.life > 0:
+			keep.append(aura)
+	auras = keep
 
 
 func _tick_particles() -> void:
