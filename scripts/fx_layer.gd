@@ -30,9 +30,9 @@ func _draw() -> void:
 			draw_line(inner, outer, Color("#ffd166", 0.45 * ratio), 2.0)
 	for aura in fight.auras:
 		var ratio := float(aura.life) / float(aura.max)
-		var pulse := 1.0 + sin(float(fight.tick_count) * 0.12) * aura.pulse
-		var alpha := aura.intensity * minf(1.0, ratio * 4.0)
-		var radius := aura.radius * pulse
+		var pulse: float = 1.0 + sin(float(fight.tick_count) * 0.12) * float(aura.pulse)
+		var alpha: float = float(aura.intensity) * minf(1.0, ratio * 4.0)
+		var radius: float = float(aura.radius) * pulse
 		draw_arc(aura.pos, radius, 0.0, TAU, 48, Color(aura.color, alpha), 3.0)
 		draw_arc(aura.pos, radius * 0.78, 0.0, TAU, 40, Color(aura.color, alpha * 0.45), 6.0)
 	for trail in fight.afterimages:
