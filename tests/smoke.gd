@@ -217,11 +217,18 @@ func _entity_tests() -> int:
 	var hp_before: float = fight.entities[0].hp
 	var f1_hp: float = fight.f1.health
 	fight.f2.facing = -1
+	fight.f2.attack_aim = Vector2(1.0, -1.0).normalized()
 	fight.spawn_projectile(fight.f2, _atk(shot))
+	var aimed_velocity: Vector2 = fight.projectiles[0].vel
+	var aimed_ok: bool = aimed_velocity.x > 0.0 and aimed_velocity.y < 0.0 and absf(aimed_velocity.length() - 12.0) < 0.01
+	fight.projectiles.clear()
+	fight.f2.attack_aim = Vector2.ZERO
+	fight.spawn_projectile(fight.f2, _atk(shot))
+	var auto_ok: bool = absf(fight.projectiles[0].vel.y) < 0.01
 	_run(fight, 40, {}, {})
 	var absorbed: bool = fight.entities.size() == 0 or fight.entities[0].hp < hp_before
-	print("muro: rival atravesó=", passed, " proyectil absorbido=", absorbed, " dueño intacto=", fight.f1.health == f1_hp)
-	if passed or not absorbed or fight.f1.health != f1_hp:
+	print("muro: rival atravesó=", passed, " proyectil absorbido=", absorbed, " apuntado diagonal=", aimed_ok, " automático=", auto_ok, " dueño intacto=", fight.f1.health == f1_hp)
+	if passed or not absorbed or not aimed_ok or not auto_ok or fight.f1.health != f1_hp:
 		fails += 1
 	fight.queue_free()
 	await get_tree().process_frame
