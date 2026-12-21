@@ -35,6 +35,7 @@ Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualqui
 - Ataques con startup / active / recovery, cooldown, coste de energía, hitstop, buffer de entrada
   y **cancelación al conectar** (ataque_1 → 2 → 3 → ulti), combos con escalado de daño.
 - Guardia con **parry** (ventana inicial), medidor de guardia y *guard break*.
+- **Dash terrestre y aéreo**: impulso en la dirección del movimiento (o hacia donde mira), duración de 10 ticks y enfriamiento de 42 ticks; reasignable en teclado/mando y disponible como botón táctil.
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
@@ -62,8 +63,7 @@ personaje.cha
 ├── attacks/*.json       ataque_1, ataque_2, ataque_3, ulti
 ├── defenses/escudo.json guardia
 ├── assets/portraits/profile.png   (retrato 1:1, PNG/WebP/JPG, se reduce a 512 px)
-├── assets/skins/…       hojas de sprites por skin (opcional)
-├── effects/…           efectos visuales propios por skin (opcional)
+├── assets/skins/…       sprites y efectos visuales propios por skin (opcional)
 └── audio/…              efectos, voces y música (opcional)
 ```
 
