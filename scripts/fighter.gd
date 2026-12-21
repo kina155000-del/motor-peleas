@@ -423,32 +423,37 @@ func _tick_status() -> void:
 # ================================================================ dibujo (formas simples)
 
 ## Animación de sprites que corresponde al estado actual, o null si hay que usar formas.
-func _current_anim():
+func _current_anim(allow_fallback: bool = true):
 	_attack_anim = false
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
 	var an: Dictionary = skin.anims
+	var selected = null
 	match state:
 		S.ATTACK:
-			var a = skin.attacks.get(slot_in_use, null)
-			if a != null and attack != null:
+			selected = skin.attacks.get(slot_in_use, null)
+			if selected != null and attack != null:
 				_attack_anim = true
-				return a
-			if an.has("attack"):
-				_attack_anim = attack != null
-				return an.attack
-			return an.get("idle", null)
+				return selected
+			selected = an.get("attack", null)
+			if selected != null and attack != null:
+				_attack_anim = true
+				return selected
 		S.WALK:
-			return an.get("walk", an.get("idle", null))
+			selected = an.get("walk", null)
 		S.AIR:
-			return an.get("air", an.get("idle", null))
+			selected = an.get("air", null)
 		S.HIT:
-			return an.get("hit", an.get("idle", null))
+			selected = an.get("hit", null)
 		S.GUARD:
-			return an.get("guard", an.get("idle", null))
+			selected = an.get("guard", null)
 		S.KO:
-			return an.get("ko", an.get("idle", null))
-	return an.get("idle", null)
+			selected = an.get("ko", null)
+		S.IDLE:
+			selected = an.get("idle", null)
+	if selected != null:
+		return selected
+	return an.get("idle", null) if allow_fallback else null
 
 
 func _anim_frame(a: Dictionary) -> int:
@@ -501,11 +506,14 @@ func _draw() -> void:
 	if status.has("slow"):
 		col = col.lerp(Color("#7fc8ff"), 0.3)
 
-	var anim = _current_anim()
-	if anim != null:
+	var visual_mode := str(data.get("visual_mode", "assets"))
+	var anim = _current_anim(visual_mode != "hybrid")
+	if visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
+	elif visual_mode != "assets" and _draw_code_visual():
+		pass
 	else:
 		_draw_shape(col, w, h)
 
@@ -534,52 +542,121 @@ func _draw() -> void:
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0
 
+## Dibuja la animación de código definida en character.json. Coordenadas desde los pies.
+func _draw_code_visual() -> bool:
+	var visuals: Dictionary = data.get("code_visual", {})
+	if visuals.is_empty():
+		return false
+	var key := "idle"
+	match state:
+		S.WALK: key = "walk"
+		S.AIR: key = "air"
+		S.ATTACK: key = slot_in_use if visuals.has(slot_in_use) else "attack"
+		S.HIT: key = "hit"
+		S.GUARD: key = "guard"
+		S.KO: key = "ko"
+	var spec: Dictionary = visuals.get(key, {})
+	if spec.is_empty() and key != "idle":
+		spec = visuals.get("idle", {})
+	if spec.is_empty():
+		return false
+	var frames: Array = spec.get("frames", [])
+	if frames.is_empty():
+		return false
+	var frame_index := 0
+	if state == S.ATTACK and attack != null:
+		var total := maxi(1, attack.startup + attack.active + attack.recovery)
+		frame_index = clampi(int(float(atk_frame) / float(total) * frames.size()), 0, frames.size() - 1)
+	else:
+		var k := int(float(state_t) * float(spec.get("fps", 8.0)) / 60.0)
+		frame_index = (k % frames.size()) if bool(spec.get("loop", true)) else mini(k, frames.size() - 1)
+	for part in frames[frame_index]:
+		var color: Color = part.get("color", Color.WHITE)
+		match str(part.get("type", "")):
+			"rect":
+				draw_rect(Rect2(float(part.get("x", 0.0)), float(part.get("y", 0.0)), float(part.get("w", 1.0)), float(part.get("h", 1.0))), color)
+			"circle":
+				draw_circle(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), maxf(0.5, float(part.get("r", 1.0))), color)
+			"line":
+				draw_line(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), Vector2(float(part.get("x2", 0.0)), float(part.get("y2", 0.0))), color, maxf(1.0, float(part.get("w", 2.0))))
+			"polygon":
+				draw_colored_polygon(part.get("points", PackedVector2Array()), color)
+	return true
+
+
 ## Dibujo de respaldo con formas simples (personajes sin sprites o con sprites que fallaron).
 func _draw_shape(col: Color, w: float, h: float) -> void:
-	# sombra (sin rotación)
+	# Personaje procedural articulado: la pose cambia con cada estado del combate.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
-
-	var rot := 0.0
-	var bob := 0.0
-	if state == S.KO:
-		rot = -PI * 0.5
-	elif state == S.WALK:
-		bob = sin(anim_t * 0.45) * 3.0
-	draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
-
-	var dark := col.darkened(0.35)
-	var leg_h := h * 0.36
+	var dark := col.darkened(0.38)
+	var light := col.lightened(0.28)
+	var phase := float(anim_t) * 0.22
+	var walk := sin(phase) if state == S.WALK else 0.0
+	var bob := absf(cos(phase * 2.0)) * 2.5 if state == S.WALK else 0.0
+	var torso_shift := Vector2.ZERO
+	var head_tilt := 0.0
+	var leg_spread := 0.0
+	var arm_reach := 0.0
+	var arm_lift := 0.0
+	var rotation := 0.0
+	match state:
+		S.AIR:
+			leg_spread = 0.22
+			arm_lift = -0.55 if vel.y < 0.0 else 0.35
+			torso_shift.y = -3.0
+		S.ATTACK:
+			if attack != null:
+				var progress := clampf(float(atk_frame) / float(maxi(1, attack.startup + attack.active)), 0.0, 1.0)
+				arm_reach = lerpf(-0.15, 1.0, progress)
+				arm_lift = -0.18
+				torso_shift.x = -w * 0.06
+		S.HIT:
+			torso_shift = Vector2(-w * 0.10, -2.0)
+			head_tilt = 0.18
+			arm_lift = 0.65
+		S.GUARD:
+			arm_reach = 0.2
+			arm_lift = -0.9
+			torso_shift.x = -w * 0.04
+		S.KO:
+			rotation = -PI * 0.5
+			torso_shift.y = 2.0
+	var hip_y := -h * 0.34 + bob
+	var shoulder := Vector2(torso_shift.x, -h * 0.68 + torso_shift.y + bob)
+	var hip := Vector2(torso_shift.x, hip_y + torso_shift.y)
+	# piernas con zancada alternada
+	var left_foot := Vector2(-w * 0.2 + walk * w * 0.16, -2.0)
+	var right_foot := Vector2(w * 0.2 - walk * w * 0.16, -2.0)
 	if state == S.AIR:
-		leg_h = h * 0.26
-	# piernas
-	draw_rect(Rect2(-w * 0.42, -leg_h, w * 0.36, leg_h), dark)
-	draw_rect(Rect2(w * 0.06, -leg_h, w * 0.36, leg_h), dark)
-	# torso
-	var torso_top := -h * 0.82 + bob
-	draw_rect(Rect2(-w * 0.5, torso_top, w, h * 0.82 - leg_h + bob * -1.0), col)
-	# cabeza
-	draw_circle(Vector2(w * 0.05, -h * 0.9 + bob), h * 0.11, col.lightened(0.25))
-	draw_rect(Rect2(w * 0.1, -h * 0.93 + bob, w * 0.18, 5), Color.BLACK)   # ojo/visor
-
-	# brazo
-	var arm_y := -h * 0.68 + bob
-	var arm_len := w * 0.45
-	var arm_col := col.lightened(0.3)
-	if state == S.ATTACK and attack != null:
-		if attack.kind == "melee":
-			var reach_len: float = attack.hitbox.position.x + attack.hitbox.size.x
-			var t := 0.0
-			if atk_frame > attack.startup:
-				t = 1.0
-			else:
-				t = float(atk_frame) / float(maxi(1, attack.startup)) * 0.5
-			arm_len = lerpf(w * 0.45, reach_len, t)
-			arm_y = attack.hitbox.position.y + attack.hitbox.size.y * 0.5
-			arm_col = attack.color.lerp(col, 0.4) if attack.color != Color.WHITE else arm_col
-		else:
-			arm_len = w * 0.8
-			var glow: Color = attack.projectile.color if attack.kind == "projectile" else attack.color
-			draw_circle(Vector2(w * 0.5 + arm_len, arm_y), 10 + (anim_t % 6), Color(glow, 0.6))
-	draw_rect(Rect2(w * 0.1, arm_y - 7, arm_len, 14), arm_col)
-
+		left_foot = Vector2(-w * 0.28, -h * 0.12)
+		right_foot = Vector2(w * 0.28, -h * 0.18)
+	elif state == S.KO:
+		left_foot = Vector2(-w * 0.2, -2.0)
+		right_foot = Vector2(w * 0.2, -2.0)
+	draw_set_transform(Vector2.ZERO, rotation, Vector2.ONE)
+	# piernas y botas
+	draw_line(hip + Vector2(-w * 0.13, 0), Vector2(left_foot.x, -h * 0.17 + bob), dark, maxf(5.0, w * 0.17))
+	draw_line(hip + Vector2(w * 0.13, 0), Vector2(right_foot.x, -h * 0.17 + bob), dark, maxf(5.0, w * 0.17))
+	draw_rect(Rect2(left_foot.x - w * 0.12, left_foot.y - 7, w * 0.25, 7), Color("#252525"))
+	draw_rect(Rect2(right_foot.x - w * 0.12, right_foot.y - 7, w * 0.25, 7), Color("#252525"))
+	# torso, cuello y cabeza
+	draw_rect(Rect2(torso_shift.x - w * 0.31, -h * 0.78 + torso_shift.y + bob, w * 0.62, h * 0.43), col)
+	draw_rect(Rect2(torso_shift.x - w * 0.12, -h * 0.88 + torso_shift.y + bob, w * 0.24, h * 0.12), dark)
+	draw_circle(Vector2(torso_shift.x, -h * 0.91 + torso_shift.y + bob), h * 0.115, light)
+	draw_line(Vector2(torso_shift.x + w * 0.03, -h * 0.93 + torso_shift.y + bob), Vector2(torso_shift.x + w * 0.15, -h * 0.93 + torso_shift.y + bob), Color.BLACK, 3.0)
+	# brazos articulados: el brazo delantero ejecuta ataque, guardia y reacción
+	var back_hand := shoulder + Vector2(-w * 0.43, h * 0.02 + walk * 3.0)
+	var front_hand := shoulder + Vector2(w * (0.38 + arm_reach * 0.5), h * (0.10 + arm_lift * 0.10))
+	if state == S.ATTACK and attack != null and attack.kind == "melee":
+		front_hand.x = maxf(front_hand.x, attack.hitbox.position.x + attack.hitbox.size.x * clampf(float(atk_frame) / float(maxi(1, attack.startup)), 0.35, 1.0))
+	draw_line(shoulder + Vector2(-w * 0.18, 0), back_hand, light, maxf(4.0, w * 0.13))
+	draw_line(shoulder + Vector2(w * 0.18, 0), front_hand, light, maxf(4.0, w * 0.13))
+	draw_circle(back_hand, maxf(3.0, w * 0.07), light)
+	draw_circle(front_hand, maxf(3.0, w * 0.07), light)
+	if state == S.ATTACK and attack != null and attack.kind != "melee":
+		var glow: Color = attack.projectile.color if attack.kind == "projectile" else attack.color
+		draw_circle(front_hand, 9.0 + float(anim_t % 6), Color(glow, 0.55))
+	if state == S.GUARD:
+		draw_arc(Vector2(w * 0.35, -h * 0.5), h * 0.58, -PI * 0.65, PI * 0.65, 24, Color(data.slots.escudo.color, 0.9), 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
