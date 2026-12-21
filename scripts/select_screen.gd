@@ -55,15 +55,15 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	header.custom_minimum_size.y = 48
 	outer.add_child(header)
-	header.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(150, 44)))
+	header.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(108, 38) if get_viewport_rect().size.x < 760.0 else Vector2(150, 44)))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	var title := UI.make_label("V E R S U S", 24 if get_viewport_rect().size.x < 850.0 else 30, Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("V E R S U S", 20 if get_viewport_rect().size.x < 760.0 else (24 if get_viewport_rect().size.x < 850.0 else 30), Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	var mode := UI.make_label("SELECCIÓN DE LUCHADORES", 15, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
-	mode.custom_minimum_size.x = 170 if get_viewport_rect().size.x < 850.0 else 250
+	var mode := UI.make_label("LUCHADORES" if get_viewport_rect().size.x < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if get_viewport_rect().size.x < 760.0 else 15, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
+	mode.custom_minimum_size.x = 78 if get_viewport_rect().size.x < 760.0 else (170 if get_viewport_rect().size.x < 850.0 else 250)
 	header.add_child(mode)
 
 	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
@@ -137,7 +137,7 @@ func _ready() -> void:
 	toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	toast_lbl.position.y -= 150
 	toast_lbl.custom_minimum_size = Vector2(minf(900.0, get_viewport_rect().size.x - 32.0), 0)
-	toast_lbl.position.x = (get_viewport_rect().size.x - toast_lbl.custom_minimum_size.x) * 0.5
+	toast_lbl.position.x = -toast_lbl.custom_minimum_size.x * 0.5
 	add_child(toast_lbl)
 	_refresh()
 
