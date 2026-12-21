@@ -225,8 +225,7 @@ func record_input(inp: Dictionary) -> void:
 	if inp.get("jump", false):
 		jump_buf = 6
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
-	if next_aim.length() > 0.2:
-		aim_input = next_aim.normalized()
+	aim_input = next_aim.normalized() if next_aim.length() > 0.2 else Vector2.ZERO
 
 
 # ================================================================ tick
