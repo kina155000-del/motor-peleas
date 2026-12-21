@@ -160,6 +160,7 @@ func _entity_tests() -> int:
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
 	# --- Validador
+	CharDB._perms = ["spawn"]
 	var errs: Array = []
 	var bad := base.duplicate(true)
 	bad["spawn"] = {"entity": "volcan"}
