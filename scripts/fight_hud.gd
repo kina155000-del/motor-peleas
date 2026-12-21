@@ -138,6 +138,11 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 func _draw() -> void:
 	if fight == null or fight.f1 == null:
 		return
+	# El HUD conserva su composición 16:9 y se centra sin deformarse en
+	# pantallas con otra resolución o relación de aspecto.
+	var ui_scale := minf(size.x / 1280.0, size.y / 720.0)
+	var ui_offset := (size - Vector2(1280.0, 720.0) * ui_scale) * 0.5
+	draw_set_transform(ui_offset, 0.0, Vector2(ui_scale, ui_scale))
 	_side(fight.f1, 0, false)
 	_side(fight.f2, 1, true)
 
