@@ -229,6 +229,10 @@ func tick(inp: Dictionary) -> void:
 	if phase_lock > 0:
 		phase_lock -= 1
 	_tick_status()
+	# Recuperación pasiva: la vida y la energía suben gradualmente durante el combate.
+	if state != S.KO:
+		health = minf(max_health, health + max_health * 0.00005)
+		energy = minf(energy_max, energy + energy_max * 0.00025)
 	if runner != null and state != S.KO:
 		runner.tick()
 	for s in cooldowns.keys():
