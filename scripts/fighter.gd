@@ -502,10 +502,12 @@ func _draw() -> void:
 		col = col.lerp(Color("#7fc8ff"), 0.3)
 
 	var anim = _current_anim()
-	if anim != null:
+	if anim != null and data.get("visual_mode", "assets") != "code":
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
+	elif data.get("visual_mode", "assets") != "assets" and _draw_code_visual(col):
+		pass
 	else:
 		_draw_shape(col, w, h)
 
@@ -533,6 +535,45 @@ func _draw() -> void:
 			_: c = Color("#cccccc")
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0
+
+## Renderiza las primitivas declaradas en character.json/code_visual. Las coordenadas
+## son relativas al centro de los pies (Y negativo hacia arriba).
+func _draw_code_visual(_fallback: Color) -> bool:
+	var visuals: Dictionary = data.get("code_visual", {})
+	if visuals.is_empty():
+		return false
+	var key := "idle"
+	match state:
+		S.WALK: key = "walk"
+		S.AIR: key = "air"
+		S.ATTACK: key = "attack"
+		S.HIT: key = "hit"
+		S.GUARD: key = "guard"
+		S.KO: key = "ko"
+	var spec: Dictionary = visuals.get(key, visuals.get("idle", {}))
+	if spec.is_empty():
+		return false
+	var frames: Array = spec.get("frames", [])
+	if frames.is_empty():
+		return false
+	var frame_index := int(float(state_t) * float(spec.get("fps", 8.0)) / 60.0)
+	if bool(spec.get("loop", true)):
+		frame_index = frame_index % frames.size()
+	else:
+		frame_index = mini(frame_index, frames.size() - 1)
+	for part in frames[frame_index]:
+		var color: Color = part.get("color", Color.WHITE)
+		match str(part.get("type", "")):
+			"rect":
+				draw_rect(Rect2(float(part.get("x", 0.0)), float(part.get("y", 0.0)), float(part.get("w", 1.0)), float(part.get("h", 1.0))), color)
+			"circle":
+				draw_circle(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), maxf(0.5, float(part.get("r", 1.0))), color)
+			"line":
+				draw_line(Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0))), Vector2(float(part.get("x2", 0.0)), float(part.get("y2", 0.0))), color, maxf(1.0, float(part.get("w", 2.0))))
+			"polygon":
+				draw_colored_polygon(part.get("points", PackedVector2Array()), color)
+	return true
+
 
 ## Dibujo de respaldo con formas simples (personajes sin sprites o con sprites que fallaron).
 func _draw_shape(col: Color, w: float, h: float) -> void:
