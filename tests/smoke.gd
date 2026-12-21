@@ -633,13 +633,14 @@ func _asset_tests() -> int:
 			cj.visual_mode = "code"
 			cj.code_visual = {
 				"idle": {"fps": 8, "loop": true, "frames": [[{"type": "circle", "x": 0, "y": -80, "r": 10, "color": "#ffffff"}]]},
-				"walk": {"fps": 12, "loop": true, "frames": [[{"type": "rect", "x": -8, "y": -30, "w": 16, "h": 30, "color": "#ffffff"}]]},
+				"walk": {"fps": 12, "loop": true, "frames": [[{"type": "rect", "x": -8, "y": -30, "w": 16, "h": 30, "scale_x": 1.4, "scale_y": 0.8, "rotation": 25, "pivot_x": 0, "pivot_y": -30, "color": "#ffffff"}]]},
 				"ataque_1": {"fps": 12, "loop": false, "frames": [[{"type": "line", "x": 0, "y": -20, "x2": 20, "y2": -20, "w": 4, "color": "#ffffff"}]]}
 			}
 			cj.skins = []
 		)
 	)
-	fails += _ok(".CHA: modo code y frames propios se normalizan", r.ok and r.character.visual_mode == "code" and r.character.code_visual.idle.frames.size() == 1 and r.character.code_visual.has("walk") and r.character.code_visual.has("ataque_1"))
+	var transformed_part: Dictionary = r.character.code_visual.walk.frames[0][0] if r.ok else {}
+	fails += _ok(".CHA: modo code, frames y transformación por pieza se normalizan", r.ok and r.character.visual_mode == "code" and r.character.code_visual.idle.frames.size() == 1 and r.character.code_visual.has("walk") and r.character.code_visual.has("ataque_1") and is_equal_approx(float(transformed_part.get("scale_x", 0.0)), 1.4) and is_equal_approx(float(transformed_part.get("rotation", 0.0)), 25.0) and is_equal_approx(float(transformed_part.get("pivot_y", 0.0)), -30.0))
 	r = _import_variant("t_badvisual", func(f):
 		_edit_cj(f, func(cj):
 			cj.visual_mode = "invalid"
