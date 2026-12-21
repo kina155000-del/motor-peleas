@@ -271,6 +271,7 @@ permisos se muestra una pantalla de confirmación; sin permiso, el paquete se re
 ```
 
 - Eventos: `round_start`, `tick` (con `every`), `cast` (con `slot`), `hit`, `hurt`, `block`, `parry`, `ko`.
+- Acción visual `particles` (permiso `visual`): `count` (1–64), `life` (2–180), `speed` (0–24), `gravity` (-1.5–1.5), `size` (0.5–12), `spread` (0–2π), `color` hexadecimal y desplazamiento. Tope global: 1200 partículas.
 - Condiciones: `hp_lt`, `hp_gt`, `energy_gte`, `combo_gte`, `airborne`, `enemy_dist_lt/gt`, `has_status`, `enemy_has_status`, `var_gte`.
 - Acciones: `heal`, `energy` (permiso `heal`), `damage`, `status` (`slow`, `burn`, `poison`, `bleed`, `haste`, `might`, `armor`, `regen`),
   `knockback`, `teleport` (`movement`), `add_var`.
