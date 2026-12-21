@@ -13,12 +13,13 @@ const PLAYER := 1
 const DEAD_ZONE := 26.0
 const STICK_MAX := 90.0
 const JUMP_SWIPE := 70.0
-const STICK_HOME := Vector2(170, 560)
+var stick_home := Vector2(170, 560)
 
 var fight = null                    # pantalla de combate (para la pausa)
 var layout := {}                    # id -> {pos, r, label, col}
 var fingers := {}                   # índice de dedo -> {"kind": "btn"|"stick", "id": String}
 var pressed := {}                   # acción -> true mientras está pulsada
+var press_counts := {}               # admite varios dedos sobre la misma acción
 var stick_finger := -1
 var stick_origin := STICK_HOME
 var stick_pos := STICK_HOME
@@ -29,17 +30,37 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	layout = {
-		"a1": {"pos": Vector2(880, 625), "r": 52.0, "label": "A1", "col": Color("#ff7a59")},
-		"a2": {"pos": Vector2(1000, 625), "r": 52.0, "label": "A2", "col": Color("#ffd166")},
-		"a3": {"pos": Vector2(1120, 625), "r": 52.0, "label": "A3", "col": Color("#46d17a")},
-		"jump": {"pos": Vector2(940, 500), "r": 50.0, "label": "SALTO", "col": Color("#8fd3ff")},
-		"shield": {"pos": Vector2(1060, 500), "r": 50.0, "label": "ESCUDO", "col": Color("#4aa8ff")},
-		"ulti": {"pos": Vector2(1180, 500), "r": 54.0, "label": "ULTI", "col": Color("#c06bff")},
-		"pause": {"pos": Vector2(640, 140), "r": 26.0, "label": "II", "col": Color("#aab3d6")},
-	}
+	_rebuild_layout()
 	modulate.a = Controls.touch_opacity
 	set_process(true)
+
+
+func _rebuild_layout() -> void:
+	var size := get_viewport_rect().size
+	var sx := size.x / 1280.0
+	var sy := size.y / 720.0
+	var scale := minf(sx, sy)
+	var safe := UI.safe_insets()
+	var left := float(safe.left)
+	var right := float(safe.right)
+	var top := float(safe.top)
+	var bottom := float(safe.bottom)
+	var w := size.x
+	var h := size.y
+	var x0 := w - right
+	var y0 := h - bottom
+	layout = {
+		"a1": {"pos": Vector2(x0 - 400.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A1", "col": Color("#ff7a59")},
+		"a2": {"pos": Vector2(x0 - 280.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A2", "col": Color("#ffd166")},
+		"a3": {"pos": Vector2(x0 - 160.0 * scale, y0 - 95.0 * scale), "r": 52.0 * scale, "label": "A3", "col": Color("#46d17a")},
+		"jump": {"pos": Vector2(x0 - 340.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "SALTO", "col": Color("#8fd3ff")},
+		"shield": {"pos": Vector2(x0 - 220.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "ESCUDO", "col": Color("#4aa8ff")},
+		"ulti": {"pos": Vector2(x0 - 100.0 * scale, y0 - 220.0 * scale), "r": 54.0 * scale, "label": "ULTI", "col": Color("#c06bff")},
+		"pause": {"pos": Vector2(w * 0.5, top + 140.0 * scale), "r": 26.0 * scale, "label": "II", "col": Color("#aab3d6")},
+	}
+	stick_home = Vector2(left + 170.0 * scale, y0 - 160.0 * scale)
+	stick_origin = stick_home
+	stick_pos = stick_home
 
 
 func _process(_delta: float) -> void:
@@ -62,7 +83,9 @@ func _press(name: String) -> void:
 		if fight != null and fight.has_method("_toggle_pause"):
 			fight._toggle_pause()
 		return
-	if pressed.has(name):
+	var count := int(press_counts.get(name, 0))
+		press_counts[name] = count + 1
+	if count > 0:
 		return
 	var a := _act(name)
 	if InputMap.has_action(a):
@@ -71,8 +94,13 @@ func _press(name: String) -> void:
 
 
 func _release(name: String) -> void:
-	if not pressed.has(name):
+	if not press_counts.has(name):
 		return
+	var count := int(press_counts[name]) - 1
+	if count > 0:
+		press_counts[name] = count
+		return
+	press_counts.erase(name)
 	pressed.erase(name)
 	var a := _act(name)
 	if InputMap.has_action(a):
@@ -81,7 +109,11 @@ func _release(name: String) -> void:
 
 func release_all() -> void:
 	for n in pressed.keys():
-		_release(n)
+		var a := _act(str(n))
+		if InputMap.has_action(a):
+			Input.action_release(a)
+	pressed.clear()
+	press_counts.clear()
 	fingers.clear()
 	stick_finger = -1
 	jump_latched = false
@@ -107,7 +139,7 @@ func _hit(p: Vector2) -> String:
 
 
 func _in_stick_zone(p: Vector2) -> bool:
-	return p.x < 520.0 and p.y > 200.0
+	return p.x < get_viewport_rect().size.x * 0.42 and p.y > get_viewport_rect().size.y * 0.28
 
 
 # ---------------------------------------------------------------- entrada
@@ -144,8 +176,8 @@ func _touch_up(idx: int) -> void:
 			_release(f.id)
 	else:
 		stick_finger = -1
-		stick_origin = STICK_HOME
-		stick_pos = STICK_HOME
+		stick_origin = stick_home
+		stick_pos = stick_home
 		_release("left")
 		_release("right")
 		if jump_latched:
@@ -159,22 +191,24 @@ func _touch_move(idx: int, pos: Vector2) -> void:
 	var f: Dictionary = fingers[idx]
 	if f.kind == "stick":
 		var d := pos - stick_origin
-		if d.length() > STICK_MAX:
-			d = d.normalized() * STICK_MAX
+		var ui_scale := minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
+		var stick_max := STICK_MAX * ui_scale
+		if d.length() > stick_max:
+			d = d.normalized() * stick_max
 		stick_pos = stick_origin + d
-		if d.x < -DEAD_ZONE:
+		if d.x < -DEAD_ZONE * ui_scale:
 			_release("right")
 			_press("left")
-		elif d.x > DEAD_ZONE:
+		elif d.x > DEAD_ZONE * ui_scale:
 			_release("left")
 			_press("right")
 		else:
 			_release("left")
 			_release("right")
-		if d.y < -JUMP_SWIPE * 0.8 and not jump_latched:
+		if d.y < -JUMP_SWIPE * ui_scale * 0.8 and not jump_latched:
 			jump_latched = true
 			_press("jump")
-		elif d.y > -JUMP_SWIPE * 0.4 and jump_latched:
+		elif d.y > -JUMP_SWIPE * ui_scale * 0.4 and jump_latched:
 			jump_latched = false
 			_release("jump")
 	else:
@@ -193,12 +227,12 @@ func _touch_move(idx: int, pos: Vector2) -> void:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	# Joystick
-	var base := stick_origin if stick_finger != -1 else STICK_HOME
-	var br := 100.0 * Controls.touch_scale
+	var base := stick_origin if stick_finger != -1 else stick_home
+	var br := 100.0 * Controls.touch_scale * minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0)
 	draw_circle(base, br, Color(1, 1, 1, 0.08))
 	draw_arc(base, br, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 3.0)
-	var knob := stick_pos if stick_finger != -1 else STICK_HOME
-	draw_circle(knob, 44.0 * Controls.touch_scale, Color(1, 1, 1, 0.35 if stick_finger != -1 else 0.2))
+	var knob := stick_pos if stick_finger != -1 else stick_home
+	draw_circle(knob, 44.0 * Controls.touch_scale * minf(get_viewport_rect().size.x / 1280.0, get_viewport_rect().size.y / 720.0), Color(1, 1, 1, 0.35 if stick_finger != -1 else 0.2))
 
 	for id in layout:
 		var b: Dictionary = layout[id]
