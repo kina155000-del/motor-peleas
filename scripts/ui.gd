@@ -3,51 +3,96 @@ extends RefCounted
 ## Utilidades de interfaz: tema oscuro y constructores rápidos.
 
 
+static func _box(bg: Color, border: Color, radius: int = 12, bw: int = 2, shadow: bool = true) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(bw)
+	sb.border_color = border
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	if shadow:
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 4
+		sb.shadow_offset = Vector2(0, 2)
+	return sb
+
+
+static func _button_set(t: Theme, type_name: String, base: String, bg: Color, border: Color, hover_border: Color, font: Color) -> void:
+	if base != "":
+		t.set_type_variation(type_name, base)
+	t.set_stylebox("normal", type_name, _box(bg, border))
+	t.set_stylebox("hover", type_name, _box(bg.lightened(0.12), hover_border))
+	var pr := _box(bg.darkened(0.15), hover_border, 12, 2, false)
+	pr.content_margin_top = 10
+	pr.content_margin_bottom = 6
+	t.set_stylebox("pressed", type_name, pr)
+	t.set_stylebox("focus", type_name, _box(bg.lightened(0.12), Color("#ffd166"), 12, 4))
+	t.set_stylebox("disabled", type_name, _box(Color("#141824"), Color("#252b3d"), 12, 2, false))
+	t.set_color("font_color", type_name, font)
+	t.set_color("font_hover_color", type_name, Color.WHITE)
+	t.set_color("font_pressed_color", type_name, Color.WHITE)
+	t.set_color("font_focus_color", type_name, Color("#ffd166"))
+	t.set_color("font_disabled_color", type_name, Color("#6b7390"))
+
+
 static func build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 26
+	t.set_color("font_color", "Label", Color("#e8ecff"))
 
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("#1e2433")
-	normal.set_corner_radius_all(10)
-	normal.set_border_width_all(2)
-	normal.border_color = Color("#3a4766")
-	normal.content_margin_left = 16
-	normal.content_margin_right = 16
-	normal.content_margin_top = 8
-	normal.content_margin_bottom = 8
+	# Botones: normal y variantes (principal, peligro, volver)
+	_button_set(t, "Button", "", Color("#1e2433"), Color("#3a4766"), Color("#5a6ca0"), Color.WHITE)
+	_button_set(t, "PrimaryButton", "Button", Color("#3b3012"), Color("#c99a2e"), Color("#ffd166"), Color("#ffe6a8"))
+	_button_set(t, "DangerButton", "Button", Color("#3a1a22"), Color("#a84a58"), Color("#ff6b7a"), Color("#ffc2c9"))
+	_button_set(t, "BackButton", "Button", Color("#141a2a"), Color("#3a4766"), Color("#7f8fc4"), Color("#c9d0ea"))
 
-	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = Color("#2a3350")
-
-	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = Color("#3b4a78")
-
-	var focus: StyleBoxFlat = normal.duplicate()
-	focus.bg_color = Color("#2a3350")
-	focus.border_color = Color("#ffd166")
-	focus.set_border_width_all(4)
-
-	var disabled: StyleBoxFlat = normal.duplicate()
-	disabled.bg_color = Color("#161a26")
-
-	t.set_stylebox("normal", "Button", normal)
-	t.set_stylebox("hover", "Button", hover)
-	t.set_stylebox("pressed", "Button", pressed)
-	t.set_stylebox("focus", "Button", focus)
-	t.set_stylebox("disabled", "Button", disabled)
-	t.set_color("font_color", "Button", Color.WHITE)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_focus_color", "Button", Color("#ffd166"))
-	t.set_color("font_disabled_color", "Button", Color("#6b7390"))
-
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#141a2a")
-	panel.set_corner_radius_all(14)
-	panel.set_border_width_all(2)
-	panel.border_color = Color("#2b3552")
+	# Paneles
+	var panel := _box(Color("#121829"), Color("#2b3552"), 16, 2)
+	panel.shadow_size = 8
 	t.set_stylebox("panel", "PanelContainer", panel)
+
+	# Deslizadores
+	var track := _box(Color("#252c42"), Color("#3a4766"), 5, 1, false)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	t.set_stylebox("slider", "HSlider", track)
+	var fill := _box(Color("#c99a2e"), Color("#c99a2e"), 5, 1, false)
+	t.set_stylebox("grabber_area", "HSlider", fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", _box(Color("#ffd166"), Color("#ffd166"), 5, 1, false))
+
+	# Barras de desplazamiento (anchas para dedo)
+	for kind in ["VScrollBar", "HScrollBar"]:
+		var sc := _box(Color("#161c2e"), Color("#161c2e"), 6, 0, false)
+		sc.content_margin_left = 8
+		sc.content_margin_right = 8
+		sc.content_margin_top = 8
+		sc.content_margin_bottom = 8
+		t.set_stylebox("scroll", kind, sc)
+		var gr := _box(Color("#4a5a8c"), Color("#4a5a8c"), 6, 0, false)
+		t.set_stylebox("grabber", kind, gr)
+		t.set_stylebox("grabber_highlight", kind, _box(Color("#6f82bd"), Color("#6f82bd"), 6, 0, false))
+		t.set_stylebox("grabber_pressed", kind, _box(Color("#ffd166"), Color("#ffd166"), 6, 0, false))
 	return t
+
+
+## Marca un botón como acción principal (dorado), peligrosa (roja) o de "volver".
+static func primary(b: Button) -> Button:
+	b.theme_type_variation = "PrimaryButton"
+	return b
+
+
+static func danger(b: Button) -> Button:
+	b.theme_type_variation = "DangerButton"
+	return b
+
+
+static func back_button(cb: Callable, text: String = "◄ Volver", min_size: Vector2 = Vector2(220, 56)) -> Button:
+	var b := make_button(text, cb, min_size)
+	b.theme_type_variation = "BackButton"
+	return b
 
 
 static func make_button(text: String, cb: Callable, min_size: Vector2 = Vector2(260, 64)) -> Button:
@@ -81,9 +126,9 @@ static func make_label(text: String, font_size: int = 26, color: Color = Color.W
 	return l
 
 
-static func make_bg(color: Color) -> ColorRect:
-	var r := ColorRect.new()
-	r.color = color
+static func make_bg(color: Color) -> Control:
+	var r := AnimBg.new()
+	r.base = color
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r

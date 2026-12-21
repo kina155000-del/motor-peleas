@@ -21,6 +21,9 @@ var timer_frames := ROUND_FRAMES
 var msg := ""
 var msg_t := 0
 var debug := false
+var freeze_t := 0               # fotogramas restantes de tiempo detenido
+var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
+var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
 var tick_count := 0             # ticks de combate simulados (solo fase "fight")
 var rng := RandomNumberGenerator.new()   # toda la aleatoriedad de la simulación sale de aquí
 var match_seed := 1
@@ -99,6 +102,9 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
+	freeze_t = 0
+	freezer = null
+	freeze_lock = 0
 	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
 	projectiles.clear()
@@ -158,10 +164,56 @@ func _physics_process(_delta: float) -> void:
 	queue_redraw()
 
 
+## Detiene el tiempo: solo `who` (y sus proyectiles y entidades) se mueve. No se puede encadenar:
+## tras terminar hay un enfriamiento global de 4 s.
+func start_timestop(who: Fighter, frames: int) -> void:
+	if freeze_t > 0 or freeze_lock > 0 or phase != "fight":
+		return
+	freeze_t = clampi(frames, 1, 180)
+	freezer = who
+	msg = "¡TIEMPO DETENIDO!"
+	msg_t = 70
+	add_spark(Vector2(who.pos.x, who.pos.y - who.data.h * 0.6), Color("#9fe8ff"), 2.0, "")
+	log_line("tiempo detenido %d f por J%d" % [freeze_t, who.index])
+
+
+func _stop_timestop() -> void:
+	if freeze_t > 0 or freezer != null:
+		freeze_lock = 240
+	freeze_t = 0
+	freezer = null
+
+
+func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
+	freeze_t -= 1
+	tick_count += 1
+	if freezer == f1:
+		f1.tick(in1)
+		var h1 = _melee_check(f1, f2)
+		if h1 != null:
+			_apply_hit(f1, f2, h1, f1.facing, true)
+	else:
+		f2.tick(in2)
+		var h2 = _melee_check(f2, f1)
+		if h2 != null:
+			_apply_hit(f2, f1, h2, f2.facing, true)
+	_tick_projectiles()
+	_tick_entities()
+	if freezer == null or freezer.state == Fighter.S.KO or freeze_t <= 0:
+		_stop_timestop()
+	if f1.health <= 0.0 or f2.health <= 0.0:
+		_end_round()
+
+
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if hitstop > 0:
 		hitstop -= 1
 		return
+	if freeze_t > 0:
+		_frozen_tick(in1, in2)
+		return
+	if freeze_lock > 0:
+		freeze_lock -= 1
 	timer_frames -= 1
 	tick_count += 1
 	f1.tick(in1)
@@ -332,7 +384,7 @@ func state_hash() -> int:
 	var s := "%d|" % tick_count
 	for f in [f1, f2]:
 		s += "%.2f,%.2f,%.1f,%.1f,%d;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state]
-	s += "E%d,P%d,W%d%d" % [entities.size(), projectiles.size(), wins[0], wins[1]]
+	s += "E%d,P%d,W%d%d,F%d" % [entities.size(), projectiles.size(), wins[0], wins[1], freeze_t]
 	return s.hash()
 
 
@@ -381,6 +433,9 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 func _tick_projectiles() -> void:
 	var keep: Array = []
 	for p in projectiles:
+		if freeze_t > 0 and p.owner != freezer:
+			keep.append(p)
+			continue
 		p.pos = p.pos + p.vel
 		p.life -= 1
 		var alive: bool = p.life > 0 and p.pos.x > -150.0 and p.pos.x < 1430.0
@@ -414,6 +469,12 @@ func alive_count(who: Fighter, atk_id: String) -> int:
 
 
 func spawn_entity(who: Fighter, atk: Dictionary) -> void:
+	var n: int = atk.spawn.get("count", 1)
+	for i in range(n):
+		_spawn_one(who, atk, (i - (n - 1) * 0.5) * float(atk.spawn.get("spread", 80.0)))
+
+
+func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
 	# Límite por habilidad: la más antigua desaparece al superar max_alive.
 	var mine: Array = []
@@ -440,7 +501,7 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 			owned -= 1
 		entities.erase(victim)
 	_entity_seq += 1
-	var x := clampf(who.pos.x + who.facing * sp.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var x := clampf(who.pos.x + who.facing * (sp.x + dx), Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	var kind: String = sp.entity
 	entities.append({
 		"seq": _entity_seq,
@@ -470,7 +531,7 @@ func entity_rect(e: Dictionary) -> Rect2:
 
 
 func _targetable(e: Dictionary) -> bool:
-	return e.kind == "barrier" or e.kind == "turret" or e.kind == "summon"
+	return e.kind == "barrier" or e.kind == "turret" or e.kind == "summon" or e.kind == "clone"
 
 
 func _damage_sum(atk: Dictionary) -> float:
@@ -505,6 +566,9 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 func _tick_entities() -> void:
 	var keep: Array = []
 	for e in entities:
+		if freeze_t > 0 and e.owner != freezer:
+			keep.append(e)
+			continue
 		e.t += 1
 		e.life -= 1
 		if e.flash > 0:
@@ -523,7 +587,7 @@ func _tick_entities() -> void:
 					_tick_zone(e, def)
 				"turret":
 					_tick_turret(e, def)
-				"summon":
+				"summon", "clone":
 					_tick_summon(e, def)
 		if alive and _targetable(e):
 			_melee_vs_entity(e, def)
@@ -647,6 +711,8 @@ func _tick_sparks() -> void:
 # ================================================================ rondas
 
 func _end_round() -> void:
+	_stop_timestop()
+	freeze_lock = 0
 	var w := 0
 	if f1.health <= 0.0 and f2.health <= 0.0:
 		w = 0
@@ -757,16 +823,30 @@ func _show_menu(title: String, items: Array) -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var mc := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + side, 28)
+	panel.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	center.add_child(vb)
-	vb.add_child(UI.make_label(title, 44, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	vb.add_theme_constant_override("separation", 12)
+	mc.add_child(vb)
+	var ttl := UI.make_label(title, 44, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	ttl.add_theme_color_override("font_outline_color", Color("#2a1d4a"))
+	ttl.add_theme_constant_override("outline_size", 8)
+	vb.add_child(ttl)
 	var first: Button = null
 	for it in items:
-		var b := UI.make_button(it[0], it[1], Vector2(400, 70))
+		var b := UI.make_button(it[0], it[1], Vector2(400, 66))
 		vb.add_child(b)
 		if first == null:
-			first = b
+			first = UI.primary(b)
+	if title == "PAUSA":
+		vb.add_child(UI.make_label("Esc / Start / B: continuar", 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
+		var pi := PauseInput.new()
+		pi.cb = _resume
+		overlay.add_child(pi)
 	layer.add_child(overlay)
 	first.grab_focus()
 

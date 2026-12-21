@@ -148,5 +148,7 @@ func _do(a: Dictionary) -> void:
 			else:
 				me.pos.x = clampf(me.pos.x + me.facing * a.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 			me.sync_node()
+		"timestop":
+			fight.start_timestop(me, a.frames)
 		"add_var":
 			vars[a.name] = clampf(float(vars.get(a.name, 0.0)) + a.amount, -999.0, 999.0)

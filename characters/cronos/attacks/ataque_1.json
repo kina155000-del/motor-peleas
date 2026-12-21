@@ -1,0 +1,28 @@
+{
+  "id": "corte_temporal",
+  "name": "Corte temporal",
+  "kind": "melee",
+  "color": "#e3d0ff",
+  "startup": 6,
+  "active": 3,
+  "recovery": 11,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 40
+    }
+  ],
+  "hitbox": {
+    "x": 20,
+    "y": -100,
+    "w": 90,
+    "h": 45
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 14,
+  "hitstop": 4
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Cronos",
+  "description": "Maestro del tiempo: crea ecos de sí mismo y detiene el tiempo con su definitiva.",
+  "color": "#c9a0ff",
+  "stats": {
+    "health": 950,
+    "speed": 5.4,
+    "jump": 15,
+    "energy_max": 100,
+    "width": 56,
+    "height": 120
+  },
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  }
+}

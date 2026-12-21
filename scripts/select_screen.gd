@@ -56,7 +56,7 @@ func _ready() -> void:
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	outer.add_child(bar)
-	bar.add_child(UI.make_button("◄ Volver al menú", func(): go_back(), Vector2(300, 56)))
+	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver al menú", Vector2(300, 56)))
 
 	toast_lbl = UI.make_label("", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -147,7 +147,7 @@ func _build_panel(p: int) -> Control:
 		var ctl_b := UI.make_button("Controles", func(): _open_controls(), Vector2(170, 60))
 		ctl_b.focus_mode = Control.FOCUS_NONE
 		btns.add_child(ctl_b)
-		ready_btn = UI.make_button("LISTO", func(): _toggle_ready(p), Vector2(150, 60))
+		ready_btn = UI.primary(UI.make_button("LISTO", func(): _toggle_ready(p), Vector2(150, 60)))
 		ready_btn.focus_mode = Control.FOCUS_NONE
 		btns.add_child(ready_btn)
 

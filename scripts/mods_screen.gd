@@ -39,7 +39,7 @@ func _ready() -> void:
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 24)
 	outer.add_child(bar)
-	bar.add_child(UI.make_button("◄ Volver", func(): go_back(), Vector2(260, 60)))
+	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(260, 60)))
 	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(300, 60))
 	bar.add_child(imp)
 	imp.grab_focus()

@@ -1,0 +1,35 @@
+{
+  "id": "ecos",
+  "name": "Ecos",
+  "kind": "spawn",
+  "color": "#c9a0ff",
+  "startup": 10,
+  "active": 1,
+  "recovery": 16,
+  "cooldown": 300,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 28
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -2
+  },
+  "hitstun": 12,
+  "spawn": {
+    "entity": "clone",
+    "x": -70,
+    "count": 2,
+    "spread": 150,
+    "w": 56,
+    "h": 120,
+    "hp": 120,
+    "speed": 4.5,
+    "interval": 28,
+    "duration": 420,
+    "max_alive": 2,
+    "color": "#c9a0ff"
+  }
+}

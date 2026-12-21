@@ -41,7 +41,7 @@ func _ready() -> void:
 	info_lbl = UI.make_label("Pulsa un botón de la tabla y luego la tecla o botón del mando que quieras. Esc cancela. Al pulsar en el juego, la fila se ilumina para probar.", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(info_lbl)
-	var back := UI.make_button("◄ Volver", func(): _back(), Vector2(260, 60))
+	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(260, 60))
 	outer.add_child(back)
 	back.grab_focus()
 	_refresh()
@@ -146,7 +146,19 @@ func _back() -> void:
 		_refresh()
 		return
 	Controls.save_cfg()
-	Game.goto("menu")
+	var dest: String = Game.return_to
+	Game.return_to = "menu"
+	Game.goto(dest)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Esc / B / Círculo vuelven (cuando no se está asignando un botón)
+	if waiting != null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_back()
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
+		_back()
 
 
 func _input(event: InputEvent) -> void:
@@ -158,6 +170,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			waiting = null
 			_refresh()
+			get_viewport().set_input_as_handled()
 		elif waiting.kind == "key":
 			var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 			Controls.bindings[p][act].key = k

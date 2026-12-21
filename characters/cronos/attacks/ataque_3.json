@@ -1,0 +1,29 @@
+{
+  "id": "onda",
+  "name": "Onda cronal",
+  "kind": "projectile",
+  "color": "#b388ff",
+  "startup": 12,
+  "active": 2,
+  "recovery": 22,
+  "cooldown": 30,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 60
+    }
+  ],
+  "projectile": {
+    "speed": 11,
+    "lifetime": 80,
+    "w": 40,
+    "h": 40,
+    "spawn_x": 50,
+    "spawn_y": -80
+  },
+  "knockback": {
+    "x": 5,
+    "y": -3
+  },
+  "hitstun": 18
+}

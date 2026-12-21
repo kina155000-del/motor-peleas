@@ -9,7 +9,7 @@ const MAX_CHA_BYTES := 20 * 1024 * 1024
 const MAX_ENTRIES := 400
 const MAX_JSON_BYTES := 512 * 1024
 const MAX_IMAGE_BYTES := 8 * 1024 * 1024
-const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon"]
+const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon", "clone"]
 const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
 ## Permisos que un mod puede solicitar (se muestran al usuario al importar).
 const PERMISSIONS := {
@@ -18,11 +18,12 @@ const PERMISSIONS := {
 	"damage": "Causar daño directo mediante scripts",
 	"status": "Aplicar estados mediante scripts (veneno, lentitud, bonificaciones...)",
 	"movement": "Mover o teletransportar personajes mediante scripts",
+	"time": "Detener el tiempo (el rival y sus entidades quedan congelados)",
 }
 const SCRIPT_EVENTS := ["round_start", "tick", "cast", "hit", "hurt", "block", "parry", "ko"]
 const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
-	"knockback": "movement", "teleport": "movement", "add_var": "",
+	"knockback": "movement", "teleport": "movement", "timestop": "time", "add_var": "",
 }
 const MAX_RULES := 24
 const MAX_DO := 12
@@ -579,6 +580,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"gain": _num(a, "gain", 0.0, 100.0, 7.0, label, errors),
 		"damage": dmg,
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
+		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
 		"hitstop": int(_num(a, "hitstop", 0, 30, 6, label, errors)),
 		"lunge": _num(a, "lunge", -20.0, 20.0, 0.0, label, errors),
 		"max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
@@ -590,6 +592,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	if out.timestop > 0 and not _perms.has("time"):
+		errors.append("%s usa 'timestop' pero el manifiesto no declara el permiso 'time'" % label)
 	var kb = a.get("knockback", {})
 	if typeof(kb) == TYPE_DICTIONARY:
 		out.knockback = Vector2(_num(kb, "x", -25.0, 25.0, 4.0, label + " knockback", errors), _num(kb, "y", -25.0, 25.0, -3.0, label + " knockback", errors))
@@ -653,6 +657,8 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"range": _num(sp, "range", 100.0, 900.0, 500.0, lb, errors),
 		"speed": _num(sp, "speed", 0.5, 12.0, 3.0, lb, errors),
 		"max_alive": int(_num(sp, "max_alive", 1, 4, 1, lb, errors)),
+		"count": int(_num(sp, "count", 1, 3, 1, lb, errors)),
+		"spread": _num(sp, "spread", 20.0, 300.0, 80.0, lb, errors),
 		"projectile": {},
 		"color": _color(sp.get("color", ""), atk.color),
 	}
@@ -663,7 +669,8 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		else:
 			out.projectile = _norm_projectile(pj, out.color, lb, errors)
 			out.projectile.pierce = false
-	if ent == "zone" or ent == "turret" or ent == "summon":
+	out.count = mini(out.count, out.max_alive)
+	if ent == "zone" or ent == "turret" or ent == "summon" or ent == "clone":
 		for e in atk.damage:
 			if e.amount > MAX_REPEAT_HIT:
 				errors.append("%s: el daño por golpe de una entidad repetitiva no puede pasar de %d" % [lb, int(MAX_REPEAT_HIT)])
@@ -1146,6 +1153,8 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 				mode = "offset"
 			out["mode"] = mode
 			out["x"] = _num(a, "x", -400.0, 400.0, 100.0, lab, errors)
+		"timestop":
+			out["frames"] = int(_num(a, "frames", 10, 180, 60, lab, errors))
 		"add_var":
 			out["name"] = str(a.get("name", "v")).substr(0, 16)
 			out["amount"] = _num(a, "amount", -50.0, 50.0, 1.0, lab, errors)

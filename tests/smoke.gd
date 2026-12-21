@@ -254,6 +254,48 @@ func _entity_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
+	# --- Clones: varios a la vez, caminan y golpean
+	fight = _new_fight()
+	var cl := base.duplicate(true)
+	cl["id"] = "eco"
+	cl["spawn"] = {"entity": "clone", "x": -60, "count": 2, "spread": 120, "w": 56, "h": 120, "hp": 100, "speed": 5, "interval": 25, "duration": 400, "max_alive": 2}
+	fight.spawn_entity(fight.f1, _atk(cl))
+	var n_clones: int = fight.entities.size()
+	_run(fight, 200, {}, {})
+	print("clones: creados=", n_clones, " daño=", fight.f2.max_health - fight.f2.health)
+	if n_clones != 2 or fight.f2.health >= fight.f2.max_health:
+		fails += 1
+	fight.queue_free()
+	await get_tree().process_frame
+
+	# --- Tiempo detenido: el rival no se mueve ni corre el reloj; luego se reanuda
+	fight = _new_fight()
+	fight.phase = "fight"
+	fight.start_timestop(fight.f1, 60)
+	var x2: float = fight.f2.pos.x
+	var t0: int = fight.timer_frames
+	for i in range(30):
+		fight._fight_tick({"move": 1.0}, {"move": -1.0})
+	var held: bool = absf(fight.f2.pos.x - x2) < 0.01 and fight.timer_frames == t0 and fight.f1.pos.x > 430.0
+	for i in range(40):
+		fight._fight_tick({}, {"move": -1.0})
+	var resumed: bool = fight.freeze_t == 0 and fight.f2.pos.x < x2
+	fight.start_timestop(fight.f1, 60)
+	var no_chain: bool = fight.freeze_t == 0       # enfriamiento global: no se encadena
+	print("timestop: congelado=", held, " reanudado=", resumed, " sin_encadenar=", no_chain)
+	if not held or not resumed or not no_chain:
+		fails += 1
+	var tsp := base.duplicate(true)
+	tsp["timestop"] = 60
+	CharDB._perms = []
+	var terr: Array = []
+	CharDB._norm_attack(tsp, "ataque_1", terr)
+	print("timestop sin permiso rechazado=", terr.size() > 0)
+	if terr.is_empty():
+		fails += 1
+	fight.queue_free()
+	await get_tree().process_frame
+
 	# --- Invocación: camina hacia el rival y lo golpea
 	fight = _new_fight()
 	var minion := base.duplicate(true)

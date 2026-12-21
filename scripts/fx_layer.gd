@@ -13,6 +13,12 @@ func _draw() -> void:
 	if fight == null:
 		return
 	var font := ThemeDB.fallback_font
+	if fight.freeze_t > 0:
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.25, 0.4, 0.8, 0.2))
+		for f in [fight.f1, fight.f2]:
+			if f != fight.freezer:
+				draw_rect(f.hurtbox().grow(4), Color("#9fe8ff", 0.9), false, 3.0)
+				draw_string(font, Vector2(f.pos.x - 60, f.pos.y - f.data.h - 20), "CONGELADO", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, Color("#9fe8ff"))
 	for e in fight.entities:
 		_draw_entity(e)
 	for p in fight.projectiles:
@@ -63,6 +69,24 @@ func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tin
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Clon: copia translúcida del dueño (su sprite de reposo/andar o una silueta con su color).
+func _draw_clone(e: Dictionary, fade: float) -> void:
+	var owner_f: Fighter = e.owner
+	var tint := Color(0.75, 0.9, 1.0, 0.7 * fade)
+	var sk: Dictionary = owner_f.skin
+	if not sk.is_empty() and sk.get("has_sprites", false) and sk.anims.has("idle"):
+		var moving: bool = e.t % 40 < 30 and sk.anims.has("walk")
+		_draw_anim(sk.anims.walk if moving else sk.anims.idle, e.pos, e.dir, e.t, true, tint)
+	else:
+		var oc: Color = owner_f.data.color
+		var body := Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h * 0.62, e.w, e.h * 0.62)
+		draw_rect(body, Color(oc.darkened(0.2), 0.6 * fade))
+		draw_circle(Vector2(e.pos.x, e.pos.y - e.h * 0.78), e.w * 0.3, Color(oc.lightened(0.3), 0.65 * fade))
+		draw_rect(Rect2(e.pos.x + e.dir * e.w * 0.1, e.pos.y - e.h * 0.84, e.dir * e.w * 0.3, 4), Color(0, 0, 0, 0.8))
+	draw_arc(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.h * 0.55, 0.0, TAU, 20, Color(0.75, 0.9, 1.0, 0.25 * fade), 2.0)
+	_hp_bar(e)
+
+
 func _hp_bar(e: Dictionary) -> void:
 	var ratio := clampf(e.hp / float(e.spec.hp), 0.0, 1.0)
 	var w := maxf(36.0, e.w)
@@ -81,7 +105,7 @@ func _draw_entity(e: Dictionary) -> void:
 		fade = 0.45
 	if e.anim != null:
 		_draw_anim(e.anim, e.pos, e.dir, e.t, true, Color(2.0, 2.0, 2.0, fade) if e.flash > 0 else Color(1, 1, 1, fade))
-		if e.kind == "barrier" or e.kind == "turret" or e.kind == "summon":
+		if e.kind == "barrier" or e.kind == "turret" or e.kind == "summon" or e.kind == "clone":
 			_hp_bar(e)
 		return
 	var r: Rect2 = fight.entity_rect(e)
@@ -110,6 +134,8 @@ func _draw_entity(e: Dictionary) -> void:
 			draw_circle(head, e.w * 0.36, Color(c, fade))
 			draw_line(head, head + Vector2(e.dir * e.w * 0.8, 0), Color(c.lightened(0.3), fade), 7.0)
 			_hp_bar(e)
+		"clone":
+			_draw_clone(e, fade)
 		"summon":
 			var bob := sin(e.t * 0.4) * 2.0
 			draw_rect(Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h * 0.8 + bob, e.w, e.h * 0.8), Color(c.darkened(0.2), fade))

@@ -1,0 +1,31 @@
+{
+  "id": "el_mundo",
+  "name": "Tiempo detenido",
+  "kind": "melee",
+  "color": "#9fe8ff",
+  "cost": 100,
+  "startup": 18,
+  "active": 50,
+  "recovery": 26,
+  "timestop": 90,
+  "max_hits": 4,
+  "rehit": 10,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 55
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -130,
+    "w": 120,
+    "h": 130
+  },
+  "knockback": {
+    "x": 3,
+    "y": -4
+  },
+  "hitstun": 24,
+  "hitstop": 3
+}

@@ -1,0 +1,9 @@
+{
+  "id": "pliegue",
+  "name": "Pliegue temporal",
+  "mitigation": 0.6,
+  "parry_window": 8,
+  "meter": 100,
+  "regen": 0.4,
+  "color": "#d9c2ff"
+}

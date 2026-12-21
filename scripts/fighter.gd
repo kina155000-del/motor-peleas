@@ -269,6 +269,8 @@ func _tick_attack() -> void:
 	var a = attack
 	atk_frame += 1
 	if atk_frame == a.startup + 1:
+		if a.get("timestop", 0) > 0:
+			fight.start_timestop(self, a.timestop)
 		if a.kind == "projectile":
 			fight.spawn_projectile(self, a)
 		elif a.kind == "spawn":
