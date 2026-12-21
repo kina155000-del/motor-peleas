@@ -123,6 +123,8 @@ func _ready() -> void:
 
 	if Game.mode == "npc":
 		brain = NpcBrain.new(rng.randi())
+	elif Game.mode == "training":
+		f2.training_dummy = true
 	elif Game.mode == "ai_vs_ai":
 		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
@@ -145,6 +147,8 @@ func _start_round() -> void:
 	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
 	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	if Game.mode == "training":
+		f2.training_anchor = f2.pos
 	if round_no > 1:
 		f1.energy = clampf(saved_energy_1, 0.0, f1.energy_max)
 		f2.energy = clampf(saved_energy_2, 0.0, f2.energy_max)
@@ -163,7 +167,7 @@ func _start_round() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var in1 := Controls.read(1)
-	var in2 := Controls.read(2)
+	var in2 := {} if Game.mode == "training" else Controls.read(2)
 	if phase == "fight":
 		if brain1 != null:
 			in1 = brain1.think(f1, f2)
@@ -286,7 +290,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	tick_count += 1
 	f1.tick(in1)
 	f2.tick(in2)
-	_separate()
+	if Game.mode != "training":
+		_separate()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
 	if h1 != null:
@@ -379,6 +384,21 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		return "block"
 
 	var raw := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
+	if def.training_dummy:
+		def.health = def.max_health
+		def.state = Fighter.S.IDLE
+		def.vel = Vector2.ZERO
+		def.pos = def.training_anchor
+		def.sync_node()
+		if from_body:
+			att.atk_connected = true
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
+		att.energy = minf(att.energy_max, att.energy + float(atk.get("gain", 0.0)))
+		att.combo_display += 1
+		att.combo_t = 90
+		add_spark(hit_pos, atk.color, 0.9, "PRUEBA")
+		return "hit"
 	if raw <= 0.01:
 		add_spark(hit_pos, Color("#aaaaaa"), 0.7, "INMUNE")
 		if from_body:
