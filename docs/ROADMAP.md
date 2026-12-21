@@ -4,7 +4,7 @@ Este documento es el registro de implementación. Una tarea solo pasa a **comple
 
 ## Fase 1 — Estabilización
 
-Estado: **en curso — endurecimiento del código y pruebas automatizadas ampliadas; validación física pendiente**.
+Estado: **cerrada por decisión del proyecto; la validación física Android queda como seguimiento posterior**.
 
 - [x] Corregir la documentación del tamaño máximo de `.CHA` (512 MB comprimidos), entidades, proyectiles y presupuesto de scripts.
 - [x] Aplicar el límite de 150 de daño por impacto a entidades de daño repetido.
@@ -19,20 +19,21 @@ Estado: **en curso — endurecimiento del código y pruebas automatizadas amplia
 - [x] Añadir regresiones para impactos simultáneos, guard break, KO durante hitstop, límites de proyectiles/entidades y reinicio de ronda.
 - [x] Añadir regresiones para rechazar paquetes `.CHA` por tamaño comprimido y archivos que no tienen cabecera ZIP.
 - [x] Documentar una matriz reproducible de pruebas Android físicas en [ANDROID_DEVICE_TESTS.md](ANDROID_DEVICE_TESTS.md); su ejecución real sigue pendiente.
-- [ ] Medir CPU y memoria en Android de gama baja bajo carga sostenida antes de modificar los límites de texturas y recursos.
-- [ ] Validar instalación, controles táctiles, audio, suspensión/reanudación y partidas largas en dispositivos Android físicos.
+- [ ] Seguimiento posterior: medir CPU y memoria en Android de gama baja bajo carga sostenida.
+- [ ] Seguimiento posterior: validar instalación, controles táctiles, audio, suspensión/reanudación y partidas largas en dispositivos Android físicos.
 
-Criterio de salida: suite headless completa, exportaciones Android/Windows/Linux exitosas y matriz de pruebas físicas ejecutada y registrada. La documentación de la matriz está disponible, pero no sustituye su ejecución.
+Cierre de fase: suite headless y exportaciones Android/Windows/Linux exitosas. La validación física se conserva como seguimiento de calidad y no bloquea el inicio de la Fase 2.
 
 ## Fase 2 — Motor visual
 
-Estado: **en curso — partículas declarativas y auras persistentes integradas; ondas de choque, esqueleto 2D y transiciones pendientes**
+Estado: **en curso — partículas, auras y ondas de choque visuales integradas; colisiones de ondas, esqueleto 2D y transiciones pendientes**
 
 - [x] Partículas declarativas con límites de cantidad (1200 globales, 64 por emisión), vida, velocidad, gravedad, tamaño y actualización determinista.
 - [x] Añadir pruebas de saturación global (1200), múltiples emisores simultáneos y rechazo de parámetros/color inválidos.
 - [ ] Medir coste sostenido de partículas en Android físico.
 - [x] Auras persistentes ligadas al luchador, con límite de 4 por luchador/8 globales, radio, intensidad, pulso y duración acotados; accesibles desde `.CHA`.
-- [ ] Ondas de choque con actualización determinista y colisiones opcionales.
+- [x] Ondas de choque visuales declarativas, expansión determinista, duración y límite global de 32 efectos.
+- [ ] Colisiones opcionales de ondas de choque con aplicación segura de impactos y pruebas de guardia/invulnerabilidad.
 - [ ] Esqueleto 2D por huesos y articulaciones, jerarquías acotadas y poses interpoladas.
 - [ ] Transiciones entre animaciones, curvas de interpolación y cancelación segura de estados.
 - [ ] Pruebas de límites, determinismo y rendimiento de cada sistema visual.
