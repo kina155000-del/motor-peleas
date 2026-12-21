@@ -5,7 +5,7 @@ extends RefCounted
 ## recursión, con presupuesto de acciones por tick. Si un mod excede el presupuesto
 ## repetidamente, su script se desactiva y se registra el fallo.
 
-const MAX_ACTIONS_PER_TICK := 24
+const MAX_ACTIONS_PER_TICK := 2000
 const MAX_VIOLATIONS := 5
 
 var fight = null

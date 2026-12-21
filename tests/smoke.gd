@@ -168,7 +168,7 @@ func _entity_tests() -> int:
 	var rejects_entity := errs.size() > 0
 	errs = []
 	var heavy := base.duplicate(true)
-	heavy["damage"] = [{"type": "fire", "amount": 300}]
+	heavy["damage"] = [{"type": "fire", "amount": 1.0e8}]   # absurdo: fuera incluso del rango sin topes
 	heavy["spawn"] = {"entity": "zone"}
 	CharDB._norm_attack(heavy, "ataque_1", errs)
 	var rejects_heavy := errs.size() > 0
@@ -281,8 +281,8 @@ func _entity_tests() -> int:
 		fight._fight_tick({}, {"move": -1.0})
 	var resumed: bool = fight.freeze_t == 0 and fight.f2.pos.x < x2
 	fight.start_timestop(fight.f1, 60)
-	var no_chain: bool = fight.freeze_t == 0       # enfriamiento global: no se encadena
-	print("timestop: congelado=", held, " reanudado=", resumed, " sin_encadenar=", no_chain)
+	var no_chain: bool = fight.freeze_t == 60      # sin enfriamiento global: se puede volver a lanzar
+	print("timestop: congelado=", held, " reanudado=", resumed, " reencadenable=", no_chain)
 	if not held or not resumed or not no_chain:
 		fails += 1
 	var tsp := base.duplicate(true)
@@ -296,6 +296,23 @@ func _entity_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
+	# --- Sin topes de balance: valores enormes se aceptan
+	var big := base.duplicate(true)
+	big["id"] = "enorme"
+	big["damage"] = [{"type": "physical", "amount": 999999}]
+	big["startup"] = 5000
+	big["active"] = 2000
+	big["knockback"] = {"x": 500, "y": -500}
+	big["hitstun"] = 9999
+	big["timestop"] = 100000
+	big["spawn"] = {"entity": "zone", "x": 100, "w": 5000, "h": 3000, "hp": 1000000, "duration": 99999, "interval": 5, "max_alive": 30, "count": 10}
+	var berr: Array = []
+	CharDB._perms = ["spawn", "time"]
+	var ba: Dictionary = CharDB._norm_attack(big, "ataque_1", berr)
+	print("sin topes: errores=", berr, " daño=", ba.damage[0].amount)
+	if berr.size() > 0 or ba.damage[0].amount < 999999.0:
+		fails += 1
+
 	# --- Fases: Titán cambia de habilidades y estadísticas
 	Game.mode = "versus"
 	Game.p1_id = "titan"
@@ -308,7 +325,7 @@ func _entity_tests() -> int:
 	var spd_base: float = tf.data.speed
 	var ok_phase := tf.set_phase("coloso")
 	var changed: bool = tf.phase_id == "coloso" and tf.data.slots.ataque_1.id != a1_base and tf.data.speed < spd_base
-	var locked: bool = not tf.set_phase("base")            # enfriamiento de 3 s
+	var locked: bool = tf.set_phase("base")                 # sin enfriamiento: cambio libre
 	fight.f1.health = fight.f1.max_health * 0.2
 	tf.phase_lock = 0
 	tf.set_phase("base")
@@ -317,7 +334,7 @@ func _entity_tests() -> int:
 	var auto: bool = tf.phase_id == "coloso"
 	tf.reset_round(Vector2(430, 600), 1)
 	var restored: bool = tf.phase_id == "base" and tf.data.slots.ataque_1.id == a1_base
-	print("fases: cambio=", ok_phase and changed, " enfriamiento=", locked, " auto=", auto, " reinicio=", restored)
+	print("fases: cambio=", ok_phase and changed, " cambio_libre=", locked, " auto=", auto, " reinicio=", restored)
 	if not (ok_phase and changed and locked and auto and restored):
 		fails += 1
 	var pa := base.duplicate(true)
@@ -472,6 +489,12 @@ func _asset_tests() -> int:
 	fails += _ok("sombra.cha: skins declaradas", skin_ids == ["default", "carmesi"])
 
 	# 3) Mods hostiles o defectuosos: avisos, nunca cierres; el personaje sigue siendo jugable
+	#    (se usan límites pequeños para probar el mecanismo; los reales son enormes)
+	var old_lim := [CharDB.MAX_AUDIO_BYTES, CharDB.MAX_SHEET_W, CharDB.MAX_ENTRY_BYTES, CharDB.MAX_SKINS]
+	CharDB.MAX_AUDIO_BYTES = 2 * 1024 * 1024
+	CharDB.MAX_SHEET_W = 4096
+	CharDB.MAX_ENTRY_BYTES = 16 * 1024 * 1024
+	CharDB.MAX_SKINS = 8
 	var r := _import_variant("t_traversal", func(f): _edit_cj(f, func(cj): cj.sounds["hit"] = "../../etc/passwd.ogg"))
 	fails += _ok("ruta peligrosa en un sonido: aviso y se ignora", r.ok and _has_warning(r, "ruta no permitida") and not r.character.sounds.has("hit"))
 	r = _import_variant("t_big", func(f):
@@ -497,6 +520,14 @@ func _asset_tests() -> int:
 	fails += _ok("más de 8 skins: se recorta", r.ok and r.character.skins.size() == CharDB.MAX_SKINS and _has_warning(r, "Máximo"))
 	r = _import_variant("t_bomb", func(f): f["audio/bomba.ogg"] = PackedByteArray(); f["audio/bomba.ogg"].resize(20 * 1024 * 1024))
 	fails += _ok("zip-bomb (20 MB descomprimidos de una entrada): rechazado", not r.ok and r.error.contains("demasiado grande"))
+	CharDB.MAX_AUDIO_BYTES = old_lim[0]
+	CharDB.MAX_SHEET_W = old_lim[1]
+	CharDB.MAX_ENTRY_BYTES = old_lim[2]
+	CharDB.MAX_SKINS = old_lim[3]
+	r = _import_variant("t_big2", func(f):
+		f["audio/big.ogg"] = PackedByteArray(); f["audio/big.ogg"].resize(3 * 1024 * 1024)
+		_edit_cj(f, func(cj): cj.sounds["parry"] = "audio/big.ogg"))
+	fails += _ok("sin topes: un audio de 3 MB se acepta", r.ok and not _has_warning(r, "pesa demasiado"))
 	r = _import_variant("t_ok_noassets", func(f):
 		for k in f.keys():
 			if k.begins_with("audio/") or k.begins_with("assets/skins"):
@@ -639,7 +670,7 @@ func _mod_tests() -> int:
 	# Sandbox: un script que excede el presupuesto de acciones se desactiva
 	var fight = _mk_fight("filo", "arcano", 5)
 	var acts: Array = []
-	for q in range(30):
+	for q in range(2500):
 		acts.append({"act": "heal", "target": "self", "amount": 1.0})
 	var rule := {"on": "tick", "slot": "", "every": 5, "chance": 1.0, "cooldown": 0, "cond": {}, "do": acts}
 	fight.f1.runner = ScriptRunner.new(fight, fight.f1, [rule], "abusivo")

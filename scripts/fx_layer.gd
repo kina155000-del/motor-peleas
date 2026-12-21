@@ -39,6 +39,10 @@ func _draw() -> void:
 		var rad: float = s.rad * (1.0 - t) * 60.0 + 8.0
 		draw_arc(s.pos, rad, 0.0, TAU, 24, Color(s.color, t), 4.0)
 		draw_circle(s.pos, rad * 0.35 * t, Color(1, 1, 1, t))
+		if s.rad >= 0.8:                       # rayos de impacto en golpes y bloqueos
+			for k in range(8):
+				var ang := TAU * float(k) / 8.0 + float(s.dur - s.t) * 0.05
+				draw_line(s.pos + Vector2(cos(ang), sin(ang)) * rad * 0.6, s.pos + Vector2(cos(ang), sin(ang)) * rad * (1.0 + 0.5 * (1.0 - t)), Color(s.color, t), 3.0)
 		if s.text != "":
 			draw_string(font, s.pos + Vector2(-60, -44 - (1.0 - t) * 30.0), s.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(1, 1, 1, t))
 	if fight.debug:

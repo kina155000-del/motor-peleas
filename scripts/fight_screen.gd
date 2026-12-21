@@ -3,8 +3,10 @@ extends Node2D
 
 const ROUND_FRAMES := 99 * 60
 const WINS_NEEDED := 2
-const MAX_ENTITIES := 16        # límite global (rendimiento y seguridad frente a mods)
-const MAX_PER_OWNER := 8
+const MAX_ENTITIES := 400       # tope técnico global (el rendimiento del dispositivo es el límite real)
+const MAX_PER_OWNER := 200
+const MAX_PROJECTILES := 1500
+const MAX_SPARKS := 400
 
 var f1: Fighter
 var f2: Fighter
@@ -21,6 +23,7 @@ var timer_frames := ROUND_FRAMES
 var msg := ""
 var msg_t := 0
 var debug := false
+var shake := 0.0                # temblor de pantalla (solo presentación)
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
 var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
 var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
@@ -35,6 +38,10 @@ var sfx: Sfx
 var hud: FightHud
 var layer: CanvasLayer
 var overlay = null
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _ready() -> void:
@@ -102,6 +109,8 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
+	Engine.time_scale = 1.0
+	shake = 0.0
 	freeze_t = 0
 	freezer = null
 	freeze_lock = 0
@@ -152,6 +161,8 @@ func _physics_process(_delta: float) -> void:
 			f2.tick({})
 			_tick_projectiles()
 			phase_t -= 1
+			if phase_t <= 110 and Engine.time_scale < 1.0:
+				Engine.time_scale = 1.0
 			if phase_t <= 0:
 				if wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED:
 					_match_end()
@@ -161,15 +172,20 @@ func _physics_process(_delta: float) -> void:
 	_tick_sparks()
 	if msg_t > 0:
 		msg_t -= 1
+	if shake > 0.3:
+		position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+		shake *= 0.82
+	elif position != Vector2.ZERO:
+		position = Vector2.ZERO
 	queue_redraw()
 
 
-## Detiene el tiempo: solo `who` (y sus proyectiles y entidades) se mueve. No se puede encadenar:
-## tras terminar hay un enfriamiento global de 4 s.
+## Detiene el tiempo: solo `who` (y sus proyectiles y entidades) se mueve. Sin enfriamiento global:
+## lo limita el diseño de cada habilidad (coste y cooldown).
 func start_timestop(who: Fighter, frames: int) -> void:
-	if freeze_t > 0 or freeze_lock > 0 or phase != "fight":
+	if freeze_t > 0 or phase != "fight":
 		return
-	freeze_t = clampi(frames, 1, 180)
+	freeze_t = clampi(frames, 1, 1000000)
 	freezer = who
 	msg = "¡TIEMPO DETENIDO!"
 	msg_t = 70
@@ -179,7 +195,7 @@ func start_timestop(who: Fighter, frames: int) -> void:
 
 func _stop_timestop() -> void:
 	if freeze_t > 0 or freezer != null:
-		freeze_lock = 240
+		freeze_lock = 0
 	freeze_t = 0
 	freezer = null
 
@@ -334,7 +350,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		att.atk_hits += 1
 		att.atk_last_hit = att.atk_frame
 	def.flash = 5
-	hitstop = maxi(hitstop, int(atk.hitstop))
+	hitstop = maxi(hitstop, int(atk.hitstop) + mini(10, int(dmg / 50.0)))   # los golpes fuertes se "sienten" más
+	shake = maxf(shake, clampf(dmg / 10.0, 2.0, 16.0))
 	var c: Color = atk.color
 	if c == Color.WHITE and atk.damage.size() > 0:
 		c = Color("#ffd166")
@@ -431,6 +448,8 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 
 
 func _tick_projectiles() -> void:
+	while projectiles.size() > MAX_PROJECTILES:
+		projectiles.pop_front()
 	var keep: Array = []
 	for p in projectiles:
 		if freeze_t > 0 and p.owner != freezer:
@@ -696,6 +715,8 @@ func _melee_vs_entity(e: Dictionary, def: Fighter) -> void:
 
 
 func add_spark(pos: Vector2, color: Color, rad: float, text: String = "") -> void:
+	if sparks.size() >= MAX_SPARKS:
+		sparks.pop_front()
 	sparks.append({"pos": pos, "color": color, "t": 22, "dur": 22, "rad": rad, "text": text})
 
 
@@ -735,6 +756,9 @@ func _end_round() -> void:
 	for f in [f1, f2]:
 		if f.health <= 0.0 and f.state != Fighter.S.KO:
 			f.ko(-f.facing)
+	if ko:
+		Engine.time_scale = 0.4          # cámara lenta en el K.O. (la simulación sigue siendo por ticks)
+		shake = 14.0
 	msg = "K.O." if ko else ("¡TIEMPO!" if w > 0 else "EMPATE")
 	msg_t = 150
 	phase = "round_end"

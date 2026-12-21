@@ -5,12 +5,12 @@ extends Node
 ## antes de registrarse; los errores se devuelven como texto legible.
 
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]
-const MAX_CHA_BYTES := 20 * 1024 * 1024
-const MAX_ENTRIES := 400
-const MAX_JSON_BYTES := 512 * 1024
-const MAX_IMAGE_BYTES := 8 * 1024 * 1024
+var MAX_CHA_BYTES := 512 * 1024 * 1024
+var MAX_ENTRIES := 20000
+var MAX_JSON_BYTES := 16 * 1024 * 1024
+var MAX_IMAGE_BYTES := 64 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon", "clone"]
-const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
+const MAX_REPEAT_HIT := 1.0e9       # daño máximo por golpe de entidades que golpean repetidamente
 ## Permisos que un mod puede solicitar (se muestran al usuario al importar).
 const PERMISSIONS := {
 	"spawn": "Crear entidades: torretas, muros, trampas, zonas o invocaciones",
@@ -26,22 +26,22 @@ const SCRIPT_ACTIONS := {
 	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
 	"knockback": "movement", "teleport": "movement", "timestop": "time", "phase": "phase", "add_var": "",
 }
-const MAX_RULES := 24
-const MAX_DO := 12
-const MAX_SCRIPT_FILES := 4
+const MAX_RULES := 500
+const MAX_DO := 100
+const MAX_SCRIPT_FILES := 32
 const MOD_LOG := "user://mod_log.txt"
 const BUILTIN_DIR := "res://characters"
 # --- assets por personaje (skins, sprites, sonidos, música) ---
-const MAX_UNPACKED_BYTES := 64 * 1024 * 1024    # total descomprimido de un .CHA (anti zip-bomb)
-const MAX_ENTRY_BYTES := 16 * 1024 * 1024       # una sola entrada descomprimida
-const MAX_AUDIO_BYTES := 2 * 1024 * 1024        # efectos de sonido / voces
-const MAX_MUSIC_BYTES := 8 * 1024 * 1024        # música de combate
-const MAX_SHEET_W := 4096
-const MAX_SHEET_H := 1024
-const MAX_FRAMES := 32
-const MAX_SKINS := 8
-const MAX_SOUND_FILES := 40
-const MAX_TEXTURE_BYTES := 64 * 1024 * 1024     # memoria de texturas decodificadas por skin
+var MAX_UNPACKED_BYTES := 2048 * 1024 * 1024    # total descomprimido de un .CHA (anti zip-bomb)
+var MAX_ENTRY_BYTES := 256 * 1024 * 1024       # una sola entrada descomprimida
+var MAX_AUDIO_BYTES := 64 * 1024 * 1024        # efectos de sonido / voces
+var MAX_MUSIC_BYTES := 256 * 1024 * 1024        # música de combate
+var MAX_SHEET_W := 16384
+var MAX_SHEET_H := 16384
+const MAX_FRAMES := 1024
+var MAX_SKINS := 64
+var MAX_SOUND_FILES := 1000
+var MAX_TEXTURE_BYTES := 1024 * 1024 * 1024     # memoria de texturas decodificadas por skin
 const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg"]
 const AUDIO_EXTS := ["ogg", "wav", "mp3"]
 const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
@@ -392,7 +392,17 @@ func _read_json(pack, path: String):
 	return j.data
 
 
-func _num(d: Dictionary, key: String, lo: float, hi: float, default_value: float, label: String, errors: Array) -> float:
+## Sin topes de balance: el límite superior solo se aplica a proporciones (hi <= 1) y a los
+## valores marcados `strict` (los que multiplican trabajo, como el número de copias).
+const FREE_HI := 1.0e7
+
+
+func _num(d: Dictionary, key: String, lo: float, hi: float, default_value: float, label: String, errors: Array, strict: bool = false) -> float:
+	if not strict:
+		if hi > 1.0:
+			hi = maxf(hi, FREE_HI)
+		if lo < -1.0:
+			lo = minf(lo, -FREE_HI)
 	var v = d.get(key, default_value)
 	if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
 		errors.append("%s: '%s' debe ser un número" % [label, key])
@@ -450,12 +460,12 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"author": str(man.get("author", "—")).substr(0, 40),
 		"version": str(man.version).substr(0, 16),
 		"color": _color(cj.get("color", ""), Color("#5aa9ff")),
-		"health": _num(stats, "health", 200.0, 5000.0, 1000.0, "stats", errors),
-		"speed": _num(stats, "speed", 1.0, 12.0, 5.0, "stats", errors),
-		"jump": _num(stats, "jump", 8.0, 22.0, 15.0, "stats", errors),
-		"energy_max": _num(stats, "energy_max", 50.0, 300.0, 100.0, "stats", errors),
-		"w": _num(stats, "width", 30.0, 140.0, 58.0, "stats", errors),
-		"h": _num(stats, "height", 70.0, 220.0, 120.0, "stats", errors),
+		"health": _num(stats, "health", 1.0, 5000.0, 1000.0, "stats", errors),
+		"speed": _num(stats, "speed", 0.1, 12.0, 5.0, "stats", errors),
+		"jump": _num(stats, "jump", 0.0, 22.0, 15.0, "stats", errors),
+		"energy_max": _num(stats, "energy_max", 1.0, 300.0, 100.0, "stats", errors),
+		"w": _num(stats, "width", 4.0, 140.0, 58.0, "stats", errors),
+		"h": _num(stats, "height", 4.0, 220.0, 120.0, "stats", errors),
 		"resist": {},
 		"immune": [],
 		"slots": {},
@@ -474,7 +484,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
 		for k in res.keys():
-			ch.resist[str(k)] = clampf(float(res[k]), -1.0, 0.9)
+			ch.resist[str(k)] = clampf(float(res[k]), -1000.0, 1.0)
 	var imm = cj.get("immunities", [])
 	if typeof(imm) == TYPE_ARRAY:
 		for k in imm:
@@ -500,8 +510,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	if typeof(raw_ph) == TYPE_ARRAY and raw_ph.size() > 0:
 		if not perms.has("phase"):
 			errors.append("character.json declara 'phases' pero el manifiesto no declara el permiso 'phase'")
-		elif raw_ph.size() > 3:
-			errors.append("Demasiadas fases (máximo 3 además de la base)")
+		elif raw_ph.size() > 16:
+			errors.append("Demasiadas fases (máximo 16 además de la base)")
 		else:
 			var prx := RegEx.new()
 			prx.compile("^[a-z0-9_]{2,24}$")
@@ -519,8 +529,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				var pd := {
 					"name": str(ph.get("name", pid)).substr(0, 24),
 					"color": _color(ph.get("color", ""), ch.color),
-					"speed": _num(pst, "speed", 1.0, 12.0, ch.speed, "fase " + pid, errors),
-					"jump": _num(pst, "jump", 8.0, 22.0, ch.jump, "fase " + pid, errors),
+					"speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
+					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
 					"slots": {},
 				}
 				var psl = ph.get("slots", {})
@@ -713,8 +723,8 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"arm": int(_num(sp, "arm", 0, 300, 20, lb, errors)),
 		"range": _num(sp, "range", 100.0, 900.0, 500.0, lb, errors),
 		"speed": _num(sp, "speed", 0.5, 12.0, 3.0, lb, errors),
-		"max_alive": int(_num(sp, "max_alive", 1, 4, 1, lb, errors)),
-		"count": int(_num(sp, "count", 1, 3, 1, lb, errors)),
+		"max_alive": int(_num(sp, "max_alive", 1, 50, 1, lb, errors, true)),
+		"count": int(_num(sp, "count", 1, 20, 1, lb, errors, true)),
 		"spread": _num(sp, "spread", 20.0, 300.0, 80.0, lb, errors),
 		"projectile": {},
 		"color": _color(sp.get("color", ""), atk.color),

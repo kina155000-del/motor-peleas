@@ -95,7 +95,7 @@ func set_phase(id: String) -> bool:
 		d["phase_name"] = pd.name
 		data = d
 	phase_id = id
-	phase_lock = 180
+	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
 	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
 	flash = 10
 	var label: String = "BASE" if id == "base" else str(data.get("phase_name", id)).to_upper()
@@ -186,20 +186,20 @@ func can_use(slot: String) -> bool:
 func slow_mult() -> float:
 	var m := 1.0
 	if status.has("slow"):
-		m -= minf(0.8, status.slow.k)
+		m -= minf(0.95, status.slow.k)
 	if status.has("haste"):
-		m += minf(1.0, status.haste.k)
+		m += minf(10.0, status.haste.k)
 	return m
 
 
 ## Multiplicador del daño que inflige (estado "might").
 func out_mult() -> float:
-	return 1.0 + minf(2.0, status.might.k) if status.has("might") else 1.0
+	return 1.0 + status.might.k if status.has("might") else 1.0
 
 
 ## Multiplicador del daño que recibe (estado "armor": reduce hasta un 80 %).
 func in_mult() -> float:
-	return 1.0 - minf(0.8, status.armor.k) if status.has("armor") else 1.0
+	return maxf(0.0, 1.0 - status.armor.k) if status.has("armor") else 1.0
 
 
 # ================================================================ entrada
