@@ -111,6 +111,11 @@ func _build_roster() -> void:
 		card.focus_mode = Control.FOCUS_ALL
 		card.pressed.connect(_select_card.bind(id))
 		var content := VBoxContainer.new()
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 4
+		content.offset_right = -4
+		content.offset_top = 3
+		content.offset_bottom = -3
 		content.add_theme_constant_override("separation", 2)
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(content)
@@ -216,6 +221,16 @@ func _ids() -> Array:
 	return CharDB.ids()
 
 
+func _move_vertical(p: int, d: int) -> void:
+	if ready_flag[p] and not (p == 2 and cpu):
+		return
+	var n := _ids().size()
+	var step := roster_grid.columns if roster_grid != null else 1
+	idx[p] = posmod(idx[p] + d * step, n)
+	skin_i[p] = 0
+	_refresh()
+
+
 func _move(p: int, d: int) -> void:
 	if ready_flag[p] and not (p == 2 and cpu):
 		return
@@ -276,7 +291,7 @@ func _refresh() -> void:
 	if Controls.touch_enabled():
 		hint_lbl.text = "Toca un retrato para elegir · LISTO para confirmar · ◀ ▶ cambia la skin"
 	else:
-		hint_lbl.text = "J1: flechas/controles para moverse · %s confirma · J2 elige de forma independiente · ESC vuelve" % k1
+		hint_lbl.text = "J1/J2: direcciones para moverse por la cuadrícula · %s confirma · ESC vuelve" % k1
 
 
 func _refresh_grid() -> void:
@@ -341,6 +356,10 @@ func _process(_delta: float) -> void:
 			_move(p, -1)
 		if Controls.just(p, "right"):
 			_move(p, 1)
+		if Controls.just(p, "up"):
+			_move_vertical(p, -1)
+		if Controls.just(p, "down"):
+			_move_vertical(p, 1)
 		if Controls.just(p, "a1"):
 			_toggle_ready(p)
 		if Controls.just(p, "shield") and not ready_flag[p]:
