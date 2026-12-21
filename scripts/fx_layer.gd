@@ -25,8 +25,8 @@ func _draw() -> void:
 		draw_arc(effect.center, radius, 0.0, TAU, 48, Color("#ffd166", 0.55 * ratio), 3.0)
 		for ray in range(8):
 			var angle := TAU * float(ray) / 8.0
-			var inner := effect.center + Vector2(cos(angle), sin(angle)) * radius * 0.82
-			var outer := effect.center + Vector2(cos(angle), sin(angle)) * (radius + 10.0 * sin(float(effect.life) * 0.7))
+			var inner: Vector2 = effect.center + Vector2(cos(angle), sin(angle)) * radius * 0.82
+			var outer: Vector2 = effect.center + Vector2(cos(angle), sin(angle)) * (radius + 10.0 * sin(float(effect.life) * 0.7))
 			draw_line(inner, outer, Color("#ffd166", 0.45 * ratio), 2.0)
 	for trail in fight.afterimages:
 		var alpha := float(trail.life) / float(trail.max) * 0.42

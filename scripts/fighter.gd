@@ -123,10 +123,11 @@ func set_phase(id: String) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	restore_copied_skill()
 	data = base_data
 	phase_id = "base"
 	phase_lock = 0
-	restore_copied_skill()
+	last_cast_slot = ""
 	restore_visual()
 	if runner != null:
 		runner.reset()
