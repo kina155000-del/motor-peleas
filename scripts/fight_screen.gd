@@ -45,6 +45,12 @@ var sfx: Sfx
 var hud: FightHud
 var layer: CanvasLayer
 var overlay = null
+var ai_lab_panel: PanelContainer
+var ai_lab_stats: Label
+var ai_speed := 1
+var ai_damage := [0.0, 0.0]
+var ai_hits := [0, 0]
+var ai_skills := [0, 0]
 
 
 func _exit_tree() -> void:
@@ -120,6 +126,8 @@ func _ready() -> void:
 		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
 	_start_round()
+	if Game.mode == "ai_vs_ai":
+		_build_ai_lab()
 
 
 func _start_round() -> void:
@@ -163,6 +171,7 @@ func _physics_process(_delta: float) -> void:
 		f1.record_input(in1)
 		f2.record_input(in2)
 
+	var hp_before := [f1.health, f2.health] if f1 != null and f2 != null else [0.0, 0.0]
 	match phase:
 		"intro":
 			phase_t -= 1
@@ -191,6 +200,15 @@ func _physics_process(_delta: float) -> void:
 				else:
 					round_no += 1
 					_start_round()
+	if Game.mode == "ai_vs_ai" and phase == "fight":
+		ai_damage[0] += maxf(0.0, hp_before[1] - f2.health)
+		ai_damage[1] += maxf(0.0, hp_before[0] - f1.health)
+		if bool(in1.get("a1", false)) or bool(in1.get("a2", false)) or bool(in1.get("a3", false)) or bool(in1.get("ulti", false)):
+			ai_skills[0] += 1
+		if bool(in2.get("a1", false)) or bool(in2.get("a2", false)) or bool(in2.get("a3", false)) or bool(in2.get("ulti", false)):
+			ai_skills[1] += 1
+		if ai_lab_stats != null:
+			ai_lab_stats.text = _ai_lab_stats_text()
 	_tick_sparks()
 	_tick_zone_shakes()
 	_tick_visual_events()
@@ -966,6 +984,63 @@ func _match_end() -> void:
 		["Elegir personajes", _to_select],
 		["Menú principal", _to_menu],
 	])
+
+
+
+func _build_ai_lab() -> void:
+	ai_lab_panel = PanelContainer.new()
+	ai_lab_panel.name = "AILabControls"
+	ai_lab_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	ai_lab_panel.position = Vector2(440, 164)
+	ai_lab_panel.custom_minimum_size = Vector2(400, 112)
+	ai_lab_panel.theme = Game.ui_theme
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	ai_lab_panel.add_child(vb)
+	var title := UI.make_label("LABORATORIO IA VS IA", 15, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(title)
+	ai_lab_stats = UI.make_label(_ai_lab_stats_text(), 12, Color("#e6eaf5"), HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(ai_lab_stats)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 5)
+	vb.add_child(row)
+	for speed in [1, 2, 4]:
+		var speed_button := UI.make_small_button("x%d" % speed, _set_ai_speed.bind(speed), Vector2(54, 28), 12)
+		row.add_child(speed_button)
+	row.add_child(UI.make_small_button("PAUSAR", _toggle_ai_pause, Vector2(76, 28), 11))
+	row.add_child(UI.make_small_button("REINICIAR", _rematch, Vector2(88, 28), 11))
+	row.add_child(UI.make_small_button("ESCENARIO", _cycle_ai_stage, Vector2(90, 28), 10))
+	layer.add_child(ai_lab_panel)
+
+
+func _ai_lab_stats_text() -> String:
+	if f1 == null or f2 == null:
+		return ""
+	return "%s  %d daño · %d skills     |     %s  %d daño · %d skills" % [
+		f1.data.name, int(ai_damage[0]), ai_skills[0],
+		f2.data.name, int(ai_damage[1]), ai_skills[1]
+	]
+
+
+func _set_ai_speed(speed: int) -> void:
+	ai_speed = clampi(speed, 1, 4)
+	Engine.time_scale = float(ai_speed)
+
+
+func _toggle_ai_pause() -> void:
+	if get_tree().paused:
+		get_tree().paused = false
+		Engine.time_scale = float(ai_speed)
+	else:
+		get_tree().paused = true
+
+
+func _cycle_ai_stage() -> void:
+	var stages := ["night", "sunset", "storm", "void", "forest"]
+	var index := stages.find(stage_theme)
+	stage_theme = stages[(index + 1) % stages.size()]
+	queue_redraw()
 
 
 # ================================================================ menús superpuestos
