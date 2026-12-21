@@ -1,0 +1,112 @@
+{
+  "name": "Metamorfo",
+  "description": "Entidad evolutiva de cuatro estados. Cada ulti consume toda la energía y cambia su arsenal, movilidad y silueta.",
+  "color": "#56d6b2",
+  "visual_mode": "code",
+  "stats": {
+    "health": 1250,
+    "speed": 5.2,
+    "jump": 15,
+    "energy_max": 100,
+    "width": 58,
+    "height": 122
+  },
+  "resistances": {
+    "physical": 0.05,
+    "fire": 0.1,
+    "electric": 0.05,
+    "dark": 0.1
+  },
+  "slots": {
+    "ataque_1": "attacks/base_1.json",
+    "ataque_2": "attacks/base_2.json",
+    "ataque_3": "attacks/base_3.json",
+    "ulti": "attacks/base_ulti.json",
+    "escudo": "defenses/escudo.json"
+  },
+  "phases": [
+    {
+      "id": "ignicion",
+      "name": "Fase Ígnea",
+      "color": "#ff7048",
+      "skin_id": "ignicion",
+      "stats": {
+        "speed": 5.8,
+        "jump": 15,
+        "width": 62,
+        "height": 128
+      },
+      "slots": {
+        "ataque_1": "attacks/ignicion_1.json",
+        "ataque_2": "attacks/ignicion_2.json",
+        "ataque_3": "attacks/ignicion_3.json",
+        "ulti": "attacks/ignicion_ulti.json"
+      }
+    },
+    {
+      "id": "tempestad",
+      "name": "Fase Tempestad",
+      "color": "#65cfff",
+      "skin_id": "tempestad",
+      "stats": {
+        "speed": 7.2,
+        "jump": 19,
+        "width": 54,
+        "height": 138
+      },
+      "slots": {
+        "ataque_1": "attacks/tempestad_1.json",
+        "ataque_2": "attacks/tempestad_2.json",
+        "ataque_3": "attacks/tempestad_3.json",
+        "ulti": "attacks/tempestad_ulti.json"
+      }
+    },
+    {
+      "id": "abismo",
+      "name": "Fase Abismo",
+      "color": "#a47aff",
+      "skin_id": "abismo",
+      "stats": {
+        "speed": 4.8,
+        "jump": 13,
+        "width": 76,
+        "height": 148
+      },
+      "slots": {
+        "ataque_1": "attacks/abismo_1.json",
+        "ataque_2": "attacks/abismo_2.json",
+        "ataque_3": "attacks/abismo_3.json",
+        "ulti": "attacks/abismo_ulti.json"
+      }
+    }
+  ],
+  "skins": [
+    {
+      "id": "default",
+      "name": "Organismo primordial",
+      "tint": "#c9ffe9",
+      "color": "#56d6b2"
+    },
+    {
+      "id": "ignicion",
+      "name": "Núcleo ígneo",
+      "base": "default",
+      "tint": "#ff9b71",
+      "color": "#ff7048"
+    },
+    {
+      "id": "tempestad",
+      "name": "Forma de tormenta",
+      "base": "default",
+      "tint": "#a6edff",
+      "color": "#65cfff"
+    },
+    {
+      "id": "abismo",
+      "name": "Devorador del vacío",
+      "base": "default",
+      "tint": "#d0adff",
+      "color": "#a47aff"
+    }
+  ]
+}
