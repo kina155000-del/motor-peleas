@@ -1020,7 +1020,7 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 			warnings.append("%s.rig: el padre del hueso %d debe ser una raíz o un hueso anterior válido" % [label, i])
 			continue
 		var normalized_parent := int(valid_source_indices[parent]) if parent >= 0 else -1
-		var item :=
+		var item := {
 			"name": str(bone.get("name", "bone_%d" % i)).substr(0, 24),
 			"parent": normalized_parent,
 			"attach": clampf(float(bone.get("attach", 1.0)), 0.0, 1.0),
