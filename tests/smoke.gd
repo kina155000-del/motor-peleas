@@ -301,8 +301,20 @@ func _visual_tests() -> int:
 	var invalid_event_errors: Array = []
 	CharDB._norm_action({"act":"visual_event","event":"execute_code"}, CharDB._perms, invalid_event_errors)
 	var invalid_event_rejected: bool = not invalid_event_errors.is_empty()
+	var emitted_particles := fight.emit_particles(Vector2(500, 400), Color("#9fe8ff"), 100, 30, 4.0, 0.1, 3.0)
+	var bounded_particles := fight.emit_particles(Vector2(500, 400), Color.WHITE, 5000, 300, 100.0, 20.0, 40.0)
+	var particle_bounds_ok: bool = emitted_particles == 64 and bounded_particles <= 64 and fight.particles.size() <= 128
+	var particle_snapshot: Array = fight.particles.duplicate(true)
+	fight._tick_particles()
+	var particle_motion_ok: bool = fight.particles.size() == particle_snapshot.size() and fight.particles[0].pos != particle_snapshot[0].pos
+	var particle_lifetime_ok := true
+	for i in range(190):
+		fight._tick_particles()
+	particle_lifetime_ok = particle_lifetime_ok and fight.particles.is_empty()
 	fight.start_cinematic(60, "FORMA DESATADA")
 	var cinematic: bool = fight.cinematic_t == 60
+	particle_bounds_ok = particle_bounds_ok and emitted_particles == 64 and bounded_particles == 64
+	var particle_tests_ok := particle_bounds_ok and particle_motion_ok and particle_lifetime_ok
 	fight.f2.restore_visual()
 	var restored: bool = fight.f2.skin == original_skin and fight.f2.visual_level == 0
 	var action_errors: Array = []
@@ -312,8 +324,8 @@ func _visual_tests() -> int:
 	CharDB._norm_action({"act":"portal","mode":"behind_enemy"}, CharDB._perms, action_errors)
 	CharDB._norm_action({"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,"duration":30}, CharDB._perms, action_errors)
 	CharDB._perms = []
-	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " FX=", event_fx_ok, " caducidad=", event_expired, " evento hostil rechazado=", invalid_event_rejected, " acciones válidas=", action_errors.is_empty())
-	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and event_fx_ok and event_expired and invalid_event_rejected and action_errors.is_empty()):
+	print("visuales: corrupción=", corrupted, " disfraz=", disguised, " estelas=", trails, " portal=", teleported, " cinemática=", cinematic, " restauración=", restored, " copia habilidad=", copy_ok and copy_restored, " FX=", event_fx_ok, " caducidad=", event_expired, " evento hostil rechazado=", invalid_event_rejected, " partículas=", particle_tests_ok, " acciones válidas=", action_errors.is_empty())
+	if not (corrupted and disguised and trails and teleported and cinematic and restored and copy_ok and copy_restored and event_fx_ok and event_expired and invalid_event_rejected and particle_tests_ok and action_errors.is_empty()):
 		fails += 1
 	fight.queue_free()
 	await get_tree().process_frame
