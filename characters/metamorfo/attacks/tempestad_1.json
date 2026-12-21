@@ -1,0 +1,31 @@
+{
+  "id": "lanza_ciclon",
+  "name": "Lanza ciclón",
+  "kind": "melee",
+  "color": "#6ee8ff",
+  "cost": 0,
+  "startup": 4,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "electric",
+      "amount": 66
+    }
+  ],
+  "knockback": {
+    "x": 7,
+    "y": -5
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [],
+  "hitbox": {
+    "x": 15,
+    "y": -110,
+    "w": 125,
+    "h": 90
+  }
+}
