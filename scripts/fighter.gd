@@ -77,6 +77,11 @@ var state_t := 0                  # ticks desde el último cambio de estado (par
 var _last_state := -1
 var _last_slot := ""
 var _attack_anim := false
+var _rig_angles: Array[float] = []
+var _rig_from: Array[float] = []
+var _rig_to: Array[float] = []
+var _rig_transition_t := 8
+const RIG_TRANSITION_FRAMES := 8
 
 var combo_display := 0
 var combo_t := 0
@@ -89,6 +94,7 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 	skin = skin_res
 	base_skin = skin_res
 	sounds = snd
+	_reset_rig_pose()
 	max_health = ch.health
 	energy_max = ch.energy_max
 
@@ -195,8 +201,11 @@ func sync_node() -> void:
 		_last_state = state
 		_last_slot = slot_in_use
 		state_t = 0
+		if not skin.get("rig", {}).is_empty():
+			_begin_rig_transition()
 	else:
 		state_t += 1
+	_tick_rig_transition()
 	# Godot solo vuelve a ejecutar _draw() cuando se solicita un redibujado.
 	# Sin esto, walk/idle/air y las animaciones procedurales quedan congeladas
 	# aunque el estado y el contador de frames sí estén avanzando.
@@ -688,6 +697,81 @@ func _anim_frame(a: Dictionary) -> int:
 	return mini(int(t), n - 1)
 
 
+func _rig_pose_for_state() -> Array[float]:
+	var rig: Dictionary = skin.get("rig", {})
+	var bones: Array = rig.get("bones", [])
+	var poses: Dictionary = rig.get("poses", {})
+	var pose_key := "idle"
+	match state:
+		S.WALK: pose_key = "walk"
+		S.AIR: pose_key = "air"
+		S.ATTACK: pose_key = "attack"
+		S.HIT: pose_key = "hit"
+		S.GUARD: pose_key = "guard"
+		S.KO: pose_key = "ko"
+	var chosen: Array = poses.get(pose_key, [])
+	var result: Array[float] = []
+	for i in range(bones.size()):
+		var base_angle: float = float(bones[i].get("angle", 0.0))
+		result.append(float(chosen[i]) if i < chosen.size() else base_angle)
+	return result
+
+
+func _reset_rig_pose() -> void:
+	_rig_angles = _rig_pose_for_state()
+	_rig_from = _rig_angles.duplicate()
+	_rig_to = _rig_angles.duplicate()
+	_rig_transition_t = RIG_TRANSITION_FRAMES
+
+
+func _begin_rig_transition() -> void:
+	var target := _rig_pose_for_state()
+	if target.size() != _rig_angles.size():
+		_rig_angles = target.duplicate()
+		_rig_from = target.duplicate()
+		_rig_to = target.duplicate()
+		_rig_transition_t = RIG_TRANSITION_FRAMES
+		return
+	_rig_from = _rig_angles.duplicate()
+	_rig_to = target
+	_rig_transition_t = 0
+
+
+func _tick_rig_transition() -> void:
+	if _rig_transition_t >= RIG_TRANSITION_FRAMES or _rig_to.is_empty():
+		return
+	_rig_transition_t += 1
+	var blend := clampf(float(_rig_transition_t) / float(RIG_TRANSITION_FRAMES), 0.0, 1.0)
+	_rig_angles.clear()
+	for i in range(_rig_to.size()):
+		_rig_angles.append(lerp_angle(_rig_from[i], _rig_to[i], blend))
+
+
+func _draw_rig(w: float, h: float, tint: Color) -> bool:
+	var rig: Dictionary = skin.get("rig", {})
+	var bones: Array = rig.get("bones", [])
+	if bones.is_empty() or bones.size() > 24:
+		return false
+	var starts: Array[Vector2] = []
+	var ends: Array[Vector2] = []
+	var directions: Array[float] = []
+	for i in range(bones.size()):
+		var bone: Dictionary = bones[i]
+		var parent := int(bone.get("parent", -1))
+		var start := Vector2(0.0, -h * 0.55) if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
+		var base_angle: float = float(_rig_angles[i]) if i < _rig_angles.size() else float(bone.get("angle", 0.0))
+		var angle := base_angle + (directions[parent] if parent >= 0 else 0.0)
+		var finish := start + Vector2.DOWN.rotated(angle) * float(bone.get("length", 24.0))
+		starts.append(start)
+		ends.append(finish)
+		directions.append(angle)
+		var bone_color := tint.lerp(Color.WHITE, 0.18) if parent < 0 else tint
+		draw_line(start, finish, Color(bone_color, 0.96), float(bone.get("width", 6.0)), true)
+		draw_circle(start, maxf(2.0, float(bone.get("width", 6.0)) * 0.58), Color.WHITE.lerp(bone_color, 0.35))
+		draw_circle(finish, maxf(2.0, float(bone.get("width", 6.0)) * 0.42), bone_color)
+	return true
+
+
 func _draw_sprite(a: Dictionary) -> void:
 	var sc: float = skin.scale
 	var fw: float = a.fw
@@ -735,7 +819,9 @@ func _draw() -> void:
 
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
-	if data.id == "metamorfo":
+	if visual_mode == "rig" and _draw_rig(w, h, col):
+		pass
+	elif data.id == "metamorfo":
 		_draw_metamorfo(w, h, col)
 	elif data.id == "operador":
 		_draw_operator(w, h)
