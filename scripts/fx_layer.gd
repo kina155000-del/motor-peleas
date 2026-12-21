@@ -54,6 +54,13 @@ func _draw() -> void:
 			_draw_anim(p.anim, p.pos, p.dir, int(p.get("anim_t", p.max_life - p.life)), false)
 			continue
 		_draw_weapon_projectile(p)
+	for wave in fight.shockwaves:
+		var ratio: float = float(wave.life) / float(wave.max)
+		var progress: float = 1.0 - ratio
+		var wave_radius: float = float(wave.radius) * progress
+		var wave_color: Color = wave.color
+		draw_arc(wave.pos, maxf(1.0, wave_radius), 0.0, TAU, 48, Color(wave_color, ratio * 0.9), float(wave.thickness) * (0.35 + ratio * 0.65))
+		draw_arc(wave.pos, maxf(1.0, wave_radius - float(wave.thickness) * 0.7), 0.0, TAU, 48, Color(wave_color, ratio * 0.22), 1.5)
 	for event in fight.visual_events:
 		var ratio := float(event.life) / float(event.max)
 		var age := 1.0 - ratio
