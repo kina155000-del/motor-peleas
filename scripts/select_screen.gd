@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(margin)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
-	outer.alignment = BoxContainer.ALIGNMENT_CENTER
+	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
 	margin.add_child(outer)
 
 	var header := HBoxContainer.new()
@@ -61,8 +61,8 @@ func _ready() -> void:
 	var roster_panel := PanelContainer.new()
 	# El selector no debe ocupar toda la altura disponible: mantiene una
 	# proporción compacta y deja visibles los dos paneles de jugadores.
-	roster_panel.custom_minimum_size.y = 258
-	roster_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	roster_panel.custom_minimum_size.y = 164
+	roster_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	roster_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_child(roster_panel)
 	var roster_margin := MarginContainer.new()
@@ -83,8 +83,8 @@ func _ready() -> void:
 	_build_roster()
 
 	var players := HBoxContainer.new()
-	players.custom_minimum_size.y = 174
-	players.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	players.custom_minimum_size.y = 188
+	players.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	players.add_theme_constant_override("separation", 12)
 	outer.add_child(players)
 	players.add_child(_build_player_bar(1))
