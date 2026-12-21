@@ -194,3 +194,5 @@ func _do(a: Dictionary) -> void:
 			fight.emit_particles(target.pos + Vector2(a.offset_x, a.offset_y), a.color, a.count, a.life, a.speed, a.gravity, a.size, a.spread)
 		"aura":
 			fight.add_aura(target, a.color, a.radius, a.intensity, a.duration, a.pulse)
+		"shockwave":
+			fight.emit_shockwave(target.pos + Vector2(a.offset_x, a.offset_y), a.color, a.radius, a.duration, a.thickness)
