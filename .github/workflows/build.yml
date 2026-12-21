@@ -22,7 +22,7 @@ jobs:
 
       - name: Generar assets faltantes de personajes
         run: |
-          apt-get update && apt-get install -y ffmpeg
+          apt-get update && apt-get install -y ffmpeg python3 python3-pip
           python3 -m pip install --quiet pillow numpy
           python3 tools/gen_characters.py
           mkdir -p build
@@ -94,7 +94,7 @@ jobs:
 
       - name: Generar assets faltantes de personajes
         run: |
-          apt-get update && apt-get install -y ffmpeg
+          apt-get update && apt-get install -y ffmpeg python3 python3-pip
           python3 -m pip install --quiet pillow numpy
           python3 tools/gen_characters.py
 
