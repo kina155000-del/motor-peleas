@@ -9,6 +9,7 @@ const STAGE_RIGHT := 1210.0
 var main = null
 var mode := "npc"               # "npc" (1 jugador vs NPC) o "versus" (2 jugadores)
 var unlimited_time := true       # las peleas no terminan por tiempo; solo por K.O.
+var rounds_to_win := 2            # mejor de 3 por defecto; opciones: 1, 2, 3 o 4 victorias
 var p1_id := ""
 var p2_id := ""
 var p1_skin := ""             # skin elegida por cada jugador ("" = la primera del personaje)
