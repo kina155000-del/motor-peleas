@@ -1,0 +1,34 @@
+{
+  "id": "dron_tormenta",
+  "name": "Dron tormenta",
+  "kind": "spawn",
+  "color": "#5dcfff",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 30
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [],
+  "spawn": {
+    "w": 54,
+    "h": 70,
+    "hp": 260,
+    "duration": 480,
+    "interval": 28,
+    "range": 420,
+    "speed": 9
+  }
+}
