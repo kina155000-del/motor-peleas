@@ -6,7 +6,6 @@ extends Control
 var base := Color("#0b0e17")
 var _t := 0.0
 var _acc := 0.0
-const BACKDROP: Texture2D = preload("res://assets/ui/arena_backdrop.svg")
 
 
 func _process(delta: float) -> void:
@@ -28,8 +27,7 @@ func _draw() -> void:
 	for i in range(bands):
 		var k := float(i) / float(bands - 1)
 		draw_rect(Rect2(0, h * float(i) / bands, w, h / bands + 1.0), top.lerp(bot, k))
-	# Ilustración vectorial de arena, con capas animadas por encima.
-	draw_texture_rect(BACKDROP, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 0.58))
+	# Fondo procedural: evita depender de importar SVG en runtime, especialmente Android.
 	# Franjas diagonales suaves en movimiento
 	for i in range(7):
 		var x := fposmod(float(i) * w / 5.0 + _t * 18.0, w + 400.0) - 200.0
