@@ -46,6 +46,9 @@ var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
 var jump_buf := 0
+var dash_t := 0
+var dash_cd := 0
+var dash_dir := 1
 var status := {}
 var combo_taken := 0
 var invuln := 0
@@ -130,6 +133,9 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	flash = 0
 	combo_display = 0
 	combo_t = 0
+	dash_t = 0
+	dash_cd = 0
+	dash_dir = face
 	sync_node()
 
 
@@ -228,6 +234,8 @@ func tick(inp: Dictionary) -> void:
 		combo_t -= 1
 	if phase_lock > 0:
 		phase_lock -= 1
+	if dash_cd > 0:
+		dash_cd -= 1
 	_tick_status()
 	# Recuperación pasiva: la vida y la energía suben gradualmente durante el combate.
 	if state != S.KO:
@@ -263,9 +271,24 @@ func tick(inp: Dictionary) -> void:
 
 func _tick_free(inp: Dictionary) -> void:
 	var on_ground := grounded()
+	if dash_t > 0:
+		dash_t -= 1
+		vel.x = float(dash_dir) * data.speed * 2.8
+		state = S.WALK
+		if dash_t <= 0:
+			vel.x *= 0.55
+		return
 	if on_ground and opp != null:
 		facing = 1 if opp.pos.x >= pos.x else -1
 	if _try_attacks():
+		return
+	if on_ground and bool(inp.get("dash", false)) and dash_cd <= 0:
+		var dash_input := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
+		dash_dir = int(signf(dash_input)) if absf(dash_input) > 0.1 else facing
+		dash_t = 10
+		dash_cd = 42
+		vel.x = float(dash_dir) * data.speed * 2.8
+		state = S.WALK
 		return
 	if on_ground and inp.get("shield", false) and guard_meter > 5.0:
 		state = S.GUARD
@@ -390,6 +413,7 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
+	dash_t = 0
 	state = S.HIT
 	stun = stun_frames
 	vel = v
