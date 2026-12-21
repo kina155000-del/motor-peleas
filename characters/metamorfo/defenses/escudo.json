@@ -1,0 +1,13 @@
+{
+  "id": "piel_mutable",
+  "name": "Defensa adaptativa",
+  "mitigation": 0.48,
+  "mitigation_by": {
+    "elemental": 0.65,
+    "supernatural": 0.65
+  },
+  "parry_window": 7,
+  "meter": 120,
+  "regen": 0.55,
+  "color": "#d5e8ff"
+}
