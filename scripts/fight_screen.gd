@@ -166,9 +166,8 @@ func _physics_process(_delta: float) -> void:
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
-			f1.tick({})
-			f2.tick({})
-			_tick_projectiles()
+			# La pausa entre rondas es solo presentación: no concede curación,
+			# energía, enfriamientos ni avance de estados al terminar el asalto.
 			phase_t -= 1
 			if phase_t <= 110 and Engine.time_scale < 1.0:
 				Engine.time_scale = 1.0
