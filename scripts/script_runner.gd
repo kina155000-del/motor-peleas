@@ -156,3 +156,17 @@ func _do(a: Dictionary) -> void:
 			fight.start_timestop(me, a.frames)
 		"add_var":
 			vars[a.name] = clampf(float(vars.get(a.name, 0.0)) + a.amount, -999.0, 999.0)
+		"heal_percent":
+			target.health = minf(target.max_health, target.health + target.max_health * a.amount)
+		"heal_all":
+			fight.heal_all(a.amount, me)
+		"heal_area":
+			fight.heal_area(me.pos, a.radius, a.amount, me)
+		"set_background":
+			fight.set_stage_theme(a.theme)
+		"shake_zone":
+			fight.shake_zone(me.pos, a.radius, a.strength, a.frames)
+		"break_structure":
+			fight.break_structure(me.pos, a.radius)
+		"spawn_structure":
+			fight.spawn_structure(me, a.w, a.h, a.hp, a.duration)
