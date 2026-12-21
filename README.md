@@ -341,3 +341,23 @@ Ejemplos de acciones en `do`:
 ```
 
 Los porcentajes de curación se calculan sobre la vida máxima. Los escenarios admitidos son `night`, `sunset`, `storm`, `void` y `forest`. Las acciones están limitadas por el validador y el presupuesto de scripts; no ejecutan código externo.
+
+
+### Transformaciones por pieza en `code_visual`
+
+Cada primitiva de un frame puede declarar transformaciones locales independientes:
+`scale_x` y `scale_y` (0.1–3.0), `rotation` en grados (-180–180), y
+`pivot_x` / `pivot_y` para definir el punto de giro. Los campos son opcionales
+y conservan el dibujo anterior cuando se omiten. Se aplican por pieza y no
+alteran las cajas de combate ni la física del personaje.
+
+```json
+{
+  "type": "rect",
+  "x": -12, "y": -60, "w": 24, "h": 48,
+  "scale_x": 1.2, "scale_y": 0.8,
+  "rotation": -18,
+  "pivot_x": 0, "pivot_y": -60,
+  "color": "#8fe8ff"
+}
+```
