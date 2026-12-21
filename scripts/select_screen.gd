@@ -326,12 +326,13 @@ func _toast(text: String, col: Color, frames: int = 240) -> void:
 
 func _pick_file(p: int) -> void:
 	pending_player = p
-	UI.pick_file(self, _import)
+	UI.pick_file(self, func(path: String): ModImport.begin(self, path, _on_import_done))
 
 
-func _import(path: String) -> void:
-	var r := CharDB.import_cha(path)
-	if r.ok:
+func _on_import_done(r: Dictionary) -> void:
+	if r.get("cancel", false):
+		_toast("Importación cancelada", Color("#ffd166"), 120)
+	elif r.ok:
 		var ids := _ids()
 		idx[pending_player] = maxi(0, ids.find(r.character.id))
 		skin_i[pending_player] = 0

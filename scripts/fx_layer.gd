@@ -44,7 +44,7 @@ func _draw() -> void:
 			draw_rect(Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h), Color(1, 0.2, 0.2), false, 2.0)
 		for e in fight.entities:
 			draw_rect(fight.entity_rect(e), Color(1, 0.8, 0.1), false, 2.0)
-		draw_string(font, Vector2(20, 700), "FPS %d  |  ticks 60 Hz fijos  |  F3 / Select: ocultar" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+		_draw_debug_panel(font)
 
 
 ## Dibuja un cuadro de una animación de sprites (hoja horizontal). `bottom`: ancla en la base
@@ -116,3 +116,27 @@ func _draw_entity(e: Dictionary) -> void:
 			draw_circle(Vector2(e.pos.x, e.pos.y - e.h * 0.9 + bob), e.w * 0.3, Color(c.lightened(0.2), fade))
 			draw_rect(Rect2(e.pos.x + e.dir * e.w * 0.1, e.pos.y - e.h * 0.95 + bob, e.dir * e.w * 0.3, 4), Color.BLACK)
 			_hp_bar(e)
+
+
+func _draw_debug_panel(font: Font) -> void:
+	draw_rect(Rect2(8, 150, 520, 470), Color(0, 0, 0, 0.62))
+	var lines: Array = []
+	lines.append("FPS %d · tick %d · semilla %d · hash %d" % [Engine.get_frames_per_second(), fight.tick_count, fight.match_seed, fight.state_hash() % 100000])
+	lines.append("fase %s · ronda %d · entidades %d · proyectiles %d" % [fight.phase, fight.round_no, fight.entities.size(), fight.projectiles.size()])
+	lines.append("scripts: acciones %d · violaciones %d" % [fight.script_stats.actions, fight.script_stats.violations])
+	for f in [fight.f1, fight.f2]:
+		var st: Array = []
+		for k in f.status.keys():
+			st.append("%s%d" % [k, int(f.status[k].t)])
+		lines.append("J%d %s %s hp%d en%d %s" % [f.index, f.data.id, Fighter.S.keys()[f.state], int(f.health), int(f.energy), " ".join(st)])
+		if f.runner != null and f.runner.disabled:
+			lines.append("   ⚠ script desactivado")
+	lines.append("--- registro ---")
+	lines.append_array(fight.debug_log)
+	var y := 176.0
+	for l in lines:
+		if y > 610.0:
+			break
+		draw_string(font, Vector2(16, y), str(l), HORIZONTAL_ALIGNMENT_LEFT, 504, 16, Color.WHITE)
+		y += 20.0
+	draw_string(font, Vector2(20, 700), "F3 / Select: ocultar depuración", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)

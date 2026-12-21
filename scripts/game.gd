@@ -14,6 +14,7 @@ var p1_skin := ""             # skin elegida por cada jugador ("" = la primera d
 var p2_skin := ""
 var sfx_volume := 0.8           # 0..1
 var music_volume := 0.5         # 0..1
+var match_seed := 0             # 0 = aleatoria en cada combate
 var ui_theme: Theme
 var return_to := "menu"         # pantalla a la que vuelve "Controles"
 

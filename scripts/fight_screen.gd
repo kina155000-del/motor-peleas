@@ -21,6 +21,11 @@ var timer_frames := ROUND_FRAMES
 var msg := ""
 var msg_t := 0
 var debug := false
+var tick_count := 0             # ticks de combate simulados (solo fase "fight")
+var rng := RandomNumberGenerator.new()   # toda la aleatoriedad de la simulación sale de aquí
+var match_seed := 1
+var script_stats := {"actions": 0, "violations": 0}
+var debug_log: Array = []
 var brain = null
 var fx: FxLayer
 var sfx: Sfx
@@ -31,6 +36,8 @@ var overlay = null
 
 func _ready() -> void:
 	var cpu := Game.mode == "npc"
+	match_seed = Game.match_seed if Game.match_seed != 0 else randi()
+	rng.seed = match_seed
 	Controls.two_players = not cpu
 	Controls.rebuild()
 	var ids := CharDB.ids()
@@ -52,6 +59,10 @@ func _ready() -> void:
 	f2.fight = self
 	f2.setup(c2, 2, CharDB.get_skin_res(c2.id, Game.p2_skin), CharDB.get_sounds(c2.id))
 	CharDB.trim_cache([c1.id, c2.id])
+	if c1.scripts.size() > 0:
+		f1.runner = ScriptRunner.new(self, f1, c1.scripts, c1.id)
+	if c2.scripts.size() > 0:
+		f2.runner = ScriptRunner.new(self, f2, c2.scripts, c2.id)
 	var music: AudioStream = CharDB.get_music(c1.id)
 	if music == null:
 		music = CharDB.get_music(c2.id)
@@ -76,7 +87,7 @@ func _ready() -> void:
 		layer.add_child(tc)
 
 	if cpu:
-		brain = NpcBrain.new(randi())
+		brain = NpcBrain.new(rng.randi())
 	_start_round()
 
 
@@ -119,6 +130,8 @@ func _physics_process(_delta: float) -> void:
 				phase = "fight"
 				msg = "¡LUCHA!"
 				msg_t = 50
+				fire(f1, "round_start", {})
+				fire(f2, "round_start", {})
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
@@ -143,6 +156,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		hitstop -= 1
 		return
 	timer_frames -= 1
+	tick_count += 1
 	f1.tick(in1)
 	f2.tick(in2)
 	_separate()
@@ -214,6 +228,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			hitstop = maxi(hitstop, 12)
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
 			play_sound(def, "parry")
+			fire(def, "parry", {})
 			return "parry"
 		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true)
 		def.guard_meter -= dmg_b * 0.6 + 4.0
@@ -222,6 +237,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		hitstop = maxi(hitstop, 6)
 		add_spark(hit_pos, guard.color, 0.8, "BLOQUEO")
 		play_sound(def, "block")
+		fire(def, "block", {})
 		if from_body:
 			att.atk_connected = true
 			att.atk_hits += 1
@@ -243,7 +259,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
-	var dmg := raw * combo_scale
+	var dmg := raw * combo_scale * att.out_mult() * def.in_mult()
 	def.health = maxf(0.0, def.health - dmg)
 	var kb: Vector2 = atk.knockback
 	var stun := maxi(8, int(atk.hitstun) - 2 * (def.combo_taken - 1))
@@ -267,9 +283,50 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var hit_ev := str(atk.get("slot", "")) + "_hit"
 	play_sound(att, hit_ev if att.sounds.has(hit_ev) else "hit")
 	play_sound(def, "hurt")
+	fire(att, "hit", {"combo": def.combo_taken})
+	fire(def, "hurt", {"combo": def.combo_taken})
 	if def.health <= 0.0:
 		def.ko(dir)
 	return "hit"
+
+
+# ================================================================ scripts de mods y depuración
+
+func log_line(s: String) -> void:
+	debug_log.append("[%d] %s" % [tick_count, s])
+	if debug_log.size() > 16:
+		debug_log.pop_front()
+
+
+func fire(f, event: String, ctx: Dictionary) -> void:
+	if f != null and f.runner != null:
+		f.runner.fire(event, ctx)
+
+
+## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
+func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
+	if def == null or def.state == Fighter.S.KO:
+		return 0.0
+	var mult: float = att.out_mult() if att != null else 1.0
+	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
+	if dmg > 0.0:
+		def.health = maxf(0.0, def.health - dmg)
+		if show:
+			add_spark(Vector2(def.pos.x, def.pos.y - def.data.h), Color("#ffb347"), 0.4, "%d" % int(round(dmg)))
+		if def.health <= 0.0:
+			def.ko(-def.facing)
+	for e in effects:
+		def.add_status(e.type, e.duration, e.strength)
+	return dmg
+
+
+## Huella del estado de la simulación: mismas entradas y semilla => mismo valor.
+func state_hash() -> int:
+	var s := "%d|" % tick_count
+	for f in [f1, f2]:
+		s += "%.2f,%.2f,%.1f,%.1f,%d;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state]
+	s += "E%d,P%d,W%d%d" % [entities.size(), projectiles.size(), wins[0], wins[1]]
+	return s.hash()
 
 
 ## Reproduce un evento de sonido del personaje (solo presentación; no afecta a la simulación).
@@ -284,7 +341,7 @@ func dot_damage(def: Fighter, amount: float, kind: String) -> void:
 		t = "fire"
 	elif kind == "poison":
 		t = "poison"
-	var dmg := Combat.compute_damage([{"type": t, "amount": amount}], def.data.resist, def.data.immune, {}, false)
+	var dmg := Combat.compute_damage([{"type": t, "amount": amount}], def.data.resist, def.data.immune, {}, false) * def.in_mult()
 	if dmg > 0.0:
 		def.health = maxf(0.0, def.health - dmg)
 		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h), Color("#ff8a3d") if kind == "burn" else Color("#7bd957"), 0.4, "%d" % int(round(dmg)))

@@ -11,6 +11,23 @@ const MAX_JSON_BYTES := 512 * 1024
 const MAX_IMAGE_BYTES := 8 * 1024 * 1024
 const ENTITY_TYPES := ["turret", "barrier", "trap", "zone", "summon"]
 const MAX_REPEAT_HIT := 150.0       # daño máximo por golpe de entidades que golpean repetidamente
+## Permisos que un mod puede solicitar (se muestran al usuario al importar).
+const PERMISSIONS := {
+	"spawn": "Crear entidades: torretas, muros, trampas, zonas o invocaciones",
+	"heal": "Curarse o ganar energía mediante scripts",
+	"damage": "Causar daño directo mediante scripts",
+	"status": "Aplicar estados mediante scripts (veneno, lentitud, bonificaciones...)",
+	"movement": "Mover o teletransportar personajes mediante scripts",
+}
+const SCRIPT_EVENTS := ["round_start", "tick", "cast", "hit", "hurt", "block", "parry", "ko"]
+const SCRIPT_ACTIONS := {
+	"heal": "heal", "energy": "heal", "damage": "damage", "status": "status",
+	"knockback": "movement", "teleport": "movement", "add_var": "",
+}
+const MAX_RULES := 24
+const MAX_DO := 12
+const MAX_SCRIPT_FILES := 4
+const MOD_LOG := "user://mod_log.txt"
 const BUILTIN_DIR := "res://characters"
 # --- assets por personaje (skins, sprites, sonidos, música) ---
 const MAX_UNPACKED_BYTES := 64 * 1024 * 1024    # total descomprimido de un .CHA (anti zip-bomb)
@@ -38,6 +55,8 @@ const USER_DIR := "user://characters"
 var characters := {}      # id -> Dictionary normalizado
 var order: Array = []     # ids en orden de aparición
 var load_errors: Array = []
+var mod_log: Array = []
+var _perms: Array = []    # permisos del paquete que se está validando
 
 var _portrait_cache := {}   # "personaje/skin" -> Texture2D
 var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
@@ -218,7 +237,7 @@ func get_character(id: String):
 
 # ================================================================ importación
 
-func import_cha(path: String) -> Dictionary:
+func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 	var ext := path.get_extension().to_lower()
 	if ext != "cha" and ext != "zip":
 		return _err("El archivo debe tener extensión .cha")
@@ -243,6 +262,9 @@ func import_cha(path: String) -> Dictionary:
 		DirAccess.remove_absolute(tmp)
 		return r
 	var id: String = r.character.id
+	if not confirmed and r.character.permissions.size() > 0:
+		DirAccess.remove_absolute(tmp)
+		return {"ok": false, "needs_permissions": true, "character": r.character, "warnings": r.warnings, "error": ""}
 	if characters.has(id) and characters[id].source == "builtin":
 		DirAccess.remove_absolute(tmp)
 		return _err("Ya existe un personaje integrado con el id '%s'" % id)
@@ -402,6 +424,17 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	if rx.search(id) == null:
 		return _err("manifest.json: 'id' solo admite a-z, 0-9 y _ (2 a 32 caracteres)")
 
+	var perms: Array = []
+	var rawp = man.get("permissions", [])
+	if typeof(rawp) != TYPE_ARRAY:
+		return _err("manifest.json: 'permissions' debe ser una lista")
+	for pm in rawp:
+		if not PERMISSIONS.has(str(pm)):
+			return _err("manifest.json: permiso desconocido '%s'" % str(pm))
+		if not perms.has(str(pm)):
+			perms.append(str(pm))
+	_perms = perms
+
 	var cj = _read_json(pack, "character.json")
 	if cj == null:
 		return _err("Falta character.json o es inválido")
@@ -425,6 +458,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"immune": [],
 		"slots": {},
 		"portrait": null,
+		"permissions": perms,
+		"scripts": [],
 		"source": source,
 		"pack_ref": ref,
 		"api_version": int(man.api_version),
@@ -458,6 +493,23 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 			ch.slots[s] = _norm_guard(data, s, errors)
 		else:
 			ch.slots[s] = _norm_attack(data, s, errors)
+	var script_files = cj.get("scripts", [])
+	if typeof(script_files) == TYPE_ARRAY:
+		if script_files.size() > MAX_SCRIPT_FILES:
+			errors.append("Demasiados archivos de script (máximo %d)" % MAX_SCRIPT_FILES)
+		else:
+			for sf in script_files:
+				var srel := str(sf)
+				if not _safe_path(srel):
+					errors.append("Ruta de script no permitida: %s" % srel)
+					continue
+				var sdata = _read_json(pack, srel)
+				if sdata == null:
+					errors.append("No se pudo leer el script %s" % srel)
+					continue
+				ch.scripts.append_array(_norm_rules(sdata, perms, errors))
+			if ch.scripts.size() > MAX_RULES:
+				errors.append("Demasiadas reglas de script en total (máximo %d)" % MAX_RULES)
 	if errors.size() > 0:
 		return _err(errors[0] + ("  (+%d más)" % (errors.size() - 1) if errors.size() > 1 else ""))
 
@@ -561,6 +613,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		if typeof(sp) != TYPE_DICTIONARY:
 			errors.append("%s: falta 'spawn'" % label)
 		else:
+			if not _perms.has("spawn"):
+				errors.append("%s usa 'spawn' pero el manifiesto no declara el permiso 'spawn'" % label)
 			out.spawn = _norm_spawn(sp, out, label, errors)
 	return out
 
@@ -973,3 +1027,126 @@ func wav_from_bytes(b: PackedByteArray) -> AudioStreamWAV:
 	w.stereo = channels == 2
 	w.data = data
 	return w
+
+
+func log_mod_error(mod_id: String, msg: String) -> void:
+	var line := "[%s] %s" % [mod_id, msg]
+	mod_log.append(line)
+	if mod_log.size() > 30:
+		mod_log.pop_front()
+	var f := FileAccess.open(MOD_LOG, FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(mod_log) + "\n")
+
+
+# ================================================================ scripts de mods
+
+func _norm_rules(data, perms: Array, errors: Array) -> Array:
+	var out: Array = []
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("rules", null)) != TYPE_ARRAY:
+		errors.append("script: debe contener 'rules' (lista)")
+		return out
+	var rules: Array = data.rules
+	if rules.size() > MAX_RULES:
+		errors.append("script: demasiadas reglas (máximo %d)" % MAX_RULES)
+		return out
+	for r in rules:
+		if typeof(r) != TYPE_DICTIONARY:
+			errors.append("script: regla inválida")
+			continue
+		var on := str(r.get("on", ""))
+		if not SCRIPT_EVENTS.has(on):
+			errors.append("script: evento desconocido '%s'" % on)
+			continue
+		var rule := {
+			"on": on,
+			"slot": str(r.get("slot", "")),
+			"every": int(_num(r, "every", 5, 3600, 30, "script", errors)),
+			"chance": _num(r, "chance", 0.0, 1.0, 1.0, "script", errors),
+			"cooldown": int(_num(r, "cooldown", 0, 7200, 0, "script", errors)),
+			"cond": _norm_cond(r.get("if", {}), errors),
+			"do": [],
+		}
+		if rule.slot != "" and not SLOTS.has(rule.slot):
+			errors.append("script: ranura desconocida '%s'" % rule.slot)
+		var acts = r.get("do", [])
+		if typeof(acts) != TYPE_ARRAY or acts.size() == 0 or acts.size() > MAX_DO:
+			errors.append("script: cada regla necesita entre 1 y %d acciones" % MAX_DO)
+		else:
+			for a in acts:
+				var na := _norm_action(a, perms, errors)
+				if not na.is_empty():
+					rule["do"].append(na)
+		out.append(rule)
+	return out
+
+
+func _norm_cond(c, errors: Array) -> Dictionary:
+	var out := {}
+	if typeof(c) != TYPE_DICTIONARY:
+		return out
+	for k in c.keys():
+		match str(k):
+			"hp_lt", "hp_gt":
+				out[k] = clampf(float(c[k]), 0.0, 1.0)
+			"energy_gte", "combo_gte", "enemy_dist_lt", "enemy_dist_gt":
+				out[k] = float(c[k])
+			"airborne":
+				out[k] = bool(c[k])
+			"has_status", "enemy_has_status":
+				out[k] = str(c[k]).substr(0, 16)
+			"var_gte":
+				var arr = c[k]
+				if typeof(arr) == TYPE_ARRAY and arr.size() == 2:
+					out[k] = [str(arr[0]).substr(0, 16), float(arr[1])]
+				else:
+					errors.append("script: 'var_gte' debe ser [nombre, valor]")
+			_:
+				errors.append("script: condición desconocida '%s'" % str(k))
+	return out
+
+
+func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
+	if typeof(a) != TYPE_DICTIONARY or not a.has("act"):
+		errors.append("script: acción inválida (falta 'act')")
+		return {}
+	var act := str(a.act)
+	if not SCRIPT_ACTIONS.has(act):
+		errors.append("script: acción desconocida '%s'" % act)
+		return {}
+	var need: String = SCRIPT_ACTIONS[act]
+	if need != "" and not perms.has(need):
+		errors.append("El script usa '%s' pero el manifiesto no declara el permiso '%s'" % [act, need])
+		return {}
+	var tgt := str(a.get("target", "self"))
+	if tgt != "self" and tgt != "enemy":
+		errors.append("script: 'target' debe ser self o enemy")
+		tgt = "self"
+	var out := {"act": act, "target": tgt}
+	var lab := "script " + act
+	match act:
+		"heal":
+			out["amount"] = _num(a, "amount", 0.0, 300.0, 10.0, lab, errors)
+		"energy":
+			out["amount"] = _num(a, "amount", -100.0, 100.0, 10.0, lab, errors)
+		"damage":
+			out["type"] = str(a.get("type", "magic")).substr(0, 16)
+			out["amount"] = _num(a, "amount", 0.0, 300.0, 10.0, lab, errors)
+		"status":
+			out["type"] = str(a.get("type", "regen")).substr(0, 16)
+			out["duration"] = int(_num(a, "duration", 1, 900, 60, lab, errors))
+			out["strength"] = _num(a, "strength", 0.0, 5.0, 1.0, lab, errors)
+		"knockback":
+			out["x"] = _num(a, "x", -20.0, 20.0, 5.0, lab, errors)
+			out["y"] = _num(a, "y", -20.0, 20.0, -3.0, lab, errors)
+		"teleport":
+			var mode := str(a.get("mode", "offset"))
+			if mode != "behind_enemy" and mode != "offset":
+				errors.append("script: teleport.mode debe ser behind_enemy u offset")
+				mode = "offset"
+			out["mode"] = mode
+			out["x"] = _num(a, "x", -400.0, 400.0, 100.0, lab, errors)
+		"add_var":
+			out["name"] = str(a.get("name", "v")).substr(0, 16)
+			out["amount"] = _num(a, "amount", -50.0, 50.0, 1.0, lab, errors)
+	return out

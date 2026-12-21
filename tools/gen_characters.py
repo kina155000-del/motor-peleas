@@ -110,7 +110,7 @@ CHARACTERS = {
     },
     "ingeniero": {
         "manifest": {"id": "ingeniero", "name": "Ingeniero", "version": "1.0.0", "api_version": 1,
-                     "author": "Motor de Peleas", "permissions": []},
+                     "author": "Motor de Peleas", "permissions": ["spawn"]},
         "character": {
             "name": "Ingeniero",
             "description": "Controla el campo con artefactos: torreta, mina, muro de chatarra y un dron de combate. Frágil de cerca.",

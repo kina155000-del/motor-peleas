@@ -17,6 +17,8 @@ var data: Dictionary = {}
 var index := 1
 var opp = null
 var fight = null
+var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
+var born_tick := 0
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -67,6 +69,8 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	if runner != null:
+		runner.reset()
 	pos = start_pos
 	vel = Vector2.ZERO
 	facing = face
@@ -140,9 +144,22 @@ func can_use(slot: String) -> bool:
 
 
 func slow_mult() -> float:
+	var m := 1.0
 	if status.has("slow"):
-		return 1.0 - minf(0.8, status.slow.k)
-	return 1.0
+		m -= minf(0.8, status.slow.k)
+	if status.has("haste"):
+		m += minf(1.0, status.haste.k)
+	return m
+
+
+## Multiplicador del daño que inflige (estado "might").
+func out_mult() -> float:
+	return 1.0 + minf(2.0, status.might.k) if status.has("might") else 1.0
+
+
+## Multiplicador del daño que recibe (estado "armor": reduce hasta un 80 %).
+func in_mult() -> float:
+	return 1.0 - minf(0.8, status.armor.k) if status.has("armor") else 1.0
 
 
 # ================================================================ entrada
@@ -166,6 +183,8 @@ func tick(inp: Dictionary) -> void:
 	if combo_t > 0:
 		combo_t -= 1
 	_tick_status()
+	if runner != null and state != S.KO:
+		runner.tick()
 	for s in cooldowns.keys():
 		if cooldowns[s] > 0:
 			cooldowns[s] -= 1
@@ -239,6 +258,7 @@ func start_attack(slot: String) -> void:
 	energy -= a.cost
 	state = S.ATTACK
 	_snd(slot)
+	fight.fire(self, "cast", {"slot": slot})
 	if grounded():
 		vel.x = 0.0
 		if opp != null:
@@ -327,6 +347,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 func ko(dir: int) -> void:
 	if state != S.KO:
 		_snd("ko")
+		fight.fire(self, "ko", {})
 	state = S.KO
 	attack = null
 	vel = Vector2(dir * 6.0, -8.0)
@@ -347,6 +368,8 @@ func _tick_status() -> void:
 		s.n += 1
 		if DOT_TYPES.has(t) and s.n % 30 == 0 and state != S.KO:
 			fight.dot_damage(self, s.k, t)
+		elif t == "regen" and s.n % 30 == 0 and state != S.KO:
+			health = minf(max_health, health + s.k)
 		if s.t <= 0:
 			status.erase(t)
 

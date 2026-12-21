@@ -108,8 +108,13 @@ func _row(ch: Dictionary) -> Control:
 # ---------------------------------------------------------------- acciones
 
 func _import(path: String) -> void:
-	var r := CharDB.import_cha(path)
-	if r.ok:
+	ModImport.begin(self, path, _on_import_done)
+
+
+func _on_import_done(r: Dictionary) -> void:
+	if r.get("cancel", false):
+		_say("Importación cancelada", Color("#ffd166"))
+	elif r.ok:
 		var extra := ""
 		if r.warnings.size() > 0:
 			extra = "  (aviso: %s)" % r.warnings[0]
