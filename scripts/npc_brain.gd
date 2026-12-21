@@ -7,7 +7,6 @@ var plan := "approach"
 var plan_t := 0
 var guard_t := 0
 var jump_cd := 0
-var recent_guard := 0
 var recent_attack := ""
 var last_foe_state := Fighter.S.IDLE
 var threat_memory := 0.0
@@ -35,7 +34,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		return inp
 
 	# Reacción proporcional a la amenaza: no depende de un personaje concreto.
-	if _foe_is_threatening(foe, dist) and me.grounded() and me.guard_meter > 12.0:
+	if (_incoming_projectile(me, foe) or _foe_is_threatening(foe, dist)) and me.grounded() and me.guard_meter > 12.0:
 		var defend_chance := clampf(0.22 + threat_memory * 0.48, 0.18, 0.78)
 		if rng.randf() < defend_chance:
 			guard_t = rng.randi_range(8, 20)
@@ -80,8 +79,32 @@ func _update_read(foe: Fighter, dist: float) -> void:
 	if dist < 180.0 and foe.state == Fighter.S.ATTACK:
 		threat_memory = minf(1.0, threat_memory + 0.012)
 	last_foe_state = foe.state
-	if recent_guard > 0:
-		recent_guard -= 1
+
+
+func _damage_value(attack_data: Dictionary) -> float:
+	var total := 0.0
+	for hit in attack_data.get("damage", []):
+		if hit is Dictionary:
+			total += float(hit.get("amount", 0.0))
+	return total
+
+
+func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
+	if me.fight == null:
+		return false
+	for projectile in me.fight.projectiles:
+		if projectile.get("owner") != foe:
+			continue
+		var velocity: Vector2 = projectile.get("vel", Vector2.ZERO)
+		if velocity.length_squared() < 0.1:
+			continue
+		var offset: Vector2 = me.pos - projectile.get("pos", me.pos)
+		var frames := clampf(offset.dot(velocity) / velocity.length_squared(), 0.0, 18.0)
+		var closest: Vector2 = projectile.pos + velocity * frames
+		var radius := (float(me.data.w) + float(projectile.get("w", 20.0))) * 0.5 + 26.0
+		if closest.distance_to(me.pos) <= radius and offset.dot(velocity) > 0.0:
+			return true
+	return false
 
 
 func _foe_is_threatening(foe: Fighter, dist: float) -> bool:
@@ -123,7 +146,7 @@ func _choose(me: Fighter, foe: Fighter, dist: float) -> void:
 				score = 38.0 if dist <= reach + 24.0 else -35.0
 				if foe.state == Fighter.S.ATTACK:
 					score += 5.0
-		score += minf(12.0, float(a.get("damage_total", 0.0)) * 0.03)
+		score += minf(12.0, _damage_value(a) * 0.03)
 		score -= float(a.get("cost", 0.0)) * 0.12
 		if slot == recent_attack:
 			score -= 8.0
