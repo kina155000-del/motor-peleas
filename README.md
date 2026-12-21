@@ -285,7 +285,7 @@ estados, entidades, estadísticas de scripts y registro de eventos.
 ## Clones y tiempo detenido
 
 - **Clon** (`"entity": "clone"` dentro de `spawn`, permiso `spawn`): copia translúcida del dueño que camina hacia el rival y lo golpea con el daño de la
-  habilidad. Admite `count` (1–3, ≤ `max_alive`) y `spread`. Ejemplo: `characters/cronos/`.
+  habilidad. Admite `count` (1–20, ≤ `max_alive`) y `spread`. Ejemplo: `characters/cronos/`.
 - **Tiempo detenido** (`"timestop": 1–180` fotogramas en cualquier ataque, o acción de script `timestop`; permiso `time`): el rival, sus proyectiles
   y entidades quedan congelados y el reloj de la ronda se pausa; solo actúa el que lo lanzó. El coste y enfriamiento de la habilidad controlan su uso.
 

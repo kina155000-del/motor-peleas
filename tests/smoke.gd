@@ -613,7 +613,7 @@ func _phase1_regression_tests() -> int:
 		fight._apply_hit(fight.f1, fight.f2, hit_1, 1, true)
 	if hit_2 != null:
 		fight._apply_hit(fight.f2, fight.f1, hit_2, -1, true)
-	var trade_ok := hit_1 != null and hit_2 != null and fight.f1.health < fight.f1.max_health and fight.f2.health < fight.f2.max_health
+	var trade_ok: bool = hit_1 != null and hit_2 != null and fight.f1.health < fight.f1.max_health and fight.f2.health < fight.f2.max_health
 	fails += _ok("impactos simultáneos no letales se resuelven para ambos", trade_ok)
 	fight.queue_free()
 	await get_tree().process_frame
@@ -625,7 +625,7 @@ func _phase1_regression_tests() -> int:
 	fight.f2.guard_frames = 120
 	fight.f2.guard_meter = 1.0
 	var guard_result: String = fight._apply_hit(fight.f1, fight.f2, atk, 1, true)
-	var guard_break_ok := guard_result == "block" and fight.f2.guard_meter == 0.0 and fight.f2.guard_break_t > 0 and fight.f2.state == Fighter.S.HIT
+	var guard_break_ok: bool = guard_result == "block" and fight.f2.guard_meter == 0.0 and fight.f2.guard_break_t > 0 and fight.f2.state == Fighter.S.HIT
 	fails += _ok("guard break: medidor agotado y estado recuperable", guard_break_ok)
 	fight.queue_free()
 	await get_tree().process_frame
@@ -634,11 +634,11 @@ func _phase1_regression_tests() -> int:
 	fight = _new_fight()
 	fight.f2.health = 1.0
 	var ko_result: String = fight._apply_hit(fight.f1, fight.f2, atk, 1, false)
-	var frozen_tick := fight.tick_count
-	var frozen_frames := fight.hitstop
+	var frozen_tick: int = fight.tick_count
+	var frozen_frames: int = fight.hitstop
 	for i in range(frozen_frames):
 		fight._fight_tick({}, {})
-	var ko_hitstop_ok := ko_result == "hit" and fight.f2.state == Fighter.S.KO and fight.f2.health == 0.0 and fight.tick_count == frozen_tick and fight.hitstop == 0
+	var ko_hitstop_ok: bool = ko_result == "hit" and fight.f2.state == Fighter.S.KO and fight.f2.health == 0.0 and fight.tick_count == frozen_tick and fight.hitstop == 0
 	fails += _ok("KO durante hitstop no adelanta ticks de combate", ko_hitstop_ok)
 	fight.queue_free()
 	await get_tree().process_frame
@@ -660,7 +660,7 @@ func _phase1_regression_tests() -> int:
 			p1_count += 1
 		elif p.owner == fight.f2:
 			p2_count += 1
-	var projectile_caps_ok := fight.projectiles.size() == fight.MAX_PROJECTILES and p1_count <= fight.MAX_PROJECTILES_PER_OWNER and p2_count <= fight.MAX_PROJECTILES_PER_OWNER
+	var projectile_caps_ok: bool = fight.projectiles.size() == fight.MAX_PROJECTILES and p1_count <= fight.MAX_PROJECTILES_PER_OWNER and p2_count <= fight.MAX_PROJECTILES_PER_OWNER
 	fails += _ok("proyectiles: límites global y por luchador", projectile_caps_ok)
 	fight.queue_free()
 	await get_tree().process_frame
@@ -680,11 +680,11 @@ func _phase1_regression_tests() -> int:
 			owner1 += 1
 		elif e.owner == fight.f2:
 			owner2 += 1
-	var entity_caps_ok := fight.entities.size() == fight.MAX_ENTITIES and owner1 == fight.MAX_PER_OWNER and owner2 == fight.MAX_PER_OWNER
+	var entity_caps_ok: bool = fight.entities.size() == fight.MAX_ENTITIES and owner1 == fight.MAX_PER_OWNER and owner2 == fight.MAX_PER_OWNER
 	fight.entities.clear()
 	for i in range(fight.MAX_PER_OWNER + 20):
 		fight.spawn_structure(fight.f1, 20.0, 30.0, 10.0, 600)
-	var structure_cap_ok := fight.entities.size() == fight.MAX_PER_OWNER
+	var structure_cap_ok: bool = fight.entities.size() == fight.MAX_PER_OWNER
 	fails += _ok("entidades y estructuras: límites global y por propietario", entity_caps_ok and structure_cap_ok)
 	fight.queue_free()
 	await get_tree().process_frame
