@@ -155,6 +155,7 @@ Se declaran en `character.json`:
       "attacks":     { "ataque_1": { "file": "…", "frames": 5, "fps": 12 } },
       "projectiles": { "ataque_1": { "file": "…", "frames": 4, "fps": 12 } },
       "entities":    { "ulti":     { "file": "…", "frames": 4, "fps": 8 } },
+      "props":       { "shield": { "file": "assets/skins/base/escudo_prop.png", "frames": 1, "fps": 1 } },
       "effects":     { "shield": { "file": "assets/skins/base/escudo_fx.png", "frames": 6, "fps": 12 },
                        "parry": { "file": "assets/skins/base/parry.png", "frames": 4, "fps": 16 },
                        "dash": { "file": "assets/skins/base/dash.png", "frames": 5, "fps": 14 },
@@ -172,6 +173,8 @@ Se declaran en `character.json`:
   "music": "audio/musica.ogg"
 }
 ```
+
+**Escudos físicos propios:** declara `props.shield` en una skin para dibujar una hoja de sprite como el objeto que sostiene el personaje. Tiene prioridad sobre el escudo procedural y sobre `effects.shield`, evitando que se superpongan. Para un escudo dibujado por código, usa `visual_mode: "code"` y define el estado `guard` en `code_visual`; en personajes con dibujo especial como Operador, el prop de skin sustituye su escudo procedural.
 
 **Skins** (hasta 64). Si no declaras ninguna, existe una skin `default` implícita. Una skin puede usar `"base": "<id anterior>"`
 para heredar sus hojas y cambiar solo `tint` (tinte multiplicativo: dibuja los sprites en grises y una hoja sirve para muchas skins),

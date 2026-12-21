@@ -988,7 +988,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
-				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {},
+				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {},
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
 			var bid := str(s.get("base", ""))
@@ -1005,6 +1005,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.projectiles = o.projectiles.duplicate()
 						skin.entities = o.entities.duplicate()
 						skin.effects = o.effects.duplicate()
+						skin.props = o.props.duplicate()
 				if not found:
 					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
 			var lb := "skin " + sid
@@ -1022,10 +1023,11 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
 			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect"], lb + " effects", true, warnings), true)
+			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
-			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}})
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}})
 	return out
 
 
@@ -1178,13 +1180,13 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
 		"scale": spec.scale, "anchor": spec.anchor,
-		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "warnings": [],
+		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
 	var pack = _open_pack(ch)
 	if pack != null:
 		var loaded := {}
 		var budget := [MAX_TEXTURE_BYTES]
-		for group in ["anims", "attacks", "projectiles", "entities", "effects"]:
+		for group in ["anims", "attacks", "projectiles", "entities", "effects", "props"]:
 			for k in spec[group].keys():
 				var a = _load_anim(pack, spec[group][k], loaded, budget, "%s %s.%s" % [char_id, group, k], res.warnings)
 				if a != null:
