@@ -10,55 +10,103 @@ var _t := 0
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(UI.make_bg(Color("#0b0e17")))
+	add_child(UI.make_bg(Color("#080d19")))
 
+	var margin := UI.make_screen_margin(28)
+	add_child(margin)
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(center)
+	var layout: BoxContainer
+	if get_viewport_rect().size.x < 780.0:
+		layout = VBoxContainer.new()
+	else:
+		layout = HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 22)
+	layout.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(layout)
+
+	# Panel de identidad: marca, subtítulo y detalle visual.
+	var hero := PanelContainer.new()
+	hero.custom_minimum_size = Vector2(390, 390)
+	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(hero)
+	var hero_margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		hero_margin.add_theme_constant_override("margin_" + side, 28)
+	hero.add_child(hero_margin)
+	var brand := VBoxContainer.new()
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand.add_theme_constant_override("separation", 12)
+	hero_margin.add_child(brand)
+	var eyebrow := UI.make_label("EL COMBATE COMIENZA AQUÍ", 15, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER)
+	brand.add_child(eyebrow)
+	var emblem := Control.new()
+	emblem.custom_minimum_size = Vector2(180, 112)
+	emblem.draw.connect(func():
+		var c := emblem.size * 0.5
+		emblem.draw_arc(c, 43.0, 0.0, TAU, 64, Color("#d8b76d", 0.85), 2.0, true)
+		emblem.draw_arc(c, 32.0, 0.0, TAU, 64, Color("#8b7bce", 0.9), 2.0, true)
+		emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0,-30), c + Vector2(23,0), c + Vector2(0,30), c + Vector2(-23,0)]), Color("#d8b76d"))
+	)
+	brand.add_child(emblem)
+	var title := UI.make_label("MOTOR\nDE PELEAS", 48, Color("#fff0c8"), HORIZONTAL_ALIGNMENT_CENTER)
+	title.add_theme_color_override("font_outline_color", Color("#10172a"))
+	title.add_theme_constant_override("outline_size", 7)
+	brand.add_child(title)
+	brand.add_child(UI.make_label("2D  /  MODULAR  /  .CHA", 17, Color("#9eacd0"), HORIZONTAL_ALIGNMENT_CENTER))
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(110, 2)
+	rule.color = Color("#b99150")
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	brand.add_child(rule)
+	brand.add_child(UI.make_label("ELIGE TU ESTILO.\nDOMINA LA ARENA.", 16, Color("#aab5d0"), HORIZONTAL_ALIGNMENT_CENTER))
+
+	# Panel de acciones con jerarquía clara y zonas táctiles amplias.
+	var actions_panel := PanelContainer.new()
+	actions_panel.custom_minimum_size = Vector2(430, 390)
+	actions_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(actions_panel)
+	var actions_margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		actions_margin.add_theme_constant_override("margin_" + side, 24)
+	actions_panel.add_child(actions_margin)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.add_child(vb)
-
-	var button_w := clampf(get_viewport_rect().size.x - 64.0, 280.0, 460.0)
-	var title_size := int(clampf(get_viewport_rect().size.x * 0.053, 34.0, 68.0))
-	var title := UI.make_label("MOTOR DE PELEAS", title_size, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_color_override("font_outline_color", Color("#2a1d4a"))
-	title.add_theme_constant_override("outline_size", 10)
-	vb.add_child(title)
-	vb.add_child(UI.make_label("2D · modular · personajes .CHA", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER))
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 8)
-	vb.add_child(sp)
-
-	var b1 := UI.make_button("1 Jugador  vs  NPC", func(): _start("npc"), Vector2(button_w, 58))
-	vb.add_child(UI.primary(b1))
-	vb.add_child(UI.make_button("2 Jugadores (local)", func(): _start("versus"), Vector2(460, 64)))
-	vb.add_child(UI.make_button("Personajes y mods", func(): Game.goto("mods"), Vector2(460, 64)))
-	vb.add_child(UI.make_button("Controles", func(): Game.goto("controls"), Vector2(460, 64)))
-	vb.add_child(UI.danger(UI.make_button("Salir", func(): get_tree().quit(), Vector2(460, 64))))
-
-	pads_label = UI.make_label(Controls.pads_summary(), 20, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
+	actions_margin.add_child(vb)
+	vb.add_child(UI.make_label("MODO DE JUEGO", 16, Color("#d9b66e")))
+	var button_w := clampf(get_viewport_rect().size.x - 80.0, 280.0, 460.0)
+	var b1 := UI.primary(UI.make_button("⚔   1 JUGADOR  ·  VS CPU", func(): _start("npc"), Vector2(button_w, 62)))
+	vb.add_child(b1)
+	vb.add_child(UI.make_button("⚔   2 JUGADORES  ·  LOCAL", func(): _start("versus"), Vector2(button_w, 58)))
+	var sep := ColorRect.new()
+	sep.custom_minimum_size.y = 1
+	sep.color = Color("#3b4965")
+	vb.add_child(sep)
+	vb.add_child(UI.make_label("PERSONALIZA TU EXPERIENCIA", 14, Color("#9eacd0")))
+	vb.add_child(UI.make_button("PERSONAJES Y MODS", func(): Game.goto("mods"), Vector2(button_w, 52)))
+	vb.add_child(UI.make_button("CONTROLES", func(): Game.goto("controls"), Vector2(button_w, 52)))
+	vb.add_child(UI.danger(UI.make_button("SALIR", func(): get_tree().quit(), Vector2(button_w, 48))))
+	pads_label = UI.make_label(Controls.pads_summary(), 14, Color("#9aa8c8"), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(pads_label)
-	var info := "Personajes cargados: %d" % CharDB.characters.size()
+	var info := " %d luchadores disponibles " % CharDB.characters.size()
 	if CharDB.load_errors.size() > 0:
-		info += "   (⚠ %d con errores)" % CharDB.load_errors.size()
-	vb.add_child(UI.make_label(info, 20, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
+		info += " · ⚠ %d avisos" % CharDB.load_errors.size()
+	vb.add_child(UI.make_label(info, 13, Color("#7786a9"), HORIZONTAL_ALIGNMENT_CENTER))
 
-	var ver_text := "v0.3" if Controls.touch_enabled() else "v0.3 · Pausa: Esc / Start · Depuración: F3 / Select"
-	var ver := UI.make_label(ver_text, 16, Color("#4a5273"))
+	var ver_text := "v0.3" if Controls.touch_enabled() else "v0.3  ·  Pausa: Esc / Start  ·  Depuración: F3 / Select"
+	var ver := UI.make_label(ver_text, 13, Color("#657493"))
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	ver.position += Vector2(16, -30)
+	ver.position += Vector2(12, -22)
 	add_child(ver)
 
-	exit_lbl = UI.make_label("Pulsa atrás otra vez para salir", 24, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	exit_lbl = UI.make_label("Pulsa atrás otra vez para salir", 20, Color("#ffe0a0"), HORIZONTAL_ALIGNMENT_CENTER)
 	exit_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	exit_lbl.position += Vector2(-200, -70)
+	exit_lbl.position += Vector2(-200, -58)
 	exit_lbl.custom_minimum_size = Vector2(400, 0)
 	exit_lbl.visible = false
 	add_child(exit_lbl)
 	b1.grab_focus()
-
 
 func _process(_delta: float) -> void:
 	if _exit_t > 0:
