@@ -1026,9 +1026,9 @@ func _build_ai_lab() -> void:
 func _ai_lab_stats_text() -> String:
 	if f1 == null or f2 == null:
 		return ""
-	return "%s  %d daño · %d skills     |     %s  %d daño · %d skills" % [
-		f1.data.name, int(ai_damage[0]), ai_skills[0],
-		f2.data.name, int(ai_damage[1]), ai_skills[1]
+	return "%s  %d daño · %d impactos · %d skills     |     %s  %d daño · %d impactos · %d skills" % [
+		f1.data.name, int(ai_damage[0]), ai_hits[0], ai_skills[0],
+		f2.data.name, int(ai_damage[1]), ai_hits[1], ai_skills[1]
 	]
 
 
