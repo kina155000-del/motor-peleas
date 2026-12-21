@@ -1,0 +1,38 @@
+{
+  "id": "retorno_origen",
+  "name": "Retorno al origen",
+  "kind": "melee",
+  "color": "#62dfb0",
+  "cost": 100,
+  "startup": 14,
+  "active": 5,
+  "recovery": 28,
+  "cooldown": 24,
+  "gain": 7,
+  "damage": [
+    {
+      "type": "dark",
+      "amount": 110
+    }
+  ],
+  "knockback": {
+    "x": 4,
+    "y": -3
+  },
+  "hitstun": 20,
+  "hitstop": 6,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 100,
+      "strength": 0.25
+    }
+  ],
+  "hitbox": {
+    "x": -30,
+    "y": -150,
+    "w": 270,
+    "h": 180
+  },
+  "phase": "base"
+}
