@@ -305,7 +305,7 @@ func _visual_tests() -> int:
 	var rig_spec: Dictionary = CharDB._norm_rig({"bones":[{"name":"torso","parent":-1,"length":42,"width":12},{"name":"arm","parent":0,"attach":0.2,"length":28,"angle":-25}],"poses":{"idle":[0,0],"walk":[0,30],"attack":[0,-70]}}, "smoke", rig_errors)
 	var rig_valid: bool = rig_errors.is_empty() and rig_spec.bones.size() == 2 and rig_spec.poses.walk.size() == 2
 	var bad_rig_errors: Array = []
-	var bad_rig: Dictionary = CharDB._norm_rig({"bones":[{"parent":0,"length":3000}]}, "smoke", bad_rig_errors)
+	var bad_rig: Dictionary = CharDB._norm_rig({"bones":[{"parent":0,"length":3000},{"parent":0,"length":20}]}, "smoke", bad_rig_errors)
 	var bad_rig_rejected: bool = not bad_rig_errors.is_empty() and bad_rig.bones.is_empty()
 	fight.f1.skin["rig"] = rig_spec
 	fight.f1._reset_rig_pose()
