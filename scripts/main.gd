@@ -11,15 +11,41 @@ const SCREENS := {
 
 var current = null
 var current_name := ""
+var _transition_layer: CanvasLayer
+var _transition_rect: ColorRect
+var _transitioning := false
 
 
 func _ready() -> void:
 	Game.main = self
 	get_tree().set_auto_accept_quit(false)
+	_transition_layer = CanvasLayer.new()
+	_transition_layer.layer = 100
+	add_child(_transition_layer)
+	_transition_rect = ColorRect.new()
+	_transition_rect.color = Color(0.025, 0.035, 0.07, 0.0)
+	_transition_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transition_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_transition_layer.add_child(_transition_rect)
 	show_screen("select")
 
 
 func show_screen(screen: String) -> void:
+	if not SCREENS.has(screen) or screen == current_name or _transitioning:
+		return
+	if current == null:
+		_swap_screen(screen)
+		return
+	_transitioning = true
+	var fade := create_tween()
+	fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fade.tween_property(_transition_rect, "color:a", 0.48, 0.16)
+	fade.tween_callback(func(): _swap_screen(screen))
+	fade.tween_property(_transition_rect, "color:a", 0.0, 0.24)
+	fade.tween_callback(func(): _transitioning = false)
+
+
+func _swap_screen(screen: String) -> void:
 	if current != null:
 		current.queue_free()
 		current = null
