@@ -190,6 +190,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	buffer.clear()
 	status.clear()
 	jump_buf = 0
+	drop_through_t = 0
 	air_jumps = 0
 	combo_taken = 0
 	invuln = 0
