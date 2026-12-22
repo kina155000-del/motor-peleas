@@ -124,18 +124,27 @@ func _ready() -> void:
 	else:
 		AITraining.weights[matchup_test_key] = old_matchup_value
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
-	var enemy_key := AITraining._key(str(spectator_fight.f2.base_data.get("id", "")), str(spectator_fight.f1.base_data.get("id", "")), "ataque_1")
-	var previous_enemy_weight: Variant = AITraining.weights.get(enemy_key, null)
+	var enemy_id := str(spectator_fight.f2.base_data.get("id", ""))
+	var defender_id := str(spectator_fight.f1.base_data.get("id", ""))
+	var enemy_key := AITraining._key(enemy_id, defender_id, "ataque_1")
+	var enemy_general_key := AITraining._key("*", defender_id, "ataque_1")
+	var global_attack_key := AITraining._key("*", "*", "ataque_1")
+	var old_enemy: Variant = AITraining.weights.get(enemy_key, null)
+	var old_enemy_general: Variant = AITraining.weights.get(enemy_general_key, null)
+	var old_global_attack: Variant = AITraining.weights.get(global_attack_key, null)
 	AITraining.weights[enemy_key] = 18.0
+	AITraining.weights[enemy_general_key] = 18.0
+	AITraining.weights[global_attack_key] = 18.0
 	spectator_fight.f2.state = Fighter.S.ATTACK
 	spectator_fight.f2.slot_in_use = "ataque_1"
 	var adaptive_brain := NpcBrain.new(909)
 	adaptive_brain._update_read(spectator_fight.f1, spectator_fight.f2, 120.0)
 	var adaptive_defense_ok: bool = adaptive_brain.opponent_pressure > 0.8
-	if previous_enemy_weight == null:
-		AITraining.weights.erase(enemy_key)
-	else:
-		AITraining.weights[enemy_key] = previous_enemy_weight
+	for restore_pair in [[enemy_key, old_enemy], [enemy_general_key, old_enemy_general], [global_attack_key, old_global_attack]]:
+		if restore_pair[1] == null:
+			AITraining.weights.erase(restore_pair[0])
+		else:
+			AITraining.weights[restore_pair[0]] = restore_pair[1]
 	spectator_fight.f2.state = Fighter.S.IDLE
 	spectator_fight.f2.slot_in_use = ""
 	fails += _ok("IA combinada: reconoce ataques eficaces del rival y adapta la defensa", adaptive_defense_ok)
