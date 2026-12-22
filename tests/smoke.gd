@@ -106,6 +106,19 @@ func _ready() -> void:
 		var right_input: Dictionary = spectator_fight.brain.think(spectator_fight.f2, spectator_fight.f1)
 		ai_mode_ok = left_input.has("move") and right_input.has("move")
 	fails += _ok("modo IA vs IA: ambos luchadores reciben cerebros independientes", ai_mode_ok)
+	var tournament_pair: Dictionary = AITraining.start_tournament(ids)
+	var tournament_start_ok: bool = not tournament_pair.is_empty() and tournament_pair.p1_id != tournament_pair.p2_id
+	var tournament_result: Dictionary = AITraining.record_tournament_round(spectator_fight.f1, spectator_fight.f2, 1, ids)
+	var tournament_save := FileAccess.open(AITraining.SAVE_PATH, FileAccess.READ)
+	var tournament_payload: Variant = JSON.parse_string(tournament_save.get_as_text()) if tournament_save != null else {}
+	if tournament_save != null:
+		tournament_save.close()
+	var tournament_flow_ok: bool = tournament_result.get("p1_id", "") == str(spectator_fight.f1.base_data.get("id", "")) and tournament_result.get("p2_id", "") != tournament_result.get("p1_id", "")
+	var tournament_persist_ok: bool = tournament_payload is Dictionary and bool(tournament_payload.get("tournament", {}).get("active", false)) and int(tournament_payload.get("tournament", {}).get("rounds", 0)) == 1
+	fails += _ok("torneo IA: elige dos personajes distintos y al azar", tournament_start_ok)
+	fails += _ok("torneo IA: el ganador avanza y recibe un rival distinto", tournament_flow_ok)
+	fails += _ok("torneo IA: guarda campeón, ronda y progreso tras cada combate", tournament_persist_ok)
+	AITraining.stop_tournament()
 	fails += _ok("modo IA vs IA: no muestra el panel de laboratorio que tapa el combate", spectator_fight.ai_lab_panel == null and spectator_fight.ai_lab_stats == null)
 	var stage_before: String = spectator_fight.stage_theme
 	spectator_fight._cycle_ai_stage()
@@ -497,6 +510,7 @@ func _snapshot_ai_training() -> Dictionary:
 		"observations": AITraining.observations,
 		"matches": AITraining.matches,
 		"wins_by_character": AITraining.wins_by_character.duplicate(true),
+		"tournament": AITraining.tournament.duplicate(true),
 	}
 
 
@@ -505,6 +519,7 @@ func _restore_ai_training(snapshot: Dictionary) -> void:
 	AITraining.observations = int(snapshot.get("observations", 0))
 	AITraining.matches = int(snapshot.get("matches", 0))
 	AITraining.wins_by_character = snapshot.get("wins_by_character", {}).duplicate(true)
+	AITraining.tournament = snapshot.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	AITraining.save_local()
 
 
