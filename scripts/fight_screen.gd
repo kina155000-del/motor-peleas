@@ -1796,6 +1796,22 @@ func _draw() -> void:
 		var bg_texture := load(bg_path) as Texture2D
 		if bg_texture != null:
 			draw_texture_rect(bg_texture, Rect2(0, 0, 1280, 720), false)
+	# Vacío visible en escenarios con caída lateral: el suelo termina en los
+	# límites reales y los cantos quedan iluminados para que el peligro se lea.
+	if bool(stage.get("pit_edges", false)):
+		var edge_left := float(stage.left)
+		var edge_right := float(stage.right)
+		var abyss := Color("#07101f")
+		draw_rect(Rect2(0.0, 520.0, edge_left, 200.0), abyss)
+		draw_rect(Rect2(edge_right, 520.0, 1280.0 - edge_right, 200.0), abyss)
+		draw_colored_polygon(PackedVector2Array([Vector2(0,520),Vector2(edge_left,520),Vector2(edge_left-26,610),Vector2(edge_left-48,720),Vector2(0,720)]), Color("#102b43"))
+		draw_colored_polygon(PackedVector2Array([Vector2(edge_right,520),Vector2(1280,520),Vector2(1280,720),Vector2(edge_right+48,720),Vector2(edge_right+26,610)]), Color("#102b43"))
+		for edge_x in [edge_left, edge_right]:
+			var outward := -1.0 if edge_x == edge_left else 1.0
+			draw_line(Vector2(edge_x,510),Vector2(edge_x,615),Color("#a8f0c0",0.95),5.0)
+			draw_line(Vector2(edge_x+outward*7,525),Vector2(edge_x+outward*34,710),Color("#4cc9a0",0.45),3.0)
+			for spark_i in range(5):
+				draw_circle(Vector2(edge_x+outward*(12.0+spark_i*3.0),545.0+spark_i*34.0),2.0,Color("#8df6d0",0.72))
 	# Plataformas sólidas: sombra inferior, cuerpo y borde superior iluminado.
 	for platform in stage.get("platforms", []):
 		var platform_rect := Rect2(float(platform.x), float(platform.y), float(platform.w), 16.0)
