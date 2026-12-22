@@ -68,6 +68,7 @@ var ai_hits := [0, 0]
 var ai_skills := [0, 0]
 var versus_overlay: Control
 var versus_tween: Tween
+var tournament_next: Dictionary = {}
 
 
 ## Si el combate no puede empezar, vuelve al menú en vez de dejar una pantalla vacía.
@@ -107,6 +108,20 @@ func _ready() -> void:
 		push_error("No hay personajes válidos cargados; no se puede iniciar el combate")
 		_abort_to_menu()
 		return
+	if Game.mode == "ai_tournament":
+		var saved_tournament: Dictionary = AITraining.tournament if AITraining != null else {}
+		if not bool(saved_tournament.get("active", false)):
+			saved_tournament = AITraining.start_tournament(ids) if AITraining != null else {}
+		if saved_tournament.is_empty():
+			push_error("No se pudo iniciar el torneo de IA: faltan personajes válidos.")
+			_abort_to_menu()
+			return
+		Game.p1_id = str(saved_tournament.get("champion_id", saved_tournament.get("p1_id", "")))
+		Game.p2_id = str(saved_tournament.get("opponent_id", saved_tournament.get("p2_id", "")))
+		Game.rounds_to_win = 1
+		Game.unlimited_time = false
+		Game.stage_id = "random"
+		Game.match_seed = 0
 	var c1 = CharDB.get_character(Game.p1_id)
 	var c2 = CharDB.get_character(Game.p2_id)
 	if c1 == null:
@@ -203,14 +218,14 @@ func _ready() -> void:
 		brain = NpcBrain.new(rng.randi())
 	elif Game.mode == "training":
 		f2.training_dummy = true
-	elif Game.mode == "ai_vs_ai":
+	elif Game.mode in ["ai_vs_ai", "ai_tournament"]:
 		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
 	_start_round()
 
 
 func _start_round() -> void:
-	Engine.time_scale = float(ai_speed) if Game.mode == "ai_vs_ai" else 1.0
+	Engine.time_scale = float(ai_speed) if Game.mode in ["ai_vs_ai", "ai_tournament"] else 1.0
 	shake = 0.0
 	if Game.mode != "ai_vs_ai":
 		stage_theme = str(stage.preset)
@@ -312,7 +327,7 @@ func _show_versus_intro() -> void:
 	name2.position = Vector2(44, 545)
 	name2.size = Vector2(570, 58)
 	right.add_child(name2)
-	var tag_prefix := "CPU" if Game.mode == "ai_vs_ai" else "PLAYER"
+	var tag_prefix := "CPU" if Game.mode in ["ai_vs_ai", "ai_tournament"] else "PLAYER"
 	var tag1 := UI.make_label("%s 01" % tag_prefix, 16, Color("#83dfff"), HORIZONTAL_ALIGNMENT_CENTER)
 	tag1.position = Vector2(36, 505)
 	tag1.size = Vector2(570, 30)
@@ -388,7 +403,7 @@ func _end_versus() -> void:
 
 ## Voz del anunciador con la síntesis de voz del sistema (Android/escritorio). Sin voz disponible no hace nada.
 func announce(text: String) -> void:
-	if not Game.announcer or Game.mode == "ai_vs_ai":
+	if not Game.announcer or Game.mode in ["ai_vs_ai", "ai_tournament"]:
 		return
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return
@@ -442,12 +457,14 @@ func _physics_process(_delta: float) -> void:
 			if phase_t <= 110 and Engine.time_scale < 1.0:
 				Engine.time_scale = 1.0
 			if phase_t <= 0:
-				if wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
+				if Game.mode == "ai_tournament":
+					_advance_tournament()
+				elif wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
 					_match_end()
 				else:
 					round_no += 1
 					_start_round()
-	if Game.mode == "ai_vs_ai" and phase == "fight":
+	if Game.mode in ["ai_vs_ai", "ai_tournament"] and phase == "fight":
 		var dealt_1 := maxf(0.0, hp_before[1] - f2.health)
 		var dealt_2 := maxf(0.0, hp_before[0] - f1.health)
 		ai_damage[0] += dealt_1
@@ -1412,6 +1429,8 @@ func _end_round() -> void:
 	# Cada asalto aporta datos de ambos personajes, incluso en combates manuales.
 	if AITraining != null:
 		AITraining.record_round(f1, f2, w)
+		if Game.mode == "ai_tournament":
+			tournament_next = AITraining.record_tournament_round(f1, f2, w, CharDB.ids())
 
 	var ko := f1.health <= 0.0 or f2.health <= 0.0
 	for f in [f1, f2]:
@@ -1454,6 +1473,36 @@ func _end_round() -> void:
 	phase = "round_end"
 	# Intermedio corto y a velocidad normal: evita la pausa larga por cámara lenta de KO.
 	phase_t = 75
+
+func _advance_tournament() -> void:
+	if tournament_next.is_empty():
+		if AITraining != null:
+			AITraining.stop_tournament()
+		_to_select()
+		return
+	Game.p1_id = str(tournament_next.get("p1_id", ""))
+	Game.p2_id = str(tournament_next.get("p2_id", ""))
+	Game.p1_skin = ""
+	Game.p2_skin = ""
+	Game.p1_color = ""
+	Game.p2_color = ""
+	Game.p1_phase = "base"
+	Game.p2_phase = "base"
+	Game.rounds_to_win = 1
+	Game.unlimited_time = false
+	Game.stage_id = "random"
+	Game.match_seed = 0
+	tournament_next.clear()
+	Game.goto("fight")
+
+
+func _stop_tournament() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	if AITraining != null:
+		AITraining.stop_tournament()
+	Game.goto("select")
+
 
 func _match_end() -> void:
 	phase = "match_end"
@@ -1578,12 +1627,15 @@ func _toggle_pause() -> void:
 		_resume()
 	else:
 		get_tree().paused = true
-		_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", [
+		var pause_items := [
 			["Continuar", _resume],
 			["Reiniciar combate", _rematch],
 			["Elegir personajes", _to_select],
 			["Salir al menú principal", _to_menu],
-		])
+		]
+		if Game.mode == "ai_tournament":
+			pause_items.insert(0, ["DETENER TORNEO", _stop_tournament])
+		_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", pause_items)
 
 
 func _resume() -> void:
