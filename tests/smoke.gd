@@ -1802,6 +1802,25 @@ func _stage_tests() -> int:
 	var sol: Dictionary = StageDB.get_stage("volcan")
 	fails += _ok("volcán: límites, peligros y fuego", sol.left == 90.0 and sol.right == 1190.0 and sol.hazards.size() == 2)
 
+	errs = []
+	var varied := StageDB.normalize({
+		"id": "variedad",
+		"theme": {"floor": "hex"},
+		"platforms": [{"x": 200, "y": 400, "w": 180, "motion_x": 90, "motion_speed": 0.05, "thickness": 20}],
+		"hazards": [{"kind": "damage", "x": 400, "y": 280, "w": 120, "height": 90, "every": 12}],
+		"decorations": [
+			{"shape": "circle", "x": 300, "y": 120, "r": 44, "color": "#66ddff"},
+			{"shape": "polygon", "points": [[0,500],[80,420],[150,500]], "layer": "front", "color": "#ffcc66"}
+		]
+	}, "variedad", errs)
+	fails += _ok("mapas: suelo hexagonal, plataformas móviles, peligros aéreos y decoraciones vectoriales", errs.is_empty() and varied.floor == "hex" and varied.platforms.size() == 1 and varied.hazards[0].y == 280.0 and varied.decorations.size() == 2)
+	var too_many_platforms: Array = []
+	for i in range(65):
+		too_many_platforms.append({"x": 10, "y": 400, "w": 80})
+	errs = []
+	StageDB.normalize({"id": "plataformas_demasiadas", "platforms": too_many_platforms}, "t", errs)
+	fails += _ok("mapas: límite de 64 plataformas validado", errs.size() > 0)
+
 	Game.stage_id = "volcan"
 	var sf = _mk_fight("arcano", "filo", 7)
 	await get_tree().process_frame
