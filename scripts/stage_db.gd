@@ -162,7 +162,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		var layer := str(item.get("layer", "back"))
 		if not ["back", "front"].has(layer):
 			layer = "back"
-		var deco := {"shape": shape, "layer": layer, "x": CharDB._num(item, "x", -256.0, 1536.0, 0.0, label, errors), "y": CharDB._num(item, "y", -256.0, 976.0, 0.0, label, errors), "w": CharDB._num(item, "w", 0.0, 1536.0, 80.0, label, errors), "h": CharDB._num(item, "h", 0.0, 976.0, 40.0, label, errors), "r": CharDB._num(item, "r", 0.0, 400.0, 24.0, label, errors), "x2": CharDB._num(item, "x2", -256.0, 1536.0, 80.0, label, errors), "y2": CharDB._num(item, "y2", -256.0, 976.0, 40.0, label, errors), "width": CharDB._num(item, "width", 1.0, 40.0, 3.0, label, errors), "color": _color(item.get("color", "#ffffff"), Color.WHITE), "points": []}
+		var deco := {"shape": shape, "layer": layer, "x": CharDB._num(item, "x", -256.0, 1536.0, 0.0, label, errors), "y": CharDB._num(item, "y", -256.0, 976.0, 0.0, label, errors), "w": CharDB._num(item, "w", 0.0, 1536.0, 80.0, label, errors), "h": CharDB._num(item, "h", 0.0, 976.0, 40.0, label, errors), "r": CharDB._num(item, "r", 0.0, 400.0, 24.0, label, errors), "x2": CharDB._num(item, "x2", -256.0, 1536.0, 80.0, label, errors), "y2": CharDB._num(item, "y2", -256.0, 976.0, 40.0, label, errors), "width": CharDB._num(item, "width", 1.0, 40.0, 3.0, label, errors), "color": _color(item.get("color", "#ffffff"), Color.WHITE), "points": PackedVector2Array()}
 		var raw_points = item.get("points", [])
 		if shape == "polygon":
 			if typeof(raw_points) != TYPE_ARRAY or raw_points.size() < 3 or raw_points.size() > 24:
