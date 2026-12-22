@@ -1,9 +1,10 @@
 extends Node
 ## Memoria compartida de aprendizaje por resultados observados.
-## Es aprendizaje heurístico persistente, no entrenamiento de una red neuronal.
+## Combina memoria heurística por enfrentamiento y una red neuronal ligera persistente.
 const FORMAT_VERSION := 1
 const SAVE_PATH := "user://ai_training.json"
 const MAX_OBSERVATIONS := 200000
+const MAX_NEURAL_SAMPLES := 2000000
 const MAX_WEIGHT := 18.0
 var weights: Dictionary = {}
 var observations := 0
@@ -177,12 +178,19 @@ func stop_tournament() -> void:
 	save_local()
 
 func action_bias(character_id: String, opponent_id: String, slot: String) -> float:
+	# Combina el emparejamiento exacto, patrones contra ese rival y memoria general.
 	var exact := float(weights.get(_key(character_id, opponent_id, slot), 0.0))
+	var vs_opponent := float(weights.get(_key("*", opponent_id, slot), 0.0))
 	var general := float(weights.get(_key("*", "*", slot), 0.0))
-	return clampf(exact * 0.7 + general * 0.3, -MAX_WEIGHT, MAX_WEIGHT)
+	return clampf(exact * 0.60 + vs_opponent * 0.25 + general * 0.15, -MAX_WEIGHT, MAX_WEIGHT)
+
+
+func neural_influence() -> float:
+	# La red empieza con influencia pequeña y gana autoridad con datos reales.
+	return clampf(float(neural_samples) / 160.0, 0.0, 1.0)
 
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
-	if attacker == null or defender == null or slot == "" or observations >= MAX_OBSERVATIONS:
+	if attacker == null or defender == null or slot == "":
 		return
 	var reward := 0.0
 	var neural_target := 0.0
@@ -197,13 +205,19 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 			reward = -2.0
 			neural_target = -0.75
 		_: return
-	_train_neural(attacker, defender, slot, neural_target)
-	var exact := _key(str(attacker.base_data.get("id", "")), str(defender.base_data.get("id", "")), slot)
-	var general := _key("*", "*", slot)
-	weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -MAX_WEIGHT, MAX_WEIGHT)
-	weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
-	observations += 1
-	if observations % 8 == 0:
+	if neural_samples < MAX_NEURAL_SAMPLES:
+		_train_neural(attacker, defender, slot, neural_target)
+	if observations < MAX_OBSERVATIONS:
+		var attacker_id := str(attacker.base_data.get("id", ""))
+		var defender_id := str(defender.base_data.get("id", ""))
+		var exact := _key(attacker_id, defender_id, slot)
+		var vs_opponent := _key("*", defender_id, slot)
+		var general := _key("*", "*", slot)
+		weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -MAX_WEIGHT, MAX_WEIGHT)
+		weights[vs_opponent] = clampf(float(weights.get(vs_opponent, 0.0)) * 0.992 + reward * 0.30, -MAX_WEIGHT, MAX_WEIGHT)
+		weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
+		observations += 1
+	if neural_samples % 8 == 0 or (observations > 0 and observations % 8 == 0):
 		save_local()
 
 func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
@@ -309,13 +323,19 @@ func import_file(path: String, merge: bool = true) -> bool:
 		if parsed.has("neural_model"):
 			_ensure_neural_model()
 			var other_model: Dictionary = parsed.neural_model
+			var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
+			var current_samples := maxi(0, neural_samples)
+			var total_samples := current_samples + incoming_samples
+			# Promedio ponderado: una memoria entrenada no se diluye con una nueva.
+			var incoming_ratio := float(incoming_samples) / float(total_samples) if total_samples > 0 else 0.5
+			var current_ratio := 1.0 - incoming_ratio
 			for h in range(NN_HIDDEN):
 				for i in range(NN_INPUTS):
-					neural_model.w1[h][i] = (float(neural_model.w1[h][i]) + float(other_model.w1[h][i])) * 0.5
-				neural_model.b1[h] = (float(neural_model.b1[h]) + float(other_model.b1[h])) * 0.5
-				neural_model.w2[h] = (float(neural_model.w2[h]) + float(other_model.w2[h])) * 0.5
-			neural_model.b2 = (float(neural_model.b2) + float(other_model.b2)) * 0.5
-			neural_samples += int(parsed.get("neural_samples", 0))
+					neural_model.w1[h][i] = float(neural_model.w1[h][i]) * current_ratio + float(other_model.w1[h][i]) * incoming_ratio
+				neural_model.b1[h] = float(neural_model.b1[h]) * current_ratio + float(other_model.b1[h]) * incoming_ratio
+				neural_model.w2[h] = float(neural_model.w2[h]) * current_ratio + float(other_model.w2[h]) * incoming_ratio
+			neural_model.b2 = float(neural_model.b2) * current_ratio + float(other_model.b2) * incoming_ratio
+			neural_samples = mini(MAX_NEURAL_SAMPLES, total_samples)
 	else:
 		weights = incoming.duplicate(true)
 		wins_by_character = incoming_matches.duplicate(true)
