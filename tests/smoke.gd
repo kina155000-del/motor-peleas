@@ -1011,6 +1011,17 @@ func _phase1_regression_tests() -> int:
 	fight.f1.start_attack("ataque_1")
 	fight.f1.buffer["ataque_2"] = true
 	fight.spawn_projectile(fight.f1, projectile_attack)
+	# Inyecta dos voces de prueba asociadas a cada luchador para verificar que
+	# stop_owner realmente las elimina al cerrar el asalto (sin depender del hardware).
+	AudioManager.stop_all_custom_audio()
+	var voice_1 := AudioStreamPlayer.new()
+	var voice_2 := AudioStreamPlayer.new()
+	AudioManager.add_child(voice_1)
+	AudioManager.add_child(voice_2)
+	AudioManager._protected_voices.append(voice_1)
+	AudioManager._protected_voices.append(voice_2)
+	AudioManager._voice_owners[voice_1.get_instance_id()] = fight.f1.get_instance_id()
+	AudioManager._voice_owners[voice_2.get_instance_id()] = fight.f2.get_instance_id()
 	Engine.time_scale = 0.4
 	fight.hitstop = 9
 	fight._end_round()
@@ -1019,11 +1030,20 @@ func _phase1_regression_tests() -> int:
 	round_end_ok = round_end_ok and fight.msg_t == 75 and fight.phase_t == 75
 	round_end_ok = round_end_ok and is_equal_approx(Engine.time_scale, 1.0) and fight.hitstop == 0
 	round_end_ok = round_end_ok and fight.f1.attack == null and fight.f1.buffer.is_empty() and fight.projectiles.is_empty()
+	round_end_ok = round_end_ok and AudioManager.active_custom_voice_count() == 0
 	fight._end_round()
 	round_end_ok = round_end_ok and fight.wins[0] == 1
-	fails += _ok("fin de ronda: limpia acciones, anuncia ganador y no cuenta dos veces", round_end_ok)
+	fails += _ok("fin de ronda: limpia acciones, voces, anuncia ganador y no cuenta dos veces", round_end_ok)
 	fight.queue_free()
 	await get_tree().process_frame
+	fails += _ok("salir del combate no deja voces de audio huérfanas", AudioManager.active_custom_voice_count() == 0)
+
+	# Preflight: un luchador válido puede usar recursos propios o respaldos; un id
+	# inexistente se detecta antes de iniciar una pelea.
+	var preflight_valid: Dictionary = CharDB.preflight_character_resources("arcano", "default")
+	var preflight_missing: Dictionary = CharDB.preflight_character_resources("__personaje_inexistente__", "")
+	fails += _ok("preflight acepta personaje válido y registra advertencias opcionales", preflight_valid.get("ok", false) and preflight_valid.has("warnings"))
+	fails += _ok("preflight bloquea personaje inexistente antes del combate", not preflight_missing.get("ok", true) and not preflight_missing.get("errors", []).is_empty())
 
 
 	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 1000)
