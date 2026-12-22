@@ -70,7 +70,7 @@ func export_file(path: String) -> bool:
 	if file == null:
 		last_error = "No se pudo crear el archivo de entrenamiento."
 		return false
-	file.store_string(JSON.stringify(_payload(), "\\t"))
+	file.store_string(JSON.stringify(_payload(), "\t"))
 	file.close()
 	last_error = ""
 	return true
@@ -78,7 +78,7 @@ func export_file(path: String) -> bool:
 func _validated_payload(parsed: Variant) -> bool:
 	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) != FORMAT_VERSION:
 		return false
-	if not parsed.get("weights", {}) is Dictionary or not parsed.get("wins_by_character", {}) is Dictionary:
+	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
 		return false
 	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
 		return false
