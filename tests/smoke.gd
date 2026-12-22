@@ -140,6 +140,25 @@ func _ready() -> void:
 		await get_tree().process_frame
 	fails += _ok("Metamorfo: 4 fases, skin, silueta y arsenal distintos con ciclo completo", meta_ok)
 
+	# La fase elegida desde selección debe aplicarse al comenzar y mantenerse tras cada ronda.
+	Game.mode = "versus"
+	Game.p1_id = "metamorfo"
+	Game.p2_id = "filo"
+	Game.p1_phase = "tempestad"
+	Game.p2_phase = "base"
+	var initial_phase_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(initial_phase_fight)
+	var initial_phase_ok: bool = initial_phase_fight.f1.phase_id == "tempestad"
+	initial_phase_ok = initial_phase_ok and initial_phase_fight.f1.data.slots.ataque_1.id == "lanza_ciclon"
+	initial_phase_fight.round_no = 2
+	initial_phase_fight._start_round()
+	initial_phase_ok = initial_phase_ok and initial_phase_fight.f1.phase_id == "tempestad"
+	fails += _ok("fase elegida al inicio se aplica y conserva en las rondas siguientes", initial_phase_ok)
+	initial_phase_fight.queue_free()
+	await get_tree().process_frame
+	Game.p1_phase = "base"
+	Game.p2_phase = "base"
+
 	# Campo de entrenamiento: el muñeco no se mueve, no ataca y recupera toda su vida al recibir daño.
 	Game.mode = "training"
 	Game.p1_id = "metamorfo"
