@@ -38,7 +38,8 @@ func start_tournament(character_ids: Array) -> Dictionary:
 		"streak": 0
 	}
 	last_error = ""
-	save_local()
+	if not save_local():
+		return {}
 	return {"p1_id": tournament.champion_id, "p2_id": tournament.opponent_id}
 
 
@@ -193,6 +194,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		wins_by_character = incoming_matches.duplicate(true)
 		observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 		matches = int(parsed.matches)
+		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	if not save_local():
 		return false
 	last_error = ""
