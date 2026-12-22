@@ -10,10 +10,15 @@ func _ready() -> void:
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(20)
 	add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(center)
+	scroll.add_child(center)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = minf(620.0, get_viewport_rect().size.x - 48.0)
 	center.add_child(panel)
