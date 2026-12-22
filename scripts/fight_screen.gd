@@ -162,22 +162,31 @@ func _ready() -> void:
 		f1.runner = ScriptRunner.new(self, f1, c1.scripts, c1.id)
 	if c2.scripts.size() > 0:
 		f2.runner = ScriptRunner.new(self, f2, c2.scripts, c2.id)
-	# Cada combate usa una sola pista de fondo. Si ambos personajes aportan música,
-	# el motor elige una al azar; nunca mezcla ni superpone las dos pistas.
-	var music_candidates: Array[AudioStream] = []
+	# Selección única de música para todo el combate:
+	# - ambos personajes tienen tema: elegir uno de los dos;
+	# - solo uno tiene tema: sortear entre ese tema y la compilación global;
+	# - ninguno tiene tema: elegir una pista de la compilación global.
+	# El inicio se difiere hasta que la escena y el reproductor estén completamente listos.
+	var character_tracks: Array[AudioStream] = []
 	var music_1: AudioStream = CharDB.get_music(c1.id)
 	var music_2: AudioStream = CharDB.get_music(c2.id)
 	if music_1 != null:
-		music_candidates.append(music_1)
+		character_tracks.append(music_1)
 	if music_2 != null:
-		music_candidates.append(music_2)
-	if not music_candidates.is_empty():
-		sfx.play_music(music_candidates[rng.randi_range(0, music_candidates.size() - 1)])
+		character_tracks.append(music_2)
+	var selected_music: AudioStream = null
+	if character_tracks.size() >= 2:
+		selected_music = character_tracks[rng.randi_range(0, character_tracks.size() - 1)]
+	elif character_tracks.size() == 1:
+		var global_candidate: AudioStream = CharDB.get_global_music()
+		var options: Array[AudioStream] = [character_tracks[0]]
+		if global_candidate != null:
+			options.append(global_candidate)
+		selected_music = options[rng.randi_range(0, options.size() - 1)]
 	else:
-		# Respaldo global: solo se consulta si ninguno de los luchadores tiene música.
-		var fallback_music: AudioStream = CharDB.get_global_music()
-		if fallback_music != null:
-			sfx.play_music(fallback_music)
+		selected_music = CharDB.get_global_music()
+	if selected_music != null:
+		call_deferred("_begin_battle_music", selected_music)
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
@@ -1799,3 +1808,9 @@ func _draw() -> void:
 		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:
 			draw_rect(Rect2(wx - 6, 440, 12, 160), Color(line, 0.55))
 			draw_rect(Rect2(wx - 6, 440, 12, 6), Color(line, 0.9))
+
+
+func _begin_battle_music(stream: AudioStream) -> void:
+	if not is_inside_tree() or stream == null or sfx == null:
+		return
+	sfx.play_music(stream)
