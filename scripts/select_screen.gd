@@ -76,7 +76,7 @@ func _ready() -> void:
 	title.size_flags_stretch_ratio = 1.0
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
+	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)\n\tmode.visible = vw >= 760.0
 	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode.size_flags_stretch_ratio = 1.0
 	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -84,7 +84,7 @@ func _ready() -> void:
 
 	# Selector de modalidad integrado en la pantalla principal de selección.
 	mode_option = OptionButton.new()
-	mode_option.custom_minimum_size = Vector2(210, 42 if big else 36)
+	mode_option.custom_minimum_size = Vector2(150 if vw < 760.0 else 210, 42 if big else 36)
 	mode_option.add_theme_font_size_override("font_size", 15 if big else 12)
 	mode_option.add_item("JUGADOR VS JUGADOR")
 	mode_option.set_item_metadata(0, "versus")
@@ -222,7 +222,7 @@ func _roster_cols() -> int:
 func _card_size() -> Vector2:
 	var viewport := get_viewport_rect().size
 	var cols := float(_roster_cols())
-	var w := clampf((viewport.x * 0.5 - 54.0) / cols - 7.0, 54.0, 112.0)
+	var side_width := viewport.x if viewport.x < 760.0 else viewport.x * 0.5\n\tvar w := clampf((side_width - 54.0) / cols - 7.0, 54.0, 112.0)
 	var h := clampf(w * 0.88, 54.0, 100.0)
 	return Vector2(w, h)
 
