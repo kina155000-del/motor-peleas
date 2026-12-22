@@ -71,20 +71,21 @@ func _ready() -> void:
 	left_box.size_flags_stretch_ratio = 1.0
 	header.add_child(left_box)
 	left_box.add_child(UI.back_button(func(): go_back(), "⚙ AJUSTES", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
-	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 46), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("IGHTCHA", 28 if vw < 760.0 else (36 if vw < 850.0 else 58), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_stretch_ratio = 1.0
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)\n\tmode.visible = vw >= 760.0
+	var mode := UI.make_label("SELECCIÓN DE COMBATE", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)\n\tmode.visible = vw >= 760.0
 	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode.size_flags_stretch_ratio = 1.0
 	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(mode)
 
-	# Selector de modalidad integrado en la pantalla principal de selección.
+	# Selector de modo dentro de la columna central.
 	mode_option = OptionButton.new()
-	mode_option.custom_minimum_size = Vector2(150 if vw < 760.0 else 210, 42 if big else 36)
+	mode_option.custom_minimum_size = Vector2(0, 44 if big else 38)
+	mode_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_option.add_theme_font_size_override("font_size", 15 if big else 12)
 	mode_option.add_item("JUGADOR VS JUGADOR")
 	mode_option.set_item_metadata(0, "versus")
@@ -97,7 +98,6 @@ func _ready() -> void:
 	var mode_ids := ["versus", "npc", "ai_vs_ai", "training"]
 	mode_option.select(maxi(0, mode_ids.find(Game.mode)))
 	mode_option.item_selected.connect(_on_mode_selected)
-	header.add_child(mode_option)
 
 	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
 	var narrow := get_viewport_rect().size.x < 760.0
@@ -135,23 +135,28 @@ func _ready() -> void:
 	match_setup.add_child(time_option)
 	stage_option = OptionButton.new()
 	stage_option.custom_minimum_size = Vector2(300, 44 if big else 36)
-	stage_option.add_theme_font_size_override("font_size", 18 if big else 14)
-	stage_option.add_item("ESCENARIO: ALEATORIO")
-	stage_option.set_item_metadata(0, "random")
-	var sel := 0
-	var stage_ids := StageDB.ids()
-	for i in range(stage_ids.size()):
-		var sd := StageDB.get_stage(stage_ids[i])
-		stage_option.add_item(str(sd.name).to_upper() + ("" if str(sd.owner) == "" else "  (" + str(sd.owner) + ")"))
-		stage_option.set_item_metadata(i + 1, stage_ids[i])
-		if stage_ids[i] == Game.stage_id:
-			sel = i + 1
-	if Game.stage_id == "random":
-		sel = 0
-	stage_option.select(sel)
-	stage_option.item_selected.connect(func(i: int): Game.stage_id = str(stage_option.get_item_metadata(i)))
-	match_setup.add_child(stage_option)
-	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 13 if big else 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
+	stage_option.add_theme_font_size_override("font_size", 18 if big e	# Composición inspirada en la captura: jugador 1 | mandos centrales | jugador 2.
+	var players: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 760.0 else HBoxContainer.new()
+	players.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	players.add_theme_constant_override("separation", 10)
+	outer.add_child(players)
+
+	for pl in [1, 2]:
+		if pl == 2:
+			players.add_child(_build_match_center(mode_option, match_setup))
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 6)
+		col.add_child(_build_player_bar(pl))
+		col.add_child(_build_roster(pl))
+		col.add_child(_build_custom_panel(pl))
+		players.add_child(col)
+	if get_viewport_rect().size.x < 760.0:
+		# En móvil el panel central aparece primero, sin perder las dos listas independientes.
+		var center := _build_match_center(mode_option, match_setup)
+		players.move_child(center, 0)
+ke_label("La ulti se conserva entre rondas", 13 if big else 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	# Dos selectores independientes: cada jugador desplaza y elige su propia lista.
 	var players: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 760.0 else HBoxContainer.new()
@@ -178,6 +183,26 @@ func _ready() -> void:
 	add_child(toast_lbl)
 	_refresh()
 
+
+
+func _build_match_center(mode_control: OptionButton, setup: VBoxContainer) -> Control:
+	var panel := UI.card(Color("#ff2f3f"))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size.x = 210 if get_viewport_rect().size.x >= 760.0 else 0
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 9)
+	margin.add_child(box)
+	box.add_child(UI.make_label("MODO DE JUEGO", 15, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(mode_control)
+	box.add_child(setup)
+	box.add_child(UI.make_label("La ulti se conserva entre rondas", 12, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UI.make_button("CONFIGURAR CONTROLES", func(): _open_controls(), Vector2(0, 42)))
+	box.add_child(UI.make_button("AJUSTES GENERALES", func(): Game.goto("menu"), Vector2(0, 42)))
+	return panel
 
 
 func _on_mode_selected(index: int) -> void:
