@@ -585,7 +585,7 @@ func _refresh_grid() -> void:
 				skin_id = _skins_of(p)[skin_i[p]].id
 				card_color = str(color_sel[p])
 			data.portrait.set_character(ch, skin_id, card_color)
-			var selected := id == player_id
+			var selected: bool = id == player_id
 			var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
 			var style := StyleBoxFlat.new()
 			style.bg_color = Color("#34344a") if selected else UI.C_BTN
