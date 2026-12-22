@@ -787,6 +787,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	var mus := str(cj.get("music", ""))
 	if mus != "" and _asset_ok(pack, mus, AUDIO_EXTS, MAX_MUSIC_BYTES, "música", warnings):
 		ch.music = mus
+	ch["build_warnings"] = warnings.duplicate()
 	return {"ok": true, "character": ch, "warnings": warnings, "error": ""}
 
 
@@ -1372,6 +1373,97 @@ func preflight_character_resources(char_id: String, skin_id: String = "") -> Dic
 		"has_sprites": bool(skin.get("has_sprites", false)),
 		"sound_events": sounds.keys(),
 	}
+
+
+## Informe de compatibilidad de un personaje (para el autor): cada entrada es
+## {"level": "error"|"warn"|"info", "text": String}. No modifica nada ni cambia mecánicas.
+func diagnose(char_id: String, skin_id: String = "") -> Array:
+	var out: Array = []
+	var ch = characters.get(char_id, null)
+	if ch == null:
+		out.append({"level": "error", "text": "El personaje '%s' no está registrado" % char_id})
+		return out
+	for w in ch.get("build_warnings", []):
+		out.append({"level": "warn", "text": str(w)})
+	# Ranuras obligatorias
+	var needed_perms := {}
+	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]:
+		if not ch.slots.has(slot):
+			out.append({"level": "error", "text": "Falta la ranura %s" % slot})
+	var energy_max: float = ch.energy_max
+	for slot in ch.slots.keys():
+		var a: Dictionary = ch.slots[slot]
+		if slot == "escudo":
+			continue
+		if float(a.get("cost", 0.0)) > energy_max:
+			out.append({"level": "error" if slot == "ulti" else "warn", "text": "%s cuesta %d pero la energía máxima es %d: no se podrá usar" % [slot, int(a.cost), int(energy_max)]})
+		var total := 0.0
+		for e in a.get("damage", []):
+			total += float(e.amount)
+		var rec := 900.0 if slot == "ulti" else 400.0
+		if total * maxf(1.0, float(a.get("max_hits", 1))) > rec * 4.0:
+			out.append({"level": "warn", "text": "%s puede infligir %d de daño por uso; revisa el balance (recomendado hasta %d por golpe)" % [slot, int(total * maxf(1.0, float(a.get("max_hits", 1)))), int(rec)]})
+		if str(a.get("kind", "melee")) == "spawn":
+			needed_perms["spawn"] = true
+		if int(a.get("timestop", 0)) > 0:
+			needed_perms["time"] = true
+		if str(a.get("phase", "")) != "":
+			needed_perms["phase"] = true
+		if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
+			out.append({"level": "info", "text": "%s no tiene coste ni enfriamiento: se podrá repetir sin límite" % slot})
+	# Permisos declarados y no usados / usados y no declarados
+	for rule in ch.scripts:
+		for act in rule.get("do", []):
+			var need: String = str(SCRIPT_ACTIONS.get(str(act.get("act", "")), ""))
+			if need != "":
+				needed_perms[need] = true
+	for perm in needed_perms.keys():
+		if not ch.permissions.has(perm):
+			out.append({"level": "error", "text": "Usa capacidades de '%s' sin declarar ese permiso en manifest.json" % perm})
+	for perm in ch.permissions:
+		if not needed_perms.has(perm):
+			out.append({"level": "info", "text": "Declara el permiso '%s' pero no se detecta que lo use" % perm})
+	# Estadísticas fuera del rango recomendado
+	for pair in [["health", 1.0, 5000.0], ["speed", 0.1, 12.0], ["jump", 0.0, 22.0], ["energy_max", 1.0, 300.0]]:
+		var v: float = float(ch.get(pair[0], 0.0))
+		if v < pair[1] or v > pair[2]:
+			out.append({"level": "warn", "text": "%s=%s está fuera del rango recomendado %s–%s" % [pair[0], str(v), str(pair[1]), str(pair[2])]})
+	# Visual: estados sin hoja de sprites
+	var skin := get_skin_res(char_id, skin_id)
+	for w in skin.get("warnings", []):
+		out.append({"level": "warn", "text": str(w)})
+	var mode := str(ch.visual_mode)
+	if mode == "assets" and not skin.get("has_sprites", false):
+		out.append({"level": "info", "text": "Sin sprites: se dibuja con formas de respaldo (usa visual_mode code, stickman o añade hojas)"})
+	elif mode == "assets" or mode == "hybrid":
+		for st in ["idle", "walk", "air", "hit", "guard", "ko"]:
+			if not skin.anims.has(st):
+				out.append({"level": "info", "text": "Sin hoja para '%s': usará idle como respaldo" % st})
+		for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
+			if not skin.attacks.has(slot) and not skin.anims.has("attack"):
+				out.append({"level": "info", "text": "%s no tiene animación propia ni 'attack' genérica" % slot})
+	for slot in ch.slots.keys():
+		var a2: Dictionary = ch.slots[slot]
+		if str(a2.get("kind", "")) == "projectile" and skin.get("has_sprites", false) and not skin.projectiles.has(slot):
+			out.append({"level": "info", "text": "%s dispara proyectiles sin sprite propio (usa el dibujo de respaldo)" % slot})
+		if str(a2.get("kind", "")) == "spawn" and skin.get("has_sprites", false) and not skin.entities.has(slot):
+			out.append({"level": "info", "text": "%s crea una entidad sin sprite propio (usa el dibujo de respaldo)" % slot})
+	# Audio
+	var snd: Dictionary = ch.sounds
+	if snd.is_empty():
+		out.append({"level": "info", "text": "Sin sonidos declarados: el personaje será silencioso"})
+	else:
+		var missing: Array = []
+		for ev in ["hurt", "hit", "ko", "win", "ataque_1", "ataque_2", "ataque_3", "ulti"]:
+			if not snd.has(ev):
+				missing.append(ev)
+		if not missing.is_empty():
+			out.append({"level": "info", "text": "Eventos de sonido sin declarar: %s" % ", ".join(missing)})
+	for w in _audio_load_warnings.get(char_id, []):
+		out.append({"level": "warn", "text": str(w)})
+	if out.is_empty():
+		out.append({"level": "info", "text": "Sin problemas detectados"})
+	return out
 
 
 func get_music(char_id: String) -> AudioStream:

@@ -124,6 +124,20 @@ func _row(ch: Dictionary) -> Control:
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(meta)
+	var diag := CharDB.diagnose(ch.id)
+	var n_err := 0
+	var n_warn := 0
+	for d in diag:
+		if d.level == "error":
+			n_err += 1
+		elif d.level == "warn":
+			n_warn += 1
+	var diag_text := "DIAGNÓSTICO" if n_err + n_warn == 0 else "DIAGNÓSTICO (%d)" % (n_err + n_warn)
+	var dbtn := UI.make_button(diag_text, func(): _show_diag(ch), Vector2(0 if narrow else 190, 44))
+	dbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_SHRINK_END
+	if n_err > 0:
+		UI.danger(dbtn)
+	content.add_child(dbtn)
 	if ch.source == "user":
 		var del := UI.make_button("ELIMINAR PAQUETE", func(): _ask_delete(ch), Vector2(0 if narrow else 150, 44))
 		del.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_SHRINK_END
@@ -132,6 +146,48 @@ func _row(ch: Dictionary) -> Control:
 
 
 # ---------------------------------------------------------------- acciones
+
+func _show_diag(ch: Dictionary) -> void:
+	var report := CharDB.diagnose(ch.id)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var panel := PanelContainer.new()
+	var vw := get_viewport_rect().size
+	panel.custom_minimum_size = Vector2(minf(820.0, vw.x - 40.0), minf(520.0, vw.y - 40.0))
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	panel.add_child(margin)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	margin.add_child(vb)
+	vb.add_child(UI.make_label("Diagnóstico · %s" % ch.name, 28, UI.C_RED))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	var colors := {"error": Color("#ff6b78"), "warn": Color("#ffd166"), "info": Color("#a9b6d5")}
+	var tags := {"error": "ERROR", "warn": "AVISO", "info": "INFO"}
+	for d in report:
+		var l := UI.make_label("%s · %s" % [tags[d.level], d.text], 16, colors[d.level])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(l)
+	var close := UI.make_button("CERRAR", func(): shade.queue_free(), Vector2(0, 46))
+	vb.add_child(close)
+	close.grab_focus()
+
 
 func _import(path: String) -> void:
 	ModImport.begin(self, path, _on_import_done)

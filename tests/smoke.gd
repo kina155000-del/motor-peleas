@@ -182,6 +182,7 @@ func _ready() -> void:
 	fails += await _mod_tests()
 	fails += await _stage_tests()
 	fails += await _palito_tests()
+	fails += _diagnose_tests()
 
 	# Dos mandos: cada uno se une a un lado y mueve solo su selección.
 	Game.mode = "versus"
@@ -1518,6 +1519,32 @@ func _zip_dict(path: String, files: Dictionary) -> void:
 		zp.write_file(files[n])
 		zp.close_file()
 	zp.close()
+
+
+func _diagnose_tests() -> int:
+	var fails := 0
+	print("--- diagnóstico")
+	for cid in CharDB.ids():
+		var rep := CharDB.diagnose(cid)
+		var errs := 0
+		for d in rep:
+			if d.level == "error":
+				errs += 1
+				print("  ", cid, " ERROR: ", d.text)
+		fails += _ok("diagnóstico de '%s' sin errores" % cid, errs == 0 and not rep.is_empty())
+	fails += _ok("diagnóstico de un id inexistente informa error", CharDB.diagnose("__no_existe__")[0].level == "error")
+	# Una ulti inalcanzable y un permiso sin declarar deben detectarse
+	var ch = CharDB.get_character("arcano").duplicate(true)
+	ch.slots.ulti.cost = ch.energy_max + 50.0
+	CharDB.characters["__t_diag"] = ch
+	var rep2 := CharDB.diagnose("__t_diag")
+	var found := false
+	for d in rep2:
+		if d.level == "error" and "no se podrá usar" in d.text:
+			found = true
+	CharDB.characters.erase("__t_diag")
+	fails += _ok("detecta una ulti con coste mayor que la energía máxima", found)
+	return fails
 
 
 func _palito_tests() -> int:
