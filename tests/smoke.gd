@@ -122,6 +122,7 @@ func _ready() -> void:
 	for feature_index in range(AITraining.NN_INPUTS):
 		fusion_features.append(0.35 if feature_index % 2 == 0 else -0.2)
 	fusion_payload["neural_samples"] = mini(AITraining.MAX_NEURAL_SAMPLES, int(fusion_payload.neural_samples) + 1)
+	fusion_payload["neural_model"]["b2"] = clampf(float(fusion_payload.neural_model.b2) + 0.1, -2.5, 2.5)
 	fusion_payload["replay_samples"].append({"x": fusion_features, "y": -0.4})
 	fusion_payload["weights"]["__fusion_test__|filo|ataque_3"] = 2.0
 	var fusion_path := "user://ai_memory_fusion_smoke.json"
@@ -131,7 +132,7 @@ func _ready() -> void:
 		fusion_file.store_string(JSON.stringify(fusion_payload))
 		fusion_file.close()
 	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
-	var fusion_ok := fusion_imported and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1
+	var fusion_ok := fusion_imported and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1 and AITraining.neural_experts.size() >= 1
 	_restore_ai_training(fusion_snapshot)
 	if FileAccess.file_exists(fusion_path):
 		DirAccess.remove_absolute(fusion_path)
@@ -633,6 +634,7 @@ func _snapshot_ai_training() -> Dictionary:
 		"tournament": AITraining.tournament.duplicate(true),
 		"neural_model": AITraining.neural_model.duplicate(true),
 		"neural_samples": AITraining.neural_samples,
+		"neural_experts": AITraining.neural_experts.duplicate(true),
 		"replay_samples": AITraining.replay_samples.duplicate(true),
 	}
 
@@ -645,6 +647,7 @@ func _restore_ai_training(snapshot: Dictionary) -> void:
 	AITraining.tournament = snapshot.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	AITraining.neural_model = snapshot.get("neural_model", {}).duplicate(true)
 	AITraining.neural_samples = int(snapshot.get("neural_samples", 0))
+	AITraining.neural_experts = snapshot.get("neural_experts", []).duplicate(true)
 	AITraining.replay_samples = snapshot.get("replay_samples", []).duplicate(true)
 	AITraining.save_local()
 
