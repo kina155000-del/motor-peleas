@@ -111,7 +111,7 @@ func _ready() -> void:
 	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 35.0, "hit")
 	var neural_after := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
 	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 1
-	neural_ok = neural_ok and AITraining._payload().has("neural_model") and AITraining._payload().has("neural_samples")
+	neural_ok = neural_ok and AITraining._payload().has("neural_model") and AITraining._payload().has("neural_samples") and AITraining._payload().has("replay_samples") and AITraining.replay_samples.size() > 0
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
 	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
 	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
@@ -587,6 +587,7 @@ func _snapshot_ai_training() -> Dictionary:
 		"tournament": AITraining.tournament.duplicate(true),
 		"neural_model": AITraining.neural_model.duplicate(true),
 		"neural_samples": AITraining.neural_samples,
+		"replay_samples": AITraining.replay_samples.duplicate(true),
 	}
 
 
@@ -598,6 +599,7 @@ func _restore_ai_training(snapshot: Dictionary) -> void:
 	AITraining.tournament = snapshot.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	AITraining.neural_model = snapshot.get("neural_model", {}).duplicate(true)
 	AITraining.neural_samples = int(snapshot.get("neural_samples", 0))
+	AITraining.replay_samples = snapshot.get("replay_samples", []).duplicate(true)
 	AITraining.save_local()
 
 
