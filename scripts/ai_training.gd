@@ -109,6 +109,8 @@ func _train_neural_features(x: Array, target: float, count_sample: bool = true, 
 	for expert in neural_experts:
 		if expert is Dictionary and expert.get("model", {}) is Dictionary:
 			_train_one_neural_model(expert.model, x, target)
+			if count_sample:
+				expert.samples = mini(MAX_NEURAL_SAMPLES, int(expert.get("samples", 0)) + 1)
 	if count_sample:
 		neural_samples += 1
 	if remember:
@@ -357,7 +359,7 @@ func _validated_payload(parsed: Variant) -> bool:
 	if parsed.has("neural_model") and not _valid_neural_model(parsed.neural_model):
 		return false
 	var experts: Variant = parsed.get("neural_experts", [])
-	if not experts is Array or experts.size() > MAX_NEURAL_EXPERTS:
+	if not experts is Array or experts.size() > MAX_NEURAL_EXPERTS or (not experts.is_empty() and not parsed.has("neural_model")):
 		return false
 	for expert in experts:
 		if not expert is Dictionary or not expert.has("model") or not _valid_neural_model(expert.model):
@@ -421,10 +423,17 @@ func _merge_neural_ensemble(parsed: Dictionary) -> bool:
 			best_index = i
 	neural_model = unique[best_index].model.duplicate(true)
 	neural_experts.clear()
-	for i in range(unique.size()):
-		if i == best_index or neural_experts.size() >= MAX_NEURAL_EXPERTS:
-			continue
-		neural_experts.append({"model": unique[i].model.duplicate(true), "samples": int(unique[i].samples)})
+	var selected: Dictionary = {best_index: true}
+	for expert_index in range(mini(MAX_NEURAL_EXPERTS, unique.size() - 1)):
+		var next_index := -1
+		for i in range(unique.size()):
+			if selected.has(i):
+				continue
+			if next_index < 0 or int(unique[i].samples) > int(unique[next_index].samples):
+				next_index = i
+		if next_index >= 0:
+			selected[next_index] = true
+			neural_experts.append({"model": unique[next_index].model.duplicate(true), "samples": int(unique[next_index].samples)})
 	return before != JSON.stringify({"model": neural_model, "experts": neural_experts})
 
 
