@@ -546,7 +546,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f1.tick(in1)
 	if f2_loading or not f1_loading:
 		f2.tick(in2)
-	if Game.mode != "training":
+	if Game.mode != "training" and not f1_loading and not f2_loading:
 		_separate()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
