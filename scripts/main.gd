@@ -16,7 +16,7 @@ var current_name := ""
 func _ready() -> void:
 	Game.main = self
 	get_tree().set_auto_accept_quit(false)
-	show_screen("menu")
+	show_screen("select")
 
 
 func show_screen(screen: String) -> void:
