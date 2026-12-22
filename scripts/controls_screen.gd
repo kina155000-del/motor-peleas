@@ -124,19 +124,33 @@ func _build_touch_row() -> Control:
 	var narrow := get_viewport_rect().size.x < 620.0
 	var root: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
 	root.add_theme_constant_override("separation", 8 if narrow else 16)
-	for entry in [
-		{"label": "TÁCTIL · TAMAÑO", "value": Controls.touch_scale, "lo": 0.7, "hi": 1.2, "cb": func(v): Controls.touch_scale = v; Controls.save_cfg()},
-		{"label": "TÁCTIL · OPACIDAD", "value": Controls.touch_opacity, "lo": 0.25, "hi": 1.0, "cb": func(v): Controls.touch_opacity = v; Controls.save_cfg()}
-	]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		row.add_child(UI.make_label(entry.label, 14, Color("#8a93b8")))
-		var slider := _slider(entry.lo, entry.hi, entry.value, entry.cb)
-		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slider.custom_minimum_size.x = 130 if narrow else 190
-		row.add_child(slider)
-		root.add_child(row)
+	var scale_row := HBoxContainer.new()
+	scale_row.add_theme_constant_override("separation", 10)
+	scale_row.add_child(UI.make_label("TÁCTIL · TAMAÑO", 14, Color("#8a93b8")))
+	var scale_slider := _slider(0.7, 1.2, Controls.touch_scale, Callable(self, "_set_touch_scale"))
+	scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scale_slider.custom_minimum_size.x = 130 if narrow else 190
+	scale_row.add_child(scale_slider)
+	root.add_child(scale_row)
+	var opacity_row := HBoxContainer.new()
+	opacity_row.add_theme_constant_override("separation", 10)
+	opacity_row.add_child(UI.make_label("TÁCTIL · OPACIDAD", 14, Color("#8a93b8")))
+	var opacity_slider := _slider(0.25, 1.0, Controls.touch_opacity, Callable(self, "_set_touch_opacity"))
+	opacity_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opacity_slider.custom_minimum_size.x = 130 if narrow else 190
+	opacity_row.add_child(opacity_slider)
+	root.add_child(opacity_row)
 	return root
+
+
+func _set_touch_scale(value: float) -> void:
+	Controls.touch_scale = value
+	Controls.save_cfg()
+
+
+func _set_touch_opacity(value: float) -> void:
+	Controls.touch_opacity = value
+	Controls.save_cfg()
 
 
 func _slider(lo: float, hi: float, val: float, cb: Callable) -> HSlider:
