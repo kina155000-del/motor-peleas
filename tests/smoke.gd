@@ -1045,6 +1045,20 @@ func _phase1_regression_tests() -> int:
 	fails += _ok("preflight acepta personaje válido y registra advertencias opcionales", preflight_valid.get("ok", false) and preflight_valid.has("warnings"))
 	fails += _ok("preflight bloquea personaje inexistente antes del combate", not preflight_missing.get("ok", true) and not preflight_missing.get("errors", []).is_empty())
 
+	# La caché de recursos debe conservar solo los personajes activos tras el combate.
+	CharDB.get_portrait("filo", "default")
+	CharDB.get_skin_res("filo", "default")
+	CharDB.get_sounds("filo")
+	CharDB.get_music("filo")
+	CharDB._audio_load_warnings["filo"] = ["diagnóstico de prueba"]
+	CharDB.trim_cache(["arcano"])
+	var cache_trim_ok: bool = not CharDB._portrait_cache.has("filo/default")
+	cache_trim_ok = cache_trim_ok and not CharDB._skin_cache.has("filo/default")
+	cache_trim_ok = cache_trim_ok and not CharDB._sound_cache.has("filo")
+	cache_trim_ok = cache_trim_ok and not CharDB._music_cache.has("filo")
+	cache_trim_ok = cache_trim_ok and not CharDB._audio_load_warnings.has("filo")
+	fails += _ok("caché: libera texturas, sonidos, música y diagnósticos de luchadores inactivos", cache_trim_ok)
+	CharDB.clear_cache()
 
 	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 1000)
 	return fails
