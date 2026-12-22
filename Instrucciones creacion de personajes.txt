@@ -575,6 +575,16 @@ Límites documentados:
 Declarar los recursos en character.json dentro de sounds y music.
 
 EVENTOS DE SONIDO DOCUMENTADOS:
+- Eventos básicos: jump, dash, hurt, hit, block, parry, guard_break, ko,
+  intro, win y escudo.
+- Ataques: ataque_1, ataque_2, ataque_3 y ulti.
+- Impactos por ranura: ataque_1_hit, ataque_2_hit, ataque_3_hit y ulti_hit.
+- Control de secuencia: attack_charge, attack_release, ultimate_charge y
+  ultimate_release.
+- Creación de recursos: projectile_spawn y entity_spawn.
+- Transformación: phase_change.
+- Eventos opcionales reservados para ampliaciones: land, taunt y cancel.
+
 - jump: salto.
 - hurt: recibir daño.
 - hit: impacto conectado.
@@ -620,6 +630,64 @@ Ejemplo de configuración:
 }
 
 ======================================================================
+12.1. AUTONOMÍA DE ASSETS Y PRIORIDAD VISUAL/SONORA DEL PAQUETE
+
+El paquete del personaje es la fuente principal de su identidad visual y sonora.
+El motor conserva el control de la simulación, colisiones, daño, física, estados,
+reglas de combate y límites de seguridad; el paquete controla qué recursos propios
+se presentan para las acciones que el motor expone.
+
+PRIORIDAD DE RECURSOS:
+1. Recurso explícito de la skin activa para la acción/evento.
+2. Recurso heredado desde la skin base, si la skin activa declara base.
+3. Si no existe recurso personalizado, se utiliza el comportamiento de respaldo
+   del motor únicamente cuando ese modo de personaje lo permita.
+4. Un recurso ausente no debe provocar que se invente una aura, escudo, proyectil
+   o efecto decorativo ajeno al diseño del personaje.
+
+CONTROL VISUAL POR SKIN:
+- sprites: cuerpo completo y estados idle, walk, air, hit, guard y ko.
+- attacks: animación corporal por ranura ataque_1, ataque_2, ataque_3 y ulti.
+- projectiles: hoja independiente del proyectil/orbe de cada ranura.
+- entities: aspecto de entidades invocadas por cada ranura.
+- effects: shield, parry, dash, guard_break, hit_flash y ko_effect.
+- props: objetos físicos propios, como shield.
+- rig: piezas modulares y sus poses.
+- portrait, scale, anchor, tint y color: presentación de la skin.
+- Una skin puede sobrescribir solo los recursos que cambian; el resto se hereda.
+
+El modo modular NO es obligatorio. Se admite una hoja de sprites del personaje
+completo, con cada cuadro conteniendo todo el cuerpo. También se admite rig
+modular. No se debe obligar a combinar ambos métodos.
+
+AUDIO PROPIO Y SINCRONIZACIÓN:
+- Los sonidos se declaran en character.json bajo sounds, por evento.
+- Se permiten hasta 8 variantes por evento; se elige una al azar.
+- El paquete puede proporcionar sonidos diferentes para cada ataque, impacto,
+  transformación, carga y liberación de habilidad, proyectil o entidad.
+- attack_charge se dispara al comenzar cualquier ataque.
+- ultimate_charge se dispara al comenzar la ulti.
+- attack_release se dispara cuando termina startup y comienza la ejecución.
+- ultimate_release se dispara al liberarse la ulti.
+- projectile_spawn/entity_spawn se disparan cuando se crea ese recurso.
+- phase_change se dispara al cambiar de fase.
+- Si un evento no tiene sonido declarado, se mantiene silencio para ese evento;
+  no se inventa ni se fuerza un sonido genérico.
+- El gestor global reproduce cada clip como una voz independiente hasta que
+  termine, sin cortar otros clips por cambio de estado, daño o fin de animación.
+- Los sonidos no controlan la simulación: su duración no pausa ni prolonga ataques.
+- La música del personaje es independiente de los efectos y sigue la política
+  de selección de una sola pista por combate.
+
+REGLAS DE RESPONSABILIDAD:
+- El paquete decide el contenido de sus archivos y su correspondencia con los
+  eventos admitidos; el motor decide cuándo ocurre cada evento mecánico.
+- El paquete no puede ejecutar código arbitrario desde imágenes o audio ni
+  modificar directamente el motor, la física o los datos de otros personajes.
+- Respetar permisos declarados en manifest.json para acciones de gameplay.
+- Usar rutas relativas al paquete y archivos incluidos en el ZIP.
+- Probar cada skin, ataque, transformación y audio en Android y PC.
+
 13. ENTIDADES, INVOCACIONES Y HABILIDADES SPAWN
 ======================================================================
 
