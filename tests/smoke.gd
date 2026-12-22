@@ -1365,6 +1365,25 @@ func _asset_tests() -> int:
 	sel._next_skin(1, 1)
 	var after: String = sel.views[1].skin.text
 	fails += _ok("selección: el botón de skin cambia la skin ('%s' -> '%s')" % [before, after], before != after and sel.skin_i[1] == 1)
+	# Ambos lados deben poder abrir y guardar su propio selector de color para Palito.
+	var palito_index: int = sel._ids().find("palito")
+	if palito_index >= 0:
+		sel.idx[1] = palito_index
+		sel.idx[2] = palito_index
+		sel.color_sel[1] = ""
+		sel.color_sel[2] = ""
+		sel._open_mixer(1)
+		var p1_color_open: bool = not sel.mixer[1].is_empty()
+		sel._mixer_command(1, "back")
+		sel._open_mixer(2)
+		var p2_color_open: bool = not sel.mixer[2].is_empty()
+		sel._mixer_command(2, "back")
+		fails += _ok("Palito: ambos jugadores abren su personalizador de color independiente", p1_color_open and p2_color_open)
+	# El botón central PELEAR confirma a los dos jugadores, no solo al que lo pulsa.
+	sel.ready_flag[1] = false
+	sel.ready_flag[2] = false
+	sel._press_item("fight", 1)
+	fails += _ok("selección: PELEAR deja listos a J1 y J2", sel.ready_flag[1] and sel.ready_flag[2])
 	sel.ready_flag[1] = true
 	sel.ready_flag[2] = true
 	sel._start_fight()
