@@ -10,7 +10,7 @@ permissions:
 
 env:
   GODOT_VERSION: "4.4.1"
-  ANDROID_TARGET_API: "35"
+  ANDROID_TARGET_API: "34"
 
 jobs:
   android:
@@ -33,14 +33,14 @@ jobs:
           mkdir -v -p ~/.config/godot/
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
-      - name: Instalar Android Build Tools compatibles con API 35
+      - name: Instalar Android Build Tools compatibles con API 34
         shell: bash
         run: |
           SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
           SDKMANAGER=$(find "$SDK" -type f -name sdkmanager -print -quit 2>/dev/null || true)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-            "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+            "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
           else
             echo "::warning::No se encontró sdkmanager; Godot usará las Build Tools disponibles en la imagen."
           fi
