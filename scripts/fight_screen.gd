@@ -520,12 +520,6 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_end_round()
 
 
-## El startup representa la carga previa al lanzamiento del ataque.
-## Mientras dura, el oponente no avanza estados, movimiento ni animaciones.
-func _is_attack_loading(f: Fighter) -> bool:
-	return f != null and f.state == Fighter.S.ATTACK and f.attack != null and f.atk_frame <= int(f.attack.startup)
-
-
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if hitstop > 0:
 		hitstop -= 1
@@ -538,15 +532,9 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if not Game.unlimited_time and Game.mode != "training":
 		timer_frames -= 1
 	tick_count += 1
-	# Durante la preparación (startup) de un ataque, el rival queda inmóvil
-	# hasta que el golpe se libera. Si ambos cargan a la vez, ambos siguen avanzando.
-	var f1_loading := _is_attack_loading(f1)
-	var f2_loading := _is_attack_loading(f2)
-	if f1_loading or not f2_loading:
-		f1.tick(in1)
-	if f2_loading or not f1_loading:
-		f2.tick(in2)
-	if Game.mode != "training" and not f1_loading and not f2_loading:
+	f1.tick(in1)
+	f2.tick(in2)
+	if Game.mode != "training":
 		_separate()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
