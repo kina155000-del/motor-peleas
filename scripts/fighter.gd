@@ -1162,7 +1162,7 @@ func _draw_sellador(w: float, h: float, col: Color) -> void:
 	var pale := Color("#e4d7ff")
 	var gold := Color("#d9b86c")
 	var step := sin(float(anim_t) * 0.25) * 5.0 if state == S.WALK else 0.0
-	draw_ellipse(Rect2(-w * 0.58, -5, w * 1.16, 9), Color(0, 0, 0, 0.28))
+	draw_circle(Vector2(0, -1), w * 0.58, Color(0, 0, 0, 0.28))
 	# Túnica acampanada con faldones y ribetes.
 	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.25,-h*0.73),Vector2(w*0.25,-h*0.73),Vector2(w*0.53+sway,-h*0.08),Vector2(w*0.31,-2),Vector2(-w*0.31,-2),Vector2(-w*0.53+sway,-h*0.08)]),dark)
 	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.18,-h*0.7),Vector2(w*0.18,-h*0.7),Vector2(w*0.25,-h*0.12),Vector2(0,-h*0.04),Vector2(-w*0.25,-h*0.12)]),mid)
@@ -1183,7 +1183,7 @@ func _draw_sellador(w: float, h: float, col: Color) -> void:
 	var left_hand := Vector2(-w*0.18,-h*(0.63 if state == S.GUARD else 0.55))
 	var right_hand := Vector2(w*(0.2 if state == S.ATTACK else 0.17),-h*(0.62 if state == S.GUARD else 0.52))
 	if state == S.ATTACK:
-		right_hand.x += 10.0 + float(is_active()) * 8.0
+		right_hand.x += 10.0 + (8.0 if is_active() else 0.0)
 	draw_line(Vector2(-w*0.2,-h*0.73),left_hand,violet,maxf(5.0,w*0.13))
 	draw_line(Vector2(w*0.2,-h*0.73),right_hand,mid,maxf(5.0,w*0.13))
 	draw_circle(left_hand,5.0,pale)
