@@ -558,7 +558,7 @@ func _refresh() -> void:
 		if v.ready_btn != null:
 			v.ready_btn.visible = Game.mode != "ai_vs_ai"
 			v.ready_btn.text = "CANCELAR" if ready_flag[p] else "LISTO"
-		var key := "%s|%d" % [ch.id, skin_i[p]]
+		var key := "%s|%d|%s" % [ch.id, skin_i[p], str(color_sel[p])]
 		if custom_key[p] != key:
 			custom_key[p] = key
 			_rebuild_custom(p)
