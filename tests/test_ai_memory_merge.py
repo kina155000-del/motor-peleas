@@ -47,6 +47,59 @@ class MergeMemoryTests(unittest.TestCase):
             self.assertEqual(merged["observations"], MERGER.MAX_OBSERVATIONS)
             self.assertEqual(merged["weights"]["fighter|rival|slot1"], MERGER.MAX_WEIGHT)
 
+    def neural_model(self, offset=0.0):
+        return {
+            "w1": [[offset for _ in range(MERGER.NN_INPUTS)] for _ in range(MERGER.NN_HIDDEN)],
+            "b1": [offset for _ in range(MERGER.NN_HIDDEN)],
+            "w2": [offset for _ in range(MERGER.NN_HIDDEN)],
+            "b2": offset,
+        }
+
+    def test_fuses_neural_replay_and_keeps_best_base_model(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first_data = self.memory(10, 2, 1.0, 1)
+            first_data.update({
+                "version": 2,
+                "neural_samples": 40,
+                "neural_model": self.neural_model(0.1),
+                "replay_samples": [{"x": [0.1] * MERGER.NN_INPUTS, "y": 0.8}],
+            })
+            second_data = self.memory(20, 3, 2.0, 2)
+            second_data.update({
+                "version": 2,
+                "neural_samples": 80,
+                "neural_model": self.neural_model(0.2),
+                "replay_samples": [
+                    {"x": [0.1] * MERGER.NN_INPUTS, "y": 0.8},
+                    {"x": [0.2] * MERGER.NN_INPUTS, "y": -0.5},
+                ],
+            })
+            first = Path(folder) / "first.json"
+            second = Path(folder) / "second.json"
+            first.write_text(json.dumps(first_data), encoding="utf-8")
+            second.write_text(json.dumps(second_data), encoding="utf-8")
+            merged = MERGER.merge_memories([first, second])
+            self.assertEqual(merged["version"], 2)
+            self.assertEqual(len(merged["replay_samples"]), 2)
+            self.assertGreater(merged["neural_model"]["b2"], 0.2)
+            self.assertEqual(merged["neural_samples"], 81)
+
+    def test_accepts_legacy_memory_and_rejects_corrupt_replay(self):
+        with tempfile.TemporaryDirectory() as folder:
+            legacy = Path(folder) / "legacy.json"
+            modern = Path(folder) / "modern.json"
+            legacy.write_text(json.dumps(self.memory(1, 1, 1.0, 1)), encoding="utf-8")
+            modern_data = self.memory(1, 1, 1.0, 1)
+            modern_data.update({
+                "version": 2,
+                "neural_samples": 1,
+                "neural_model": self.neural_model(),
+                "replay_samples": [{"x": [float("nan")] * MERGER.NN_INPUTS, "y": 0.5}],
+            })
+            modern.write_text(json.dumps(modern_data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                MERGER.merge_memories([legacy, modern])
+
     def test_rejects_invalid_memory_and_duplicate_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "invalid.json"
