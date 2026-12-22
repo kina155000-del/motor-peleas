@@ -50,33 +50,43 @@ func _ready() -> void:
 	var outer := VBoxContainer.new()
 	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_theme_constant_override("separation", 8)
-	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
+	outer.alignment = BoxContainer.ALIGNMENT_CENTER
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page_scroll.add_child(outer)
 
+	var vw := get_viewport_rect().size.x
+	var big := vw >= 900.0
 	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 48
+	header.custom_minimum_size.y = 52
 	outer.add_child(header)
-	header.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(108, 38) if get_viewport_rect().size.x < 760.0 else Vector2(150, 44)))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-	var title := UI.make_label("V E R S U S", 20 if get_viewport_rect().size.x < 760.0 else (24 if get_viewport_rect().size.x < 850.0 else 30), Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var left_box := HBoxContainer.new()
+	left_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_box.size_flags_stretch_ratio = 1.0
+	header.add_child(left_box)
+	left_box.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
+	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 34), Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_stretch_ratio = 1.0
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var mode := UI.make_label("LUCHADORES" if get_viewport_rect().size.x < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if get_viewport_rect().size.x < 760.0 else 15, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
-	mode.custom_minimum_size.x = 78 if get_viewport_rect().size.x < 760.0 else (170 if get_viewport_rect().size.x < 850.0 else 250)
+	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
+	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode.size_flags_stretch_ratio = 1.0
+	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(mode)
 
 	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
 	var narrow := get_viewport_rect().size.x < 760.0
-	var match_setup: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
-	match_setup.alignment = BoxContainer.ALIGNMENT_CENTER
-	match_setup.add_theme_constant_override("separation", 6 if narrow else 12)
+	var match_setup := HFlowContainer.new()
+	match_setup.alignment = FlowContainer.ALIGNMENT_CENTER
+	match_setup.add_theme_constant_override("h_separation", 10 if narrow else 16)
+	match_setup.add_theme_constant_override("v_separation", 6)
 	outer.add_child(match_setup)
-	var setup_title := UI.make_label("FORMATO DEL COMBATE", 13, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER)
+	var setup_title := UI.make_label("FORMATO DEL COMBATE", 14 if big else 13, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER)
 	match_setup.add_child(setup_title)
 	rounds_option = OptionButton.new()
-	rounds_option.custom_minimum_size = Vector2(160, 36)
+	rounds_option.custom_minimum_size = Vector2(190, 44 if big else 36)
+	rounds_option.add_theme_font_size_override("font_size", 18 if big else 14)
 	rounds_option.add_item("UNA RONDA")
 	rounds_option.set_item_metadata(0, 1)
 	rounds_option.add_item("MEJOR DE 3")
@@ -90,7 +100,8 @@ func _ready() -> void:
 	rounds_option.item_selected.connect(_on_rounds_selected)
 	match_setup.add_child(rounds_option)
 	time_option = OptionButton.new()
-	time_option.custom_minimum_size = Vector2(160, 36)
+	time_option.custom_minimum_size = Vector2(230, 44 if big else 36)
+	time_option.add_theme_font_size_override("font_size", 18 if big else 14)
 	time_option.add_item("TIEMPO ILIMITADO")
 	time_option.set_item_metadata(0, true)
 	time_option.add_item("TIEMPO 99 SEG")
@@ -99,7 +110,8 @@ func _ready() -> void:
 	time_option.item_selected.connect(_on_time_selected)
 	match_setup.add_child(time_option)
 	stage_option = OptionButton.new()
-	stage_option.custom_minimum_size = Vector2(190, 36)
+	stage_option.custom_minimum_size = Vector2(300, 44 if big else 36)
+	stage_option.add_theme_font_size_override("font_size", 18 if big else 14)
 	stage_option.add_item("ESCENARIO: ALEATORIO")
 	stage_option.set_item_metadata(0, "random")
 	var sel := 0
@@ -115,12 +127,14 @@ func _ready() -> void:
 	stage_option.select(sel)
 	stage_option.item_selected.connect(func(i: int): Game.stage_id = str(stage_option.get_item_metadata(i)))
 	match_setup.add_child(stage_option)
-	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
+	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 13 if big else 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	var roster_panel := PanelContainer.new()
 	# El selector no debe ocupar toda la altura disponible: mantiene una
 	# proporción compacta y deja visibles los dos paneles de jugadores.
-	roster_panel.custom_minimum_size.y = clampf(get_viewport_rect().size.y * 0.25, 112.0, 178.0)
+	var cs := _card_size()
+	var rows_n := mini(2, int(ceil(float(CharDB.ids().size()) / float(_roster_cols()))))
+	roster_panel.custom_minimum_size.y = rows_n * (cs.y + 7.0) + 30.0
 	roster_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	roster_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_child(roster_panel)
@@ -132,13 +146,14 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	roster_margin.add_child(scroll)
+	var roster_center := CenterContainer.new()
+	roster_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(roster_center)
 	roster_grid = GridContainer.new()
-	roster_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_grid.add_theme_constant_override("h_separation", 7)
 	roster_grid.add_theme_constant_override("v_separation", 7)
-	var cols := 8 if get_viewport_rect().size.x >= 1120 else (6 if get_viewport_rect().size.x >= 760 else 4)
-	roster_grid.columns = cols
-	scroll.add_child(roster_grid)
+	roster_grid.columns = _roster_cols()
+	roster_center.add_child(roster_grid)
 	_build_roster()
 
 	var players: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 760.0 else HBoxContainer.new()
@@ -149,7 +164,7 @@ func _ready() -> void:
 	players.add_child(_build_player_bar(1))
 	players.add_child(_build_player_bar(2))
 
-	hint_lbl = UI.make_label("", 15, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
+	hint_lbl = UI.make_label("", 17 if get_viewport_rect().size.x >= 900.0 else 15, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	outer.add_child(hint_lbl)
 	toast_lbl = UI.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -170,6 +185,20 @@ func _on_time_selected(index: int) -> void:
 		Game.unlimited_time = bool(time_option.get_item_metadata(index))
 
 
+func _roster_cols() -> int:
+	var vw := get_viewport_rect().size.x
+	var cols := 8 if vw >= 1120 else (6 if vw >= 760 else 4)
+	return maxi(1, mini(cols, CharDB.ids().size()))
+
+
+func _card_size() -> Vector2:
+	var viewport := get_viewport_rect().size
+	var cols := float(_roster_cols())
+	var w := clampf((viewport.x - 64.0) / cols - 8.0, 64.0, 150.0)
+	var h := clampf(w * (0.9 if viewport.x >= 900.0 else 0.76), 62.0, 140.0)
+	return Vector2(w, h)
+
+
 func _build_roster() -> void:
 	for child in roster_grid.get_children():
 		child.queue_free()
@@ -182,11 +211,10 @@ func _build_roster() -> void:
 		var card := Button.new()
 		var viewport := get_viewport_rect().size
 		var compact := viewport.x < 900.0 or viewport.y < 620.0
-		var card_w := clampf((viewport.x - 64.0) / float(maxi(2, roster_grid.columns)) - 8.0, 64.0, 148.0)
-		var card_h := clampf(card_w * 0.76, 62.0, 112.0)
+		var card_w := _card_size().x
+		var card_h := _card_size().y
 		card.custom_minimum_size = Vector2(card_w, card_h)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.focus_mode = Control.FOCUS_ALL
+				card.focus_mode = Control.FOCUS_ALL
 		card.pressed.connect(_select_card.bind(id))
 		var content := VBoxContainer.new()
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -202,7 +230,7 @@ func _build_roster() -> void:
 		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(portrait)
-		var name_l := UI.make_label(ch.name.to_upper(), 12 if compact else 14, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
+		var name_l := UI.make_label(ch.name.to_upper(), 13 if compact else 16, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
 		name_l.clip_text = true
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(name_l)
@@ -232,19 +260,19 @@ func _build_player_bar(p: int) -> Control:
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
 	var portrait := PortraitView.new()
-	portrait.custom_minimum_size = Vector2(72, 84) if get_viewport_rect().size.x < 760.0 else (Vector2(96, 108) if get_viewport_rect().size.x < 900.0 else Vector2(112, 124))
+	portrait.custom_minimum_size = Vector2(72, 84) if get_viewport_rect().size.x < 760.0 else (Vector2(96, 108) if get_viewport_rect().size.x < 900.0 else Vector2(140, 156))
 	row.add_child(portrait)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 2)
 	row.add_child(info)
-	var player_name := UI.make_small_button("J%d · SELECCIONAR" % p, _set_active_player.bind(p), Vector2(132, 28), 11)
+	var player_name := UI.make_small_button("J%d · SELECCIONAR" % p, _set_active_player.bind(p), Vector2(150, 34), 13 if get_viewport_rect().size.x >= 900.0 else 11)
 	info.add_child(player_name)
-	var name_l := UI.make_label("", 23, Color.WHITE)
+	var name_l := UI.make_label("", 30 if get_viewport_rect().size.x >= 900.0 else 23, Color.WHITE)
 	info.add_child(name_l)
-	var meta_l := UI.make_label("", 12, Color("#a9b6d5"))
+	var meta_l := UI.make_label("", 14 if get_viewport_rect().size.x >= 900.0 else 12, Color("#a9b6d5"))
 	info.add_child(meta_l)
-	var desc_l := UI.make_label("", 11 if get_viewport_rect().size.x < 760.0 else 12, Color("#d3daed"))
+	var desc_l := UI.make_label("", 11 if get_viewport_rect().size.x < 760.0 else (15 if get_viewport_rect().size.x >= 900.0 else 12), Color("#d3daed"))
 	desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc_l.visible = get_viewport_rect().size.x >= 620.0
@@ -253,27 +281,27 @@ func _build_player_bar(p: int) -> Control:
 	actions.add_theme_constant_override("h_separation", 4)
 	actions.add_theme_constant_override("v_separation", 3)
 	info.add_child(actions)
-	var skin_prev := UI.make_small_button("◀", func(): _next_skin(p, -1), Vector2(34, 30), 14)
+	var skin_prev := UI.make_small_button("◀", func(): _next_skin(p, -1), Vector2(44, 38), 16)
 	actions.add_child(skin_prev)
-	var skin_l := UI.make_label("SKIN", 11, Color("#f0d18c"), HORIZONTAL_ALIGNMENT_CENTER)
-	skin_l.custom_minimum_size.x = 78 if get_viewport_rect().size.x < 760.0 else 100
+	var skin_l := UI.make_label("SKIN", 14 if get_viewport_rect().size.x >= 900.0 else 11, Color("#f0d18c"), HORIZONTAL_ALIGNMENT_CENTER)
+	skin_l.custom_minimum_size.x = 78 if get_viewport_rect().size.x < 760.0 else 120
 	actions.add_child(skin_l)
-	var skin_next := UI.make_small_button("▶", func(): _next_skin(p, 1), Vector2(34, 30), 14)
+	var skin_next := UI.make_small_button("▶", func(): _next_skin(p, 1), Vector2(44, 38), 16)
 	actions.add_child(skin_next)
 	var load_btn: Button
 	if p == 2 and cpu:
-		load_btn = UI.make_small_button("RIVAL", func(): _move(2, 1), Vector2(70, 30), 12)
+		load_btn = UI.make_small_button("RIVAL", func(): _move(2, 1), Vector2(84, 38), 14)
 	else:
-		load_btn = UI.make_small_button(".CHA", func(): _pick_file(p), Vector2(58, 30), 12)
+		load_btn = UI.make_small_button(".CHA", func(): _pick_file(p), Vector2(70, 38), 14)
 	actions.add_child(load_btn)
 	if p == 1:
-		var ctl := UI.make_small_button("CONTROLES", func(): _open_controls(), Vector2(84, 28), 10)
+		var ctl := UI.make_small_button("CONTROLES", func(): _open_controls(), Vector2(110, 38), 13)
 		actions.add_child(ctl)
 	var ready_btn: Button = null
 	if not (p == 2 and cpu):
-		ready_btn = UI.primary(UI.make_small_button("LISTO", func(): _toggle_ready(p), Vector2(72, 28), 11))
+		ready_btn = UI.primary(UI.make_small_button("LISTO", func(): _toggle_ready(p), Vector2(90, 38), 14))
 		actions.add_child(ready_btn)
-	var status_l := UI.make_label("ELIGIENDO", 13, Color("#ffda7a"))
+	var status_l := UI.make_label("ELIGIENDO", 16 if get_viewport_rect().size.x >= 900.0 else 13, Color("#ffda7a"))
 	info.add_child(status_l)
 	views[p] = {"portrait": portrait, "skin": skin_l, "skin_row": actions, "name": name_l, "meta": meta_l, "desc": desc_l, "slots": null, "status": status_l, "ready_btn": ready_btn}
 	return panel
