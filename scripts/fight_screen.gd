@@ -1528,7 +1528,7 @@ func _show_menu(title: String, items: Array) -> void:
 		panel.offset_left = -330
 		panel.offset_top = 72
 		panel.offset_right = -18
-		panel.offset_bottom = 0
+		panel.offset_bottom = 430
 	else:
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
