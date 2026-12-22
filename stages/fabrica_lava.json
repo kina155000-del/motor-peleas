@@ -1,0 +1,64 @@
+{
+  "id": "fabrica_lava",
+  "name": "Fábrica de Lava",
+  "description": "Pasarelas industriales sobre lava. Las zonas incandescentes queman.",
+  "theme": {
+    "preset": "sunset",
+    "top": "#240d16",
+    "horizon": "#a93221",
+    "ground": "#38201d",
+    "ridge": "#5b241d",
+    "line": "#ff7a32",
+    "floor": "grid",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/fabrica_lava.svg",
+  "pit_edges": false,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 120,
+      "y": 500,
+      "w": 260
+    },
+    {
+      "x": 430,
+      "y": 445,
+      "w": 420
+    },
+    {
+      "x": 900,
+      "y": 500,
+      "w": 260
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 0,
+      "w": 270,
+      "every": 18,
+      "amount": 7,
+      "damage_type": "fire",
+      "height": 95,
+      "color": "#ff5b24"
+    },
+    {
+      "kind": "damage",
+      "x": 1010,
+      "w": 270,
+      "every": 18,
+      "amount": 7,
+      "damage_type": "fire",
+      "height": 95,
+      "color": "#ff5b24"
+    }
+  ]
+}
