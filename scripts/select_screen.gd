@@ -181,7 +181,7 @@ func _menu_ids() -> Array:
 		out.append("fighter1")
 	if cpu:
 		out.append("rival")
-	out.append_array(["controls", "mods"])
+	out.append_array(["settings", "controls", "mods"])
 	if not cpu:
 		out.append("swap")
 	out.append_array(["help", "exit"])
@@ -256,6 +256,7 @@ func _item_text(id: String) -> String:
 		"time": return "◀  %s  ▶" % ("SIN TIEMPO" if Game.unlimited_time else "99 SEGUNDOS")
 		"fighter1": return "◀  CPU 1: %s  ▶" % CharDB.get_character(_ids()[idx[1]]).name
 		"rival": return "◀  RIVAL: %s  ▶" % CharDB.get_character(_ids()[idx[2]]).name
+		"settings": return "AJUSTES Y ENTRENAMIENTO IA"
 		"controls": return "CONTROLES"
 		"mods": return "PERSONAJES .CHA"
 		"swap": return "CAMBIAR J1 / J2"
@@ -575,6 +576,8 @@ func _press_item(id: String, p: int = 1) -> void:
 			ready_flag[2] = true
 			start_t = -1
 			_refresh()
+		"settings":
+			Game.goto("settings")
 		"controls":
 			_open_controls()
 		"mods":
