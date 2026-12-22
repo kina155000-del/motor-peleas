@@ -143,6 +143,26 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		_text("%d HITS" % f.combo_display, Vector2(40 if not right else 840, 204), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 400)
 
 
+## Indicador flotante para distinguir a los jugadores cuando comparten personaje.
+func _draw_player_marker(f: Fighter, player_index: int) -> void:
+	var bob := sin(float(_t) * 0.12 + float(player_index - 1) * PI) * 3.0
+	var anchor_x := clampf(f.pos.x, 34.0, 1246.0)
+	var anchor_y := clampf(f.pos.y - f.data.h - 38.0 + bob, 154.0, 625.0)
+	var center := Vector2(anchor_x, anchor_y)
+	var accent := Color.WHITE if player_index == 1 else Color("#ffe35b")
+	var pill := Rect2(center.x - 19.0, center.y - 19.0, 38.0, 22.0)
+	# Sombra, placa compacta y borde para que se lea sobre cualquier escenario.
+	draw_rect(pill.grow(2.0), Color(0.0, 0.0, 0.0, 0.48))
+	draw_rect(pill, Color("#171a2b", 0.94))
+	draw_rect(pill, accent, false, 2.0)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(center.x - 6.0, center.y + 3.0),
+		Vector2(center.x + 6.0, center.y + 3.0),
+		Vector2(center.x, center.y + 12.0)
+	]), accent)
+	_text("P%d" % player_index, Vector2(center.x - 19.0, center.y - 3.0), 13, accent, HORIZONTAL_ALIGNMENT_CENTER, 38)
+
+
 func _draw() -> void:
 	if fight == null or fight.f1 == null:
 		return
@@ -153,6 +173,10 @@ func _draw() -> void:
 	draw_set_transform(ui_offset, 0.0, Vector2(ui_scale, ui_scale))
 	_side(fight.f1, 0, false)
 	_side(fight.f2, 1, true)
+	# Solo aparecen si ambos han elegido el mismo luchador; siguen su posición real.
+	if fight.f1.data.id == fight.f2.data.id and fight.phase != "match_end":
+		_draw_player_marker(fight.f1, 1)
+		_draw_player_marker(fight.f2, 2)
 
 	# Temporizador en un marco central
 	var secs := int(ceil(float(fight.timer_frames) / 60.0))
