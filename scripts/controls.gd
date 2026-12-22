@@ -242,6 +242,7 @@ func read(p: int) -> Dictionary:
 		"aim": aim,
 		"aim_stick": aim_stick,
 		"jump": Input.is_action_just_pressed(pre + "jump") or gesture.up,
+		"down": Input.is_action_pressed(pre + "down") or vertical > 0.55,
 		"a1": Input.is_action_just_pressed(pre + "a1"),
 		"a2": Input.is_action_just_pressed(pre + "a2"),
 		"a3": Input.is_action_just_pressed(pre + "a3"),
