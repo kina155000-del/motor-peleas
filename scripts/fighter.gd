@@ -322,6 +322,15 @@ func demo_step(mode: String, frame: int) -> void:
 	queue_redraw()
 
 
+## Avanza únicamente la presentación visual mientras este luchador está congelado.
+## No ejecuta IA, scripts, estados, física, cooldowns ni lógica de combate.
+func tick_frozen_visual() -> void:
+	anim_t += 1
+	state_t += 1
+	_tick_rig_transition()
+	queue_redraw()
+
+
 func tick(inp: Dictionary) -> void:
 	anim_t += 1
 	if training_dummy:
@@ -778,6 +787,12 @@ func _current_anim(allow_fallback: bool = true):
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
 	var an: Dictionary = skin.anims
+	# Cada skin puede definir su propia animación de tiempo detenido.
+	# Se usa en ambos luchadores sin alterar su estado lógico.
+	if fight != null and fight.freeze_t > 0:
+		var frozen_anim = an.get("timestop", null)
+		if frozen_anim != null:
+			return frozen_anim
 	var selected = null
 	match state:
 		S.ATTACK:
