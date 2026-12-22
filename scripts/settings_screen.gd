@@ -34,7 +34,7 @@ func _ready() -> void:
 	page.add_child(row)
 	row.add_child(UI.make_small_button("EXPORTAR BLOQUE IA", _choose_export, Vector2(220, 48), 14))
 	row.add_child(UI.make_small_button("IMPORTAR BLOQUE IA", _choose_import, Vector2(220, 48), 14))
-	row.add_child(UI.make_small_button("GUARDAR MEMORIA", func(): AITraining.save_local(); _status("Memoria guardada."), Vector2(190, 48), 14))
+	row.add_child(UI.make_small_button("GUARDAR MEMORIA", func(): _save_memory(), Vector2(190, 48), 14))
 	status_label = UI.make_label("", 14, Color("#7bd957"), HORIZONTAL_ALIGNMENT_CENTER)
 	page.add_child(status_label)
 	var spacer := Control.new()
@@ -85,3 +85,10 @@ func _status(message: String) -> void:
 
 func go_back() -> void:
 	Game.goto("select")
+
+
+func _save_memory() -> void:
+	if AITraining.save_local():
+		_status("Memoria guardada.")
+	else:
+		_status(AITraining.last_error)
