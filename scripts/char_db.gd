@@ -151,13 +151,24 @@ class ZipPack:
 		if bytes.is_empty() or bytes.size() > CharDB.MAX_IMAGE_BYTES:
 			return null
 		var img := Image.new()
-		var err := img.load_png_from_buffer(bytes)
-		if err != OK:
-			err = img.load_webp_from_buffer(bytes)
-		if err != OK:
-			err = img.load_jpg_from_buffer(bytes)
-		if err != OK:
-			err = img.load_svg_from_buffer(bytes)
+		var err := ERR_FILE_UNRECOGNIZED
+		match p.get_extension().to_lower():
+			"png":
+				if bytes.size() < 8 or bytes.slice(0, 8) != PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10]):
+					return null
+				err = img.load_png_from_buffer(bytes)
+			"webp":
+				if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != "RIFF" or bytes.slice(8, 12).get_string_from_ascii() != "WEBP":
+					return null
+				err = img.load_webp_from_buffer(bytes)
+			"jpg", "jpeg":
+				if bytes.size() < 3 or bytes[0] != 255 or bytes[1] != 216 or bytes[2] != 255:
+					return null
+				err = img.load_jpg_from_buffer(bytes)
+			"svg":
+				if not bytes.get_string_from_utf8().strip_edges().to_lower().contains("<svg"):
+					return null
+				err = img.load_svg_from_buffer(bytes)
 		if err != OK:
 			return null
 		return img
@@ -193,18 +204,8 @@ class ZipPack:
 		return z.read_file(prefix + p)
 
 	func texture(p: String) -> Texture2D:
-		var bytes := read(p)
-		if bytes.is_empty() or bytes.size() > CharDB.MAX_IMAGE_BYTES:
-			return null
-		var img := Image.new()
-		var err := img.load_png_from_buffer(bytes)
-		if err != OK:
-			err = img.load_webp_from_buffer(bytes)
-		if err != OK:
-			err = img.load_jpg_from_buffer(bytes)
-		if err != OK:
-			err = img.load_svg_from_buffer(bytes)
-		if err != OK:
+		var img := _decode(p)
+		if img == null:
 			return null
 		if img.get_width() > 512 or img.get_height() > 512:
 			var s := 512.0 / float(maxi(img.get_width(), img.get_height()))
@@ -1374,8 +1375,8 @@ func get_global_music() -> AudioStream:
 			var stream := ResourceLoader.load(GLOBAL_MUSIC_DIR.path_join(str(file))) as AudioStream
 			if stream != null:
 				_global_music_cache.append(stream)
-		if _global_music_cache.is_empty():
-			push_warning("No hay canciones compatibles en res://music")
+		# La música global es opcional: si la carpeta está vacía, el combate
+		# continúa en silencio cuando ninguno de los personajes aporta una pista.
 	if _global_music_cache.is_empty():
 		return null
 	return _global_music_cache.pick_random()
