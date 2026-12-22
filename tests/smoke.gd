@@ -1251,7 +1251,7 @@ func _palito_tests() -> int:
 		for i in range(130):
 			pf._fight_tick({}, {})
 			pf.f1.queue_redraw()
-		var need := {"ataque_1": 1, "ataque_2": 1, "ataque_3": 2, "ulti": 8}[slot]
+		var need: int = {"ataque_1": 1, "ataque_2": 1, "ataque_3": 2, "ulti": 8}[slot]
 		print("  palito ", slot, ": golpes=", pf.f2.combo_taken, " vida=", pf.f2.health)
 		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], pf.f2.combo_taken >= need and pf.f2.health < pf.f2.max_health)
 	pf.queue_free()
