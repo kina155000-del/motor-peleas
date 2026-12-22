@@ -11,6 +11,7 @@ var recent_attack := ""
 var last_foe_state := Fighter.S.IDLE
 var threat_memory := 0.0
 var foe_attack_memory := 0.0
+var opponent_pressure := 0.0
 var last_phase_seen := "base"
 
 
@@ -29,7 +30,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dy := foe.pos.y - me.pos.y
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
-	_update_read(foe, dist)
+	_update_read(me, foe, dist)
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
@@ -51,7 +52,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 
 	# Defensa anticipada contra proyectiles y ataques que realmente pueden alcanzar.
 	if (_incoming_projectile(me, foe) or _foe_is_threatening(foe, dist)) and me.grounded() and me.guard_meter > 12.0:
-		var defend_chance := clampf(0.30 + threat_memory * 0.52, 0.25, 0.88)
+		var defend_chance := clampf(0.30 + threat_memory * 0.45 + opponent_pressure * 0.22, 0.25, 0.92)
 		if foe.state == Fighter.S.ATTACK and foe.attack != null and str(foe.attack.kind) == "projectile":
 			defend_chance = maxf(defend_chance, 0.72)
 		if rng.randf() < defend_chance:
@@ -153,7 +154,11 @@ func _set_projectile_aim(inp: Dictionary, me: Fighter, foe: Fighter, attack_data
 	inp["aim_stick"] = true
 
 
-func _update_read(foe: Fighter, dist: float) -> void:
+func _update_read(me: Fighter, foe: Fighter, dist: float) -> void:
+	opponent_pressure = maxf(0.0, opponent_pressure - 0.004)
+	if foe.state == Fighter.S.ATTACK and foe.slot_in_use != "":
+		var learned_pressure := AITraining.action_bias(str(foe.base_data.get("id", "")), str(me.base_data.get("id", "")), foe.slot_in_use)
+		opponent_pressure = maxf(opponent_pressure, clampf((learned_pressure + 2.0) / 14.0, 0.0, 1.0))
 	if foe.state == Fighter.S.ATTACK and last_foe_state != Fighter.S.ATTACK:
 		threat_memory = minf(1.0, threat_memory + 0.24)
 		foe_attack_memory = minf(1.0, foe_attack_memory + 0.18)
