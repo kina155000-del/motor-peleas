@@ -175,92 +175,168 @@ def circle(d, c, r, fill, outline=LINE):
 
 
 def draw_figure(char, w, h, pose, pivot=PIVOT):
-    """Dibuja un luchador de pie en un lienzo (w x h). `pose` ajusta la animación."""
+    """Sprite estilizado con silueta, capas de vestuario y detalles propios por personaje."""
     img = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     px, py = pivot
-    crouch = pose.get("crouch", 0)
-    bob = pose.get("bob", 0)
-    lean = pose.get("lean", 0)
+    crouch, bob, lean = pose.get("crouch", 0), pose.get("bob", 0), pose.get("lean", 0)
     hip = (px + lean * 0.3, py - 44 + crouch + bob)
     sho = (px + lean, py - 92 + crouch * 1.4 + bob)
     head = (px + lean * 1.2 + 3, py - 108 + crouch * 1.5 + bob)
-    # piernas
+    guard = pose.get("guard", False)
     fl, fr = pose.get("feet", (-12, 12))
     lift = pose.get("lift", (0, 0))
-    line(d, hip, (px + fl, py - lift[0]), 11, DARK)
-    line(d, hip, (px + fr, py - lift[1]), 11, DARK)
-    # cuerpo
-    robe = char in ("arcano", "cronos")
-    if char == "titan":
-        # Armadura pesada y hombros anchos.
-        d.polygon(P((px - 30, sho[1] + 8), (px + 30, sho[1] + 8), (px + 25, hip[1] + 8), (px - 25, hip[1] + 8)), fill=LIGHT, outline=LINE)
-        d.polygon(P((px - 38, sho[1] + 5), (px - 20, sho[1] - 8), (px - 5, sho[1] + 12), (px - 30, sho[1] + 24)), fill=MID, outline=LINE)
-        d.polygon(P((px + 38, sho[1] + 5), (px + 20, sho[1] - 8), (px + 5, sho[1] + 12), (px + 30, sho[1] + 24)), fill=MID, outline=LINE)
-    elif robe:
-        d.polygon(P((hip[0] - 22, py - 4), (hip[0] + 22, py - 4), (sho[0] + 12, sho[1]), (sho[0] - 12, sho[1])), fill=MID, outline=LINE)
-    else:
-        d.rounded_rectangle([(hip[0] - 15) * S, sho[1] * S, (hip[0] + 15) * S, (hip[1] + 4) * S], radius=8 * S, fill=LIGHT, outline=LINE, width=S)
-    # mochila (ingeniero)
-    if char == "ingeniero":
-        d.rounded_rectangle([(hip[0] - 28) * S, (sho[1] + 4) * S, (hip[0] - 12) * S, (hip[1] - 8) * S], radius=4 * S, fill=DARK, outline=LINE, width=S)
-    # cabeza
-    circle(d, head, 15, LIGHT)
-    d.rectangle([(head[0] + 3) * S, (head[1] - 2) * S, (head[0] + 15) * S, (head[1] + 2) * S], fill=LINE)
-    # accesorio
-    if char == "arcano":
-        d.polygon(P((head[0] - 20, head[1] - 8), (head[0] + 18, head[1] - 8), (head[0] - 2, head[1] - 46)), fill=MID, outline=LINE)
-    elif char == "filo":
-        d.rectangle([(head[0] - 16) * S, (head[1] - 8) * S, (head[0] + 16) * S, (head[1] - 3) * S], fill=DARK)
-        line(d, (head[0] - 14, head[1] - 5), (head[0] - 34, head[1] + 4 + pose.get("bob", 0) * 0.5), 5, MID)
-    elif char == "cronos":
-        # Capucha y reloj en el pecho.
-        d.pieslice([(head[0] - 19) * S, (head[1] - 23) * S, (head[0] + 19) * S, (head[1] + 17) * S], 180, 360, fill=DARK, outline=LINE, width=S)
-        d.ellipse([(px - 13) * S, (py - 78) * S, (px + 13) * S, (py - 52) * S], outline=LIGHT, width=3 * S)
-        d.line(P((px, py - 76), (px + 7, py - 66)), fill=LIGHT, width=2 * S)
+
+    # Paleta neutra con varios valores: la skin aplica el color principal al final.
+    ink = (34, 36, 49, 255)
+    shadow = (83, 88, 105, 255)
+    mid = (158, 166, 181, 255)
+    light = (226, 231, 239, 255)
+    shine = (255, 255, 255, 255)
+    accent = (194, 199, 211, 255)
+
+    def poly(points, fill, outline=ink, width=1):
+        d.polygon(P(*points), fill=fill, outline=outline)
+        if width > 1:
+            d.line(P(*(points + [points[0]])), fill=outline, width=width * S, joint="curve")
+
+    def panel(box, fill, outline=ink, radius=4):
+        d.rounded_rectangle(tuple(v * S for v in box), radius=radius * S,
+                            fill=fill, outline=outline, width=S)
+
+    def limb(a, b, width=9, col=mid):
+        line(d, a, b, width + 3, ink)
+        line(d, a, b, width, col)
+
+    # Botas y piernas, con rodilleras y pequeñas placas.
+    for x, lift_y, knee_shift in ((px + fl, lift[0], -3), (px + fr, lift[1], 3)):
+        knee = (px + (x - px) * 0.42, py - 25 - lift_y * 0.45)
+        foot = (x, py - lift_y)
+        limb(hip, knee, 10, shadow)
+        limb(knee, foot, 9, mid)
+        d.ellipse(((knee[0] - 5) * S, (knee[1] - 5) * S, (knee[0] + 5) * S, (knee[1] + 5) * S), fill=light, outline=ink, width=S)
+        panel((foot[0] - 8, foot[1] - 4, foot[0] + 8, foot[1] + 2), shadow, ink, 3)
+        d.line(P((knee[0] - 3, knee[1]), (knee[0] + 3, knee[1] - 2)), fill=shine, width=2 * S)
+
+    # Torso con cortes de silueta diferentes, no una misma camiseta para todo el roster.
+    if char in ("arcano", "cronos", "sombra"):
+        poly([(hip[0]-21, py-5), (hip[0]+21, py-5), (sho[0]+14, sho[1]+2), (sho[0]-14, sho[1]+2)],
+             shadow if char == "sombra" else mid)
+        poly([(sho[0]-13, sho[1]+5), (sho[0]+13, sho[1]+5), (hip[0]+10, py-7), (hip[0]-10, py-7)], light)
+        poly([(hip[0]-20, py-5), (hip[0], py-13), (hip[0]+20, py-5), (hip[0]+13, py+1), (hip[0]-13, py+1)], shadow)
+        if char == "sombra":
+            poly([(sho[0]-15, sho[1]+8), (sho[0]+15, sho[1]+8), (hip[0]+26, py-2), (hip[0]-26, py-2)], ink)
     elif char == "titan":
-        # Yelmo con cuernos y visor.
-        d.polygon(P((head[0] - 16, head[1] - 7), (head[0] - 28, head[1] - 28), (head[0] - 5, head[1] - 17)), fill=LIGHT, outline=LINE)
-        d.polygon(P((head[0] + 16, head[1] - 7), (head[0] + 28, head[1] - 28), (head[0] + 5, head[1] - 17)), fill=LIGHT, outline=LINE)
-        d.rectangle([(head[0] - 13) * S, (head[1] - 3) * S, (head[0] + 14) * S, (head[1] + 3) * S], fill=LINE)
+        poly([(px-28, sho[1]+5), (px-22, sho[1]-4), (px-8, sho[1]+1), (px+8, sho[1]+1),
+              (px+22, sho[1]-4), (px+28, sho[1]+5), (px+23, hip[1]+10), (px-23, hip[1]+10)], light)
+        poly([(px-30, sho[1]+8), (px-16, sho[1]-8), (px-3, sho[1]+10), (px-21, sho[1]+24)], mid)
+        poly([(px+30, sho[1]+8), (px+16, sho[1]-8), (px+3, sho[1]+10), (px+21, sho[1]+24)], mid)
+        panel((px-10, sho[1]+17, px+10, hip[1]+5), shadow, ink, 5)
     elif char == "ingeniero":
-        d.pieslice([(head[0] - 17) * S, (head[1] - 20) * S, (head[0] + 17) * S, (head[1] + 14) * S], 180, 360, fill=DARK, outline=LINE, width=S)
-    else:   # sombra: capucha
-        d.pieslice([(head[0] - 19) * S, (head[1] - 21) * S, (head[0] + 17) * S, (head[1] + 15) * S], 150, 390, fill=DARK, outline=LINE, width=S)
-    # brazo + arma
-    ang = pose.get("arm", 0.5)      # radianes; 0 = hacia delante, positivo = hacia abajo
-    ln = pose.get("arm_len", 24)
-    hand = (sho[0] + math.cos(ang) * ln, sho[1] + 4 + math.sin(ang) * ln)
-    line(d, (sho[0], sho[1] + 4), hand, 9, MID)
-    wl = pose.get("weapon_len", 1.0)
-    wa = pose.get("weapon_ang", ang - 0.9)
-    if char == "arcano":
-        tip = (hand[0] + math.cos(wa) * 34 * wl, hand[1] + math.sin(wa) * 34 * wl)
-        line(d, (hand[0] - math.cos(wa) * 18, hand[1] - math.sin(wa) * 18), tip, 5, DARK)
-        circle(d, tip, 7, LIGHT)
-    elif char == "filo":
-        tip = (hand[0] + math.cos(wa) * 64 * wl, hand[1] + math.sin(wa) * 64 * wl)
-        line(d, hand, tip, 6, LIGHT)
-        line(d, (hand[0] - math.sin(wa) * 8, hand[1] + math.cos(wa) * 8), (hand[0] + math.sin(wa) * 8, hand[1] - math.cos(wa) * 8), 5, DARK)
-    elif char == "ingeniero":
-        d.rounded_rectangle([hand[0] * S, (hand[1] - 7) * S, (hand[0] + 28 * wl) * S, (hand[1] + 7) * S], radius=3 * S, fill=DARK, outline=LINE, width=S)
-    elif char == "cronos":
-        tip = (hand[0] + math.cos(wa) * 48 * wl, hand[1] + math.sin(wa) * 48 * wl)
-        line(d, hand, tip, 5, LIGHT)
-        circle(d, tip, 11, MID, LIGHT)
-    elif char == "titan":
-        tip = (hand[0] + math.cos(wa) * 44 * wl, hand[1] + math.sin(wa) * 44 * wl)
-        line(d, hand, tip, 12, DARK)
-        line(d, (hand[0], hand[1] - 8), (hand[0], hand[1] + 8), 5, LIGHT)
+        panel((hip[0]-27, sho[1]+3, hip[0]-10, hip[1]-3), shadow, ink, 5)
+        panel((hip[0]-24, sho[1]+9, hip[0]-13, hip[1]-10), mid, ink, 3)
+        panel((sho[0]-15, sho[1]+3, sho[0]+15, hip[1]+4), light, ink, 5)
+        d.line(P((sho[0]-10, sho[1]+17), (sho[0]+10, sho[1]+17)), fill=shadow, width=3*S)
     else:
-        tip = (hand[0] + math.cos(wa) * 26 * wl, hand[1] + math.sin(wa) * 26 * wl)
-        line(d, hand, tip, 4, LIGHT)
-    # escudo
-    if pose.get("guard"):
-        circle(d, (px + 26, py - 62), 30, (255, 255, 255, 70), (255, 255, 255, 220))
+        panel((hip[0]-15, sho[1]+1, hip[0]+15, hip[1]+4), light, ink, 7)
+        poly([(hip[0]-15, hip[1]-8), (hip[0]+15, hip[1]-8), (hip[0]+11, py), (hip[0]-11, py)], mid)
+
+    # Cuello, hombreras y emblema central.
+    panel((sho[0]-7, sho[1]-5, sho[0]+7, sho[1]+10), shadow, ink, 3)
+    if char in ("filo", "titan"):
+        poly([(sho[0]-19, sho[1]+5), (sho[0]-9, sho[1]-5), (sho[0], sho[1]+5), (sho[0]-9, sho[1]+17)], light)
+        poly([(sho[0]+19, sho[1]+5), (sho[0]+9, sho[1]-5), (sho[0], sho[1]+5), (sho[0]+9, sho[1]+17)], mid)
+    if char == "arcano":
+        d.ellipse(((px-8)*S, (py-78)*S, (px+8)*S, (py-62)*S), fill=light, outline=ink, width=2*S)
+        d.ellipse(((px-3)*S, (py-73)*S, (px+3)*S, (py-67)*S), fill=shine)
+    elif char == "cronos":
+        d.ellipse(((px-12)*S, (py-80)*S, (px+12)*S, (py-56)*S), fill=shadow, outline=light, width=2*S)
+        d.ellipse(((px-8)*S, (py-76)*S, (px+8)*S, (py-60)*S), outline=shine, width=2*S)
+        d.line(P((px, py-72), (px+5, py-66)), fill=shine, width=2*S)
+    elif char == "ingeniero":
+        panel((px-8, py-79, px+8, py-61), shadow, ink, 3)
+        d.line(P((px-5, py-74), (px+5, py-74)), fill=shine, width=2*S)
+    elif char == "filo":
+        poly([(px-12, py-76), (px+14, py-83), (px+8, py-67), (px-10, py-65)], shadow)
+    elif char == "titan":
+        panel((px-13, py-82, px+13, py-57), shadow, ink, 4)
+        d.line(P((px-10, py-70), (px+10, py-70)), fill=shine, width=3*S)
+    else:
+        d.ellipse(((px-7)*S, (py-78)*S, (px+7)*S, (py-64)*S), fill=shadow, outline=light, width=S)
+
+    # Cabeza y rostro con visor/ojos legibles incluso en escala de combate.
+    circle(d, head, 15, light)
+    if char == "arcano":
+        poly([(head[0]-19, head[1]-7), (head[0]+18, head[1]-7), (head[0]-2, head[1]-43)], shadow)
+        poly([(head[0]-14, head[1]-10), (head[0]+12, head[1]-10), (head[0]-2, head[1]-35)], mid)
+        d.line(P((head[0]-9, head[1]+1), (head[0]+10, head[1]+1)), fill=ink, width=3*S)
+    elif char == "cronos":
+        d.pieslice([(head[0]-19)*S, (head[1]-24)*S, (head[0]+19)*S, (head[1]+16)*S], 180, 360, fill=ink, outline=light, width=S)
+        panel((head[0]-12, head[1]-3, head[0]+13, head[1]+6), shadow, ink, 3)
+        d.ellipse(((head[0]-4)*S, (head[1]-1)*S, (head[0]+4)*S, (head[1]+3)*S), fill=shine)
+    elif char == "filo":
+        poly([(head[0]-17, head[1]-10), (head[0]+17, head[1]-10), (head[0]+13, head[1]+1), (head[0]-13, head[1]+1)], shadow)
+        d.line(P((head[0]-10, head[1]-5), (head[0]+10, head[1]-5)), fill=shine, width=2*S)
+    elif char == "titan":
+        poly([(head[0]-14, head[1]-5), (head[0]-27, head[1]-29), (head[0]-5, head[1]-17),
+              (head[0]+5, head[1]-17), (head[0]+27, head[1]-29), (head[0]+14, head[1]-5)], mid)
+        panel((head[0]-13, head[1]-3, head[0]+13, head[1]+5), ink, light, 2)
+        d.line(P((head[0]-9, head[1]+1), (head[0]+9, head[1]+1)), fill=shine, width=2*S)
+    elif char == "ingeniero":
+        d.pieslice([(head[0]-17)*S, (head[1]-21)*S, (head[0]+17)*S, (head[1]+14)*S], 180, 360, fill=shadow, outline=ink, width=S)
+        panel((head[0]-12, head[1]-4, head[0]+12, head[1]+4), ink, light, 3)
+        d.ellipse(((head[0]-8)*S, (head[1]-2)*S, (head[0]-3)*S, (head[1]+2)*S), fill=shine)
+        d.ellipse(((head[0]+3)*S, (head[1]-2)*S, (head[0]+8)*S, (head[1]+2)*S), fill=shine)
+    else:
+        d.pieslice([(head[0]-19)*S, (head[1]-22)*S, (head[0]+18)*S, (head[1]+15)*S], 150, 390, fill=ink, outline=light, width=S)
+        panel((head[0]-12, head[1]-1, head[0]+12, head[1]+7), shadow, light, 3)
+        d.line(P((head[0]-8, head[1]+2), (head[0]+8, head[1]+2)), fill=shine, width=2*S)
+
+    # Brazos articulados. En guardia las manos cubren cara y torso: nunca se dibuja una esfera.
+    arm_ang = pose.get("arm", 0.5)
+    arm_len = pose.get("arm_len", 24)
+    if guard:
+        arm_specs = [(-1, 2.35, 1.65), (1, 2.05, 1.9)]
+    else:
+        arm_specs = [(-1, 0.95, 1.0), (1, arm_ang, 0.45)]
+    for side, shoulder_angle, elbow_angle in arm_specs:
+        shoulder = (sho[0] + side * 12, sho[1] + 8)
+        elbow = (shoulder[0] + math.cos(shoulder_angle) * arm_len, shoulder[1] + math.sin(shoulder_angle) * arm_len)
+        wrist = (elbow[0] + math.cos(shoulder_angle + elbow_angle) * 17,
+                 elbow[1] + math.sin(shoulder_angle + elbow_angle) * 17)
+        limb(shoulder, elbow, 9, mid)
+        limb(elbow, wrist, 7, light)
+        d.ellipse(((wrist[0]-4)*S, (wrist[1]-4)*S, (wrist[0]+4)*S, (wrist[1]+4)*S), fill=shine, outline=ink, width=S)
+        if char == "filo" and side == 1 and not guard:
+            tip = (wrist[0] + math.cos(pose.get("weapon_ang", -0.8)) * 64 * pose.get("weapon_len", 1.0),
+                   wrist[1] + math.sin(pose.get("weapon_ang", -0.8)) * 64 * pose.get("weapon_len", 1.0))
+            limb(wrist, tip, 5, shine)
+            d.line(P((wrist[0]-7, wrist[1]+5), (wrist[0]+7, wrist[1]-5)), fill=shadow, width=4*S)
+        elif char == "arcano" and side == 1 and not guard:
+            tip = (wrist[0] + 25, wrist[1] - 28)
+            limb(wrist, tip, 4, shadow)
+            d.ellipse(((tip[0]-7)*S, (tip[1]-7)*S, (tip[0]+7)*S, (tip[1]+7)*S), fill=light, outline=ink, width=S)
+        elif char == "ingeniero" and side == 1:
+            panel((wrist[0]-2, wrist[1]-6, wrist[0]+23, wrist[1]+6), shadow, ink, 3)
+            d.line(P((wrist[0]+3, wrist[1]), (wrist[0]+18, wrist[1])), fill=shine, width=2*S)
+        elif char == "titan" and side == 1:
+            panel((wrist[0]-7, wrist[1]-8, wrist[0]+8, wrist[1]+8), shadow, ink, 4)
+
+    # Pañuelo, capa y faldones: acentos de movimiento para distinguir las siluetas.
+    if char == "filo":
+        poly([(sho[0]-8, sho[1]+8), (sho[0]+5, sho[1]+12), (sho[0]-22, sho[1]+34), (sho[0]-18, sho[1]+17)], shadow)
+    elif char == "cronos":
+        poly([(sho[0]-13, sho[1]+10), (sho[0]+13, sho[1]+10), (hip[0]+24, py-2), (hip[0]-24, py-2)], ink)
+    elif char == "titan":
+        panel((px-24, py-27, px-11, py-4), shadow, ink, 3)
+        panel((px+11, py-27, px+24, py-4), shadow, ink, 3)
+    elif char == "ingeniero":
+        d.line(P((px-18, py-35), (px+18, py-35)), fill=shadow, width=3*S)
+
     if pose.get("slash"):
-        r = pose["slash"]
-        d.arc([(px + 10) * S, (py - 130) * S, (px + 10 + r * 2) * S, (py - 130 + r * 2 + 40) * S], 280, 80, fill=(255, 255, 255, 230), width=7 * S)
+        radius = pose["slash"]
+        d.arc([(px+8)*S, (py-132)*S, (px+8+radius*2)*S, (py-132+radius*2+35)*S],
+              280, 80, fill=shine, width=6*S)
     return img.resize((w, h), Image.LANCZOS)
 
 
