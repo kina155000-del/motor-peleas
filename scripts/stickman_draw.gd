@@ -29,17 +29,23 @@ static func pose(ctx: Dictionary) -> Dictionary:
 		"fall": 0.0, "snap": true, "shake": 0.0, "aura": 0.0, "lines": 0.0, "trail": false}
 	match kind:
 		"idle":
-			var br := sin(t * 0.1)
-			p.hip_y = br * 1.6
-			p.fa = [1.0 + br * 0.05, 1.9]
-			p.ba = [0.75 - br * 0.05, 2.0]
+			# Respiración y guardia viva: el luchador no queda congelado entre acciones.
+			var br := sin(t * 0.085)
+			var sway := sin(t * 0.045)
+			p.hip_y = br * 1.8
+			p.lean = 0.08 + sway * 0.035
+			p.fa = [1.0 + br * 0.12, 1.85 + maxf(0.0, br) * 0.12]
+			p.ba = [0.75 - br * 0.08, 2.0]
+			p.fl = [0.45 + sway * 0.035, -0.45]
+			p.bl = [-0.4 - sway * 0.035, 0.4]
 		"walk":
 			var ph := t * 0.28
 			p.hip_y = absf(cos(ph)) * 2.5
 			p.fl = [0.15 + 0.7 * sin(ph), -maxf(0.0, 1.0 * sin(ph + 1.5))]
 			p.bl = [0.15 - 0.7 * sin(ph), -maxf(0.0, 1.0 * -sin(ph + 1.5))]
-			p.fa = [1.0 - 0.3 * sin(ph), 1.9]
-			p.ba = [0.75 + 0.3 * sin(ph), 2.0]
+			p.fa = [1.0 - 0.3 * sin(ph), 1.9 + 0.12 * maxf(0.0, sin(ph))]
+			p.ba = [0.75 + 0.3 * sin(ph), 2.0 - 0.1 * maxf(0.0, sin(ph))]
+			p.lean = 0.1 + 0.045 * sin(ph)
 			if ctx.get("dash", false):
 				p.lean = 0.55
 				p.fl = [1.0, -0.2]
@@ -55,23 +61,29 @@ static func pose(ctx: Dictionary) -> Dictionary:
 			p.lean = 0.05
 			p.hip_y = -0.0
 		"hit":
-			p.lean = -0.4
-			p.tilt = -0.35
-			p.fa = [0.2, 0.8]
-			p.ba = [-0.3, 0.6]
-			p.fl = [0.7, -0.2]
-			p.bl = [-0.6, 0.3]
-			p.hip_y = 2.0
-			p.shake = 2.0
+			# Retroceso con recuperación progresiva en lugar de una pose estática.
+			var recoil := exp(-maxf(0.0, float(ctx.state_t)) * 0.105)
+			var pulse := sin(float(ctx.state_t) * 0.72) * recoil
+			p.lean = -0.12 - 0.34 * recoil
+			p.tilt = -0.32 * recoil + pulse * 0.08
+			p.fa = [0.2 + 0.35 * recoil, 0.8 + 0.45 * recoil]
+			p.ba = [-0.3 - 0.2 * recoil, 0.6]
+			p.fl = [0.7 + 0.18 * pulse, -0.2]
+			p.bl = [-0.6 - 0.12 * pulse, 0.3]
+			p.hip_y = 2.0 + 2.5 * recoil
+			p.shake = pulse * 2.0
 		"guard":
-			p.hip_y = 8.0
-			p.lean = 0.2
-			p.fa = [2.3, 1.5]
-			p.ba = [2.1, 1.6]
+			var brace := sin(t * 0.22)
+			p.hip_y = 8.0 + absf(brace) * 1.5
+			p.lean = 0.2 + brace * 0.025
+			p.fa = [2.3 + brace * 0.06, 1.5 - brace * 0.08]
+			p.ba = [2.1 - brace * 0.04, 1.6 + brace * 0.06]
 			p.fl = [0.9, -1.1]
 			p.bl = [-0.5, 0.7]
+			p.shake = brace * 0.45
 		"ko":
 			p.fall = clampf(float(ctx.state_t) / 14.0, 0.0, 1.0)
+			p.shake = sin(float(ctx.state_t) * 0.3) * 0.35 * (1.0 - p.fall)
 			p.fa = [-0.6, 0.5]
 			p.ba = [-1.0, 0.3]
 			p.fl = [0.3, -0.2]
