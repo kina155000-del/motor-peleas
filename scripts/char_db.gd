@@ -51,8 +51,8 @@ var MAX_SOUND_FILES := 1000
 var MAX_TEXTURE_BYTES := 1024 * 1024 * 1024     # memoria de texturas decodificadas por skin
 const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg", "svg"]
 const AUDIO_EXTS := ["ogg", "wav", "mp3"]
-const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
-const LOOP_STATES := ["idle", "walk", "air", "guard"]
+const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "timestop"]
+const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
