@@ -19,7 +19,7 @@ func _init(seed_value: int = 1337) -> void:
 
 
 func think(me: Fighter, foe: Fighter) -> Dictionary:
-	var inp := {"move": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a3": false, "ulti": false, "shield": false}
+	var inp := {"move": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a3": false, "ulti": false, "shield": false, "aim": Vector2.ZERO, "aim_stick": false}
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
 		plan_t = 0
 		guard_t = 0
@@ -30,6 +30,9 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(foe, dist)
+	# Mantiene el guiado de proyectiles controlables mientras están cargando.
+	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
+		_set_projectile_aim(inp, me, foe, me.attack)
 
 	# Una transformación disponible tiene prioridad sobre los planes antiguos.
 	# La propia habilidad de cambio también debe estar lista y poder pagarse.
@@ -89,6 +92,8 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	if _foe_is_vulnerable(foe) and dist < 620.0:
 		var punish_slot := _best_attack(me, foe, dist, dy, true)
 		if punish_slot != "":
+			if str(me.data.slots.get(punish_slot, {}).get("kind", "")) == "projectile":
+				_set_projectile_aim(inp, me, foe, me.data.slots[punish_slot])
 			inp[Fighter.SLOT_ACT[punish_slot]] = true
 			recent_attack = punish_slot
 			plan_t = 5
@@ -116,11 +121,36 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			if plan.begins_with("atk:"):
 				var slot := plan.substr(4)
 				if Fighter.SLOT_ACT.has(slot) and me.can_use(slot):
+					if str(me.data.slots.get(slot, {}).get("kind", "")) == "projectile":
+						_set_projectile_aim(inp, me, foe, me.data.slots[slot])
 					inp[Fighter.SLOT_ACT[slot]] = true
 					recent_attack = slot
 				plan = "approach"
 				plan_t = rng.randi_range(4, 9)
 	return inp
+
+
+## Calcula una intercepción sencilla del rival para que la CPU apunte proyectiles
+## en horizontal, diagonal o vertical, teniendo en cuenta su velocidad actual.
+func _set_projectile_aim(inp: Dictionary, me: Fighter, foe: Fighter, attack_data: Dictionary) -> void:
+	var projectile: Dictionary = attack_data.get("projectile", {})
+	if projectile.is_empty():
+		return
+	var speed := maxf(1.0, float(projectile.get("speed", 1.0)))
+	var lifetime := maxf(1.0, float(projectile.get("lifetime", 1.0)))
+	var origin := me.pos + Vector2(float(me.facing) * float(projectile.get("spawn_x", 0.0)), float(projectile.get("spawn_y", 0.0)))
+	var target := foe.pos + Vector2(0.0, -float(foe.data.get("h", 0.0)) * 0.5)
+	var flight_time := clampf(origin.distance_to(target) / speed, 0.0, lifetime)
+	# Iterar permite corregir el tiempo de vuelo al considerar el movimiento del rival.
+	for i in range(3):
+		var predicted := target + foe.vel * flight_time
+		flight_time = clampf(origin.distance_to(predicted) / speed, 0.0, lifetime)
+	var intercept := target + foe.vel * flight_time
+	var direction := (intercept - origin).normalized()
+	if direction.length_squared() < 0.01:
+		direction = Vector2(float(me.facing), 0.0)
+	inp["aim"] = direction
+	inp["aim_stick"] = true
 
 
 func _update_read(foe: Fighter, dist: float) -> void:
