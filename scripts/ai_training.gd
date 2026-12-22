@@ -230,7 +230,7 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples}
 
 func export_file(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
