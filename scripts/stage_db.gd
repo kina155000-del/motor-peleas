@@ -122,6 +122,9 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"friction": CharDB._num(d, "friction", 0.5, 0.99, 0.82, label, errors, true),
 		"hazards": [],
 		"platforms": [],
+		"background": str(d.get("background", "")),
+		"pit_edges": bool(d.get("pit_edges", false)),
+		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),
 	}
 	var raw_platforms = d.get("platforms", [])
 	if typeof(raw_platforms) != TYPE_ARRAY:
