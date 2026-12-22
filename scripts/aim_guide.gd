@@ -5,6 +5,7 @@ extends Node2D
 const SPACING := 26.0
 const MAX_LENGTH := 260.0
 const AIM_GUIDE_OPACITY := 0.5
+const AIM_GUIDE_COLOR := Color("#d9efff")
 
 var fight = null
 
@@ -46,11 +47,10 @@ func points(f: Fighter) -> PackedVector2Array:
 func _draw() -> void:
 	if fight == null:
 		return
-	# La misma transparencia media se aplica a ambos luchadores y a cualquier personaje seleccionado.
+	# El mismo color y transparencia media se aplican a ambos luchadores.
 	for f in [fight.f1, fight.f2]:
 		var list := points(f)
-		var col := Color.WHITE if f == fight.f1 else Color("#ffd166")
 		for i in range(list.size()):
 			var alpha := AIM_GUIDE_OPACITY * (1.0 - 0.15 * float(i) / float(maxi(1, list.size())))
 			draw_circle(list[i], 6.0, Color(0, 0, 0, 0.12 * alpha))
-			draw_circle(list[i], 4.0, Color(col, alpha))
+			draw_circle(list[i], 4.0, Color(AIM_GUIDE_COLOR, alpha))
