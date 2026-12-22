@@ -14,6 +14,8 @@ var unlimited_time := true       # las peleas no terminan por tiempo; solo por K
 var rounds_to_win := 2            # mejor de 3 por defecto; opciones: 1, 2, 3 o 4 victorias
 var p1_id := ""
 var p2_id := ""
+var p1_color := ""             # color personalizado "#rrggbb" ("" = el de la skin)
+var p2_color := ""
 var p1_skin := ""             # skin elegida por cada jugador ("" = la primera del personaje)
 var p2_skin := ""
 var sfx_volume := 0.8           # 0..1

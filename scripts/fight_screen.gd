@@ -107,6 +107,12 @@ func _ready() -> void:
 	f2.fight = self
 	f2.setup(c2, 2, CharDB.get_skin_res(c2.id, Game.p2_skin), CharDB.get_sounds(c2.id))
 	CharDB.trim_cache([c1.id, c2.id])
+	if c1.customizable_color and Game.p1_color != "" and Color.html_is_valid(Game.p1_color):
+		f1.custom_color = Color.html(Game.p1_color)
+		f1.has_custom_color = true
+	if c2.customizable_color and Game.p2_color != "" and Color.html_is_valid(Game.p2_color):
+		f2.custom_color = Color.html(Game.p2_color)
+		f2.has_custom_color = true
 	if c1.scripts.size() > 0:
 		f1.runner = ScriptRunner.new(self, f1, c1.scripts, c1.id)
 	if c2.scripts.size() > 0:

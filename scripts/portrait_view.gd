@@ -5,13 +5,17 @@ extends Control
 var texture: Texture2D = null
 var color := Color("#5aa9ff")
 var initial := "?"
+var stickman := false
+var custom := Color(0, 0, 0, 0)     # alfa 0 = sin color personalizado
 
 
 func _init() -> void:
 	custom_minimum_size = Vector2(280, 280)
 
 
-func set_character(ch, skin_id: String = "") -> void:
+func set_character(ch, skin_id: String = "", custom_color: String = "") -> void:
+	stickman = ch != null and str(ch.get("visual_mode", "")) == "stickman"
+	custom = Color.html(custom_color) if ch != null and ch.get("customizable_color", false) and custom_color != "" and Color.html_is_valid(custom_color) else Color(0, 0, 0, 0)
 	if ch == null:
 		texture = null
 		initial = "?"
@@ -25,7 +29,14 @@ func set_character(ch, skin_id: String = "") -> void:
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, Color(0.06, 0.07, 0.11))
-	if texture != null:
+	if stickman:
+		draw_rect(r.grow(-4), Color("#1b1b2e"))
+		var c := color if custom.a == 0.0 else custom
+		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.93), 0.0, Vector2.ONE)
+		var ctx := {"kind": "idle", "t": 0, "state_t": 0, "af": 0, "slot": "", "vy": 0.0}
+		StickmanDraw.render(self, StickmanDraw.pose(ctx), c, size.y * 0.78, 0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif texture != null:
 		draw_texture_rect(texture, r.grow(-4), false)
 	else:
 		draw_rect(r.grow(-4), color.darkened(0.55))

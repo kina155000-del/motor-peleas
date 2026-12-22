@@ -1,0 +1,33 @@
+{
+  "id": "combo",
+  "name": "Combo patada-puño-patada",
+  "kind": "melee",
+  "color": "#ffd166",
+  "cost": 0,
+  "startup": 7,
+  "active": 30,
+  "recovery": 16,
+  "cooldown": 30,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 30
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -100,
+    "w": 130,
+    "h": 70
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 12,
+  "max_hits": 3,
+  "rehit": 14,
+  "lunge": 2.5,
+  "hitstop": 3,
+  "gain": 4
+}

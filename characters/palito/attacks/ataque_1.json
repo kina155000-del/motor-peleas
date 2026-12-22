@@ -1,0 +1,29 @@
+{
+  "id": "puno",
+  "name": "Puño",
+  "kind": "melee",
+  "color": "#ffffff",
+  "cost": 0,
+  "startup": 5,
+  "active": 3,
+  "recovery": 9,
+  "cooldown": 4,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 38
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -100,
+    "w": 90,
+    "h": 50
+  },
+  "knockback": {
+    "x": 4,
+    "y": -2
+  },
+  "hitstun": 14,
+  "gain": 6
+}

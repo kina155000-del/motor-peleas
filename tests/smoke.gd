@@ -157,6 +157,7 @@ func _ready() -> void:
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
+	fails += await _palito_tests()
 
 	# Controles táctiles: multitáctil, joystick flotante y deslizar entre botones
 	Controls.touch_force = true
@@ -1216,6 +1217,46 @@ func _zip_dict(path: String, files: Dictionary) -> void:
 		zp.write_file(files[n])
 		zp.close_file()
 	zp.close()
+
+
+func _palito_tests() -> int:
+	var fails := 0
+	print("--- palito")
+	var pc = CharDB.get_character("palito")
+	fails += _ok("Palito cargado como stickman con color personalizable", pc != null and pc.visual_mode == "stickman" and pc.customizable_color and pc.skins.size() >= 4)
+	for kind in ["idle", "walk", "air", "hit", "guard", "ko"]:
+		var pz: Dictionary = StickmanDraw.pose({"kind": kind, "t": 10, "state_t": 20, "af": 0, "slot": "", "vy": -3.0})
+		var jz: Dictionary = StickmanDraw.joints(pz, 120.0)
+		fails += _ok("pose '%s' válida" % kind, is_finite(jz.head.x) and is_finite(jz.fl_f.y))
+	var jid: Dictionary = StickmanDraw.joints(StickmanDraw.pose({"kind": "idle", "t": 0, "state_t": 0, "af": 0, "slot": ""}), 120.0)
+	fails += _ok("en reposo los pies tocan el suelo", absf(maxf(jid.fl_f.y, jid.bl_f.y)) < 0.01)
+	var glow := 0.0
+	for af in range(16, 72):
+		var pu: Dictionary = StickmanDraw.pose({"kind": "attack", "t": af, "state_t": af, "af": af, "slot": "ulti", "startup": 16, "active": 56, "recovery": 26})
+		glow = maxf(glow, maxf(pu.glow_fa, pu.glow_ba))
+	fails += _ok("la ulti brilla en los puños durante la fase activa", glow > 0.9)
+	Game.p1_color = "#ff00aa"
+	var pf = _mk_fight("palito", "arcano", 31)
+	await get_tree().process_frame
+	fails += _ok("el color elegido se aplica al luchador", pf.f1.has_custom_color and pf.f1.custom_color.is_equal_approx(Color("#ff00aa")) and not pf.f2.has_custom_color)
+	Game.p1_color = ""
+	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
+		pf.f1.energy = 100.0
+		pf.f1.cooldowns.clear()
+		pf.f1.pos = Vector2(600, Game.GROUND_Y)
+		pf.f2.pos = Vector2(670, Game.GROUND_Y)
+		pf.f2.health = pf.f2.max_health
+		pf.f2.combo_taken = 0
+		pf.f1.start_attack(slot)
+		for i in range(130):
+			pf._fight_tick({}, {})
+			pf.f1.queue_redraw()
+		var need := {"ataque_1": 1, "ataque_2": 1, "ataque_3": 2, "ulti": 8}[slot]
+		print("  palito ", slot, ": golpes=", pf.f2.combo_taken, " vida=", pf.f2.health)
+		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], pf.f2.combo_taken >= need and pf.f2.health < pf.f2.max_health)
+	pf.queue_free()
+	await get_tree().process_frame
+	return fails
 
 
 func _stage_tests() -> int:

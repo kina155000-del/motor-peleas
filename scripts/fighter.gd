@@ -62,6 +62,8 @@ var cooldowns := {}
 var buffer := {}
 var jump_buf := 0
 var dash_t := 0
+var custom_color := Color.WHITE      # color elegido por el jugador (personajes con customizable_color)
+var has_custom_color := false
 var dash_cd := 0
 var dash_dir := 1
 var aim_input := Vector2.ZERO
@@ -884,6 +886,8 @@ func _draw() -> void:
 	var w: float = data.w
 	var h: float = data.h
 	var col: Color = skin.get("color", data.color) * visual_tint
+	if has_custom_color:
+		col = custom_color * visual_tint
 	if flash > 0:
 		col = col.lerp(Color.WHITE, 0.7)
 	if status.has("burn"):
@@ -897,6 +901,8 @@ func _draw() -> void:
 	var anim = _current_anim(visual_mode != "hybrid")
 	if visual_mode == "rig" and _draw_rig(w, h, col):
 		pass
+	elif visual_mode == "stickman":
+		_draw_stickman(w, h, col)
 	elif data.id == "metamorfo":
 		_draw_metamorfo(w, h, col)
 	elif data.id == "operador":
@@ -1213,6 +1219,28 @@ func _draw_code_visual() -> bool:
 
 
 ## Dibujo de respaldo con formas simples (personajes sin sprites o con sprites que fallaron).
+func _draw_stickman(w: float, h: float, col: Color) -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if state != S.KO:
+		draw_rect(Rect2(-w * 0.7, -3, w * 1.4, 6), Color(0, 0, 0, 0.3))
+	var kind := "idle"
+	match state:
+		S.WALK: kind = "walk"
+		S.AIR: kind = "air"
+		S.ATTACK: kind = "attack"
+		S.HIT: kind = "hit"
+		S.GUARD: kind = "guard"
+		S.KO: kind = "ko"
+	var ctx := {"kind": kind, "t": anim_t, "state_t": state_t, "af": atk_frame, "slot": slot_in_use, "vy": vel.y, "dash": dash_t > 0}
+	if kind == "attack" and attack != null:
+		ctx["startup"] = attack.startup
+		ctx["active"] = attack.active
+		ctx["recovery"] = attack.recovery
+	elif kind == "attack":
+		ctx["kind"] = "idle"
+	StickmanDraw.render(self, StickmanDraw.pose(ctx), col, h, anim_t)
+
+
 func _draw_shape(col: Color, w: float, h: float) -> void:
 	# Personaje procedural articulado: la pose cambia con cada estado del combate.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

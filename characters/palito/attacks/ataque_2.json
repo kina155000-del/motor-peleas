@@ -1,0 +1,30 @@
+{
+  "id": "patada",
+  "name": "Patada",
+  "kind": "melee",
+  "color": "#ffe9a8",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 14,
+  "cooldown": 10,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 56
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -80,
+    "w": 125,
+    "h": 55
+  },
+  "knockback": {
+    "x": 7,
+    "y": -4
+  },
+  "hitstun": 20,
+  "lunge": 2,
+  "gain": 8
+}

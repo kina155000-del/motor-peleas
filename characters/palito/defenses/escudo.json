@@ -1,0 +1,9 @@
+{
+  "id": "guardia",
+  "name": "Guardia",
+  "mitigation": 0.7,
+  "parry_window": 7,
+  "meter": 100,
+  "regen": 0.4,
+  "color": "#ffffff"
+}

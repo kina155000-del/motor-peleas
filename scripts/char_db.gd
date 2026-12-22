@@ -638,13 +638,14 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"api_version": int(man.api_version),
 		"portrait_path": "",
 		"skins": [],
+		"customizable_color": bool(cj.get("customizable_color", false)),
 		"visual_mode": str(cj.get("visual_mode", man.get("visual_mode", "assets"))).to_lower(),
 		"code_visual": {},
 		"sounds": {},
 		"music": "",
 	}
-	if not ["code", "assets", "hybrid", "rig"].has(ch.visual_mode):
-		errors.append("character.json: visual_mode debe ser code, assets, hybrid o rig")
+	if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
+		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
 	ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
 	var res = cj.get("resistances", {})

@@ -1,0 +1,32 @@
+{
+  "id": "lluvia_de_punos",
+  "name": "Lluvia de puños",
+  "kind": "melee",
+  "color": "#ff6a3d",
+  "cost": 100,
+  "startup": 16,
+  "active": 56,
+  "recovery": 26,
+  "cooldown": 0,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 13
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -110,
+    "w": 140,
+    "h": 90
+  },
+  "knockback": {
+    "x": 1.5,
+    "y": -1
+  },
+  "hitstun": 9,
+  "max_hits": 14,
+  "rehit": 4,
+  "lunge": 1.8,
+  "hitstop": 1
+}

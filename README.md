@@ -389,3 +389,9 @@ Peligro: `kind` (damage, heal, status), `x`, `w`, `height`, `every` (frames entr
 Antes de la primera ronda (modos 1 jugador y 2 jugadores) se muestra una presentación: los dos luchadores entran caminando y muestran su ataque 1 con sus propias animaciones, con bandas de color, nombres y "VS". Se salta tocando o pulsando una tecla tras medio segundo. Se desactiva con `Game.show_vs_intro = false`.
 
 Al terminar el combate, una voz dice "<nombre> wins" usando la síntesis de voz del sistema (`DisplayServer.tts_speak`, voz en inglés, tono grave). Si el dispositivo no tiene voz en inglés instalada, no suena. Se desactiva con `Game.announcer = false`.
+
+## Luchador de palitos y color personalizado
+
+`visual_mode: "stickman"` dibuja al luchador como un palito totalmente por código (sin sprites): cinemática por ángulos, ciclo de caminata, salto, golpe recibido, guardia, caída al K.O. y una animación propia para cada ranura (puño, patada, combo patada-puño-patada y lluvia de puños con estelas y aura). Ver `characters/palito`.
+
+`"customizable_color": true` en `character.json` muestra, bajo la tarjeta del jugador, una paleta de colores y un selector libre; el color elegido se aplica solo a ese jugador. Afecta a los luchadores dibujados por código (stickman y formas); los que usan sprites no cambian. Bajo la tarjeta también aparecen las skins del personaje.

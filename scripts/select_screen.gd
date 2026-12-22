@@ -6,6 +6,9 @@ var skin_i := {1: 0, 2: 0}      # índice de la skin elegida por jugador
 var ready_flag := {1: false, 2: false}
 var cpu := false
 var views := {}
+var color_sel := {1: "", 2: ""}   # color personalizado "#rrggbb" por jugador ("" = el de la skin)
+var custom_key := {1: "", 2: ""}
+const SWATCHES := ["#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
 var toast_lbl: Label
 var toast_t := 0
 var start_t := -1
@@ -28,6 +31,8 @@ func _ready() -> void:
 	var ids := CharDB.ids()
 	if ids.is_empty():
 		return
+	color_sel[1] = Game.p1_color
+	color_sel[2] = Game.p2_color
 	idx[1] = maxi(0, ids.find(Game.p1_id))
 	idx[2] = maxi(0, ids.find(Game.p2_id))
 	if cpu:
@@ -161,8 +166,13 @@ func _ready() -> void:
 	players.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	players.add_theme_constant_override("separation", 8)
 	outer.add_child(players)
-	players.add_child(_build_player_bar(1))
-	players.add_child(_build_player_bar(2))
+	for pl in [1, 2]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 6)
+		col.add_child(_build_player_bar(pl))
+		col.add_child(_build_custom_panel(pl))
+		players.add_child(col)
 
 	hint_lbl = UI.make_label("", 17 if get_viewport_rect().size.x >= 900.0 else 15, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	outer.add_child(hint_lbl)
@@ -297,6 +307,107 @@ func _build_player_bar(p: int) -> Control:
 	return panel
 
 
+## Panel bajo la tarjeta de cada jugador: skins del personaje y, si lo permite, su color.
+func _build_custom_panel(p: int) -> Control:
+	var panel := PanelContainer.new()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	views[p]["custom_box"] = box
+	views[p]["custom_panel"] = panel
+	return panel
+
+
+func _locked(p: int) -> bool:
+	return ready_flag[p] and not (p == 2 and cpu)
+
+
+func _chip(text: String, on: bool, accent: Color, cb: Callable) -> Button:
+	var b := UI.make_small_button(text, cb, Vector2(0, 40), 15)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI.C_BTN
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	if on:
+		sb.border_color = accent
+		sb.set_border_width_all(3)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+	return b
+
+
+func _rebuild_custom(p: int) -> void:
+	var box: VBoxContainer = views[p].custom_box
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	var ch = CharDB.get_character(_ids()[idx[p]])
+	var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
+	var shown := false
+	if ch.skins.size() > 1:
+		shown = true
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 8)
+		row.add_theme_constant_override("v_separation", 6)
+		box.add_child(row)
+		row.add_child(UI.make_label("SKIN", 15, UI.C_MUTED))
+		for i in range(ch.skins.size()):
+			var sk: Dictionary = ch.skins[i]
+			row.add_child(_chip(str(sk.name), i == skin_i[p], accent, func():
+				if _locked(p):
+					return
+				skin_i[p] = i
+				_refresh()))
+	if ch.customizable_color:
+		shown = true
+		var crow := HFlowContainer.new()
+		crow.add_theme_constant_override("h_separation", 8)
+		crow.add_theme_constant_override("v_separation", 6)
+		box.add_child(crow)
+		crow.add_child(UI.make_label("COLOR", 15, UI.C_MUTED))
+		for hex in SWATCHES:
+			var sw := Button.new()
+			sw.custom_minimum_size = Vector2(40, 40)
+			sw.focus_mode = Control.FOCUS_ALL
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(hex)
+			sb.set_corner_radius_all(20)
+			sb.set_border_width_all(4 if str(color_sel[p]) == hex else 0)
+			sb.border_color = accent
+			for st in ["normal", "hover", "pressed", "focus"]:
+				sw.add_theme_stylebox_override(st, sb)
+			sw.pressed.connect(func():
+				if _locked(p):
+					return
+				color_sel[p] = hex
+				custom_key[p] = ""
+				_refresh())
+			crow.add_child(sw)
+		var picker := ColorPickerButton.new()
+		picker.custom_minimum_size = Vector2(96, 40)
+		picker.text = "OTRO"
+		picker.edit_alpha = false
+		picker.color = Color(str(color_sel[p])) if str(color_sel[p]) != "" else Color("#f4f4f4")
+		picker.color_changed.connect(func(c: Color):
+			if _locked(p):
+				return
+			color_sel[p] = "#" + c.to_html(false)
+			var chn = CharDB.get_character(_ids()[idx[p]])
+			views[p].portrait.set_character(chn, _skins_of(p)[skin_i[p]].id, str(color_sel[p]))
+			_refresh_grid())
+		crow.add_child(picker)
+		crow.add_child(_chip("AUTO", str(color_sel[p]) == "", accent, func():
+			if _locked(p):
+				return
+			color_sel[p] = ""
+			custom_key[p] = ""
+			_refresh()))
+	views[p].custom_panel.visible = shown
+
+
 func _set_active_player(p: int) -> void:
 	selected_player = p
 	_refresh_grid()
@@ -375,7 +486,7 @@ func _refresh() -> void:
 		var v: Dictionary = views[p]
 		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
 		var skin: Dictionary = ch.skins[skin_i[p]]
-		v.portrait.set_character(ch, skin.id)
+		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
 		v.name.text = ch.name
 		v.skin.text = "◀  %s  ▶" % skin.name
 		v.meta.text = "%s · HP %d%s" % ["PERSONAJE INTEGRADO" if ch.source == "builtin" else "PERSONAJE MOD", int(ch.health), " · AUDIO" if not ch.sounds.is_empty() or ch.music != "" else ""]
@@ -388,6 +499,10 @@ func _refresh() -> void:
 			v.status.text = "JUGADOR %d · ELIGE TU LUCHADOR" % p
 		if v.ready_btn != null:
 			v.ready_btn.text = "CANCELAR" if ready_flag[p] else "LISTO"
+		var key := "%s|%d" % [ch.id, skin_i[p]]
+		if custom_key[p] != key:
+			custom_key[p] = key
+			_rebuild_custom(p)
 	_refresh_grid()
 	var k1 := "%s" % Controls.key_name(Controls.bindings[1].a1.key)
 	if Controls.touch_enabled():
@@ -407,7 +522,12 @@ func _refresh_grid() -> void:
 			skin_id = _skins_of(1)[skin_i[1]].id
 		elif id == _ids()[idx[2]]:
 			skin_id = _skins_of(2)[skin_i[2]].id
-		data.portrait.set_character(ch, skin_id)
+		var card_color := ""
+		if id == _ids()[idx[1]]:
+			card_color = str(color_sel[1])
+		elif id == _ids()[idx[2]]:
+			card_color = str(color_sel[2])
+		data.portrait.set_character(ch, skin_id, card_color)
 		var p1: bool = id == _ids()[int(idx[1])]
 		var p2: bool = id == _ids()[int(idx[2])]
 		var bg := UI.C_BTN
@@ -509,6 +629,8 @@ func _open_controls() -> void:
 	var ids := _ids()
 	Game.p1_id = ids[idx[1]]
 	Game.p1_skin = _skins_of(1)[skin_i[1]].id
+	Game.p1_color = str(color_sel[1])
+	Game.p2_color = str(color_sel[2])
 	if not cpu:
 		Game.p2_id = ids[idx[2]]
 		Game.p2_skin = _skins_of(2)[skin_i[2]].id
@@ -539,6 +661,8 @@ func _start_fight() -> void:
 	Game.p2_id = b
 	Game.p1_skin = _skins_of(1)[skin_i[1]].id
 	Game.p2_skin = _skins_of(2)[skin_i[2]].id
+	Game.p1_color = str(color_sel[1])
+	Game.p2_color = str(color_sel[2])
 	Game.goto("fight")
 
 
