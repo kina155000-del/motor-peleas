@@ -1883,6 +1883,18 @@ func _stage_tests() -> int:
 	platform_fighter.record_input({"jump": true})
 	platform_fighter.tick({"down": true, "jump": true})
 	fails += _ok("plataformas: abajo + salto permite atravesar hacia abajo", platform_fighter.pos.y > 500.0 and platform_fighter.drop_through_t > 0)
+
+	pfight.stage = pfight.stage.duplicate(true)
+	var moving_platform: Dictionary = pfight.stage.platforms[0]
+	moving_platform.motion_x = 80.0
+	moving_platform.motion_speed = 0.05
+	var platform_previous := pfight.platform_position(moving_platform, 10)
+	pfight.stage_tick_count = 11
+	platform_fighter.pos = Vector2(platform_previous.x + 100.0, platform_previous.y)
+	platform_fighter.vel = Vector2.ZERO
+	var expected_platform_delta := pfight.platform_position(moving_platform, 11) - platform_previous
+	pfight._carry_stage_platform(platform_fighter)
+	fails += _ok("plataformas móviles: transportan al luchador apoyado", platform_fighter.pos.distance_to(Vector2(platform_previous.x + 100.0, platform_previous.y) + expected_platform_delta) < 0.01)
 	pfight.queue_free()
 	await get_tree().process_frame
 	Game.stage_id = "arena"
