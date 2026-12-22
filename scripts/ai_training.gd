@@ -354,7 +354,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 			# No promediamos pesos de redes independientes: sus neuronas ocultas
 			# pueden representar conceptos en órdenes distintos. Elegimos la red
 			# con más experiencia y la destilamos con la unión de observaciones.
-			var model_replaced := incoming_samples > neural_samples
+			var model_replaced := incoming_samples > neural_samples or (incoming_samples == neural_samples and JSON.stringify(neural_model) != JSON.stringify(parsed.neural_model))
 			if model_replaced:
 				neural_model = parsed.neural_model.duplicate(true)
 			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
