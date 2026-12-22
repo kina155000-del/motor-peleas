@@ -58,6 +58,8 @@ const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
 	"ataque_1", "ataque_2", "ataque_3", "ulti",
 	"ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit",
+	"phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release",
+	"projectile_spawn", "entity_spawn", "land", "taunt", "cancel",
 ]
 const USER_DIR := "user://characters"
 
@@ -1160,7 +1162,7 @@ func _norm_sounds(raw, pack, warnings: Array) -> Dictionary:
 		var v = raw[k]
 		var paths: Array = v if typeof(v) == TYPE_ARRAY else [v]
 		var list: Array = []
-		for p in paths.slice(0, 4):     # hasta 4 variantes por evento (se elige una al azar)
+		for p in paths.slice(0, 8):     # hasta 8 variantes por evento (se elige una al azar)
 			if files >= MAX_SOUND_FILES:
 				warnings.append("sounds: máximo %d archivos de sonido" % MAX_SOUND_FILES)
 				break
