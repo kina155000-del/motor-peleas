@@ -129,19 +129,39 @@ func apply_volumes() -> void:
 		_music.volume_db = linear_to_db(maxf(0.001, Game.music_volume))
 		_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume)
 
+func _ensure_music_player() -> void:
+	# El autoload suele crear el reproductor en _ready; esta protección también
+	# cubre llamadas tempranas durante transiciones o pruebas.
+	if not is_instance_valid(_music):
+		_music = AudioStreamPlayer.new()
+		_music.name = "BattleMusicPlayer"
+		_music.bus = &"Master"
+		add_child(_music)
+
 func play_music(stream: AudioStream) -> void:
-	if stream == null or Game.music_volume <= 0.001:
+	if stream == null:
 		return
-	if stream is AudioStreamOggVorbis:
-		stream.loop = true
-	elif stream is AudioStreamMP3:
-		stream.loop = true
-	elif stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_end = stream.data.size() / (4 if stream.stereo else 2)
-	_music.stream = stream
-	_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume)
+	_ensure_music_player()
+	if Game.music_volume <= 0.001:
+		_music.stop()
+		return
+	# No modificar el recurso compartido que mantiene CharDB en caché.
+	var playback_stream := stream.duplicate() as AudioStream
+	if playback_stream == null:
+		return
+	if playback_stream is AudioStreamOggVorbis:
+		playback_stream.loop = true
+	elif playback_stream is AudioStreamMP3:
+		playback_stream.loop = true
+	elif playback_stream is AudioStreamWAV:
+		playback_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		playback_stream.loop_end = playback_stream.data.size() / (4 if playback_stream.stereo else 2)
+	_music.stop()
+	_music.stream = playback_stream
+	_music.bus = &"Master"
+	_music.volume_db = linear_to_db(Game.music_volume)
 	_music.play()
 
 func stop_music() -> void:
-	_music.stop()
+	if is_instance_valid(_music):
+		_music.stop()
