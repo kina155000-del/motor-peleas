@@ -1486,7 +1486,7 @@ func _stage_tests() -> int:
 	print("--- escenarios")
 	StageDB.rebuild()
 	var sids := StageDB.ids()
-	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer"]:
+	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer", "plataformas"]:
 		fails += _ok("escenario integrado '%s' cargado" % need, sids.has(need))
 	var errs: Array = []
 	fails += _ok("escenario con id inválido se rechaza", StageDB.normalize({"id": "Mal Id!"}, "t", errs).is_empty())
