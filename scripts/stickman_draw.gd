@@ -76,8 +76,9 @@ static func pose(ctx: Dictionary) -> Dictionary:
 			var brace := sin(t * 0.22)
 			p.hip_y = 8.0 + absf(brace) * 1.5
 			p.lean = 0.2 + brace * 0.025
-			p.fa = [2.3 + brace * 0.06, 1.5 - brace * 0.08]
-			p.ba = [2.1 - brace * 0.04, 1.6 + brace * 0.06]
+			# Brazos cerrados frente al rostro y al centro del torso; las manos se protegen entre sí.
+			p.fa = [2.45 + brace * 0.04, 1.55 - brace * 0.05]
+			p.ba = [2.1 - brace * 0.03, 1.85 + brace * 0.04]
 			p.fl = [0.9, -1.1]
 			p.bl = [-0.5, 0.7]
 			p.shake = brace * 0.45
