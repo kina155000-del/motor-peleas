@@ -41,8 +41,9 @@ func prepare_one_shot(audio: AudioStream) -> AudioStream:
 	return stream
 
 ## Cada sonido tiene su propio reproductor. Nunca roba ni corta una voz activa.
-func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0) -> void:
-	if audio == null or Game.sfx_volume <= 0.001:
+func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0, mix_volume: float = -1.0) -> void:
+	var channel_volume := Game.sfx_volume if mix_volume < 0.0 else mix_volume
+	if audio == null or channel_volume <= 0.001:
 		return
 	# Las pruebas headless no reproducen audio: no crear reproductores que nunca
 	# reciben la señal finished del dispositivo de sonido.
@@ -58,7 +59,7 @@ func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float 
 	if voice.stream == null:
 		voice.queue_free()
 		return
-	voice.volume_db = volume_db + linear_to_db(Game.sfx_volume)
+	voice.volume_db = volume_db + linear_to_db(channel_volume)
 	voice.pitch_scale = pitch
 	voice.bus = &"Master"
 	voice.max_polyphony = 1
@@ -108,18 +109,25 @@ func active_custom_voice_count() -> int:
 ## Reproduce sonidos asociados al dueño para permitir limpieza al cancelar acciones o rondas.
 func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
 	var list = sounds.get(event, null)
-	if list == null or list.is_empty() or Game.sfx_volume <= 0.001:
+	var voice_events := ["intro", "win", "taunt", "hurt", "ko", "guard_break"]
+	var channel_volume := Game.voice_volume if voice_events.has(event) else Game.sfx_volume
+	if list == null or list.is_empty() or channel_volume <= 0.001:
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last_ms.get(event, -1000)) < MIN_GAP_MS:
 		return
 	_last_ms[event] = now
 	var audio: AudioStream = list[_rng.randi() % list.size()]
-	play_custom_audio(audio, 0.0, pitch, owner_id)
+	play_custom_audio(audio, 0.0, pitch, owner_id, channel_volume)
 
 ## Compatibilidad: fin de ataque, daño o transformación no detienen voces.
 func stop_owner(_owner_id: int) -> void:
 	pass
+
+func apply_volumes() -> void:
+	if is_instance_valid(_music):
+		_music.volume_db = linear_to_db(maxf(0.001, Game.music_volume))
+		_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume)
 
 func play_music(stream: AudioStream) -> void:
 	if stream == null or Game.music_volume <= 0.001:
@@ -132,7 +140,7 @@ func play_music(stream: AudioStream) -> void:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = stream.data.size() / (4 if stream.stereo else 2)
 	_music.stream = stream
-	_music.volume_db = linear_to_db(Game.music_volume)
+	_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume)
 	_music.play()
 
 func stop_music() -> void:
