@@ -24,7 +24,7 @@ jobs:
       - name: Generar assets faltantes de personajes
         run: |
           apt-get update && apt-get install -y ffmpeg python3 python3-pip
-          python3 -m pip install --quiet pillow numpy
+          python3 -m pip install --quiet --no-cache-dir --root-user-action=ignore pillow numpy
           python3 tools/gen_characters.py
 
       - name: Preparar plantillas de exportación
@@ -145,7 +145,7 @@ jobs:
       - name: Generar assets faltantes de personajes
         run: |
           apt-get update && apt-get install -y ffmpeg python3 python3-pip
-          python3 -m pip install --quiet pillow numpy
+          python3 -m pip install --quiet --no-cache-dir --root-user-action=ignore pillow numpy
           python3 tools/gen_characters.py
 
       - name: Preparar plantillas de exportación
