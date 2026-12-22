@@ -454,8 +454,8 @@ func is_on_platform(f: Fighter) -> bool:
 func platform_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
 	for p in stage.get("platforms", []):
 		var py := float(p.y)
-		var left := float(p.x) - f.data.w * 0.5
-		var right := float(p.x + p.w) + f.data.w * 0.5
+		var left: float = float(p.x) - float(f.data.w) * 0.5
+		var right: float = float(p.x) + float(p.w) + float(f.data.w) * 0.5
 		if f.pos.x >= left and f.pos.x <= right and previous_y <= py and next_y >= py:
 			return py
 	return -1.0
