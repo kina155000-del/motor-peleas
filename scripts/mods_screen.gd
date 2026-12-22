@@ -79,30 +79,38 @@ func _rebuild() -> void:
 
 
 func _row(ch: Dictionary) -> Control:
+	var narrow := get_viewport_rect().size.x < 620.0
 	var panel := PanelContainer.new()
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
-	panel.add_child(hb)
-
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	panel.add_child(margin)
+	var content: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	margin.add_child(content)
+	var identity := HBoxContainer.new()
+	identity.add_theme_constant_override("separation", 12)
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(identity)
 	var pv := PortraitView.new()
-	pv.custom_minimum_size = Vector2(84, 84)
+	pv.custom_minimum_size = Vector2(72, 72)
 	pv.set_character(ch)
-	hb.add_child(pv)
-
+	identity.add_child(pv)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(vb)
-	vb.add_child(UI.make_label(ch.name, 28))
+	identity.add_child(vb)
+	vb.add_child(UI.make_label(ch.name, 22 if narrow else 26))
 	var kind := "integrado" if ch.source == "builtin" else "mod importado"
 	var stg: String = "" if ch.get("stage_defs", []).is_empty() else " · %d escenario(s)" % ch.stage_defs.size()
-	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d%s" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health), stg], 17, Color("#8a93b8"))
+	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d%s" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health), stg], 14 if narrow else 16, Color("#8a93b8"))
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(meta)
-
 	if ch.source == "user":
-		var del := UI.make_button("Eliminar", func(): _ask_delete(ch), Vector2(170, 56))
+		var del := UI.make_button("ELIMINAR PAQUETE", func(): _ask_delete(ch), Vector2(0 if narrow else 150, 44))
+		del.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_SHRINK_END
 		del.focus_mode = Control.FOCUS_NONE
-		hb.add_child(del)
+		content.add_child(del)
 	return panel
 
 
@@ -130,20 +138,35 @@ func _ask_delete(ch: Dictionary) -> void:
 	confirm_box = Control.new()
 	confirm_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.color = Color(0, 0, 0, 0.76)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	confirm_box.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_box.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = minf(520.0, get_viewport_rect().size.x - 32.0)
+	center.add_child(panel)
+	var mc := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + side, 18)
+	panel.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	center.add_child(vb)
-	vb.add_child(UI.make_label("¿Eliminar a %s?" % ch.name, 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
-	vb.add_child(UI.make_label("Se borra el paquete importado. Podrás volver a importarlo.", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER))
-	var no := UI.make_button("No, conservar", func(): _close_confirm(), Vector2(400, 66))
+	vb.add_theme_constant_override("separation", 12)
+	mc.add_child(vb)
+	var title := UI.make_label("¿ELIMINAR A %s?" % ch.name, 25, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(title)
+	var detail := UI.make_label("Se borrará el paquete importado. Podrás volver a instalarlo cuando quieras.", 15, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(detail)
+	var no := UI.make_button("NO, CONSERVAR", func(): _close_confirm(), Vector2(0, 48))
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(no)
-	vb.add_child(UI.make_button("Sí, eliminar", func(): _delete(ch), Vector2(400, 66)))
+	var yes := UI.make_button("SÍ, ELIMINAR", func(): _delete(ch), Vector2(0, 48))
+	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(yes)
 	add_child(confirm_box)
 	no.grab_focus()
 
