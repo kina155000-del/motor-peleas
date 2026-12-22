@@ -1143,17 +1143,11 @@ func _draw_operator(_w: float, h: float) -> void:
 	else:
 		draw_rect(Rect2(13,-52,13,5),Color("#222a28"))
 		draw_rect(Rect2(20,-49,5,8),Color("#4a5148"))
-	# Escudo físico: props.shield reemplaza el escudo procedural del personaje.
+	# Solo dibujar un escudo físico cuando el personaje aporte su propio asset.
 	if state == S.GUARD:
 		var shield_prop: Dictionary = skin.get("props", {}).get("shield", {})
 		if not shield_prop.is_empty():
 			_draw_effect_anim(shield_prop, Rect2(13,-111,42,88), Color.WHITE)
-		else:
-			draw_colored_polygon(PackedVector2Array([Vector2(16,-104),Vector2(43,-99),Vector2(48,-43),Vector2(32,-25),Vector2(15,-42)]),Color("#26343b"))
-			draw_polyline(PackedVector2Array([Vector2(16,-104),Vector2(43,-99),Vector2(48,-43),Vector2(32,-25),Vector2(15,-42),Vector2(16,-104)]),Color("#9ba8a5"),2.5)
-			draw_colored_polygon(PackedVector2Array([Vector2(20,-98),Vector2(40,-94),Vector2(42,-84),Vector2(20,-87)]),Color("#71838b"))
-			draw_rect(Rect2(24,-77,14,22),Color("#1a252b"))
-			draw_colored_polygon(PackedVector2Array([Vector2(31,-82),Vector2(37,-76),Vector2(31,-69),Vector2(25,-76)]),Color("#d4a64f"))
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 
 
