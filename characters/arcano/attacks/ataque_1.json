@@ -1,38 +1,38 @@
 {
-  "id": "orbe_arcano",
-  "name": "Orbe arcano",
+  "id": "aguja_estelar",
+  "name": "Aguja estelar",
   "kind": "projectile",
-  "color": "#7fc8ff",
-  "startup": 10,
+  "color": "#9cf6ff",
+  "startup": 8,
   "active": 2,
-  "recovery": 18,
-  "cooldown": 12,
-  "gain": 8,
+  "recovery": 14,
+  "cooldown": 16,
+  "gain": 7,
   "damage": [
     {
       "type": "magic",
-      "amount": 55
+      "amount": 46
     }
   ],
   "projectile": {
-    "speed": 11,
-    "lifetime": 90,
-    "w": 36,
-    "h": 36,
-    "spawn_x": 50,
-    "spawn_y": -80
+    "speed": 13,
+    "lifetime": 78,
+    "w": 24,
+    "h": 24,
+    "spawn_x": 48,
+    "spawn_y": -76
   },
   "knockback": {
-    "x": 3,
-    "y": -2
+    "x": 2.5,
+    "y": -1.5
   },
-  "hitstun": 16,
-  "hitstop": 5,
+  "hitstun": 14,
+  "hitstop": 4,
   "effects": [
     {
       "type": "slow",
-      "duration": 60,
-      "strength": 0.25
+      "duration": 72,
+      "strength": 0.22
     }
   ]
 }
