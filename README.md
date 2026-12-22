@@ -391,6 +391,23 @@ alteran las cajas de combate ni la física del personaje.
 }
 ```
 
+
+## Memoria compartida y fusión externa de IA
+
+La memoria de aprendizaje se comparte entre los controladores y se alimenta durante los combates de todos los modos y escenarios: los impactos, bloqueos, paradas y resultados de asalto se registran sin filtrar por personaje, modo o escenario. Los datos se acumulan en una memoria global para que la IA aproveche lo aprendido en distintos entornos. El juego guarda los registros periódicamente, al cerrar cada asalto y nuevamente al finalizar la partida completa (incluido IA vs IA).
+
+La memoria local se almacena como `user://ai_training.json`. Desde Ajustes se puede exportar o importar un bloque JSON; la importación combina los pesos y estadísticas con la memoria local.
+
+### Fusionador externo de memorias
+
+En `tools/` está el programa independiente `merge_ai_memories.py` y el lanzador de Windows `FUSIONAR_MEMORIAS_IA.bat`. Requiere Python 3 y no necesita instalar paquetes adicionales.
+
+- En Windows, ejecuta `tools/FUSIONAR_MEMORIAS_IA.bat`; selecciona dos o más archivos JSON y elige dónde guardar el resultado.
+- También funciona por terminal: `python tools/merge_ai_memories.py memoria1.json memoria2.json --output memoria_fusionada.json`.
+- Valida formato, versión, contadores y pesos; ignora rutas duplicadas, limita los pesos al rango admitido y escribe el resultado de forma atómica.
+- No modifica los archivos de origen. El JSON fusionado se puede importar luego desde Ajustes del juego.
+
+
 ## Anulación de poderes
 
 Estados nuevos (se aplican con `effects` en un ataque, con `self_effects` sobre el propio atacante, o con la acción de script `status`):
