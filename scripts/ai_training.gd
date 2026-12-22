@@ -354,11 +354,13 @@ func import_file(path: String, merge: bool = true) -> bool:
 			# No promediamos pesos de redes independientes: sus neuronas ocultas
 			# pueden representar conceptos en órdenes distintos. Elegimos la red
 			# con más experiencia y la destilamos con la unión de observaciones.
-			if incoming_samples > neural_samples:
+			var model_replaced := incoming_samples > neural_samples
+			if model_replaced:
 				neural_model = parsed.neural_model.duplicate(true)
 			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
 			var combined_replay: Array = replay_samples.duplicate(true)
 			var known: Dictionary = {}
+			var added_replay := 0
 			for sample in combined_replay:
 				known[JSON.stringify(sample)] = true
 			for sample in incoming_replay:
@@ -366,13 +368,15 @@ func import_file(path: String, merge: bool = true) -> bool:
 				if not known.has(signature):
 					known[signature] = true
 					combined_replay.append(sample.duplicate(true))
+					added_replay += 1
 			if combined_replay.size() > MAX_REPLAY_SAMPLES:
-				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES)
+				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES, combined_replay.size())
 			replay_samples = combined_replay
-			# Una pasada de consolidación integra experiencias de ambas memorias.
-			for sample in replay_samples:
-				_train_neural_features(sample.x, float(sample.y), false, false)
-			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(neural_samples, incoming_samples) + incoming_replay.size())
+			# Una pasada solo cuando hay experiencias nuevas o cambia la red base.
+			if added_replay > 0 or model_replaced:
+				for sample in replay_samples:
+					_train_neural_features(sample.x, float(sample.y), false, false)
+			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(neural_samples, incoming_samples) + added_replay)
 
 	else:
 		weights = incoming.duplicate(true)
