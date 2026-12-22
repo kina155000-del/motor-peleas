@@ -1,9 +1,10 @@
 extends Node
-## Memoria compartida de aprendizaje para los dos controladores NPC.
-## Aprende de resultados observados; no ejecuta código importado.
+## Memoria compartida de aprendizaje por resultados observados.
+## Es aprendizaje heurístico persistente, no entrenamiento de una red neuronal.
 const FORMAT_VERSION := 1
 const SAVE_PATH := "user://ai_training.json"
 const MAX_OBSERVATIONS := 200000
+const MAX_WEIGHT := 18.0
 var weights: Dictionary = {}
 var observations := 0
 var matches := 0
@@ -19,22 +20,21 @@ func _key(character_id: String, opponent_id: String, slot: String) -> String:
 func action_bias(character_id: String, opponent_id: String, slot: String) -> float:
 	var exact := float(weights.get(_key(character_id, opponent_id, slot), 0.0))
 	var general := float(weights.get(_key("*", "*", slot), 0.0))
-	return clampf(exact * 0.7 + general * 0.3, -18.0, 18.0)
+	return clampf(exact * 0.7 + general * 0.3, -MAX_WEIGHT, MAX_WEIGHT)
 
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
-	if attacker == null or defender == null or slot == "":
+	if attacker == null or defender == null or slot == "" or observations >= MAX_OBSERVATIONS:
 		return
 	var reward := 0.0
-	if result == "hit":
-		reward = clampf(damage * 0.12, 0.5, 8.0)
-	elif result == "block":
-		reward = -1.2
-	elif result == "parry":
-		reward = -2.0
+	match result:
+		"hit": reward = clampf(maxf(damage, 0.0) * 0.12, 0.5, 8.0)
+		"block": reward = -1.2
+		"parry": reward = -2.0
+		_: return
 	var exact := _key(str(attacker.base_data.get("id", "")), str(defender.base_data.get("id", "")), slot)
 	var general := _key("*", "*", slot)
-	weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -18.0, 18.0)
-	weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -18.0, 18.0)
+	weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -MAX_WEIGHT, MAX_WEIGHT)
+	weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
 	observations += 1
 	if observations % 8 == 0:
 		save_local()
@@ -47,30 +47,52 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	var id2 := str(f2.base_data.get("id", "unknown"))
 	var key1 := "%s|%s" % [id1, id2]
 	var key2 := "%s|%s" % [id2, id1]
-	var a: Dictionary = wins_by_character.get(key1, {"wins": 0, "losses": 0, "draws": 0})
-	var b: Dictionary = wins_by_character.get(key2, {"wins": 0, "losses": 0, "draws": 0})
+	var a: Dictionary = wins_by_character.get(key1, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
+	var b: Dictionary = wins_by_character.get(key2, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
 	if winner == 1:
-		a.wins = int(a.wins) + 1
-		b.losses = int(b.losses) + 1
+		a.wins = int(a.get("wins", 0)) + 1
+		b.losses = int(b.get("losses", 0)) + 1
 	elif winner == 2:
-		a.losses = int(a.losses) + 1
-		b.wins = int(b.wins) + 1
+		a.losses = int(a.get("losses", 0)) + 1
+		b.wins = int(b.get("wins", 0)) + 1
 	else:
-		a.draws = int(a.draws) + 1
-		b.draws = int(b.draws) + 1
+		a.draws = int(a.get("draws", 0)) + 1
+		b.draws = int(b.get("draws", 0)) + 1
 	wins_by_character[key1] = a
 	wins_by_character[key2] = b
 	save_local()
 
+func _payload() -> Dictionary:
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character}
+
 func export_file(path: String) -> bool:
-	var payload := {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character}
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		last_error = "No se pudo crear el archivo de entrenamiento."
 		return false
-	file.store_string(JSON.stringify(payload, "\t"))
+	file.store_string(JSON.stringify(_payload(), "\\t"))
 	file.close()
 	last_error = ""
+	return true
+
+func _validated_payload(parsed: Variant) -> bool:
+	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) != FORMAT_VERSION:
+		return false
+	if not parsed.get("weights", {}) is Dictionary or not parsed.get("wins_by_character", {}) is Dictionary:
+		return false
+	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
+		return false
+	for key in parsed.get("weights", {}):
+		var value: Variant = parsed.weights[key]
+		if not (value is int or value is float) or not is_finite(float(value)):
+			return false
+	for key in parsed.get("wins_by_character", {}):
+		var record: Variant = parsed.wins_by_character[key]
+		if not record is Dictionary:
+			return false
+		for field in ["wins", "losses", "draws"]:
+			if int(record.get(field, -1)) < 0:
+				return false
 	return true
 
 func import_file(path: String, merge: bool = true) -> bool:
@@ -80,23 +102,27 @@ func import_file(path: String, merge: bool = true) -> bool:
 		return false
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) != FORMAT_VERSION:
-		last_error = "Archivo incompatible o dañado."
+	if not _validated_payload(parsed):
+		last_error = "Archivo incompatible, incompleto o dañado."
 		return false
-	var incoming: Dictionary = parsed.get("weights", {})
-	var incoming_matches: Dictionary = parsed.get("wins_by_character", {})
+	var incoming: Dictionary = parsed.weights
+	var incoming_matches: Dictionary = parsed.wins_by_character
 	if merge:
 		for key in incoming:
-			weights[key] = clampf((float(weights.get(key, 0.0)) + float(incoming[key])) * 0.5, -18.0, 18.0)
+			weights[key] = clampf(float(weights.get(key, 0.0)) + float(incoming[key]), -MAX_WEIGHT, MAX_WEIGHT)
 		for key in incoming_matches:
-			wins_by_character[key] = incoming_matches[key]
-		observations += int(parsed.get("observations", 0))
-		matches += int(parsed.get("matches", 0))
+			var current: Dictionary = wins_by_character.get(key, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
+			var other: Dictionary = incoming_matches[key]
+			for field in ["wins", "losses", "draws"]:
+				current[field] = int(current.get(field, 0)) + int(other.get(field, 0))
+			wins_by_character[key] = current
+		observations = mini(MAX_OBSERVATIONS, observations + int(parsed.observations))
+		matches += int(parsed.matches)
 	else:
 		weights = incoming.duplicate(true)
 		wins_by_character = incoming_matches.duplicate(true)
-		observations = int(parsed.get("observations", 0))
-		matches = int(parsed.get("matches", 0))
+		observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
+		matches = int(parsed.matches)
 	save_local()
 	last_error = ""
 	return true
@@ -104,8 +130,9 @@ func import_file(path: String, merge: bool = true) -> bool:
 func save_local() -> void:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
+		last_error = "No se pudo guardar la memoria local de IA."
 		return
-	file.store_string(JSON.stringify({"format":"FIGHT_CLASH_AI","version":FORMAT_VERSION,"observations":observations,"matches":matches,"weights":weights,"wins_by_character":wins_by_character}))
+	file.store_string(JSON.stringify(_payload()))
 	file.close()
 
 func load_local() -> void:
@@ -113,11 +140,15 @@ func load_local() -> void:
 		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if file == null:
+		last_error = "No se pudo abrir la memoria local de IA."
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if parsed is Dictionary and parsed.get("format", "") == "FIGHT_CLASH_AI" and int(parsed.get("version", 0)) == FORMAT_VERSION:
-		weights = parsed.get("weights", {})
-		wins_by_character = parsed.get("wins_by_character", {})
-		observations = int(parsed.get("observations", 0))
-		matches = int(parsed.get("matches", 0))
+	if not _validated_payload(parsed):
+		last_error = "La memoria local de IA está dañada o es incompatible; se conserva sin cargar."
+		return
+	weights = parsed.weights.duplicate(true)
+	wins_by_character = parsed.wins_by_character.duplicate(true)
+	observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
+	matches = int(parsed.matches)
+	last_error = ""
