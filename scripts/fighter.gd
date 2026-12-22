@@ -591,13 +591,19 @@ func _integrate() -> void:
 			vel.y = 0.0
 			if state == S.AIR:
 				state = S.IDLE
-	if pos.y >= Game.GROUND_Y:
+	var pit_edges := fight != null and bool(fight.stage.get("pit_edges", false))
+	if pit_edges and pos.y > float(fight.stage.get("fall_y", 850.0)) and state != S.KO:
+		health = 0.0
+		ko(-facing)
+		return
+	if pos.y >= Game.GROUND_Y and not pit_edges:
 		pos.y = Game.GROUND_Y
 		if vel.y > 0.0:
 			vel.y = 0.0
 		if state == S.AIR:
 			state = S.IDLE
-	pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	if not pit_edges:
+		pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	sync_node()
 
 
