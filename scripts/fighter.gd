@@ -588,6 +588,8 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
+	if fight != null and fight.sfx != null:
+		fight.sfx.stop_owner(get_instance_id())
 	dash_t = 0
 	state = S.HIT
 	stun = stun_frames
