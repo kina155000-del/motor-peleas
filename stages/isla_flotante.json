@@ -1,0 +1,38 @@
+{
+  "id": "isla_flotante",
+  "name": "Isla Flotante",
+  "description": "Arena suspendida sobre el vacío. Caer por cualquiera de sus bordes provoca KO.",
+  "theme": {
+    "preset": "forest",
+    "top": "#78c9ff",
+    "horizon": "#d9f3ff",
+    "ground": "#365a48",
+    "ridge": "#4c8c68",
+    "line": "#a8f0c0",
+    "floor": "tiles",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/isla_flotante.svg",
+  "pit_edges": true,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 245,
+      "y": 485,
+      "w": 210
+    },
+    {
+      "x": 825,
+      "y": 485,
+      "w": 210
+    }
+  ],
+  "hazards": []
+}
