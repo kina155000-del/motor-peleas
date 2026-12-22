@@ -37,6 +37,7 @@ const MAX_DO := 100
 const MAX_SCRIPT_FILES := 32
 const MOD_LOG := "user://mod_log.txt"
 const BUILTIN_DIR := "res://characters"
+const GLOBAL_MUSIC_DIR := "res://music"
 # --- assets por personaje (skins, sprites, sonidos, música) ---
 var MAX_UNPACKED_BYTES := 2048 * 1024 * 1024    # total descomprimido de un .CHA (anti zip-bomb)
 var MAX_ENTRY_BYTES := 256 * 1024 * 1024       # una sola entrada descomprimida
@@ -70,6 +71,8 @@ var _portrait_cache := {}   # "personaje/skin" -> Texture2D
 var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
 var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
 var _music_cache := {}      # personaje -> AudioStream
+var _global_music_cache: Array[AudioStream] = []
+var _global_music_loaded := false
 
 
 # ================================================================ paquetes (abstracción)
@@ -1176,6 +1179,8 @@ func clear_cache() -> void:
 	_skin_cache.clear()
 	_sound_cache.clear()
 	_music_cache.clear()
+	_global_music_cache.clear()
+	_global_music_loaded = false
 
 
 ## Libera los recursos de todos los personajes salvo los indicados.
@@ -1352,6 +1357,26 @@ func get_music(char_id: String) -> AudioStream:
 			pack.close()
 	_music_cache[char_id] = st
 	return st
+
+## Música general de res://music. Se carga una sola vez y solo se usa como respaldo
+## cuando ninguno de los dos personajes aporta una pista propia.
+func get_global_music() -> AudioStream:
+	if not _global_music_loaded:
+		_global_music_loaded = true
+		_global_music_cache.clear()
+		var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR))
+		files.sort()
+		for file in files:
+			if not AUDIO_EXTS.has(str(file).get_extension().to_lower()):
+				continue
+			var stream := ResourceLoader.load(GLOBAL_MUSIC_DIR.path_join(str(file))) as AudioStream
+			if stream != null:
+				_global_music_cache.append(stream)
+		if _global_music_cache.is_empty():
+			push_warning("No hay canciones compatibles en res://music")
+	if _global_music_cache.is_empty():
+		return null
+	return _global_music_cache.pick_random()
 
 
 ## WAV PCM de 16 bits (mono o estéreo) -> AudioStreamWAV. Devuelve null si no es compatible.
