@@ -136,14 +136,15 @@ CAMPOS:
 - permissions: lista de permisos que requieren las reglas/acciones especiales.
 
 Permisos documentados:
-- spawn: crear entidades o estructuras.
-- heal: curación y acciones de energía asociadas.
-- damage: acciones de daño de scripts.
+- spawn: crear entidades, estructuras o elementos declarativos protegidos.
+- heal: curación y acciones de energía asociadas a scripts.
+- damage: causar daño directo mediante scripts.
 - status: aplicar estados mediante scripts.
 - movement: teletransporte y acciones de movimiento.
-- visual: partículas, aura y transformaciones visuales.
-- time: control de tiempo detenido.
-- environment: cambios ambientales, temblores y destrucción de estructuras.
+- visual: partículas, aura, cambios de apariencia y transformaciones visuales.
+- phase: cambiar de fase, transformar y cambiar habilidades durante el combate.
+- time: detener el tiempo.
+- environment: modificar el escenario, crear efectos ambientales y estructuras.
 
 Solicitar únicamente permisos que el personaje necesite. El importador puede
 mostrar una confirmación y rechazar un paquete que use capacidades protegidas
@@ -918,3 +919,434 @@ Un personaje se considera terminado solo cuando:
 Diseñar primero la mecánica, luego la presentación sincronizada, y finalmente
 validar todo junto. La calidad final depende de la integración entre JSON,
 assets, animación, sonido, simulación y pruebas.
+
+
+======================================================================
+21. ANEXO TÉCNICO VERIFICADO CONTRA EL CÓDIGO DEL MOTOR
+======================================================================
+
+Este anexo precisa los campos y límites que valida actualmente
+scripts/char_db.gd y cómo los consume scripts/fighter.gd y
+scripts/fight_screen.gd. Si una sección anterior usa expresiones como
+“habitual”, “conceptual” u “orientativo”, este anexo y el código actual
+prevalecen. No conviertas un campo ilustrativo en una propiedad admitida
+sin comprobarlo en el validador.
+
+21.1. COSTE DE ENERGÍA: COST, GAIN Y BARRA DE ULTI
+
+IMPORTANTE: cualquier ranura ofensiva (ataque_1, ataque_2, ataque_3 o ulti)
+puede consumir energía. El coste no está reservado a la ulti.
+
+- cost: energía que se descuenta al comenzar a ejecutar la habilidad.
+  Rango validado: 0 a 300. Valor predeterminado: 0.
+- gain: energía que gana el atacante cuando conecta un impacto válido.
+  Rango validado: 0 a 100. Valor predeterminado: 7.
+- stats.energy_max: capacidad máxima de la barra del personaje. Rango
+  validado: 1 a 300. Valor predeterminado: 100.
+- La habilidad solo puede iniciarse si energy >= cost, además de cumplir
+  cooldown y restricciones de estado.
+- El motor descuenta cost en start_attack, al comenzar el ataque, no al
+  impactar. Fallar, ser bloqueado o no alcanzar al rival no devuelve el
+  coste automáticamente.
+- gain se concede al conectar un golpe válido; el código también lo concede
+  al golpear al muñeco de entrenamiento. Un bloqueo no concede ese gain.
+- El daño recibido también puede generar energía para el defensor según la
+  lógica de combate; la carga pasiva de la barra se explica en README y en
+  las reglas de partida.
+- La energía nunca debe sobrepasar energy_max: las ganancias se limitan al
+  máximo.
+- La energía de ulti se conserva entre rondas de una misma serie.
+- El coste se expresa en puntos absolutos de energía, no en porcentaje.
+
+Ejemplos válidos de configuración:
+
+Ataque gratuito:
+{
+  "id": "golpe_basico",
+  "name": "Golpe básico",
+  "kind": "melee",
+  "cost": 0,
+  "gain": 7,
+  "damage": [{"type": "physical", "amount": 35}],
+  "hitbox": {"x": 20, "y": -90, "w": 70, "h": 40}
+}
+
+Ataque especial que consume parte de la barra:
+{
+  "id": "orbe_costoso",
+  "name": "Orbe costoso",
+  "kind": "projectile",
+  "cost": 35,
+  "gain": 0,
+  "damage": [{"type": "magic", "amount": 80}],
+  "projectile": {
+    "speed": 12, "lifetime": 70, "w": 30, "h": 30,
+    "spawn_x": 45, "spawn_y": -80
+  }
+}
+
+Definitiva que consume la barra completa estándar:
+{
+  "id": "tecnica_final",
+  "name": "Técnica final",
+  "kind": "projectile",
+  "cost": 100,
+  "gain": 0,
+  "damage": [{"type": "energy", "amount": 180}],
+  "projectile": {
+    "speed": 16, "lifetime": 80, "w": 90, "h": 60,
+    "spawn_x": 55, "spawn_y": -75
+  }
+}
+
+Estos ejemplos muestran campos del esquema; los valores de daño deben
+ajustarse al límite de la ranura: hasta 400 por entrada de daño en ataques
+normales y hasta 900 por entrada en ulti. Si energy_max es inferior al
+coste, la habilidad no podrá usarse hasta que exista energía suficiente.
+Un cost de 150 no significa 150 %: son 150 puntos. Con energy_max 100,
+un coste 150 es inalcanzable sin una capacidad máxima mayor.
+
+RECOMENDACIÓN: documenta el coste y la ganancia en la descripción de cada
+habilidad para que el autor pueda equilibrar frecuencia, impacto y riesgo.
+La IA también resta puntuación a habilidades caras y comprueba can_use,
+por lo que el coste afecta a su selección de habilidades.
+
+21.2. ESQUEMA COMPLETO DE attacks/*.json
+
+Campos comunes reconocidos por el validador:
+- id: identificador de la habilidad.
+- name: nombre visible (máximo 32 caracteres almacenados).
+- kind: "melee", "projectile" o "spawn". No se admiten otros valores.
+- startup: 1–120 frames; valor predeterminado 8.
+- active: 1–60 frames; valor predeterminado 3.
+- recovery: 1–180 frames; valor predeterminado 12.
+- cooldown: 0–1800 frames; valor predeterminado 0.
+- cost: 0–300 puntos de energía; predeterminado 0.
+- gain: 0–100 puntos de energía al conectar; predeterminado 7.
+- damage: lista de objetos {type, amount}. Debe incluir al menos una entrada,
+  excepto barrier, que puede ser una entidad sin daño.
+- hitstun: 4–120 frames; predeterminado 16.
+- hitstop: 0–30 frames; predeterminado 6.
+- timestop: 0–180 frames; predeterminado 0. Requiere permiso time.
+- phase: id de fase a activar; requiere permiso phase y una fase declarada.
+- lunge: -20 a 20; desplazamiento/impulso horizontal durante la ventana activa.
+- max_hits: 1–12 impactos por ejecución.
+- rehit: 1–60 frames entre impactos repetidos.
+- effects: estados/efectos aplicados al objetivo al impactar.
+- self_effects: estados/efectos aplicados al propio usuario al llegar al
+  punto de ejecución de la habilidad.
+- knockback: objeto {x, y}, ambos entre -25 y 25.
+- color: color de respaldo para el ataque, proyectil/entidad y efectos.
+
+Para melee es obligatorio hitbox:
+{x, y, w, h}; x -400..400, y -400..50, w 4..400, h 4..400.
+La caja se define localmente mirando a la derecha; el motor refleja el eje
+horizontal cuando el luchador mira a la izquierda.
+
+Para projectile es obligatorio projectile (ver 21.3).
+Para spawn es obligatorio spawn (ver 21.4) y el manifiesto debe declarar
+permission "spawn". La única excepción a declarar damage es una barrier.
+
+Secuencia de ataque: startup prepara la acción; active es la ventana ofensiva;
+recovery deja al luchador comprometido antes de volver a actuar. El motor
+inicia projectile o spawn al superar startup, no al terminar recovery.
+No uses recovery como sustituto de cooldown: recovery bloquea la acción
+actual y cooldown impide volver a usar esa ranura.
+
+21.3. CONFIGURACIÓN EXACTA DE projectile
+
+Dentro de projectile se reconocen:
+- speed: 1–30; predeterminado 10.
+- lifetime: 1–300 frames; predeterminado 80.
+- w y h: 4–240; predeterminado 30 cada uno.
+- spawn_x: -100..200; predeterminado 50.
+- spawn_y: -250..0; predeterminado -80.
+- vy: -10..10; predeterminado 0; velocidad vertical cuando no se usa
+  dirección de apuntado.
+- pierce: booleano; permite que el proyectil atraviese al rival en lugar
+  de desaparecer al primer impacto.
+- burst_count: 1–24 proyectiles por lanzamiento; predeterminado 1.
+- spread_degrees: 0–60 grados; apertura del abanico.
+- steerable: booleano; habilita guiado durante el vuelo.
+- turn_rate: 0–0.5; giro máximo por tick, predeterminado 0.08.
+- color: color de respaldo; si se omite hereda el color del ataque.
+
+La velocidad de salida usa el apuntado del stick derecho si existe una
+dirección de apuntado válida; en caso contrario usa facing y vy. El origen
+se calcula desde spawn_x y spawn_y respecto al luchador. El proyectil tiene
+caja w × h y caduca por lifetime; el motor también elimina proyectiles que
+salen de los límites horizontales de seguridad de la escena.
+
+El sprite visual del proyectil se declara en la skin activa:
+"projectiles": {
+  "ataque_1": {"file":"assets/skins/base/orbe_a1.png","frames":6,"fps":14}
+}
+El mapa se indexa por ranura, no por id libre de proyectil. Por tanto, el
+mismo recurso se aplica a los proyectiles emitidos por esa ranura, incluidos
+sus disparos en ráfaga y los proyectiles disparados por una torreta de esa
+ranura. Si necesitas sprites diferentes para cada subproyectil o variantes
+individuales dentro de una misma ranura, eso requiere ampliar el motor: no
+lo declares como si el esquema actual lo admitiera.
+
+21.4. CONFIGURACIÓN EXACTA DE spawn Y ENTIDADES
+
+spawn admite:
+- entity: turret, barrier, trap, zone, summon o clone.
+- duration: 20–900 frames; predeterminado 300.
+- x: -100..600; distancia delante del usuario; predeterminado 120.
+- w: 10..400; predeterminado 60.
+- h: 6..300; predeterminado 80.
+- hp: 1..2000; predeterminado 150.
+- interval: 5..180 frames; predeterminado 40.
+- arm: 0..300 frames; predeterminado 20.
+- range: 100..900; predeterminado 500.
+- speed: 0.5..12; predeterminado 3.
+- max_alive: 1..50; predeterminado 1.
+- count: 1..20; predeterminado 1 y limitado a max_alive.
+- spread: 20..300; separación usada al crear varias entidades; predeterminado 80.
+- projectile: obligatorio para turret, con el esquema projectile.
+- color: color de respaldo; hereda el color del ataque.
+
+Comportamientos implementados:
+- turret: tiene vida, detecta al rival en alcance y dispara proyectiles
+  según interval; requiere projectile.
+- barrier: estructura con vida que bloquea paso/proyectiles; puede no tener
+  daño declarado.
+- trap: espera arm y ataca una vez cuando el rival entra en su zona.
+- zone: área persistente que puede golpear al rival a intervalos.
+- summon: avanza hacia el rival y ataca.
+- clone: tipo aceptado por el validador y procesado por la ruta de
+  comportamiento summon/clone en el motor. No asumir que tiene IA,
+  ataques, apariencia o comandos independientes de un clon jugable:
+  comprobar su implementación actual antes de prometer esos extras.
+
+Las entidades se crean al ejecutarse el ataque, no al conectar con el rival.
+Las entidades se simulan por frames y desaparecen cuando termina duration,
+se quedan sin hp o se invalidan. Límites globales documentados en README:
+hasta 200 entidades por luchador y 400 en total. Los proyectiles tienen un
+límite de 1500 simultáneos (750 por luchador). No diseñes para alcanzar
+esos máximos: son límites de seguridad, no objetivos de contenido.
+
+El sprite de entidad se declara con entities.<ranura>. Es un mapa por ranura,
+no por entity id. Las entidades creadas desde la misma ranura comparten ese
+recurso visual. Para que torreta, barrera y criatura de un mismo ataque
+tengan imágenes separadas, el esquema actual necesita ampliación.
+
+21.5. DEFENSA escudo.json: ESQUEMA Y COMPORTAMIENTO
+
+Campos reconocidos:
+- id y name.
+- mitigation: 0..1; fracción de daño mitigada durante bloqueo; predeterminado 0.6.
+- mitigation_by: diccionario tipo/familia de daño -> mitigación 0..1.
+- parry_window: 0..20 frames; predeterminado 6.
+- meter: 20..300; capacidad del medidor de guardia; predeterminado 100.
+- regen: 0..2; regeneración del medidor; predeterminado 0.4.
+- color: color del efecto defensivo.
+
+La defensa no es un ataque ofensivo normal: el normalizador fuerza kind
+guard y cost 0. El medidor de guardia y la energía de ulti son recursos
+distintos. Una defensa no debe depender de un coste de ulti. El parry ocurre
+durante la ventana inicial de guardia; el bloqueo reduce daño, consume
+medidor y puede romper la guardia. Las resistencias del personaje se aplican
+además de la mitigación de guardia.
+
+Para la apariencia:
+- code_visual.guard define la postura corporal.
+- props.shield dibuja el objeto físico que sostiene el personaje.
+- effects.shield dibuja un efecto visual de escudo/barrera.
+- effects.parry dibuja el destello de parry.
+No confundas postura, objeto y efecto. No se debe crear una burbuja genérica
+si el diseño pide únicamente que el personaje levante los brazos o sostenga
+un escudo propio.
+
+21.6. RESISTENCIAS, INMUNIDADES Y TIPOS DE DAÑO
+
+El motor agrupa tipos reconocidos en familias:
+- physical: physical, blunt, slash, pierce.
+- elemental: fire, water, ice, electric, wind.
+- chemical: poison, acid, toxin.
+- supernatural: magic, holy, dark, energy.
+- special: anti_magic, sonic, psychic.
+
+Las resistencias se buscan primero por tipo exacto y después por familia.
+Un valor positivo reduce daño; 0 no cambia daño; negativo aumenta daño.
+La validación limita resistencias a -1000..1. Un valor 1 representa
+inmunidad numérica al daño de esa entrada, pero se recomienda usar
+immunities para inmunidades intencionales y documentadas. immunities es una
+lista de tipos o familias que se comparan durante el cálculo.
+
+El orden de resolución de impacto debe respetarse: invulnerabilidad,
+bloqueo/parry, inmunidades, resistencias/vulnerabilidades, daño, empuje y
+estados. No inventes nuevos tipos esperando que el motor los clasifique:
+familias desconocidas no reciben una familia reconocida.
+
+21.7. code_visual: LÍMITES REALES Y TRANSFORMACIONES
+
+El validador admite hasta 64 frames por estado (no 128 frames). Cada frame
+admite hasta 128 primitivas. fps está limitado a 1..60. Los estados válidos
+son idle, walk, air, attack, hit, guard, ko y ataque_1, ataque_2, ataque_3,
+ulti. Cada frame puede ser directamente una lista de primitivas o un objeto
+con parts. Cada primitiva admite rect, circle, line o polygon.
+Las coordenadas x, y, w, h, r, x2, y2 se limitan a -512..512.
+polygon requiere 3..32 puntos válidos, cada punto [x,y] limitado a -512..512.
+Transformaciones locales admitidas: scale_x y scale_y (0.1..3),
+rotation (-180..180 grados), pivot_x y pivot_y (-512..512).
+El bucle se declara con loop; por defecto se decide según estado.
+El código es declarativo y nunca ejecuta GDScript del paquete.
+
+21.8. SKINS, MAPAS VISUALES Y HERENCIA
+
+Cada skin usa id único con patrón [a-z0-9_] y longitud 1..24. Máximo 64
+skins. La skin base debe declararse antes de la skin que la hereda. La
+herencia copia anims, attacks, projectiles, entities, effects, props y rig;
+la skin hija puede sobrescribir mapas y cambiar color, tint, portrait,
+scale y anchor. scale: 0.25..4.0. anchor: dos coordenadas entre -200 y 200.
+
+Mapas y claves admitidas:
+- sprites: idle, walk, air, attack, hit, guard, ko.
+- attacks: ataque_1, ataque_2, ataque_3, ulti.
+- projectiles: ataque_1, ataque_2, ataque_3, ulti.
+- entities: ataque_1, ataque_2, ataque_3, ulti.
+- props: shield.
+- effects: shield, parry, dash, guard_break, hit_flash, ko_effect.
+
+Cada entrada de animación contiene file, frames, fps y loop. La hoja debe
+ser horizontal, de cuadros iguales. Los recursos de imágenes admiten PNG,
+WebP, JPG, JPEG y SVG según el cargador/validador; máximo 64 MB por imagen,
+16384×16384 px y 1024 frames. Los assets inválidos se ignoran con aviso:
+no necesariamente invalidan todo el personaje. El sprite del cuerpo, sprite
+del ataque, sprite del proyectil, sprite de entidad, prop y efecto son capas
+semánticas diferentes.
+
+Los mapas se resuelven por ranura y por categoría. La asignación actual no
+permite un sprite distinto por cada instancia individual de una habilidad,
+por cada bala de una ráfaga ni por cada entidad individual de un mismo slot.
+No describas esas extensiones como implementadas.
+
+21.9. RIG Y ANIMACIÓN ARTICULADA
+
+El validador reconoce el campo rig en una skin y lo normaliza mediante
+_norm_rig. El formato de nodos, articulaciones, límites y parámetros debe
+consultarse directamente en esa función antes de escribir un rig: no copiar
+esquemas de otros motores ni inventar claves. Si no se dispone de la
+definición vigente de _norm_rig, usar sprites, code_visual o stickman en
+lugar de afirmar que un rig arbitrario funcionará. El rig visual no cambia
+hurtbox ni física.
+
+21.10. AUDIO: EVENTOS Y RESTRICCIONES
+
+Eventos reconocidos actualmente por el validador:
+jump, hurt, hit, block, parry, guard_break, ko, intro, win, escudo, dash,
+ataque_1, ataque_2, ataque_3, ulti y los cuatro eventos
+ataque_1_hit, ataque_2_hit, ataque_3_hit, ulti_hit.
+Cada evento admite una ruta o una lista de hasta 4 variantes. Máximo 1000
+archivos de sonido declarados en total. Formatos OGG, WAV PCM 16-bit mono
+o estéreo (8000..48000 Hz) y MP3. Máximo 64 MB por efecto/voz; música
+máximo 256 MB. Si falta un sonido o no se decodifica, se omite y se usa
+silencio o el evento de respaldo aplicable. El motor tiene 10 voces de
+reproducción y limita repeticiones casi simultáneas del mismo evento.
+music se declara como una sola ruta, no como una lista de variantes, y se
+reproduce en bucle. Volumen de efectos y música se controla por separado.
+
+21.11. MANIFIESTO, PERMISOS Y EVENTOS DE REGLAS JSON
+
+Permisos reconocidos actualmente:
+spawn, heal, damage, status, movement, environment, visual, phase, time.
+Los permisos no son decorativos: el validador rechaza capacidades protegidas
+cuando el manifiesto no declara el permiso correspondiente. No solicites
+todos por comodidad; declara el mínimo necesario.
+
+Eventos de reglas JSON reconocidos: round_start, tick, cast, hit, hurt,
+block, parry y ko. Una regla puede declarar:
+- on: evento.
+- slot: ranura opcional (debe ser una ranura conocida).
+- every: 5..3600.
+- chance: 0..1.
+- cooldown: 0..7200.
+- if: condición declarativa validada.
+- do: 1..100 acciones.
+
+Límites: máximo 500 reglas por archivo; máximo 32 archivos de scripts
+declarativos por paquete. El contenido no es GDScript y no debe contener
+código ejecutable. La lista completa de condiciones y acciones admitidas
+es la de _norm_cond y _norm_action en scripts/char_db.gd; consulta esa
+implementación antes de usar una acción no descrita expresamente aquí.
+El permiso se determina por acción; si una acción requiere permiso y no se
+declara, el validador la rechaza. Nunca incluyas una acción con la esperanza
+de que el motor la ignore silenciosamente.
+
+21.12. ARCHIVOS, SEGURIDAD Y LÍMITES DE PAQUETE
+
+- .CHA máximo 512 MB comprimido.
+- Máximo 20 000 entradas.
+- Directorio central ZIP máximo 64 MB.
+- Cada JSON máximo 16 MB.
+- Cada entrada descomprimida máximo 256 MB.
+- Total descomprimido máximo 2048 MB.
+- Ruta relativa segura, sin traversal, rutas absolutas ni separadores
+  prohibidos. No uses .., barra inicial, barra invertida ni dos puntos.
+- Imágenes y audio deben estar dentro del paquete y referenciados con ruta
+  relativa. No enlaces recursos externos.
+- Máximo 64 MB por imagen y 256 MB para música.
+- Máximo 1000 archivos de sonido; máximo 64 skins.
+- Presupuesto de textura decodificada por skin: 1 GB.
+- El paquete no ejecuta scripts nativos, GDScript, DLL ni binarios.
+
+21.13. PROCESO DE VALIDACIÓN DE UN PERSONAJE NUEVO
+
+1. Crear manifest.json con id estable, versión y permisos mínimos.
+2. Crear character.json con identidad, stats, resistances, immunities,
+   visual_mode, slots y skins.
+3. Crear los cuatro JSON de ataques y el JSON de defensa.
+4. Validar cada ataque contra su kind y campos obligatorios.
+5. Definir cost y gain de cada ranura ofensiva de forma intencional.
+6. Crear animaciones del cuerpo y ataques; separar sprites de proyectiles,
+   entidades, props y efectos.
+7. Añadir retrato y skins heredadas cuando proceda.
+8. Añadir sonidos y música con nombres de eventos reconocidos.
+9. Añadir reglas declarativas solo si se necesitan; declarar permisos.
+10. Importar el paquete y revisar todos los avisos y errores.
+11. Probar cada ataque con energía baja, energía suficiente y energía máxima.
+12. Confirmar que el coste se descuenta al iniciar, que un fallo no lo
+    devuelve y que gain solo se concede bajo las condiciones descritas.
+13. Probar daño, resistencia, bloqueo, parry, guard break, hitstop, stun,
+    cooldown, cancelación, combos y recuperación.
+14. Probar cada sprite y sonido en la skin correspondiente.
+15. Probar en PC y Android; observar consumo de memoria, FPS y legibilidad.
+16. Ejecutar el smoke test del proyecto y verificar CI antes de publicar.
+
+21.14. MATRIZ DE QUÉ PUEDE PERSONALIZARSE Y QUÉ REQUIERE CAMBIO DE MOTOR
+
+Configuración disponible por datos:
+- coste/gain de habilidades, tiempos, daño, empuje y efectos permitidos.
+- hitbox melee, configuración del proyectil y entidades.
+- visuales declarativos, hojas de sprites, skins, audio y música.
+- defensa, resistencias e inmunidades.
+- reglas JSON y capacidades protegidas con permisos.
+
+No asumir que se puede personalizar solo con JSON:
+- colisiones o física nuevas.
+- tipos de daño nuevos o fórmulas nuevas.
+- comportamiento nuevo de entidad.
+- animación/sprite diferente por instancia individual cuando el mapa solo
+  indexa por ranura.
+- scripts GDScript arbitrarios, plugins nativos o llamadas externas.
+- nuevos eventos de audio, nuevas primitivas o nuevas acciones no validadas.
+Estas funciones requieren desarrollo, pruebas y documentación del motor.
+
+======================================================================
+22. REGLA FINAL DE EXACTITUD
+======================================================================
+
+Antes de distribuir un personaje, comprobar siempre el código actual de
+scripts/char_db.gd (normalización y validación), scripts/fighter.gd
+(ejecución de ataques y energía), scripts/fight_screen.gd (proyectiles,
+entidades y resolución de impactos), scripts/sfx.gd (audio), y README.md.
+La guía no debe prometer capacidades por analogía con otros motores.
+
+Si una función no aparece en el validador o no se consume en la simulación,
+no se considera implementada aunque exista un campo con nombre parecido.
+Si el motor cambia, actualizar esta guía en el mismo cambio que modifica
+el formato o el comportamiento.
+
+FIN DEL ANEXO TÉCNICO
