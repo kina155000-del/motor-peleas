@@ -192,6 +192,11 @@ func _ready() -> void:
 		var ulti_pos: Vector2 = tc.layout.ulti.pos
 		var a2_pos: Vector2 = tc.layout.a2.pos
 		var a3_pos: Vector2 = tc.layout.a3.pos
+		var pause_pos: Vector2 = tc.layout.pause.pos
+		var pause_clear := pause_pos.x > vp.x * 0.82 and pause_pos.y < vp.y * 0.18
+		print("  pausa táctil fuera del HUD central: ", pause_clear)
+		if not pause_clear:
+			fails += 1
 		# Partir del origen real del joystick; su posición depende de safe insets
 		# y escala de pantalla. Mantener los desplazamientos dentro del radio útil.
 		var ui_scale := minf(vp.x / 1280.0, vp.y / 720.0)
@@ -233,7 +238,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	Controls.touch_force = false
 
-	for s in ["menu", "select", "controls"]:
+	for s in ["menu", "select", "controls", "mods"]:
 		Game.mode = "npc"
 		var scr = load("res://scripts/%s_screen.gd" % s).new()
 		add_child(scr)
