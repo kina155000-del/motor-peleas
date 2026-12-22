@@ -99,8 +99,7 @@ func _ready() -> void:
 	if c2 == null:
 		c2 = CharDB.get_character(ids[ids.size() - 1])
 
-	sfx = Sfx.new()
-	add_child(sfx)
+	sfx = AudioManager
 
 	# Skins y sonidos de cada personaje (carga diferida: solo los dos que luchan quedan en memoria)
 	f1 = Fighter.new()
