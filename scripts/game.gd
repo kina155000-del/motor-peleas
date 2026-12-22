@@ -25,7 +25,7 @@ var announcer := true            # voz "<nombre> wins" al ganar (usa la voz del 
 var stage_id := "arena"          # id de escenario o "random"
 var match_seed := 0             # 0 = aleatoria en cada combate
 var ui_theme: Theme
-var return_to := "menu"         # pantalla a la que vuelve "Controles"
+var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
 func _ready() -> void:

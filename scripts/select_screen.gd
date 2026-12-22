@@ -1,529 +1,318 @@
 extends Control
-## Selección de personajes: dos zonas independientes (J1 / J2 o NPC).
+## Pantalla principal estilo consola: J1 a la izquierda, menú al centro, J2 a la derecha.
+## Todo cabe en 1280x720 sin desplazamiento. Cada mando maneja su propio lado:
+##   ← → personaje · ↑ ↓ skin · L1/R1 color · A listo · B cancelar · Start/X menú central
+
+const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
+const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
+const MODES := ["versus", "npc", "ai_vs_ai", "training"]
+const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO"]
+const STRIP := 5                      # retratos visibles en la tira de cada jugador
 
 var idx := {1: 0, 2: 0}
-var skin_i := {1: 0, 2: 0}      # índice de la skin elegida por jugador
+var skin_i := {1: 0, 2: 0}            # índice de la skin elegida por jugador
 var ready_flag := {1: false, 2: false}
 var cpu := false
 var views := {}
-var color_sel := {1: "", 2: ""}   # color personalizado "#rrggbb" por jugador ("" = el de la skin)
-var custom_key := {1: "", 2: ""}
-const SWATCHES := ["#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
+var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el de la skin)
+var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
+var items: Array = []                 # [{id, button}]
+var items_box: VBoxContainer
+var help_box: Control = null
 var toast_lbl: Label
 var toast_t := 0
 var start_t := -1
-var pending_player := 1
-var hint_lbl: Label
-var roster_grid: GridContainer
-var roster_grids := {}
-var roster_cards := {}
-var selected_player := 1
-var stage_option: OptionButton
-var rounds_option: OptionButton
-var time_option: OptionButton
-var mode_option: OptionButton
+var _axis := {}                       # "dev_eje" -> -1, 0 o 1
 
 
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cpu = Game.mode == "npc" or Game.mode == "training" or Game.mode == "ai_vs_ai"
-	Controls.two_players = not cpu
-	Controls.rebuild()
-	var ids := CharDB.ids()
+	_apply_mode()
+	var ids := _ids()
 	if ids.is_empty():
 		return
 	color_sel[1] = Game.p1_color
 	color_sel[2] = Game.p2_color
 	idx[1] = maxi(0, ids.find(Game.p1_id))
-	idx[2] = maxi(0, ids.find(Game.p2_id))
-	if cpu:
-		idx[2] = randi() % ids.size()
-		ready_flag[2] = true
-	if Game.mode == "ai_vs_ai":
-		idx[1] = randi() % ids.size()
-		ready_flag[1] = true
+	idx[2] = maxi(0, ids.find(Game.p2_id)) if Game.p2_id != "" else mini(1, ids.size() - 1)
 	for p in [1, 2]:
 		var ch = CharDB.get_character(ids[idx[p]])
 		skin_i[p] = CharDB.skin_index(ch, Game.p1_skin if p == 1 else Game.p2_skin)
-	if cpu:
-		_random_skin(2)
-	if Game.mode == "ai_vs_ai":
-		_random_skin(1)
 
 	add_child(UI.make_bg(Color("#080d19")))
-	var margin := UI.make_screen_margin(20)
+	var margin := UI.make_screen_margin(14)
 	add_child(margin)
-	var page_scroll := ScrollContainer.new()
-	page_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	margin.add_child(page_scroll)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 6)
+	margin.add_child(page)
 
-	var outer := VBoxContainer.new()
-	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	outer.add_theme_constant_override("separation", 12)
-	page_scroll.add_child(outer)
+	page.add_child(UI.make_label("ightCHA", 46, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
 
-	var vw := get_viewport_rect().size.x
-	var big := vw >= 900.0
-	var narrow := vw < 760.0
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 18)
+	page.add_child(row)
+	row.add_child(_build_player(1))
+	items_box = VBoxContainer.new()
+	items_box.custom_minimum_size.x = 380
+	items_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	items_box.add_theme_constant_override("separation", 5)
+	row.add_child(items_box)
+	row.add_child(_build_player(2))
 
-	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 48
-	header.add_theme_constant_override("separation", 10)
-	outer.add_child(header)
-	header.add_child(UI.back_button(func(): go_back(), "⚙ AJUSTES", Vector2(112 if narrow else 156, 42)))
-	var title := UI.make_label("VERSUS", 25 if narrow else (34 if vw < 1000.0 else 42), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(title)
-	var mode_hint := UI.make_label("SELECCIÓN DE LUCHADORES", 13, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
-	mode_hint.size_flags_horizontal = Control.SIZE_SHRINK_END
-	mode_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mode_hint.visible = vw >= 760.0
-	header.add_child(mode_hint)
+	toast_lbl = UI.make_label("", 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
+	toast_lbl.clip_text = true
+	page.add_child(toast_lbl)
+	page.add_child(UI.make_label("← → luchador  ·  ↑ ↓ skin  ·  L1 / R1 color  ·  A listo  ·  B cancelar  ·  Start o X: menú central", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
-	# Ajustes independientes de los paneles de jugador: no se insertan entre ellos.
-	var setup_card := UI.card(Color("#d9b66e"))
-	setup_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	outer.add_child(setup_card)
-	var setup_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		setup_margin.add_theme_constant_override("margin_" + side, 12)
-	setup_card.add_child(setup_margin)
-	var setup_box := VBoxContainer.new()
-	setup_box.add_theme_constant_override("separation", 8)
-	setup_margin.add_child(setup_box)
-	setup_box.add_child(UI.make_label("CONFIGURACIÓN DEL COMBATE", 16 if big else 14, Color("#e7c77e"), HORIZONTAL_ALIGNMENT_CENTER))
-
-	mode_option = OptionButton.new()
-	mode_option.custom_minimum_size = Vector2(0, 42)
-	mode_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mode_option.add_item("JUGADOR VS JUGADOR")
-	mode_option.set_item_metadata(0, "versus")
-	mode_option.add_item("JUGADOR VS IA")
-	mode_option.set_item_metadata(1, "npc")
-	mode_option.add_item("IA VS IA")
-	mode_option.set_item_metadata(2, "ai_vs_ai")
-	mode_option.add_item("IA VS ENTRENAMIENTO")
-	mode_option.set_item_metadata(3, "training")
-	var mode_ids := ["versus", "npc", "ai_vs_ai", "training"]
-	mode_option.select(maxi(0, mode_ids.find(Game.mode)))
-	mode_option.item_selected.connect(_on_mode_selected)
-	var mode_row := HFlowContainer.new()
-	mode_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	mode_row.add_theme_constant_override("h_separation", 10)
-	mode_row.add_theme_constant_override("v_separation", 8)
-	mode_row.add_child(UI.make_label("MODO", 14, UI.C_MUTED))
-	mode_row.add_child(mode_option)
-	setup_box.add_child(mode_row)
-
-	var match_setup := HFlowContainer.new()
-	match_setup.alignment = FlowContainer.ALIGNMENT_CENTER
-	match_setup.add_theme_constant_override("h_separation", 10)
-	match_setup.add_theme_constant_override("v_separation", 8)
-	rounds_option = OptionButton.new()
-	rounds_option.custom_minimum_size = Vector2(150 if narrow else 176, 40)
-	rounds_option.add_item("UNA RONDA")
-	rounds_option.set_item_metadata(0, 1)
-	rounds_option.add_item("MEJOR DE 3")
-	rounds_option.set_item_metadata(1, 2)
-	rounds_option.add_item("MEJOR DE 5")
-	rounds_option.set_item_metadata(2, 3)
-	rounds_option.add_item("MEJOR DE 7")
-	rounds_option.set_item_metadata(3, 4)
-	var round_values := [1, 2, 3, 4]
-	rounds_option.select(maxi(0, round_values.find(Game.rounds_to_win)))
-	rounds_option.item_selected.connect(_on_rounds_selected)
-	match_setup.add_child(rounds_option)
-
-	time_option = OptionButton.new()
-	time_option.custom_minimum_size = Vector2(160 if narrow else 190, 40)
-	time_option.add_item("TIEMPO ILIMITADO")
-	time_option.set_item_metadata(0, true)
-	time_option.add_item("TIEMPO 99 SEG")
-	time_option.set_item_metadata(1, false)
-	time_option.select(0 if Game.unlimited_time else 1)
-	time_option.item_selected.connect(_on_time_selected)
-	match_setup.add_child(time_option)
-
-	stage_option = OptionButton.new()
-	stage_option.custom_minimum_size = Vector2(220 if narrow else 280, 40)
-	stage_option.add_item("ESCENARIO: ALEATORIO")
-	stage_option.set_item_metadata(0, "random")
-	var sel := 0
-	var stage_ids := StageDB.ids()
-	for i in range(stage_ids.size()):
-		var sd := StageDB.get_stage(stage_ids[i])
-		stage_option.add_item(str(sd.name).to_upper() + ("" if str(sd.owner) == "" else "  (" + str(sd.owner) + ")"))
-		stage_option.set_item_metadata(i + 1, stage_ids[i])
-		if stage_ids[i] == Game.stage_id:
-			sel = i + 1
-	if Game.stage_id == "random":
-		sel = 0
-	stage_option.select(sel)
-	stage_option.item_selected.connect(func(i: int): Game.stage_id = str(stage_option.get_item_metadata(i)))
-	match_setup.add_child(stage_option)
-	setup_box.add_child(match_setup)
-	setup_box.add_child(UI.make_label("La energía de la ulti se conserva entre rondas.", 12, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
-
-	var players: BoxContainer = VBoxContainer.new() if vw < 900.0 else HBoxContainer.new()
-	players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	players.add_theme_constant_override("separation", 14)
-	outer.add_child(players)
-	for pl in [1, 2]:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 8)
-		col.add_child(_build_player_bar(pl))
-		var roster := _build_roster(pl)
-		roster.custom_minimum_size.y = 236 if vw >= 900.0 else 210
-		roster.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		col.add_child(roster)
-		col.add_child(_build_custom_panel(pl))
-		players.add_child(col)
-
-	var utility_row := HFlowContainer.new()
-	utility_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	utility_row.add_theme_constant_override("h_separation", 10)
-	utility_row.add_theme_constant_override("v_separation", 8)
-	outer.add_child(utility_row)
-	utility_row.add_child(UI.make_button("CONFIGURAR CONTROLES", func(): _open_controls(), Vector2(220, 42)))
-	utility_row.add_child(UI.make_button("AJUSTES GENERALES", func(): Game.goto("menu"), Vector2(220, 42)))
-
-	hint_lbl = UI.make_label("", 14 if narrow else 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
-	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	outer.add_child(hint_lbl)
-	toast_lbl = UI.make_label("", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	toast_lbl.visible = false
-	outer.add_child(toast_lbl)
+	_build_menu()
+	Input.joy_connection_changed.connect(_on_pads_changed)
 	_refresh()
 
 
-func _on_mode_selected(index: int) -> void:
-	if mode_option == null:
-		return
-	Game.mode = str(mode_option.get_item_metadata(index))
-	cpu = Game.mode == "npc" or Game.mode == "training" or Game.mode == "ai_vs_ai"
+func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_pads_changed):
+		Input.joy_connection_changed.disconnect(_on_pads_changed)
+
+
+func _on_pads_changed(_dev: int, _connected: bool) -> void:
+	_refresh()
+
+
+func _apply_mode() -> void:
+	cpu = Game.mode != "versus"
 	Controls.two_players = Game.mode == "versus"
 	Controls.rebuild()
-	ready_flag[1] = Game.mode == "ai_vs_ai"
-	ready_flag[2] = Game.mode != "versus"
-	if Game.mode == "ai_vs_ai":
-		var ids := _ids()
-		idx[1] = randi() % ids.size()
-		idx[2] = randi() % ids.size()
-		_random_skin(1)
-		_random_skin(2)
-	elif Game.mode != "versus":
-		var ids := _ids()
-		idx[2] = randi() % ids.size()
-		_random_skin(2)
+	ready_flag[1] = false
+	ready_flag[2] = cpu
 	start_t = -1
-	_refresh()
 
 
-func _on_rounds_selected(index: int) -> void:
-	if rounds_option != null:
-		Game.rounds_to_win = int(rounds_option.get_item_metadata(index))
+# ================================================================ construcción
 
-
-func _on_time_selected(index: int) -> void:
-	if time_option != null:
-		Game.unlimited_time = bool(time_option.get_item_metadata(index))
-
-
-func _roster_cols() -> int:
-	var vw := get_viewport_rect().size.x
-	var cols := 4 if vw >= 1120 else (3 if vw >= 760 else 2)
-	return maxi(1, mini(cols, CharDB.ids().size()))
-
-
-func _card_size() -> Vector2:
-	var viewport := get_viewport_rect().size
-	var cols := float(_roster_cols())
-	var side_width := viewport.x if viewport.x < 760.0 else viewport.x * 0.5
-	var w := clampf((side_width - 54.0) / cols - 7.0, 54.0, 112.0)
-	var h := clampf(w * 0.88, 54.0, 100.0)
-	return Vector2(w, h)
-
-
-func _build_roster(p: int) -> Control:
-	var panel := PanelContainer.new()
+func _build_player(p: int) -> Control:
+	var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
+	var panel := UI.card(accent)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 7)
-	panel.add_child(margin)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	margin.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	grid.columns = _roster_cols()
-	scroll.add_child(grid)
-	roster_grids[p] = grid
-	if p == 1:
-		roster_grid = grid
-	var cards := {}
-	for id in _ids():
-		var ch = CharDB.get_character(id)
-		if ch == null:
-			continue
-		var card := Button.new()
-		var compact := get_viewport_rect().size.x < 900.0 or get_viewport_rect().size.y < 620.0
-		var card_size := _card_size()
-		card.custom_minimum_size = card_size
-		card.focus_mode = Control.FOCUS_ALL
-		card.pressed.connect(_select_card.bind(id, p))
-		var content := VBoxContainer.new()
-		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 3
-		content.offset_right = -3
-		content.offset_top = 3
-		content.offset_bottom = -3
-		content.add_theme_constant_override("separation", 2)
-		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(content)
-		var portrait := PortraitView.new()
-		portrait.custom_minimum_size = Vector2(card_size.x - 10.0, card_size.y * 0.68)
-		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_child(portrait)
-		var name_l := UI.make_label(ch.name.to_upper(), 11 if compact else 13, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
-		name_l.clip_text = true
-		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_child(name_l)
-		grid.add_child(card)
-		cards[id] = {"button": card, "portrait": portrait, "label": name_l}
-	roster_cards[p] = cards
-	_refresh_grid()
-	return panel
-
-func _build_player_bar(p: int) -> Control:
-	var panel := UI.card(Color.WHITE if p == 1 else UI.C_YELLOW)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 8)
-	panel.add_child(margin)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	margin.add_child(row)
-	var portrait := PortraitView.new()
-	portrait.custom_minimum_size = Vector2(72, 84) if get_viewport_rect().size.x < 760.0 else (Vector2(96, 108) if get_viewport_rect().size.x < 900.0 else Vector2(140, 156))
-	row.add_child(portrait)
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 2)
-	row.add_child(info)
-	var player_name := UI.make_small_button("J%d · SELECCIONAR" % p, _set_active_player.bind(p), Vector2(150, 34), 13 if get_viewport_rect().size.x >= 900.0 else 11)
-	info.add_child(player_name)
-	var name_l := UI.make_label("", 30 if get_viewport_rect().size.x >= 900.0 else 23, Color.WHITE)
-	info.add_child(name_l)
-	var meta_l := UI.make_label("", 14 if get_viewport_rect().size.x >= 900.0 else 12, Color("#a9b6d5"))
-	info.add_child(meta_l)
-	var desc_l := UI.make_label("", 11 if get_viewport_rect().size.x < 760.0 else (15 if get_viewport_rect().size.x >= 900.0 else 12), Color("#d3daed"))
-	desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desc_l.visible = get_viewport_rect().size.x >= 620.0
-	info.add_child(desc_l)
-	var actions := FlowContainer.new()
-	actions.add_theme_constant_override("h_separation", 4)
-	actions.add_theme_constant_override("v_separation", 3)
-	info.add_child(actions)
-	var skin_prev := UI.make_small_button("◀", func(): _next_skin(p, -1), Vector2(44, 38), 16)
-	actions.add_child(skin_prev)
-	var skin_l := UI.make_label("SKIN", 14 if get_viewport_rect().size.x >= 900.0 else 11, Color("#f0d18c"), HORIZONTAL_ALIGNMENT_CENTER)
-	skin_l.custom_minimum_size.x = 78 if get_viewport_rect().size.x < 760.0 else 120
-	actions.add_child(skin_l)
-	var skin_next := UI.make_small_button("▶", func(): _next_skin(p, 1), Vector2(44, 38), 16)
-	actions.add_child(skin_next)
-	var load_btn: Button
-	if p == 2 and cpu:
-		load_btn = UI.make_small_button("RIVAL", func(): _move(2, 1), Vector2(84, 38), 14)
-	else:
-		load_btn = UI.make_small_button(".CHA", func(): _pick_file(p), Vector2(70, 38), 14)
-	actions.add_child(load_btn)
-	var ready_btn: Button = null
-	if not (p == 2 and cpu):
-		ready_btn = UI.primary(UI.make_small_button("LISTO", func(): _toggle_ready(p), Vector2(90, 38), 14))
-		actions.add_child(ready_btn)
-	var status_l := UI.make_label("ELIGIENDO", 16 if get_viewport_rect().size.x >= 900.0 else 13, Color("#ffda7a"))
-	info.add_child(status_l)
-	views[p] = {"portrait": portrait, "skin": skin_l, "skin_row": actions, "name": name_l, "meta": meta_l, "desc": desc_l, "slots": null, "status": status_l, "ready_btn": ready_btn}
-	return panel
-
-
-## Panel bajo la tarjeta de cada jugador: skins del personaje y, si lo permite, su color.
-func _build_custom_panel(p: int) -> Control:
-	var panel := PanelContainer.new()
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
-	views[p]["custom_box"] = box
-	views[p]["custom_panel"] = panel
+
+	var head := UI.make_label("", 28, accent, HORIZONTAL_ALIGNMENT_CENTER)
+	box.add_child(head)
+	var pad := UI.make_label("", 14, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	pad.clip_text = true
+	box.add_child(pad)
+
+	var stage := HBoxContainer.new()
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.add_theme_constant_override("separation", 6)
+	box.add_child(stage)
+	stage.add_child(_arrow("◀", func(): _move(p, -1)))
+	var frame := AspectRatioContainer.new()
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.add_child(frame)
+	var portrait := PortraitView.new()
+	portrait.custom_minimum_size = Vector2(100, 100)
+	frame.add_child(portrait)
+	stage.add_child(_arrow("▶", func(): _move(p, 1)))
+
+	var name_l := UI.make_label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	name_l.clip_text = true
+	box.add_child(name_l)
+	var meta := UI.make_label("", 14, Color("#a9b6d5"), HORIZONTAL_ALIGNMENT_CENTER)
+	meta.clip_text = true
+	box.add_child(meta)
+
+	var strip := HBoxContainer.new()
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	strip.add_theme_constant_override("separation", 6)
+	box.add_child(strip)
+	var minis: Array = []
+	for i in range(STRIP):
+		var m := PortraitView.new()
+		m.custom_minimum_size = Vector2(52, 52)
+		strip.add_child(m)
+		minis.append(m)
+
+	var skin_b := _value_button(func(): _next_skin(p, 1))
+	box.add_child(skin_b)
+	var color_b := _value_button(func(): _next_color(p, 1))
+	box.add_child(color_b)
+	var ready_b := _value_button(func(): _toggle_ready(p))
+	ready_b.custom_minimum_size.y = 50
+	box.add_child(ready_b)
+
+	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad, "minis": minis,
+		"skin": skin_b, "color": color_b, "ready_btn": ready_b}
 	return panel
 
 
-func _locked(p: int) -> bool:
-	return ready_flag[p] and not (p == 2 and cpu)
-
-
-func _chip(text: String, on: bool, accent: Color, cb: Callable) -> Button:
-	var b := UI.make_small_button(text, cb, Vector2(0, 40), 15)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = UI.C_BTN
-	sb.set_corner_radius_all(12)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	if on:
-		sb.border_color = accent
-		sb.set_border_width_all(3)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(st, sb)
+func _arrow(text: String, cb: Callable) -> Button:
+	var b := UI.make_small_button(text, cb, Vector2(40, 90), 20)
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
 
 
-func _rebuild_custom(p: int) -> void:
-	var box: VBoxContainer = views[p].custom_box
-	for c in box.get_children():
-		box.remove_child(c)
+func _value_button(cb: Callable) -> Button:
+	var b := UI.make_small_button("", cb, Vector2(0, 36), 16)
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_text = true
+	return b
+
+
+func _menu_ids() -> Array:
+	var out := ["fight", "mode", "stage", "rounds", "time"]
+	if Game.mode == "ai_vs_ai":
+		out.append("fighter1")
+	if cpu:
+		out.append("rival")
+	out.append_array(["controls", "mods"])
+	if not cpu:
+		out.append("swap")
+	out.append_array(["help", "exit"])
+	return out
+
+
+func _build_menu() -> void:
+	for c in items_box.get_children():
+		items_box.remove_child(c)
 		c.queue_free()
-	var ch = CharDB.get_character(_ids()[idx[p]])
-	var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
-	var shown := false
-	if ch.skins.size() > 1:
-		shown = true
-		var row := HFlowContainer.new()
-		row.add_theme_constant_override("h_separation", 8)
-		row.add_theme_constant_override("v_separation", 6)
-		box.add_child(row)
-		row.add_child(UI.make_label("SKIN", 15, UI.C_MUTED))
-		for i in range(ch.skins.size()):
-			var sk: Dictionary = ch.skins[i]
-			row.add_child(_chip(str(sk.name), i == skin_i[p], accent, func():
-				if _locked(p):
-					return
-				skin_i[p] = i
-				_refresh()))
-	if ch.customizable_color:
-		shown = true
-		var crow := HFlowContainer.new()
-		crow.add_theme_constant_override("h_separation", 8)
-		crow.add_theme_constant_override("v_separation", 6)
-		box.add_child(crow)
-		crow.add_child(UI.make_label("COLOR LIBRE" if ch.id == "palito" else "COLOR", 15, UI.C_MUTED))
-		for hex in SWATCHES:
-			var sw := Button.new()
-			sw.custom_minimum_size = Vector2(40, 40)
-			sw.focus_mode = Control.FOCUS_ALL
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(hex)
-			sb.set_corner_radius_all(20)
-			sb.set_border_width_all(4 if str(color_sel[p]) == hex else 0)
-			sb.border_color = accent
-			for st in ["normal", "hover", "pressed", "focus"]:
-				sw.add_theme_stylebox_override(st, sb)
-			sw.pressed.connect(func():
-				if _locked(p):
-					return
-				color_sel[p] = hex
-				custom_key[p] = ""
-				_refresh())
-			crow.add_child(sw)
-		var picker := ColorPickerButton.new()
-		picker.custom_minimum_size = Vector2(96, 40)
-		picker.text = "OTRO"
-		picker.edit_alpha = false
-		picker.color = Color(str(color_sel[p])) if str(color_sel[p]) != "" else Color("#f4f4f4")
-		picker.color_changed.connect(func(c: Color):
-			if _locked(p):
-				return
-			color_sel[p] = "#" + c.to_html(false)
-			var chn = CharDB.get_character(_ids()[idx[p]])
-			views[p].portrait.set_character(chn, _skins_of(p)[skin_i[p]].id, str(color_sel[p]))
-			_refresh_grid())
-		crow.add_child(picker)
-		crow.add_child(_chip("AUTO", str(color_sel[p]) == "", accent, func():
-			if _locked(p):
-				return
-			color_sel[p] = ""
-			custom_key[p] = ""
-			_refresh()))
-	views[p].custom_panel.visible = shown
+	items.clear()
+	for id in _menu_ids():
+		var b := UI.make_small_button("", _press_item.bind(id), Vector2(0, 40), 18)
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_text = true
+		if id == "fight":
+			b.custom_minimum_size.y = 56
+		items_box.add_child(b)
+		items.append({"id": id, "button": b})
 
 
-func _set_active_player(p: int) -> void:
-	selected_player = p
-	_refresh_grid()
-
-
-func _select_card(id: String, p: int) -> void:
-	selected_player = p
-	_move_to_id(p, id)
-
-
-func _move_to_id(p: int, id: String) -> void:
-	if ready_flag[p] and not (p == 2 and cpu):
-		return
-	var pos := _ids().find(id)
-	if pos < 0:
-		return
-	idx[p] = pos
-	skin_i[p] = 0
-	_refresh()
-
-
-# ================================================================ lógica
+# ================================================================ refresco
 
 func _ids() -> Array:
 	return CharDB.ids()
-
-
-func _move_vertical(p: int, d: int) -> void:
-	if ready_flag[p] and not (p == 2 and cpu):
-		return
-	var n := _ids().size()
-	var grid: GridContainer = roster_grids.get(p, roster_grid)
-	var step := grid.columns if grid != null else 1
-	idx[p] = posmod(idx[p] + d * step, n)
-	skin_i[p] = 0
-	_refresh()
-
-
-func _move(p: int, d: int) -> void:
-	if ready_flag[p] and not (p == 2 and cpu):
-		return
-	var n := _ids().size()
-	idx[p] = posmod(idx[p] + d, n)
-	skin_i[p] = 0
-	if p == 2 and cpu:
-		_random_skin(2)
-	_refresh()
 
 
 func _skins_of(p: int) -> Array:
 	return CharDB.get_character(_ids()[idx[p]]).skins
 
 
-func _random_skin(p: int) -> void:
-	skin_i[p] = randi() % _skins_of(p).size()
+func _pads_missing() -> int:
+	var needed := 2 if Game.mode == "versus" else (0 if Game.mode == "ai_vs_ai" else 1)
+	return maxi(0, needed - Input.get_connected_joypads().size())
+
+
+func _stage_name() -> String:
+	if Game.stage_id == "random" or not StageDB.ids().has(Game.stage_id):
+		return "ALEATORIO"
+	return str(StageDB.get_stage(Game.stage_id).name).to_upper()
+
+
+func _item_text(id: String) -> String:
+	match id:
+		"fight":
+			return "¡PREPARADOS!" if ready_flag[1] and ready_flag[2] else "PELEAR"
+		"mode": return "◀  %s  ▶" % MODE_NAMES[MODES.find(Game.mode)]
+		"stage": return "◀  MAPA: %s  ▶" % _stage_name()
+		"rounds": return "◀  %s  ▶" % ("UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1))
+		"time": return "◀  %s  ▶" % ("SIN TIEMPO" if Game.unlimited_time else "99 SEGUNDOS")
+		"fighter1": return "◀  CPU 1: %s  ▶" % CharDB.get_character(_ids()[idx[1]]).name
+		"rival": return "◀  RIVAL: %s  ▶" % CharDB.get_character(_ids()[idx[2]]).name
+		"controls": return "CONTROLES"
+		"mods": return "PERSONAJES .CHA"
+		"swap": return "CAMBIAR J1 / J2"
+		"help": return "CÓMO JUGAR"
+		"exit": return "SALIR"
+	return id
+
+
+func _refresh() -> void:
+	if views.is_empty():
+		return
+	var ids := _ids()
+	for p in [1, 2]:
+		idx[p] = clampi(idx[p], 0, ids.size() - 1)
+		var ch = CharDB.get_character(ids[idx[p]])
+		var v: Dictionary = views[p]
+		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
+		var skin: Dictionary = ch.skins[skin_i[p]]
+		var is_cpu: bool = Game.mode == "ai_vs_ai" or (p == 2 and cpu)
+		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
+		v.name.text = ch.name
+		v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.health), "INTEGRADO" if ch.source == "builtin" else "MOD"]
+		if Game.mode == "ai_vs_ai":
+			v.head.text = "CPU %d" % p
+		else:
+			v.head.text = "CPU" if is_cpu else "JUGADOR %d" % p
+		if is_cpu:
+			v.pad.text = "Se elige en el menú central"
+		elif cursor[p] >= 0:
+			v.pad.text = "En el menú central · B para volver"
+		elif _has_pad(p):
+			v.pad.text = Input.get_joy_name(Controls.device_for(p))
+		else:
+			v.pad.text = "Pulsa un botón de tu mando"
+		for i in range(STRIP):
+			var j := posmod(idx[p] + i - STRIP / 2, ids.size())
+			var mini_view: PortraitView = v.minis[i]
+			mini_view.set_character(CharDB.get_character(ids[j]), "", "")
+			mini_view.modulate = Color.WHITE if i == STRIP / 2 else Color(1, 1, 1, 0.35)
+		v.skin.text = "◀  %s  ▶" % skin.name
+		v.skin.disabled = ch.skins.size() <= 1
+		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
+		v.color.text = "COLOR: %s" % COLOR_NAMES[ci] if ch.customizable_color else "COLOR FIJO"
+		v.color.disabled = not ch.customizable_color
+		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  LISTO")
+		v.ready_btn.disabled = is_cpu
+		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
+		for st in ["normal", "hover", "pressed", "focus"]:
+			v.ready_btn.remove_theme_stylebox_override(st)
+	for i in range(items.size()):
+		var b: Button = items[i].button
+		b.text = _item_text(items[i].id)
+		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
+	if toast_t <= 0:
+		var missing := _pads_missing()
+		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"
+		toast_lbl.add_theme_color_override("font_color", Color("#a7b4d4"))
+
+
+func _style_item(b: Button, id: String, by1: bool, by2: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#d9283a") if id == "fight" else UI.C_BTN
+	sb.set_corner_radius_all(12)
+	if by1 or by2:
+		sb.set_border_width_all(4)
+		sb.border_color = Color.WHITE if by1 else UI.C_YELLOW
+		sb.bg_color = sb.bg_color.lightened(0.16)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+
+
+func _has_pad(p: int) -> bool:
+	return Input.get_connected_joypads().has(Controls.device_for(p))
+
+
+# ================================================================ acciones
+
+func _locked(p: int) -> bool:
+	return ready_flag[p] and not (p == 2 and cpu)
+
+
+func _move(p: int, d: int) -> void:
+	if _locked(p):
+		return
+	idx[p] = posmod(idx[p] + d, _ids().size())
+	skin_i[p] = 0
+	_refresh()
 
 
 func _next_skin(p: int, d: int) -> void:
-	if ready_flag[p] and not (p == 2 and cpu):
+	if _locked(p):
 		return
 	var n := _skins_of(p).size()
 	if n <= 1:
@@ -532,195 +321,278 @@ func _next_skin(p: int, d: int) -> void:
 	_refresh()
 
 
+func _next_color(p: int, d: int) -> void:
+	if _locked(p) or not CharDB.get_character(_ids()[idx[p]]).customizable_color:
+		return
+	var i := maxi(0, SWATCHES.find(str(color_sel[p])))
+	color_sel[p] = SWATCHES[posmod(i + d, SWATCHES.size())]
+	_refresh()
+
+
 func _toggle_ready(p: int) -> void:
+	if p == 2 and cpu:
+		return
 	ready_flag[p] = not ready_flag[p]
 	start_t = -1
 	_refresh()
 
 
-func _refresh() -> void:
-	var ids := _ids()
-	for p in [1, 2]:
-		var ch = CharDB.get_character(ids[idx[p]])
-		var v: Dictionary = views[p]
-		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
-		var skin: Dictionary = ch.skins[skin_i[p]]
-		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
-		v.name.text = ch.name
-		v.skin.text = "◀  %s  ▶" % skin.name
-		v.meta.text = "%s · HP %d%s" % ["PERSONAJE INTEGRADO" if ch.source == "builtin" else "PERSONAJE MOD", int(ch.health), " · AUDIO" if not ch.sounds.is_empty() or ch.music != "" else ""]
-		v.desc.text = ch.description
-		if Game.mode == "ai_vs_ai":
-			v.status.text = "IA · COMBATE AUTOMÁTICO"
-		elif p == 2 and cpu:
-			v.status.text = "RIVAL CPU · ALEATORIO"
-		elif ready_flag[p]:
-			v.status.text = "✔ JUGADOR %d LISTO" % p
-		else:
-			v.status.text = "JUGADOR %d · ELIGE TU LUCHADOR" % p
-		if v.ready_btn != null:
-			v.ready_btn.visible = Game.mode != "ai_vs_ai"
-			v.ready_btn.text = "CANCELAR" if ready_flag[p] else "LISTO"
-		var key := "%s|%d|%s" % [ch.id, skin_i[p], str(color_sel[p])]
-		if custom_key[p] != key:
-			custom_key[p] = key
-			_rebuild_custom(p)
-	_refresh_grid()
-	var k1 := "%s" % Controls.key_name(Controls.bindings[1].a1.key)
-	if Controls.touch_enabled():
-		hint_lbl.text = "Toca un retrato para elegir · LISTO para confirmar · ◀ ▶ cambia la skin"
-	else:
-		hint_lbl.text = "J1/J2: direcciones para moverse por la cuadrícula · %s confirma · ESC vuelve" % k1
+## Cambia el valor de una fila del menú central (← →).
+func _change_item(id: String, d: int) -> void:
+	match id:
+		"mode":
+			Game.mode = MODES[posmod(MODES.find(Game.mode) + d, MODES.size())]
+			_apply_mode()
+			_build_menu()
+			for p in [1, 2]:
+				if cursor[p] >= 0:
+					cursor[p] = _menu_ids().find("mode")
+		"stage":
+			var list: Array = ["random"] + Array(StageDB.ids())
+			Game.stage_id = str(list[posmod(maxi(0, list.find(Game.stage_id)) + d, list.size())])
+		"rounds":
+			Game.rounds_to_win = posmod(Game.rounds_to_win - 1 + d, 4) + 1
+		"time":
+			Game.unlimited_time = not Game.unlimited_time
+		"fighter1":
+			_move(1, d)
+		"rival":
+			_move(2, d)
+	_refresh()
 
 
-func _refresh_grid() -> void:
-	if roster_grids.is_empty():
+func _press_item(id: String, p: int = 1) -> void:
+	match id:
+		"fight":
+			if Game.mode == "ai_vs_ai":
+				ready_flag[1] = true
+				start_t = -1
+				_refresh()
+			else:
+				cursor[p] = -1
+				_toggle_ready(p)
+		"controls":
+			_open_controls()
+		"mods":
+			_store_selection()
+			Game.goto("mods")
+		"swap":
+			Controls.swap_pads()
+			cursor = {1: cursor[2], 2: cursor[1]}
+			_refresh()
+		"help":
+			_show_help()
+		"exit":
+			get_tree().quit()
+		_:
+			_change_item(id, 1)
+
+
+func _show_help() -> void:
+	if help_box != null:
 		return
+	help_box = ColorRect.new()
+	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
+	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador y confirma con A (✕). El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse y saltar  ·  X / Y / B: ataques 1, 2 y 3\nR1: ulti  ·  L1: escudo  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	help_box.add_child(l)
+	help_box.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_close_help())
+	add_child(help_box)
+
+
+func _close_help() -> void:
+	if help_box != null:
+		help_box.queue_free()
+		help_box = null
+
+
+# ================================================================ entrada
+
+## Una orden de un jugador: left, right, up, down, accept, back, menu, lb, rb.
+func _command(p: int, cmd: String) -> void:
+	if help_box != null:
+		if cmd == "back" or cmd == "accept":
+			_close_help()
+		return
+	if cursor[p] >= 0:
+		var id: String = items[cursor[p]].id
+		match cmd:
+			"up": cursor[p] = posmod(cursor[p] - 1, items.size())
+			"down": cursor[p] = posmod(cursor[p] + 1, items.size())
+			"left": _change_item(id, -1)
+			"right": _change_item(id, 1)
+			"accept":
+				_press_item(id, p)
+				return
+			"back", "menu": cursor[p] = -1
+		_refresh()
+		return
+	match cmd:
+		"left": _move(p, -1)
+		"right": _move(p, 1)
+		"up": _next_skin(p, -1)
+		"down": _next_skin(p, 1)
+		"lb": _next_color(p, -1)
+		"rb": _next_color(p, 1)
+		"accept":
+			if not ready_flag[p]:
+				_toggle_ready(p)
+		"back":
+			if ready_flag[p]:
+				_toggle_ready(p)
+		"menu":
+			cursor[p] = 0
+			_refresh()
+
+
+## Devuelve el jugador que usa ese mando; si el mando es nuevo, ocupa un lado libre.
+## `joined` indica que esta pulsación solo sirvió para unirse.
+func _player_of(dev: int) -> Dictionary:
 	for p in [1, 2]:
-		var cards: Dictionary = roster_cards.get(p, {})
-		for id in cards.keys():
-			var data: Dictionary = cards[id]
-			var ch = CharDB.get_character(id)
-			var player_id: String = _ids()[idx[p]]
-			var skin_id := "default"
-			var card_color := ""
-			if id == player_id:
-				skin_id = _skins_of(p)[skin_i[p]].id
-				card_color = str(color_sel[p])
-			data.portrait.set_character(ch, skin_id, card_color)
-			var selected: bool = id == player_id
-			var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color("#34344a") if selected else UI.C_BTN
-			style.border_color = accent if selected else Color(0, 0, 0, 0)
-			style.set_border_width_all(4 if selected else 0)
-			style.set_corner_radius_all(14)
-			style.anti_aliasing = true
-			var hover: StyleBoxFlat = style.duplicate()
-			hover.bg_color = style.bg_color.lightened(0.13)
-			data.button.add_theme_stylebox_override("normal", style)
-			data.button.add_theme_stylebox_override("hover", hover)
-			data.button.add_theme_stylebox_override("pressed", hover)
-			data.button.add_theme_stylebox_override("focus", hover)
-			data.label.text = ch.name.to_upper() + ("  ✓" if selected else "")
-			data.label.add_theme_color_override("font_color", accent if selected else Color("#f4f5fb"))
+		if Controls.slot[p] == dev:
+			return {"p": p, "joined": false}
+	var free := [1, 2] if Game.mode == "versus" else [1]
+	for p in free:
+		if Controls.slot[p] < 0:
+			Controls.claim_pad(p, dev)
+			return {"p": p, "joined": true}
+	return {"p": 0, "joined": false}
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
+		if not event.pressed:
+			return
+		var who := _player_of(event.device)
+		if who.p == 0:
+			return
+		if who.joined:
+			_refresh()
+			return
+		var cmd := ""
+		match event.button_index:
+			JOY_BUTTON_DPAD_LEFT: cmd = "left"
+			JOY_BUTTON_DPAD_RIGHT: cmd = "right"
+			JOY_BUTTON_DPAD_UP: cmd = "up"
+			JOY_BUTTON_DPAD_DOWN: cmd = "down"
+			JOY_BUTTON_A: cmd = "accept"
+			JOY_BUTTON_B: cmd = "back"
+			JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_START: cmd = "menu"
+			JOY_BUTTON_LEFT_SHOULDER: cmd = "lb"
+			JOY_BUTTON_RIGHT_SHOULDER: cmd = "rb"
+		if cmd != "":
+			_command(who.p, cmd)
+	elif event is InputEventJoypadMotion:
+		if event.axis != JOY_AXIS_LEFT_X and event.axis != JOY_AXIS_LEFT_Y:
+			return
+		get_viewport().set_input_as_handled()
+		var key := "%d_%d" % [event.device, event.axis]
+		var was: int = _axis.get(key, 0)
+		var now := was
+		if absf(event.axis_value) > 0.6:
+			now = int(signf(event.axis_value))
+		elif absf(event.axis_value) < 0.3:
+			now = 0
+		if now == was:
+			return
+		_axis[key] = now
+		if now == 0:
+			return
+		var who := _player_of(event.device)
+		if who.p == 0 or who.joined:
+			_refresh()
+			return
+		if event.axis == JOY_AXIS_LEFT_X:
+			_command(who.p, "left" if now < 0 else "right")
+		else:
+			_command(who.p, "up" if now < 0 else "down")
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_key_input(event)
+
+
+func _key_input(event: InputEventKey) -> void:
+	var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	var p := 0
+	var cmd := ""
+	if k == KEY_ESCAPE:
+		p = 1
+		cmd = "back"
+	elif k == KEY_ENTER or k == KEY_KP_ENTER:
+		p = 1
+		cmd = "accept"
+	elif k == KEY_TAB:
+		p = 1
+		cmd = "menu"
+	else:
+		var map := {"left": "left", "right": "right", "up": "up", "down": "down", "a1": "accept", "a2": "back", "ulti": "rb", "shield": "lb"}
+		for player in ([1, 2] if Game.mode == "versus" else [1]):
+			for act in map:
+				if Controls.bindings[player][act].key == k:
+					p = player
+					cmd = map[act]
+	if p > 0:
+		get_viewport().set_input_as_handled()
+		_command(p, cmd)
 
 
 func _process(_delta: float) -> void:
 	if toast_t > 0:
 		toast_t -= 1
 		if toast_t == 0:
-			toast_lbl.text = ""
-			toast_lbl.visible = false
-	for p in [1, 2]:
-		if Game.mode == "ai_vs_ai" or (p == 2 and cpu):
-			continue
-		if Controls.just(p, "left"):
-			_move(p, -1)
-		if Controls.just(p, "right"):
-			_move(p, 1)
-		if Controls.just(p, "up"):
-			_move_vertical(p, -1)
-		if Controls.just(p, "down"):
-			_move_vertical(p, 1)
-		if Controls.just(p, "a1"):
-			_toggle_ready(p)
-		if Controls.just(p, "shield") and not ready_flag[p]:
-			_next_skin(p, 1)
-		elif Controls.just(p, "a2") or Controls.just(p, "shield"):
-			if ready_flag[p]:
-				_toggle_ready(p)
-			elif not ready_flag[1] and not ready_flag[2] or (cpu and not ready_flag[1]):
-				Game.goto("menu")
-				return
-		if Controls.just(p, "a3") and not ready_flag[p]:
-			_pick_file(p)
-		if Controls.just(p, "ulti") and not ready_flag[p]:
-			_open_controls()
-			return
-	if cpu and Controls.just(1, "jump") and not ready_flag[1]:
-		_move(2, 1)
-
+			_refresh()
 	if ready_flag[1] and ready_flag[2]:
 		if start_t < 0:
 			start_t = 45
 			_toast("¡Preparados!", Color("#ffd166"), 60)
+			_refresh()
 		start_t -= 1
 		if start_t == 0:
 			_start_fight()
 
 
+# ================================================================ navegación
+
+## Botón atrás de Android (algunos mandos lo envían junto con B): nunca sale de golpe.
 func go_back() -> void:
-	Game.goto("menu")
+	if help_box != null:
+		_close_help()
+
+
+func _store_selection() -> void:
+	var ids := _ids()
+	Game.p1_id = ids[idx[1]]
+	Game.p2_id = ids[idx[2]]
+	Game.p1_skin = _skins_of(1)[skin_i[1]].id
+	Game.p2_skin = _skins_of(2)[skin_i[2]].id
+	Game.p1_color = str(color_sel[1])
+	Game.p2_color = str(color_sel[2])
 
 
 func _open_controls() -> void:
-	# Conserva la selección actual al ir a Controles y volver
-	var ids := _ids()
-	Game.p1_id = ids[idx[1]]
-	Game.p1_skin = _skins_of(1)[skin_i[1]].id
-	Game.p1_color = str(color_sel[1])
-	Game.p2_color = str(color_sel[2])
-	if not cpu:
-		Game.p2_id = ids[idx[2]]
-		Game.p2_skin = _skins_of(2)[skin_i[2]].id
+	_store_selection()
 	Game.return_to = "select"
 	Game.goto("controls")
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			Game.goto("menu")
-		elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
-			_toggle_ready(1)
-
-
 func _start_fight() -> void:
 	var ids := _ids()
-	var a: String = ids[idx[1]]
-	var b: String = ids[idx[2]]
-	if CharDB.get_character(a) == null or CharDB.get_character(b) == null:
+	if CharDB.get_character(ids[idx[1]]) == null or CharDB.get_character(ids[idx[2]]) == null:
 		_toast("Algún personaje no es válido", Color("#ff5a5a"), 180)
 		ready_flag[1] = false
 		ready_flag[2] = cpu
 		start_t = -1
 		_refresh()
 		return
-	Game.p1_id = a
-	Game.p2_id = b
-	Game.p1_skin = _skins_of(1)[skin_i[1]].id
-	Game.p2_skin = _skins_of(2)[skin_i[2]].id
-	Game.p1_color = str(color_sel[1])
-	Game.p2_color = str(color_sel[2])
+	_store_selection()
 	Game.goto("fight")
 
 
 func _toast(text: String, col: Color, frames: int = 240) -> void:
 	toast_lbl.text = text
-	toast_lbl.visible = text != ""
 	toast_lbl.add_theme_color_override("font_color", col)
 	toast_t = frames
-
-
-# ================================================================ importar .CHA
-
-func _pick_file(p: int) -> void:
-	pending_player = p
-	UI.pick_file(self, func(path: String): ModImport.begin(self, path, _on_import_done))
-
-
-func _on_import_done(r: Dictionary) -> void:
-	if r.get("cancel", false):
-		_toast("Importación cancelada", Color("#ffd166"), 120)
-	elif r.ok:
-		var ids := _ids()
-		idx[pending_player] = maxi(0, ids.find(r.character.id))
-		skin_i[pending_player] = 0
-		var extra := ""
-		if r.warnings.size() > 0:
-			extra = "  (aviso: %s)" % r.warnings[0]
-		_toast("Importado: %s%s" % [r.character.name, extra], Color("#46d17a"))
-		_refresh()
-	else:
-		_toast("Error: %s" % r.error, Color("#ff5a5a"), 420)

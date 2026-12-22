@@ -2,7 +2,6 @@ extends Node
 ## Gestor de pantallas. Cada pantalla se construye por código.
 
 const SCREENS := {
-	"menu": preload("res://scripts/menu_screen.gd"),
 	"select": preload("res://scripts/select_screen.gd"),
 	"controls": preload("res://scripts/controls_screen.gd"),
 	"mods": preload("res://scripts/mods_screen.gd"),
@@ -31,6 +30,8 @@ func _ready() -> void:
 
 
 func show_screen(screen: String) -> void:
+	if screen == "menu":
+		screen = "select"      # la selección es la pantalla principal
 	if not SCREENS.has(screen) or _transitioning:
 		return
 	if current == null:
@@ -62,6 +63,6 @@ func _notification(what: int) -> void:
 			current.go_back()
 		else:
 			get_tree().paused = false
-			show_screen("menu")
+			show_screen("select")
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		get_tree().quit()

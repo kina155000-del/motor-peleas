@@ -137,7 +137,7 @@ func _ready() -> void:
 	hud = FightHud.new()
 	hud.fight = self
 	layer.add_child(hud)
-	if not Controls.touch_enabled() and Game.mode != "ai_vs_ai":
+	if Game.mode != "ai_vs_ai":
 		# Botón anclado al borde inferior: no invade barras, nombres ni temporizador.
 		var pb := UI.make_small_button("II  PAUSA", _toggle_pause, Vector2(124, 42), 15)
 		pb.theme = Game.ui_theme
@@ -148,10 +148,6 @@ func _ready() -> void:
 		pb.offset_right = -18
 		pb.offset_bottom = -16
 		layer.add_child(pb)
-	if Controls.touch_enabled():
-		var tc := TouchControls.new()
-		tc.fight = self
-		layer.add_child(tc)
 
 	if Game.mode == "npc":
 		brain = NpcBrain.new(rng.randi())
@@ -1462,7 +1458,6 @@ func _toggle_pause() -> void:
 			["Continuar", _resume],
 			["Reiniciar combate", _rematch],
 			["Elegir personajes", _to_select],
-			["Menú principal", _to_menu],
 		])
 
 

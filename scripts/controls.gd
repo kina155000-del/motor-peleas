@@ -16,18 +16,47 @@ const DEVICE_ANY := -1
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 var two_players := false
-var touch_scale := 1.0          # tamaño de los botones táctiles (0.7 – 1.2)
-var touch_opacity := 0.75       # transparencia de los botones táctiles (0.25 – 1.0)
-var touch_force := false        # forzar controles táctiles (pruebas)
-var touch_aim := Vector2.ZERO   # dirección del joystick táctil de apuntado (jugador 1)
+var slot := {1: -1, 2: -1}     # mando que se unió a cada lado (-1 = todavía ninguno)
 
 
 func _ready() -> void:
 	reset_player(1)
 	reset_player(2)
 	load_cfg()
+	_add_menu_buttons()
 	rebuild()
-	Input.joy_connection_changed.connect(func(_id, _connected): rebuild())
+	Input.joy_connection_changed.connect(_on_pad_changed)
+
+
+func _on_pad_changed(id: int, connected: bool) -> void:
+	if not connected:
+		for p in [1, 2]:
+			if slot[p] == id:
+				slot[p] = -1
+	rebuild()
+
+
+## A (✕) confirma en cualquier menú con botones.
+func _add_menu_buttons() -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = JOY_BUTTON_A
+	ev.device = -1
+	if not InputMap.action_has_event("ui_accept", ev):
+		InputMap.action_add_event("ui_accept", ev)
+
+
+func claim_pad(p: int, dev: int) -> void:
+	slot[p] = dev
+	device[p] = DEVICE_AUTO
+	rebuild()
+
+
+func swap_pads() -> void:
+	var a := device_for(1) if slot[1] < 0 else int(slot[1])
+	var b := int(slot[2]) if slot[2] >= 0 else 1
+	slot = {1: b, 2: maxi(a, 0)}
+	device = {1: DEVICE_AUTO, 2: DEVICE_AUTO}
+	rebuild()
 
 
 # ---------------------------------------------------------------- valores por defecto
@@ -69,7 +98,12 @@ func reset_player(p: int) -> void:
 func device_for(p: int) -> int:
 	var d: int = device[p]
 	if d == DEVICE_AUTO:
+		if slot[p] >= 0:
+			return slot[p]
 		if two_players:
+			var other: int = slot[3 - p]
+			if other == p - 1:
+				return 2 - p
 			return p - 1
 		return DEVICE_ANY if p == 1 else 1
 	return d
@@ -146,12 +180,6 @@ func _add_joy_axis(action: String, axis: int, value: float, dev: int) -> void:
 	InputMap.action_add_event(action, ev)
 
 
-# ---------------------------------------------------------------- táctil
-
-func touch_enabled() -> bool:
-	return touch_force or DisplayServer.is_touchscreen_available()
-
-
 # ---------------------------------------------------------------- lectura por tick
 
 func read(p: int) -> Dictionary:
@@ -165,8 +193,6 @@ func read(p: int) -> Dictionary:
 	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
 	if aim.length() < 0.2 and absf(vertical) > 0.2:
 		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
-	if p == 1 and touch_aim.length() > 0.2:
-		aim = touch_aim
 	if aim.length() > 1.0:
 		aim = aim.normalized()
 	return {
@@ -196,8 +222,6 @@ func save_cfg() -> void:
 			cf.set_value(sec, act + "_key", bindings[p][act].key)
 			cf.set_value(sec, act + "_joy", bindings[p][act].joy)
 		cf.set_value(sec, "device", device[p])
-	cf.set_value("touch", "scale", touch_scale)
-	cf.set_value("touch", "opacity", touch_opacity)
 	cf.save(CFG_PATH)
 
 
@@ -211,8 +235,6 @@ func load_cfg() -> void:
 			bindings[p][act].key = int(cf.get_value(sec, act + "_key", bindings[p][act].key))
 			bindings[p][act].joy = int(cf.get_value(sec, act + "_joy", bindings[p][act].joy))
 		device[p] = int(cf.get_value(sec, "device", DEVICE_AUTO))
-	touch_scale = clampf(float(cf.get_value("touch", "scale", 1.0)), 0.7, 1.2)
-	touch_opacity = clampf(float(cf.get_value("touch", "opacity", 0.75)), 0.25, 1.0)
 
 
 # ---------------------------------------------------------------- nombres para la interfaz

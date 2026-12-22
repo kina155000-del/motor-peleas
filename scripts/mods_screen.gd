@@ -2,7 +2,11 @@ extends Control
 ## Gestor de personajes y mods: lista lo instalado, importa paquetes .CHA,
 ## elimina los importados y muestra los paquetes con errores.
 
+const PER_PAGE := 4
+
 var list_box: VBoxContainer
+var page := 0
+var page_lbl: Label
 var status_lbl: Label
 var confirm_box: Control = null
 
@@ -23,14 +27,11 @@ func _ready() -> void:
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(status_lbl)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	outer.add_child(scroll)
 	list_box = VBoxContainer.new()
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list_box.add_theme_constant_override("separation", 8)
-	scroll.add_child(list_box)
+	outer.add_child(list_box)
 
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -39,6 +40,10 @@ func _ready() -> void:
 	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(220, 60)))
 	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(260, 60))
 	bar.add_child(imp)
+	bar.add_child(UI.make_button("◀", func(): _turn(-1), Vector2(80, 60)))
+	page_lbl = UI.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	bar.add_child(page_lbl)
+	bar.add_child(UI.make_button("▶", func(): _turn(1), Vector2(80, 60)))
 	imp.grab_focus()
 	_rebuild()
 
@@ -51,7 +56,9 @@ func go_back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
+	var b: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+	if esc or b:
 		go_back()
 
 
@@ -60,20 +67,29 @@ func _say(text: String, col: Color = Color("#aab3d6")) -> void:
 	status_lbl.add_theme_color_override("font_color", col)
 
 
+func _pages() -> int:
+	return maxi(1, ceili(float(CharDB.ids().size()) / PER_PAGE))
+
+
+func _turn(d: int) -> void:
+	page = posmod(page + d, _pages())
+	_rebuild()
+
+
 func _rebuild() -> void:
 	for c in list_box.get_children():
+		list_box.remove_child(c)
 		c.queue_free()
 	var ids := CharDB.ids()
-	for id in ids:
+	page = clampi(page, 0, _pages() - 1)
+	page_lbl.text = "%d / %d" % [page + 1, _pages()]
+	for id in ids.slice(page * PER_PAGE, (page + 1) * PER_PAGE):
 		list_box.add_child(_row(CharDB.get_character(id)))
-	if CharDB.load_errors.size() > 0:
-		list_box.add_child(UI.make_label("Paquetes con errores (no se pueden usar)", 22, Color("#ff9a5a")))
-		for e in CharDB.load_errors:
-			var l := UI.make_label("• " + str(e), 18, Color("#ffb88a"))
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			l.custom_minimum_size = Vector2(120, 0)
-			list_box.add_child(l)
+	var errors: Array = CharDB.load_errors
+	if errors.size() > 0:
+		var l := UI.make_label("%d paquete(s) con errores: %s" % [errors.size(), str(errors[0])], 16, Color("#ff9a5a"))
+		l.clip_text = true
+		list_box.add_child(l)
 	if status_lbl.text == "":
 		_say("%d personajes instalados · los integrados no se pueden eliminar" % ids.size())
 
@@ -109,7 +125,6 @@ func _row(ch: Dictionary) -> Control:
 	if ch.source == "user":
 		var del := UI.make_button("ELIMINAR PAQUETE", func(): _ask_delete(ch), Vector2(0 if narrow else 150, 44))
 		del.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_SHRINK_END
-		del.focus_mode = Control.FOCUS_NONE
 		content.add_child(del)
 	return panel
 

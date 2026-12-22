@@ -1,6 +1,6 @@
 # ightCHA — juego de combate 2D (Godot 4.4)
 
-**ightCHA** es un juego de combate 2D desarrollado con Godot 4.4 para Android y PC. Incluye combates locales, personajes modulares en paquetes `.CHA`, cinco ranuras universales de habilidades y controles por pantalla táctil, mando o teclado.
+**ightCHA** es un juego de combate 2D desarrollado con Godot 4.4 para Android y PC. Incluye combates locales, personajes modulares en paquetes `.CHA`, cinco ranuras universales de habilidades y controles por mando o teclado.
 
 El proyecto conserva una simulación de combate a 60 ticks fijos y una arquitectura modular en GDScript. Esta documentación describe cómo jugar, configurar partidas, crear personajes y ejecutar las pruebas.
 
@@ -55,9 +55,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
 - Temporizador configurable: sin límite o con límite de 99 segundos. El modo ilimitado es el predeterminado.
-- **Controles táctiles** (se activan solos en pantallas táctiles): joystick flotante a la izquierda (deslizar arriba = salto),
-  botones A1 · A2 · A3 · SALTO · ESCUDO · DASH · ULTI y pausa, multitáctil, con tamaño y transparencia ajustables en **Controles**.
-  Usan las mismas acciones lógicas que teclado y mando. Controlan al jugador 1; el jugador 2 usa mando o teclado.
+- **Pantalla única estilo consola**: J1 a la izquierda, menú al centro y J2 a la derecha. Cada mando elige su luchador (← →), skin (↑ ↓) y color (L1/R1), confirma con A y abre el menú central con Start o X. No hay controles táctiles de combate.
 
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.
@@ -254,7 +252,7 @@ La hoja de ruta activa está organizada en cuatro fases: (1) estabilización, co
 
 ## Pendiente (siguientes etapas del diseño)
 
-Mover botones táctiles de sitio, entidades que se puedan controlar por órdenes o que dañen al propio equipo (2 contra 1),
+Entidades que se puedan controlar por órdenes o que dañen al propio equipo (2 contra 1),
 API de scripts con sandbox para mods, tipos de daño registrables por mods, efectos visuales de impacto por personaje,
 pantalla de opciones de volumen, multijugador online.
 

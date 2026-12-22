@@ -164,86 +164,63 @@ func _ready() -> void:
 	fails += await _stage_tests()
 	fails += await _palito_tests()
 
-	# Controles táctiles: multitáctil, joystick flotante y deslizar entre botones
-	Controls.touch_force = true
-	Game.mode = "npc"
-	var tfight = load("res://scripts/fight_screen.gd").new()
-	add_child(tfight)
+	# Dos mandos: cada uno se une a un lado y mueve solo su selección.
+	Game.mode = "versus"
+	Controls.slot = {1: -1, 2: -1}
+	var pads = load("res://scripts/select_screen.gd").new()
+	add_child(pads)
 	await get_tree().process_frame
-	var tcs := []
-	for n in tfight.layer.get_children():
-		if n is TouchControls:
-			tcs.append(n)
-	print("overlay táctil creado: ", tcs.size())
-	if tcs.size() != 1:
-		fails += 1
-	else:
-		var tc: TouchControls = tcs[0]
-		var down := func(i: int, pos: Vector2, pr: bool):
-			var ev := InputEventScreenTouch.new()
-			ev.index = i
-			ev.position = pos
-			ev.pressed = pr
-			tc._input(ev)
-		var drag := func(i: int, pos: Vector2):
-			var ev := InputEventScreenDrag.new()
-			ev.index = i
-			ev.position = pos
-			tc._input(ev)
-		# Usar las posiciones calculadas por el propio overlay: el viewport de CI,
-		# Android y escritorio no tiene por qué medir 1280x720.
-		var vp: Vector2 = get_viewport().get_visible_rect().size
-		var a1_pos: Vector2 = tc.layout.a1.pos
-		var ulti_pos: Vector2 = tc.layout.ulti.pos
-		var a2_pos: Vector2 = tc.layout.a2.pos
-		var a3_pos: Vector2 = tc.layout.a3.pos
-		var pause_pos: Vector2 = tc.layout.pause.pos
-		var pause_clear := pause_pos.x > vp.x * 0.82 and pause_pos.y < vp.y * 0.18
-		print("  pausa táctil fuera del HUD central: ", pause_clear)
-		if not pause_clear:
-			fails += 1
-		# Partir del origen real del joystick; su posición depende de safe insets
-		# y escala de pantalla. Mantener los desplazamientos dentro del radio útil.
-		var ui_scale := minf(vp.x / 1280.0, vp.y / 720.0)
-		var stick_start: Vector2 = tc.stick_home
-		var stick_right := stick_start + Vector2(80.0 * ui_scale, 0.0)
-		var stick_left := stick_start + Vector2(-80.0 * ui_scale, 0.0)
-		var stick_up := stick_left + Vector2(0.0, -75.0 * ui_scale)
-		down.call(0, a1_pos, true)                              # A1
-		down.call(4, a1_pos, true)                              # segundo dedo en A1
-		down.call(1, ulti_pos, true)                            # ULTI a la vez
-		var multi_ok := Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(0, a1_pos, false)
-		multi_ok = multi_ok and Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(4, a1_pos, false)
-		multi_ok = multi_ok and not Input.is_action_pressed("p1_a1") and Input.is_action_pressed("p1_ulti")
-		down.call(1, ulti_pos, false)
-		var stick_started := false
-		down.call(2, stick_start, true)                         # joystick flotante
-		stick_started = tc.fingers.has(2) and tc.fingers[2].kind == "stick"
-		drag.call(2, stick_right)
-		var right_ok := Input.is_action_pressed("p1_right") and not Input.is_action_pressed("p1_left")
-		drag.call(2, stick_left)
-		var left_ok := Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_right")
-		drag.call(2, stick_up)                                  # deslizar arriba = salto
-		var jump_ok := Input.is_action_pressed("p1_jump")
-		down.call(2, stick_up, false)
-		var release_ok := not Input.is_action_pressed("p1_left") and not Input.is_action_pressed("p1_jump")
-		down.call(3, a2_pos, true)                              # A2 y deslizar a A3
-		drag.call(3, a3_pos)
-		var swipe_ok := not Input.is_action_pressed("p1_a2") and Input.is_action_pressed("p1_a3")
-		down.call(3, a3_pos, false)
-		var button_release_ok := not Input.is_action_pressed("p1_a3")
-		print("  táctil diagnóstico: multi=", multi_ok, " stick=", stick_started, " derecha=", right_ok, " izquierda=", left_ok, " salto=", jump_ok, " liberar=", release_ok, " deslizar botones=", swipe_ok, " liberar botón=", button_release_ok)
-		var ok := multi_ok and stick_started and right_ok and left_ok and jump_ok and release_ok and swipe_ok and button_release_ok
-		print("táctil multitáctil/joystick: ", ok)
-		if not ok:
-			fails += 1
-	tfight.queue_free()
+	var press := func(dev: int, button: int):
+		var ev := InputEventJoypadButton.new()
+		ev.device = dev
+		ev.button_index = button
+		ev.pressed = true
+		pads._input(ev)
+	# En la CI no hay mandos físicos: se asignan los lados a mano.
+	Controls.claim_pad(1, 0)
+	Controls.claim_pad(2, 1)
+	var i1: int = pads.idx[1]
+	var i2: int = pads.idx[2]
+	press.call(0, JOY_BUTTON_DPAD_RIGHT)
+	fails += _ok("mandos: J1 mueve solo su lado", pads.idx[1] != i1 and pads.idx[2] == i2)
+	i1 = pads.idx[1]
+	press.call(1, JOY_BUTTON_DPAD_LEFT)
+	fails += _ok("mandos: J2 mueve solo su lado", pads.idx[2] != i2 and pads.idx[1] == i1)
+	press.call(0, JOY_BUTTON_A)
+	press.call(1, JOY_BUTTON_A)
+	fails += _ok("mandos: A marca listo a cada jugador", pads.ready_flag[1] and pads.ready_flag[2])
+	press.call(1, JOY_BUTTON_B)
+	fails += _ok("mandos: B cancela solo al que lo pulsa", pads.ready_flag[1] and not pads.ready_flag[2])
+	press.call(1, JOY_BUTTON_START)
+	press.call(1, JOY_BUTTON_DPAD_DOWN)
+	fails += _ok("mandos: Start abre el menú central y se recorre", pads.cursor[2] == 1 and pads.cursor[1] == -1)
+	var mode_before: String = Game.mode
+	press.call(1, JOY_BUTTON_DPAD_RIGHT)
+	fails += _ok("mandos: ← → cambia el modo desde el menú", Game.mode != mode_before)
+	Controls.swap_pads()
+	fails += _ok("mandos: cambiar J1/J2", Controls.device_for(1) == 1 and Controls.device_for(2) == 0)
+	Controls.slot = {1: -1, 2: -1}
+	pads.queue_free()
 	await get_tree().process_frame
-	Controls.touch_force = false
 
-	for s in ["menu", "select", "controls", "mods"]:
+	# A (✕) debe activar el botón enfocado en los menús con botones.
+	var hits := [0]
+	var probe := Button.new()
+	probe.pressed.connect(func(): hits[0] += 1)
+	add_child(probe)
+	probe.grab_focus()
+	for down_now in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.device = 1
+		ev.button_index = JOY_BUTTON_A
+		ev.pressed = down_now
+		Input.parse_input_event(ev)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	fails += _ok("mandos: A activa el botón enfocado", hits[0] == 1)
+	probe.queue_free()
+
+	for s in ["select", "controls", "mods"]:
 		Game.mode = "npc"
 		var scr = load("res://scripts/%s_screen.gd" % s).new()
 		add_child(scr)
