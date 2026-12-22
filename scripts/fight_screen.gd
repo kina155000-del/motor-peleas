@@ -143,7 +143,7 @@ func _ready() -> void:
 	layer.add_child(hud)
 	if Game.mode != "ai_vs_ai":
 		# Botón anclado al borde inferior: no invade barras, nombres ni temporizador.
-		var pb := UI.make_small_button("II  PAUSA", _toggle_pause, Vector2(124, 42), 15)
+		var pb := UI.make_small_button("☰  MENÚ", _toggle_pause, Vector2(124, 42), 15)
 		pb.theme = Game.ui_theme
 		pb.focus_mode = Control.FOCUS_NONE
 		pb.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -441,6 +441,24 @@ func start_timestop(who: Fighter, frames: int) -> void:
 	msg_t = 70
 	add_spark(Vector2(who.pos.x, who.pos.y - who.data.h * 0.6), Color("#9fe8ff"), 2.0, "")
 	log_line("tiempo detenido %d f por J%d" % [freeze_t, who.index])
+
+
+## Plataformas sólidas de escenario. El luchador solo aterriza al caer desde arriba.
+func is_on_platform(f: Fighter) -> bool:
+	for p in stage.get("platforms", []):
+		if absf(f.pos.y - float(p.y)) <= 1.5 and f.pos.x >= float(p.x) - f.data.w * 0.5 and f.pos.x <= float(p.x + p.w) + f.data.w * 0.5:
+			return true
+	return false
+
+
+func platform_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
+	for p in stage.get("platforms", []):
+		var py := float(p.y)
+		var left := float(p.x) - f.data.w * 0.5
+		var right := float(p.x + p.w) + f.data.w * 0.5
+		if f.pos.x >= left and f.pos.x <= right and previous_y <= py and next_y >= py:
+			return py
+	return -1.0
 
 
 ## Peligros del escenario: zonas que dañan, curan o aplican estados a quien las pisa.
@@ -1458,10 +1476,11 @@ func _toggle_pause() -> void:
 		_resume()
 	else:
 		get_tree().paused = true
-		_show_menu("PAUSA", [
+		_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", [
 			["Continuar", _resume],
 			["Reiniciar combate", _rematch],
 			["Elegir personajes", _to_select],
+			["Salir al menú principal", _to_menu],
 		])
 
 
@@ -1497,45 +1516,48 @@ func _show_menu(title: String, items: Array) -> void:
 	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	overlay.theme = Game.ui_theme
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(center)
+	var compact_dropdown := Game.mode == "npc" and title == "MENÚ"
+	if not compact_dropdown:
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.6)
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay.add_child(dim)
 	var panel := PanelContainer.new()
-	center.add_child(panel)
+	if compact_dropdown:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		panel.offset_left = -330
+		panel.offset_top = 72
+		panel.offset_right = -18
+		panel.offset_bottom = 0
+	else:
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay.add_child(center)
+		center.add_child(panel)
 	var mc := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		mc.add_theme_constant_override("margin_" + side, 28)
+		mc.add_theme_constant_override("margin_" + side, 20 if compact_dropdown else 28)
 	panel.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 8 if compact_dropdown else 12)
 	mc.add_child(vb)
-	var ttl := UI.make_label(title, 44, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	var ttl := UI.make_label(title, 27 if compact_dropdown else 44, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	ttl.add_theme_color_override("font_outline_color", Color("#2a1d4a"))
-	ttl.add_theme_constant_override("outline_size", 8)
+	ttl.add_theme_constant_override("outline_size", 6 if compact_dropdown else 8)
 	vb.add_child(ttl)
 	var first: Button = null
 	for it in items:
-		var b := UI.make_button(it[0], it[1], Vector2(400, 66))
+		var b := UI.make_button(it[0], it[1], Vector2(280, 48) if compact_dropdown else Vector2(400, 66))
 		vb.add_child(b)
 		if first == null:
 			first = UI.primary(b)
-	if title == "PAUSA":
-		vb.add_child(UI.make_label("Esc / Start / B: continuar", 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
-		var pi := PauseInput.new()
-		pi.cb = _resume
-		overlay.add_child(pi)
+	vb.add_child(UI.make_label("Esc / Start / B: cerrar", 13 if compact_dropdown else 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
+	var pi := PauseInput.new()
+	pi.cb = _resume
+	overlay.add_child(pi)
 	layer.add_child(overlay)
-	if title == "PAUSA":
+	if first != null:
 		first.grab_focus()
-	else:
-		# Los jugadores siguen pulsando A al acabar: la opción se activa un momento después.
-		get_tree().create_timer(1.0).timeout.connect(func():
-			if is_instance_valid(first) and first.is_inside_tree():
-				first.grab_focus())
 
 
 # ================================================================ dibujo del escenario
