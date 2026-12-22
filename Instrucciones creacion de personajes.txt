@@ -630,6 +630,21 @@ Ejemplo de configuración:
 }
 
 ======================================================================
+
+ANIMACIÓN PERSONALIZADA DURANTE TIEMPO DETENIDO:
+- Cada personaje/skin puede declarar `sprites.timestop` con el mismo formato
+  de hoja horizontal que las demás animaciones: `file`, `frames`, `fps` y `loop`.
+- Es opcional e independiente para cada personaje y skin; puede ser una pose,
+  una animación corporal completa o cualquier secuencia diseñada por su autor.
+- Mientras el tiempo esté detenido, el motor muestra esa animación en cada
+  luchador que la tenga declarada. Si no existe, conserva su animación/pose
+  habitual: no crea auras, círculos, congelaciones visuales ni prefabs.
+- El luchador que detuvo el tiempo sigue ejecutando su ataque normalmente.
+  El rival permanece inmóvil en lógica y física, pero su presentación visual
+  puede reproducir `timestop`; esto no avanza IA, scripts, cooldowns ni estados.
+- También puede omitirse `timestop`: el tiempo detenido es una regla de combate,
+  no obliga a incluir un recurso visual.
+
 12.1. AUTONOMÍA DE ASSETS Y PRIORIDAD VISUAL/SONORA DEL PAQUETE
 
 El paquete del personaje es la fuente principal de su identidad visual y sonora.
@@ -646,7 +661,7 @@ PRIORIDAD DE RECURSOS:
    o efecto decorativo ajeno al diseño del personaje.
 
 CONTROL VISUAL POR SKIN:
-- sprites: cuerpo completo y estados idle, walk, air, hit, guard y ko.
+- sprites: cuerpo completo y estados idle, walk, air, hit, guard, ko y timestop (opcional).
 - attacks: animación corporal por ranura ataque_1, ataque_2, ataque_3 y ulti.
 - projectiles: hoja independiente del proyectil/orbe de cada ranura.
 - entities: aspecto de entidades invocadas por cada ranura.
@@ -1267,7 +1282,7 @@ familias desconocidas no reciben una familia reconocida.
 
 El validador admite hasta 64 frames por estado (no 128 frames). Cada frame
 admite hasta 128 primitivas. fps está limitado a 1..60. Los estados válidos
-son idle, walk, air, attack, hit, guard, ko y ataque_1, ataque_2, ataque_3,
+son idle, walk, air, attack, hit, guard, ko, timestop y ataque_1, ataque_2, ataque_3,
 ulti. Cada frame puede ser directamente una lista de primitivas o un objeto
 con parts. Cada primitiva admite rect, circle, line o polygon.
 Las coordenadas x, y, w, h, r, x2, y2 se limitan a -512..512.
@@ -1286,7 +1301,7 @@ la skin hija puede sobrescribir mapas y cambiar color, tint, portrait,
 scale y anchor. scale: 0.25..4.0. anchor: dos coordenadas entre -200 y 200.
 
 Mapas y claves admitidas:
-- sprites: idle, walk, air, attack, hit, guard, ko.
+- sprites: idle, walk, air, attack, hit, guard, ko y timestop (opcional).
 - attacks: ataque_1, ataque_2, ataque_3, ulti.
 - projectiles: ataque_1, ataque_2, ataque_3, ulti.
 - entities: ataque_1, ataque_2, ataque_3, ulti.
@@ -1780,7 +1795,7 @@ projectiles, entities, effects, props y rig.
 - La skin base debe aparecer antes que la skin que la hereda.
 - La herencia copia mapas y rig de la skin base; la skin hija puede
   reemplazar entradas concretas.
-- sprites admite estados generales idle, walk, air, attack, hit, guard, ko.
+- sprites admite estados generales idle, walk, air, attack, hit, guard, ko y timestop (opcional).
 - attacks, projectiles y entities admiten ataque_1, ataque_2, ataque_3,
   ulti. projectiles/entities hacen loop por defecto; attacks usa loop
   según la categoría configurada.
