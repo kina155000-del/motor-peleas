@@ -143,6 +143,7 @@ func set_phase(id: String) -> bool:
 	phase_id = id
 	# La fase no impone overlays ni auras prefabricadas.
 	# Se conserva la apariencia, animación y efectos propios de la skin/personaje.
+	_snd("phase_change")
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
 	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
 	flash = 10
@@ -493,6 +494,13 @@ func _tick_attack() -> void:
 	var a = attack
 	atk_frame += 1
 	if atk_frame == a.startup + 1:
+		_snd("attack_release")
+		if slot_in_use == "ulti":
+			_snd("ultimate_release")
+		if a.kind == "projectile":
+			_snd("projectile_spawn")
+		elif a.kind == "spawn":
+			_snd("entity_spawn")
 		for e in a.get("self_effects", []):
 			add_status(e.type, e.duration, e.strength)
 		if a.get("timestop", 0) > 0:
