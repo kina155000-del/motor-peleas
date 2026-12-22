@@ -141,8 +141,10 @@ func _ready() -> void:
 	players.add_theme_constant_override("separation", 10)
 	outer.add_child(players)
 
+	if get_viewport_rect().size.x < 760.0:
+		players.add_child(_build_match_center(mode_option, match_setup))
 	for pl in [1, 2]:
-		if pl == 2:
+		if pl == 2 and get_viewport_rect().size.x >= 760.0:
 			players.add_child(_build_match_center(mode_option, match_setup))
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -152,10 +154,6 @@ func _ready() -> void:
 		col.add_child(_build_roster(pl))
 		col.add_child(_build_custom_panel(pl))
 		players.add_child(col)
-	if get_viewport_rect().size.x < 760.0:
-		# En móvil el panel central aparece primero, sin perder las dos listas independientes.
-		var center := _build_match_center(mode_option, match_setup)
-		players.move_child(center, 0)
 ke_label("La ulti se conserva entre rondas", 13 if big else 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	# Dos selectores independientes: cada jugador desplaza y elige su propia lista.
