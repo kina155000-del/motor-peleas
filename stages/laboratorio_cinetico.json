@@ -1,0 +1,36 @@
+{
+  "id": "laboratorio_cinetico",
+  "name": "Laboratorio Cinético",
+  "description": "Instalación de pruebas con plataformas móviles y campos de energía suspendidos.",
+  "theme": {
+    "preset": "storm",
+    "top": "#07172d",
+    "horizon": "#164d70",
+    "ground": "#15283d",
+    "ridge": "#203d5b",
+    "line": "#5eeaff",
+    "floor": "metal",
+    "mountains": false,
+    "moon": false
+  },
+  "bounds": { "left": 70, "right": 1210 },
+  "gravity": 1,
+  "friction": 0.84,
+  "decorations": [
+    { "shape": "circle", "x": 180, "y": 155, "r": 88, "color": "#123c5a" },
+    { "shape": "circle", "x": 180, "y": 155, "r": 62, "color": "#1a6680" },
+    { "shape": "line", "x": 0, "y": 255, "x2": 1280, "y2": 255, "width": 3, "color": "#4ee7ff" },
+    { "shape": "rect", "x": 55, "y": 300, "w": 90, "h": 190, "color": "#193e58" },
+    { "shape": "rect", "x": 1135, "y": 300, "w": 90, "h": 190, "color": "#193e58" },
+    { "shape": "polygon", "points": [[560, 130], [640, 75], [720, 130], [700, 220], [580, 220]], "color": "#153e5b" },
+    { "shape": "circle", "x": 640, "y": 150, "r": 28, "color": "#54eaff" }
+  ],
+  "platforms": [
+    { "x": 180, "y": 485, "w": 220, "motion_x": 90, "motion_speed": 0.025, "motion_phase": 0.2, "thickness": 20, "color": "#173b55", "top_color": "#65efff" },
+    { "x": 520, "y": 390, "w": 240, "motion_y": 55, "motion_speed": 0.032, "motion_phase": 1.4, "thickness": 18, "color": "#1c4562", "top_color": "#8af6ff" },
+    { "x": 880, "y": 485, "w": 220, "motion_x": -90, "motion_speed": 0.025, "motion_phase": 2.8, "thickness": 20, "color": "#173b55", "top_color": "#65efff" }
+  ],
+  "hazards": [
+    { "kind": "damage", "x": 585, "y": 285, "w": 110, "height": 70, "every": 24, "amount": 4, "damage_type": "electric", "period": 180, "on": 80, "color": "#53eaff" }
+  ]
+}
