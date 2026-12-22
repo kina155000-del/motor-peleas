@@ -119,6 +119,19 @@ func _ready() -> void:
 	fails += _ok("torneo IA: el ganador avanza y recibe un rival distinto", tournament_flow_ok)
 	fails += _ok("torneo IA: guarda campeón, ronda y progreso tras cada combate", tournament_persist_ok)
 	AITraining.stop_tournament()
+	var tournament_pair_2: Dictionary = AITraining.start_tournament(ids)
+	Game.mode = "ai_tournament"
+	Game.p1_id = str(tournament_pair_2.get("p1_id", ""))
+	Game.p2_id = str(tournament_pair_2.get("p2_id", ""))
+	var tournament_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(tournament_fight)
+	var tournament_mode_ok: bool = tournament_fight.brain1 != null and tournament_fight.brain != null
+	tournament_mode_ok = tournament_mode_ok and Game.p1_id != Game.p2_id and Game.rounds_to_win == 1 and Game.stage_id == "random"
+	fails += _ok("TORNEO IA: inicia dos cerebros, un solo round y escenario aleatorio", tournament_mode_ok)
+	tournament_fight.queue_free()
+	await get_tree().process_frame
+	AITraining.stop_tournament()
+	Game.mode = "ai_vs_ai"
 	fails += _ok("modo IA vs IA: no muestra el panel de laboratorio que tapa el combate", spectator_fight.ai_lab_panel == null and spectator_fight.ai_lab_stats == null)
 	var stage_before: String = spectator_fight.stage_theme
 	spectator_fight._cycle_ai_stage()
