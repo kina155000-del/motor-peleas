@@ -6,6 +6,7 @@ const SAVE_PATH := "user://ai_training.json"
 const MAX_OBSERVATIONS := 200000
 const MAX_NEURAL_SAMPLES := 2000000
 const MAX_REPLAY_SAMPLES := 12000
+const MAX_NEURAL_EXPERTS := 7
 const MAX_WEIGHT := 18.0
 var weights: Dictionary = {}
 var observations := 0
@@ -18,6 +19,7 @@ const NN_HIDDEN := 12
 const NN_LEARNING_RATE := 0.012
 var neural_model: Dictionary = {}
 var neural_samples := 0
+var neural_experts: Array = []
 var replay_samples: Array = []
 
 func _ready() -> void:
@@ -64,21 +66,33 @@ func _neural_features(attacker: Fighter, defender: Fighter, slot: String) -> Arr
 		features.append(1.0 if slot == candidate else 0.0)
 	return features
 
+func _score_neural_model(model: Dictionary, x: Array) -> float:
+	var hidden: Array = []
+	for h in range(NN_HIDDEN):
+		var z := float(model.b1[h])
+		for i in range(NN_INPUTS):
+			z += float(model.w1[h][i]) * float(x[i])
+		hidden.append(tanh(z))
+	var output := float(model.b2)
+	for h in range(NN_HIDDEN):
+		output += float(model.w2[h]) * float(hidden[h])
+	return clampf(tanh(output), -1.0, 1.0)
+
+
 func neural_score(attacker: Fighter, defender: Fighter, slot: String) -> float:
 	if attacker == null or defender == null:
 		return 0.0
 	_ensure_neural_model()
 	var x := _neural_features(attacker, defender, slot)
-	var hidden: Array = []
-	for h in range(NN_HIDDEN):
-		var z := float(neural_model.b1[h])
-		for i in range(NN_INPUTS):
-			z += float(neural_model.w1[h][i]) * float(x[i])
-		hidden.append(tanh(z))
-	var output := float(neural_model.b2)
-	for h in range(NN_HIDDEN):
-		output += float(neural_model.w2[h]) * float(hidden[h])
-	return clampf(tanh(output), -1.0, 1.0)
+	# Cada red experta conserva su especialización; el promedio evita descartar
+	# el conocimiento de una CPU al fusionar memorias independientes.
+	var total := _score_neural_model(neural_model, x)
+	var model_count := 1
+	for expert in neural_experts:
+		if expert is Dictionary and expert.get("model", {}) is Dictionary:
+			total += _score_neural_model(expert.model, x)
+			model_count += 1
+	return clampf(total / float(model_count), -1.0, 1.0)
 
 func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: float) -> void:
 	if attacker == null or defender == null:
@@ -91,31 +105,41 @@ func _train_neural_features(x: Array, target: float, count_sample: bool = true, 
 	if x.size() != NN_INPUTS:
 		return
 	_ensure_neural_model()
-	var hidden: Array = []
-	for h in range(NN_HIDDEN):
-		var z := float(neural_model.b1[h])
-		for i in range(NN_INPUTS):
-			z += float(neural_model.w1[h][i]) * float(x[i])
-		hidden.append(tanh(z))
-	var raw := float(neural_model.b2)
-	for h in range(NN_HIDDEN):
-		raw += float(neural_model.w2[h]) * float(hidden[h])
-	var prediction := tanh(raw)
-	var delta := clampf(target - prediction, -1.5, 1.5) * (1.0 - prediction * prediction)
-	var old_w2: Array = neural_model.w2.duplicate()
-	for h in range(NN_HIDDEN):
-		var grad_hidden := delta * float(old_w2[h]) * (1.0 - float(hidden[h]) * float(hidden[h]))
-		neural_model.w2[h] = clampf(float(neural_model.w2[h]) + NN_LEARNING_RATE * delta * float(hidden[h]), -2.5, 2.5)
-		neural_model.b1[h] = clampf(float(neural_model.b1[h]) + NN_LEARNING_RATE * grad_hidden, -2.5, 2.5)
-		for i in range(NN_INPUTS):
-			neural_model.w1[h][i] = clampf(float(neural_model.w1[h][i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
-	neural_model.b2 = clampf(float(neural_model.b2) + NN_LEARNING_RATE * delta, -2.5, 2.5)
+	_train_one_neural_model(neural_model, x, target)
+	for expert in neural_experts:
+		if expert is Dictionary and expert.get("model", {}) is Dictionary:
+			_train_one_neural_model(expert.model, x, target)
 	if count_sample:
 		neural_samples += 1
 	if remember:
 		replay_samples.append({"x": x.duplicate(), "y": clampf(target, -1.0, 1.0)})
 		if replay_samples.size() > MAX_REPLAY_SAMPLES:
 			replay_samples.pop_front()
+
+
+func _train_one_neural_model(model: Dictionary, x: Array, target: float) -> void:
+	if x.size() != NN_INPUTS:
+		return
+	var hidden: Array = []
+	for h in range(NN_HIDDEN):
+		var z := float(model.b1[h])
+		for i in range(NN_INPUTS):
+			z += float(model.w1[h][i]) * float(x[i])
+		hidden.append(tanh(z))
+	var raw := float(model.b2)
+	for h in range(NN_HIDDEN):
+		raw += float(model.w2[h]) * float(hidden[h])
+	var prediction := tanh(raw)
+	var delta := clampf(target - prediction, -1.5, 1.5) * (1.0 - prediction * prediction)
+	var old_w2: Array = model.w2.duplicate()
+	for h in range(NN_HIDDEN):
+		var grad_hidden := delta * float(old_w2[h]) * (1.0 - float(hidden[h]) * float(hidden[h]))
+		model.w2[h] = clampf(float(model.w2[h]) + NN_LEARNING_RATE * delta * float(hidden[h]), -2.5, 2.5)
+		model.b1[h] = clampf(float(model.b1[h]) + NN_LEARNING_RATE * grad_hidden, -2.5, 2.5)
+		for i in range(NN_INPUTS):
+			model.w1[h][i] = clampf(float(model.w1[h][i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
+	model.b2 = clampf(float(model.b2) + NN_LEARNING_RATE * delta, -2.5, 2.5)
+
 
 func _key(character_id: String, opponent_id: String, slot: String) -> String:
 	return "%s|%s|%s" % [character_id, opponent_id, slot]
