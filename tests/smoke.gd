@@ -1560,7 +1560,7 @@ func _stage_tests() -> int:
 	var pfight = _mk_fight("arcano", "filo", 12)
 	await get_tree().process_frame
 	var platform_fighter: Fighter = pfight.f1
-	platform_fighter.pos = Vector2(320.0, 480.0)
+	platform_fighter.pos = Vector2(320.0, 490.0)
 	platform_fighter.vel = Vector2(0.0, 12.0)
 	platform_fighter._integrate()
 	fails += _ok("plataformas: aterriza al caer desde arriba", is_equal_approx(platform_fighter.pos.y, 500.0) and platform_fighter.grounded())
