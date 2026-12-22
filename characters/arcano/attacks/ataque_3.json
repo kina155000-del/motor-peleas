@@ -1,34 +1,36 @@
 {
-  "id": "columna_hielo",
-  "name": "Columna de hielo",
+  "id": "orbita_de_gravedad",
+  "name": "Órbita de gravedad",
   "kind": "melee",
-  "color": "#9fe8ff",
-  "startup": 12,
+  "color": "#8ceeff",
+  "startup": 16,
   "active": 5,
-  "recovery": 28,
-  "cooldown": 40,
+  "recovery": 24,
+  "cooldown": 38,
+  "gain": 10,
   "damage": [
     {
-      "type": "ice",
-      "amount": 80
+      "type": "magic",
+      "amount": 76
     }
   ],
   "hitbox": {
-    "x": 30,
-    "y": -170,
-    "w": 90,
-    "h": 170
+    "x": -8,
+    "y": -150,
+    "w": 112,
+    "h": 145
   },
   "knockback": {
-    "x": 3,
-    "y": -12
+    "x": 2,
+    "y": -10
   },
-  "hitstun": 34,
+  "hitstun": 30,
+  "hitstop": 7,
   "effects": [
     {
       "type": "slow",
-      "duration": 120,
-      "strength": 0.4
+      "duration": 100,
+      "strength": 0.38
     }
   ]
 }
