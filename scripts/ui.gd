@@ -223,6 +223,32 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		fd.popup_centered()
 
 
+## Selecciona varios paquetes en una sola operación. La importación real se procesa en serie.
+static func pick_files(parent: Node, cb: Callable) -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		var filters := PackedStringArray()
+		if OS.get_name() != "Android":
+			filters = PackedStringArray(["*.cha,*.zip;Personajes CHA"])
+		DisplayServer.file_dialog_show("Elegir personajes .CHA", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, filters,
+			func(status: bool, paths: PackedStringArray, _i: int):
+				if status and not paths.is_empty():
+					cb.call_deferred(paths)
+				elif status:
+					_notify(parent, "El selector no devolvió archivos."))
+	else:
+		var fd := FileDialog.new()
+		fd.access = FileDialog.ACCESS_FILESYSTEM
+		fd.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP", "* ; Todos los archivos"])
+		fd.use_native_dialog = false
+		fd.title = "Elegir personajes .CHA"
+		fd.files_selected.connect(cb)
+		parent.add_child(fd)
+		fd.popup_centered()
+
+
 ## Aviso sencillo en pantalla (para fallos que antes eran silenciosos).
 static func _notify(parent: Node, text: String) -> void:
 	if parent == null or not is_instance_valid(parent):
