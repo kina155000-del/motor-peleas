@@ -10,6 +10,8 @@ var jump_cd := 0
 var recent_attack := ""
 var last_foe_state := Fighter.S.IDLE
 var threat_memory := 0.0
+var foe_attack_memory := 0.0
+var last_phase_seen := "base"
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -24,40 +26,62 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		return inp
 
 	var dx := foe.pos.x - me.pos.x
+	var dy := foe.pos.y - me.pos.y
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(foe, dist)
+
+	# Una transformación disponible tiene prioridad sobre los planes antiguos.
+	# La propia habilidad de cambio también debe estar lista y poder pagarse.
+	var phase_slot := _best_phase_transition(me, dist, dy)
+	if phase_slot != "" and me.state != Fighter.S.ATTACK and me.state != Fighter.S.GUARD:
+		inp[Fighter.SLOT_ACT[phase_slot]] = true
+		recent_attack = phase_slot
+		plan = "approach"
+		plan_t = 8
+		return inp
 
 	if guard_t > 0 and me.grounded():
 		guard_t -= 1
 		inp.shield = true
 		return inp
 
-	# Reacción proporcional a la amenaza: no depende de un personaje concreto.
+	# Defensa anticipada contra proyectiles y ataques que realmente pueden alcanzar.
 	if (_incoming_projectile(me, foe) or _foe_is_threatening(foe, dist)) and me.grounded() and me.guard_meter > 12.0:
-		var defend_chance := clampf(0.22 + threat_memory * 0.48, 0.18, 0.78)
+		var defend_chance := clampf(0.30 + threat_memory * 0.52, 0.25, 0.88)
+		if foe.state == Fighter.S.ATTACK and foe.attack != null and str(foe.attack.kind) == "projectile":
+			defend_chance = maxf(defend_chance, 0.72)
 		if rng.randf() < defend_chance:
-			guard_t = rng.randi_range(8, 20)
+			guard_t = rng.randi_range(9, 19)
 			inp.shield = true
 			return inp
 
 	jump_cd = maxi(0, jump_cd - 1)
-	# En escenarios con plataformas, la CPU intenta alcanzar al rival en altura
-	# o bajar de una plataforma si el rival está claramente debajo.
+	# En escenarios con plataformas, busca la altura correcta y sabe descender.
 	if me.fight != null and not me.fight.stage.get("platforms", []).is_empty() and jump_cd == 0 and me.grounded():
-		if foe.pos.y < me.pos.y - 55.0 and me.data.jump > 0.0:
+		if dy < -55.0 and me.data.jump > 0.0:
 			inp.jump = true
 			inp.move = dir
-			jump_cd = 70
+			jump_cd = 58
 			return inp
-		if foe.pos.y > me.pos.y + 65.0 and me.fight.is_on_platform(me):
+		if dy > 65.0 and me.fight.is_on_platform(me):
 			inp.down = true
 			inp.jump = true
-			jump_cd = 28
+			jump_cd = 26
 			return inp
+
+	# Si el rival está en recuperación, castiga en lugar de esperar otro ciclo.
+	if _foe_is_vulnerable(foe) and dist < 620.0:
+		var punish_slot := _best_attack(me, foe, dist, dy, true)
+		if punish_slot != "":
+			inp[Fighter.SLOT_ACT[punish_slot]] = true
+			recent_attack = punish_slot
+			plan_t = 5
+			return inp
+
 	plan_t -= 1
 	if plan_t <= 0:
-		_choose(me, foe, dist)
+		_choose(me, foe, dist, dy)
 
 	match plan:
 		"approach":
@@ -65,11 +89,11 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		"retreat":
 			inp.move = -dir
 		"pressure":
-			inp.move = dir * (0.25 if dist < 100.0 else 0.65)
+			inp.move = dir * (0.22 if dist < 95.0 else 0.72)
 		"jump":
 			inp.jump = me.grounded()
 			inp.move = dir
-			jump_cd = 75
+			jump_cd = 65
 			plan = "approach"
 		"wait":
 			pass
@@ -80,17 +104,19 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 					inp[Fighter.SLOT_ACT[slot]] = true
 					recent_attack = slot
 				plan = "approach"
-				plan_t = rng.randi_range(5, 11)
+				plan_t = rng.randi_range(4, 9)
 	return inp
 
 
 func _update_read(foe: Fighter, dist: float) -> void:
 	if foe.state == Fighter.S.ATTACK and last_foe_state != Fighter.S.ATTACK:
-		threat_memory = minf(1.0, threat_memory + 0.22)
+		threat_memory = minf(1.0, threat_memory + 0.24)
+		foe_attack_memory = minf(1.0, foe_attack_memory + 0.18)
 	elif foe.state != Fighter.S.ATTACK:
-		threat_memory = maxf(0.0, threat_memory - 0.004)
-	if dist < 180.0 and foe.state == Fighter.S.ATTACK:
-		threat_memory = minf(1.0, threat_memory + 0.012)
+		threat_memory = maxf(0.0, threat_memory - 0.003)
+		foe_attack_memory = maxf(0.0, foe_attack_memory - 0.0015)
+	if dist < 210.0 and foe.state == Fighter.S.ATTACK:
+		threat_memory = minf(1.0, threat_memory + 0.014)
 	last_foe_state = foe.state
 
 
@@ -100,6 +126,30 @@ func _damage_value(attack_data: Dictionary) -> float:
 		if hit is Dictionary:
 			total += float(hit.get("amount", 0.0))
 	return total
+
+
+func _best_phase_transition(me: Fighter, dist: float, dy: float) -> String:
+	if me.base_data.is_empty() or me.base_data.get("phases", {}).is_empty():
+		return ""
+	for slot in ["ulti", "ataque_3", "ataque_2", "ataque_1"]:
+		if not me.can_use(slot):
+			continue
+		var attack_data: Dictionary = me.data.slots.get(slot, {})
+		if attack_data.is_empty():
+			continue
+		var target := str(attack_data.get("phase", ""))
+		if target == "" or target == me.phase_id:
+			continue
+		if target != "base" and not me.base_data.get("phases", {}).has(target):
+			continue
+		# Cambiar de forma es una decisión estratégica: no exigir que el golpe
+		# conecte, pero evitar gastar la transformación si el rival ya cayó.
+		if me.energy < float(attack_data.get("cost", 0.0)) or me.state == Fighter.S.KO:
+			continue
+		if slot == "ulti" and me.energy < me.energy_max * 0.98:
+			continue
+		return slot
+	return ""
 
 
 func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
@@ -114,7 +164,7 @@ func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
 		var offset: Vector2 = me.pos - projectile.get("pos", me.pos)
 		var frames := clampf(offset.dot(velocity) / velocity.length_squared(), 0.0, 18.0)
 		var closest: Vector2 = projectile.pos + velocity * frames
-		var radius := (float(me.data.w) + float(projectile.get("w", 20.0))) * 0.5 + 26.0
+		var radius := (float(me.data.w) + float(projectile.get("w", 20.0))) * 0.5 + 30.0
 		if closest.distance_to(me.pos) <= radius and offset.dot(velocity) > 0.0:
 			return true
 	return false
@@ -124,15 +174,22 @@ func _foe_is_threatening(foe: Fighter, dist: float) -> bool:
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
 		var kind := str(foe.attack.kind)
 		if kind == "projectile":
-			return dist < 520.0
+			return dist < 560.0
 		if kind == "spawn":
-			return dist < 360.0
-		return dist < 300.0
-	return foe.state == Fighter.S.WALK and dist < 105.0 and threat_memory > 0.55
+			return dist < 390.0
+		return dist < 320.0
+	return foe.state == Fighter.S.WALK and dist < 110.0 and threat_memory > 0.55
 
 
-func _choose(me: Fighter, foe: Fighter, dist: float) -> void:
-	plan_t = rng.randi_range(7, 18)
+func _foe_is_vulnerable(foe: Fighter) -> bool:
+	if foe.state == Fighter.S.HIT:
+		return true
+	if foe.state == Fighter.S.ATTACK and foe.attack != null:
+		return foe.atk_frame > int(foe.attack.startup + foe.attack.active)
+	return foe.state == Fighter.S.GUARD and foe.guard_meter < 18.0
+
+
+func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: bool = false) -> String:
 	var best_slot := ""
 	var best_score := -INF
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
@@ -146,40 +203,49 @@ func _choose(me: Fighter, foe: Fighter, dist: float) -> void:
 		var score := -100.0
 		match kind:
 			"projectile":
-				score = 34.0 if dist > 150.0 else 8.0
+				score = 39.0 if dist > 135.0 else 13.0
 				if foe.state == Fighter.S.GUARD:
-					score += 5.0
+					score += 9.0
 			"spawn":
-				score = 25.0 if dist > 85.0 and dist < 680.0 else -15.0
-				if me.fight != null and me.fight.alive_count(me, a.id) < int(a.spawn.max_alive):
-					score += 12.0
+				score = 31.0 if dist > 80.0 and dist < 700.0 else -18.0
+				if me.fight != null and a.has("spawn") and me.fight.alive_count(me, a.id) < int(a.spawn.get("max_alive", 1)):
+					score += 17.0
 				else:
-					score -= 45.0
+					score -= 38.0
 			_:
-				score = 38.0 if dist <= reach + 24.0 else -35.0
-				if foe.state == Fighter.S.ATTACK:
-					score += 5.0
-		score += minf(12.0, _damage_value(a) * 0.03)
-		score -= float(a.get("cost", 0.0)) * 0.12
+				score = 43.0 if dist <= reach + 30.0 else -38.0
+				if absf(dy) > 85.0:
+					score -= 32.0
+		if absf(dy) > 105.0 and kind != "projectile":
+			score -= 28.0
+		score += minf(16.0, _damage_value(a) * 0.035)
+		score -= float(a.get("cost", 0.0)) * 0.10
 		if slot == recent_attack:
-			score -= 8.0
+			score -= 12.0
 		if slot == "ulti" and me.energy >= me.energy_max * 0.82:
-			score += 18.0
+			score += 20.0
+		if punish:
+			score += 22.0
 		if score > best_score:
 			best_score = score
 			best_slot = slot
+	return best_slot if best_score > 0.0 else ""
 
-	if best_slot != "" and best_score > 0.0 and rng.randf() < 0.72:
+
+func _choose(me: Fighter, foe: Fighter, dist: float, dy: float) -> void:
+	plan_t = rng.randi_range(6, 13)
+	var best_slot := _best_attack(me, foe, dist, dy)
+	if best_slot != "":
 		plan = "atk:" + best_slot
 		return
-	if dist > 250.0:
+	if dist > 280.0:
 		plan = "approach"
-	elif dist > 125.0:
-		if rng.randf() < 0.72:
+	elif dist > 135.0:
+		if rng.randf() < 0.78:
 			plan = "approach"
 		elif jump_cd == 0 and me.data.jump > 0.0:
 			plan = "jump"
 		else:
 			plan = "wait"
 	else:
-		plan = "retreat" if threat_memory > 0.65 and rng.randf() < 0.35 else "pressure"
+		plan = "retreat" if threat_memory > 0.68 and rng.randf() < 0.42 else "pressure"
