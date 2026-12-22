@@ -59,7 +59,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Formatos de partida: una ronda o series al mejor de 3, 5 y 7; la energía de la ulti se conserva entre asaltos.
 - Regeneración gradual de vida y carga automática de energía durante el combate; la pausa de cierre de ronda no concede regeneración adicional.
 - Temporizador configurable: sin límite o con límite de 99 segundos. El modo ilimitado es el predeterminado.
-- **Pantalla única estilo consola**: J1 a la izquierda, menú al centro y J2 a la derecha. Cada mando elige su luchador (← →), skin (↑ ↓) y color (L1/R1), confirma con A y abre el menú central con Start o X. No hay controles táctiles de combate.
+- **Pantalla única estilo consola**: J1 a la izquierda, menú al centro y J2 a la derecha. En cada lado, ↑ ↓ elige la fila (luchador, skin, color), ← → la cambia, A confirma y B vuelve o abre el menú central (también Start). No hay controles táctiles de combate.
 
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.

@@ -1,9 +1,11 @@
 extends Control
 ## Pantalla principal estilo consola: J1 a la izquierda, menú al centro, J2 a la derecha.
 ## Todo cabe en 1280x720 sin desplazamiento. Cada mando maneja su propio lado:
-##   Eligiendo: ← → personaje · ↑ ↓ skin · L1/R1 color · A pasa a los botones · Start/X menú central
-##   En los botones: ↑ ↓ fila · ← → cambiar · A aceptar · B volver
+##   ↑ ↓ elegir fila (luchador, skin, color, listo) · ← → cambiar · A aceptar · B volver
+##   B en la fila del luchador (o Start) abre el menú central.
 
+const REPEAT_DELAY := 0.4             # al mantener una dirección se repite
+const REPEAT_EVERY := 0.13
 const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
 const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
 const MODES := ["versus", "npc", "ai_vs_ai", "training"]
@@ -17,7 +19,8 @@ var cpu := false
 var views := {}
 var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el de la skin)
 var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
-var row := {1: -1, 2: -1}             # fila de la tarjeta: -1 personaje, 0 skin, 1 color, 2 listo
+var row := {1: 0, 2: 0}               # fila de la tarjeta: 0 luchador, 1 skin, 2 color, 3 listo
+var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
 var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
 var items_box: VBoxContainer
@@ -67,7 +70,7 @@ func _ready() -> void:
 	toast_lbl = UI.make_label("", 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.clip_text = true
 	page.add_child(toast_lbl)
-	page.add_child(UI.make_label("← → luchador  ·  A elegir  ·  ↑ ↓ skin, color y listo  ·  ← → cambiar  ·  B volver  ·  Start o X: menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("↑ ↓ elegir  ·  ← → cambiar  ·  A aceptar  ·  B volver / menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
@@ -89,7 +92,7 @@ func _apply_mode() -> void:
 	Controls.rebuild()
 	ready_flag[1] = false
 	ready_flag[2] = cpu
-	row = {1: -1, 2: -1}
+	row = {1: 0, 2: 0}
 	mixer = {1: {}, 2: {}}
 	start_t = -1
 
@@ -123,8 +126,8 @@ func _build_player(p: int) -> Control:
 	frame.add_child(portrait)
 	stage.add_child(_arrow("▶", func(): _move(p, 1)))
 
-	var name_l := UI.make_label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	name_l.clip_text = true
+	var name_l := _value_button(func(): _tap_row(p, 0))
+	name_l.add_theme_font_size_override("font_size", 26)
 	box.add_child(name_l)
 	var meta := UI.make_label("", 14, Color("#a9b6d5"), HORIZONTAL_ALIGNMENT_CENTER)
 	meta.clip_text = true
@@ -141,11 +144,11 @@ func _build_player(p: int) -> Control:
 		strip.add_child(m)
 		minis.append(m)
 
-	var skin_b := _value_button(func(): _tap_row(p, 0))
+	var skin_b := _value_button(func(): _tap_row(p, 1))
 	box.add_child(skin_b)
-	var color_b := _value_button(func(): _tap_row(p, 1))
+	var color_b := _value_button(func(): _tap_row(p, 2))
 	box.add_child(color_b)
-	var ready_b := _value_button(func(): _tap_row(p, 2))
+	var ready_b := _value_button(func(): _tap_row(p, 3))
 	ready_b.custom_minimum_size.y = 50
 	box.add_child(ready_b)
 
@@ -247,7 +250,7 @@ func _refresh() -> void:
 		var skin: Dictionary = ch.skins[skin_i[p]]
 		var is_cpu: bool = Game.mode == "ai_vs_ai" or (p == 2 and cpu)
 		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
-		v.name.text = ch.name
+		v.name.text = "◀  %s  ▶" % ch.name
 		v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.health), "INTEGRADO" if ch.source == "builtin" else "MOD"]
 		if Game.mode == "ai_vs_ai":
 			v.head.text = "CPU %d" % p
@@ -273,7 +276,7 @@ func _refresh() -> void:
 		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
 		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
 		v.color.disabled = not ch.customizable_color
-		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else ("¡LISTO!" if row[p] >= 0 else "A  ·  ELEGIR"))
+		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
 		var mixing: bool = not mixer[p].is_empty()
@@ -285,9 +288,9 @@ func _refresh() -> void:
 			v.ready_btn.text = "◀  BRILLO %d %%  ▶" % int(round(m.v * 100.0))
 			v.skin.disabled = false
 			v.color.disabled = false
-		var buttons: Array = [v.skin, v.color, v.ready_btn]
-		var marked: int = mixer[p].row if mixing else row[p]
-		for i in range(3):
+		var buttons: Array = [v.name, v.skin, v.color, v.ready_btn]
+		var marked: int = mixer[p].row + 1 if mixing else row[p]
+		for i in range(4):
 			var b: Button = buttons[i]
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 				b.remove_theme_stylebox_override(st)
@@ -370,18 +373,18 @@ func _toggle_ready(p: int) -> void:
 # ---------------------------------------------------------------- tarjeta del jugador
 
 func _row_enabled(p: int, i: int) -> bool:
-	if i == 0:
-		return _skins_of(p).size() > 1
 	if i == 1:
+		return _skins_of(p).size() > 1
+	if i == 2:
 		return CharDB.get_character(_ids()[idx[p]]).customizable_color
 	return true
 
 
 func _step_row(p: int, d: int) -> void:
 	var i: int = row[p] + d
-	while i >= 0 and i <= 2:
+	while i >= 0 and i <= 3:
 		if _row_enabled(p, i):
-			# Moverse a otra opción estando listo quita el "listo" para poder cambiarla.
+			# Moverse a otra fila estando listo quita el "listo" para poder cambiarla.
 			if ready_flag[p]:
 				ready_flag[p] = false
 				start_t = -1
@@ -402,7 +405,7 @@ func _open_mixer(p: int) -> void:
 		s = 0.8
 		v = 1.0
 	mixer[p] = {"h": c.h, "s": s, "v": v, "row": 0, "before": start}
-	row[p] = 1
+	row[p] = 2
 	_apply_mixer(p)
 
 
@@ -439,14 +442,16 @@ func _tap_row(p: int, i: int) -> void:
 	if p == 2 and cpu:
 		return
 	if not mixer[p].is_empty():
-		mixer[p].row = i
-		_mixer_command(p, "right")
+		if i > 0:
+			mixer[p].row = i - 1
+			_mixer_command(p, "right")
 	elif i == 0:
-		_next_skin(p, 1)
+		_move(p, 1)
 	elif i == 1:
+		_next_skin(p, 1)
+	elif i == 2:
 		_open_mixer(p)
 	else:
-		row[p] = 2
 		_toggle_ready(p)
 
 
@@ -457,23 +462,28 @@ func _card_command(p: int, cmd: String) -> void:
 		"left", "right":
 			var d := -1 if cmd == "left" else 1
 			if row[p] == 0:
-				_next_skin(p, d)
+				_move(p, d)
 			elif row[p] == 1:
+				_next_skin(p, d)
+			elif row[p] == 2:
 				_next_color(p, d)
 		"lb": _next_color(p, -1)
 		"rb": _next_color(p, 1)
 		"accept":
-			if row[p] == 0:
-				_next_skin(p, 1)
-			elif row[p] == 1:
+			if ready_flag[p]:
+				return
+			if row[p] == 2:
 				_open_mixer(p)
-			elif not ready_flag[p]:
+			else:
 				_toggle_ready(p)
 		"back":
 			if ready_flag[p]:
 				_toggle_ready(p)
+			elif row[p] > 0:
+				row[p] = 0
+				_refresh()
 			else:
-				row[p] = -1
+				cursor[p] = 0
 				_refresh()
 
 
@@ -534,7 +544,7 @@ func _show_help() -> void:
 	help_box = ColorRect.new()
 	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
 	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador con A, ajusta skin o color y pulsa A en ¡LISTO! El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. ↑ ↓ elige la fila, ← → la cambia y A te pone listo. B vuelve o abre el menú. El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	help_box.add_child(l)
@@ -580,19 +590,7 @@ func _command(p: int, cmd: String) -> void:
 		return
 	if p == 2 and cpu:
 		return
-	if row[p] >= 0:
-		_card_command(p, cmd)
-		return
-	match cmd:
-		"left": _move(p, -1)
-		"right": _move(p, 1)
-		"up": _next_skin(p, -1)
-		"down": _next_skin(p, 1)
-		"lb": _next_color(p, -1)
-		"rb": _next_color(p, 1)
-		"accept":
-			row[p] = 2
-			_refresh()
+	_card_command(p, cmd)
 
 
 ## Devuelve el jugador que usa ese mando; si el mando es nuevo, ocupa un lado libre.
@@ -613,6 +611,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
 		get_viewport().set_input_as_handled()
 		if not event.pressed:
+			_release(event.device, event.button_index)
 			return
 		var who := _player_of(event.device)
 		if who.p == 0:
@@ -633,6 +632,7 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_RIGHT_SHOULDER: cmd = "rb"
 		if cmd != "":
 			_command(who.p, cmd)
+			_hold(event.device, cmd, event.button_index)
 	elif event is InputEventJoypadMotion:
 		if event.axis != JOY_AXIS_LEFT_X and event.axis != JOY_AXIS_LEFT_Y:
 			return
@@ -648,17 +648,45 @@ func _input(event: InputEvent) -> void:
 			return
 		_axis[key] = now
 		if now == 0:
+			_release(event.device, 100 + event.axis)
 			return
 		var who := _player_of(event.device)
 		if who.p == 0 or who.joined:
 			_refresh()
 			return
+		var dir := ""
 		if event.axis == JOY_AXIS_LEFT_X:
-			_command(who.p, "left" if now < 0 else "right")
+			dir = "left" if now < 0 else "right"
 		else:
-			_command(who.p, "up" if now < 0 else "down")
+			dir = "up" if now < 0 else "down"
+		_command(who.p, dir)
+		_hold(event.device, dir, 100 + event.axis)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_key_input(event)
+
+
+func _hold(dev: int, cmd: String, source: int) -> void:
+	if cmd in ["left", "right", "up", "down"]:
+		_held[dev] = {"cmd": cmd, "source": source, "wait": REPEAT_DELAY}
+
+
+func _release(dev: int, source: int) -> void:
+	if _held.has(dev) and _held[dev].source == source:
+		_held.erase(dev)
+
+
+func _repeat(delta: float) -> void:
+	for dev in _held.keys():
+		if not _held.has(dev):
+			continue
+		var h: Dictionary = _held[dev]
+		h.wait -= delta
+		if h.wait > 0.0:
+			continue
+		h.wait = REPEAT_EVERY
+		for p in [1, 2]:
+			if Controls.slot[p] == dev:
+				_command(p, h.cmd)
 
 
 func _key_input(event: InputEventKey) -> void:
@@ -686,7 +714,8 @@ func _key_input(event: InputEventKey) -> void:
 		_command(p, cmd)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_repeat(delta)
 	if toast_t > 0:
 		toast_t -= 1
 		if toast_t == 0:
