@@ -1343,7 +1343,6 @@ func _match_end() -> void:
 	_show_menu("FIN DEL COMBATE", [
 		["Revancha", _rematch],
 		["Elegir personajes", _to_select],
-		["Menú principal", _to_menu],
 	])
 
 

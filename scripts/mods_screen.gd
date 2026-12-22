@@ -7,6 +7,7 @@ const PER_PAGE := 4
 var list_box: VBoxContainer
 var page := 0
 var page_lbl: Label
+var import_btn: Button
 var status_lbl: Label
 var confirm_box: Control = null
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(220, 60)))
 	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(260, 60))
 	bar.add_child(imp)
+	import_btn = imp
 	bar.add_child(UI.make_button("◀", func(): _turn(-1), Vector2(80, 60)))
 	page_lbl = UI.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	bar.add_child(page_lbl)
@@ -146,6 +148,7 @@ func _on_import_done(r: Dictionary) -> void:
 	else:
 		_say("Error: %s" % r.error, Color("#ff5a5a"))
 	_rebuild()
+	_refocus()
 
 
 func _ask_delete(ch: Dictionary) -> void:
@@ -199,3 +202,10 @@ func _close_confirm() -> void:
 	if confirm_box != null:
 		confirm_box.queue_free()
 		confirm_box = null
+		_refocus()
+
+
+## Sin un botón enfocado el mando no puede moverse: vuelve a "Importar".
+func _refocus() -> void:
+	if import_btn != null and import_btn.is_inside_tree():
+		import_btn.grab_focus.call_deferred()

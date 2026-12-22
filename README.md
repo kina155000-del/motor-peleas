@@ -46,7 +46,7 @@ Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,
 - Ataques con startup / active / recovery, cooldown, coste de energía, hitstop, buffer de entrada
   y **cancelación al conectar** (ataque_1 → 2 → 3 → ulti), combos con escalado de daño.
 - Guardia con **parry** (ventana inicial), medidor de guardia y *guard break*.
-- **Dash terrestre y aéreo**: impulso en la dirección del movimiento (o hacia donde mira), duración de 10 ticks y enfriamiento de 42 ticks; reasignable en teclado/mando y disponible como botón táctil.
+- **Dash terrestre y aéreo**: impulso en la dirección del movimiento (o hacia donde mira), duración de 10 ticks y enfriamiento de 42 ticks; reasignable en teclado y mando.
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
