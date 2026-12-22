@@ -164,15 +164,17 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 			layer = "back"
 		var deco := {"shape": shape, "layer": layer, "x": CharDB._num(item, "x", -256.0, 1536.0, 0.0, label, errors), "y": CharDB._num(item, "y", -256.0, 976.0, 0.0, label, errors), "w": CharDB._num(item, "w", 0.0, 1536.0, 80.0, label, errors), "h": CharDB._num(item, "h", 0.0, 976.0, 40.0, label, errors), "r": CharDB._num(item, "r", 0.0, 400.0, 24.0, label, errors), "x2": CharDB._num(item, "x2", -256.0, 1536.0, 80.0, label, errors), "y2": CharDB._num(item, "y2", -256.0, 976.0, 40.0, label, errors), "width": CharDB._num(item, "width", 1.0, 40.0, 3.0, label, errors), "color": _color(item.get("color", "#ffffff"), Color.WHITE), "points": PackedVector2Array()}
 		var raw_points = item.get("points", [])
+		var polygon_points := PackedVector2Array()
 		if shape == "polygon":
 			if typeof(raw_points) != TYPE_ARRAY or raw_points.size() < 3 or raw_points.size() > 24:
 				errors.append("%s: polígono debe tener 3-24 puntos" % label)
 			else:
 				for point in raw_points:
 					if typeof(point) == TYPE_ARRAY and point.size() == 2:
-						deco.points.append(Vector2(clampf(float(point[0]), -256.0, 1536.0), clampf(float(point[1]), -256.0, 976.0)))
+						polygon_points.append(Vector2(clampf(float(point[0]), -256.0, 1536.0), clampf(float(point[1]), -256.0, 976.0)))
 					else:
 						errors.append("%s: punto de polígono inválido" % label)
+		deco["points"] = polygon_points
 		out.decorations.append(deco)
 	var hz = d.get("hazards", [])
 	if typeof(hz) != TYPE_ARRAY:
