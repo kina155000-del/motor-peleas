@@ -46,6 +46,7 @@ var freeze_t := 0               # fotogramas restantes de tiempo detenido
 var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
 var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
 var tick_count := 0             # ticks de combate simulados (solo fase "fight")
+var stage_tick_count := 0        # tiempo propio del escenario; se congela durante el timestop
 var rng := RandomNumberGenerator.new()   # toda la aleatoriedad de la simulación sale de aquí
 var match_seed := 1
 var script_stats := {"actions": 0, "violations": 0}
@@ -522,7 +523,7 @@ func start_timestop(who: Fighter, frames: int) -> void:
 
 ## Posición determinista de una plataforma: movimiento sinusoidal reproducible por tick.
 func platform_position(p: Dictionary, at_tick: int = -1) -> Vector2:
-	var t := tick_count if at_tick < 0 else at_tick
+	var t := stage_tick_count if at_tick < 0 else at_tick
 	var phase := float(t) * float(p.get("motion_speed", 0.04)) + float(p.get("motion_phase", 0.0))
 	return Vector2(float(p.x) + sin(phase) * float(p.get("motion_x", 0.0)), float(p.y) + cos(phase) * float(p.get("motion_y", 0.0)))
 
@@ -628,6 +629,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if not Game.unlimited_time and Game.mode != "training":
 		timer_frames -= 1
 	tick_count += 1
+	stage_tick_count += 1
 	_carry_stage_platform(f1)
 	_carry_stage_platform(f2)
 	f1.tick(in1)
