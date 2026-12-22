@@ -337,6 +337,17 @@ func _two_pads_tests() -> int:
 		await get_tree().process_frame
 		fails += _ok("pelea: Start del mando J%d pausa y continúa" % p, paused and not get_tree().paused)
 
+	# Reasignar mandos con el stick inclinado no debe dejar a nadie caminando solo.
+	Controls.slot = {1: -1, 2: -1}
+	Controls.rebuild()
+	_pad_axis(1, JOY_AXIS_LEFT_X, 1.0)         # el mando 1 aún figura como J2...
+	Controls.claim_pad(1, 1)                   # ...y en ese momento se une como J1
+	_pad_axis(1, JOY_AXIS_LEFT_X, 0.0)
+	await get_tree().physics_frame
+	fails += _ok("mando: al unirse moviendo el stick, J2 no se queda caminando", is_zero_approx(Controls.read(2).move) and is_zero_approx(Controls.read(1).move))
+	Controls.claim_pad(1, 3)
+	Controls.claim_pad(2, 7)
+
 	# Toques dobles, doble salto, apuntado y gatillos.
 	var tap := func(dev: int, button: int):
 		_pad_button(dev, button, true)
@@ -377,6 +388,30 @@ func _two_pads_tests() -> int:
 	fails += _ok("mando: L2 cubre y R2 lanza la ulti", trig.shield and trig.ulti)
 	_pad_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	_pad_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+
+	# Guía de apuntado: solo con el stick derecho y en personajes que disparan.
+	Game.p1_id = "operador"
+	Game.p2_id = "palito"
+	var gun = load("res://scripts/fight_screen.gd").new()
+	add_child(gun)
+	gun.phase = "fight"
+	var guide := AimGuide.new()
+	guide.fight = gun
+	add_child(guide)
+	gun.f1.record_input({"aim": Vector2(1, -1).normalized(), "aim_stick": true})
+	gun.f2.record_input({"aim": Vector2.UP, "aim_stick": true})
+	var dots: PackedVector2Array = guide.points(gun.f1)
+	var shot: Vector2 = gun._projectile_velocity(gun.f1, AimGuide.projectile_of(gun.f1))
+	var same_dir: bool = dots.size() > 3 and (dots[1] - dots[0]).normalized().dot(gun.f1.aim_input) > 0.99
+	gun.f1.attack_aim = gun.f1.aim_input
+	shot = gun._projectile_velocity(gun.f1, AimGuide.projectile_of(gun.f1))
+	same_dir = same_dir and shot.normalized().dot(gun.f1.aim_input) > 0.99
+	fails += _ok("apuntado: la línea de puntos coincide con el disparo", same_dir)
+	gun.f1.record_input({"aim": Vector2.UP, "aim_stick": false})
+	fails += _ok("apuntado: sin stick derecho o sin armas no hay línea", guide.points(gun.f1).is_empty() and guide.points(gun.f2).is_empty())
+	guide.queue_free()
+	gun.queue_free()
+	await get_tree().process_frame
 
 	var jumper = fight.f1
 	jumper.reset_round(Vector2(400.0, Game.GROUND_Y), 1)

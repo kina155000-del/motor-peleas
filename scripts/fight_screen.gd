@@ -128,6 +128,9 @@ func _ready() -> void:
 	f2.opp = f1
 	add_child(f1)
 	add_child(f2)
+	var guide := AimGuide.new()
+	guide.fight = self
+	add_child(guide)
 
 	fx = FxLayer.new()
 	fx.fight = self

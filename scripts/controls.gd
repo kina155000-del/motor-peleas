@@ -21,6 +21,7 @@ const ANDROID_PAD_MAP := "a:b0,b:b1,x:b2,y:b3,back:b4,start:b6,leftstick:b7,righ
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 var two_players := false
+var _signature := {}         # mapeo aplicado a cada jugador
 var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
 var _guard_tap := {1: false, 2: false}
 var _mapped := {}             # mandos de Android ya remapeados
@@ -141,9 +142,16 @@ func device_for(p: int) -> int:
 func rebuild() -> void:
 	for p in [1, 2]:
 		var dev := device_for(p)
+		# Si nada cambió, no se toca: así un stick mantenido sigue contando.
+		var signature := "%d|%s" % [dev, str(bindings[p])]
+		if _signature.get(p, "") == signature and InputMap.has_action("p%d_left" % p):
+			continue
+		_signature[p] = signature
 		for act in ACTIONS:
 			var aname := "p%d_%s" % [p, act]
 			if InputMap.has_action(aname):
+				# Sin esto, una dirección mantenida al reasignar mandos queda "pulsada" para siempre.
+				Input.action_release(aname)
 				InputMap.erase_action(aname)
 			InputMap.add_action(aname, 0.5)
 			var b: Dictionary = bindings[p][act]
@@ -182,6 +190,7 @@ func rebuild() -> void:
 		for aim_act in ["aim_left", "aim_right", "aim_up", "aim_down"]:
 			var aim_name := "p%d_%s" % [p, aim_act]
 			if InputMap.has_action(aim_name):
+				Input.action_release(aim_name)
 				InputMap.erase_action(aim_name)
 			InputMap.add_action(aim_name, 0.25)
 		_add_joy_axis("p%d_aim_left" % p, JOY_AXIS_RIGHT_X, -1.0, dev)
@@ -221,6 +230,7 @@ func read(p: int) -> Dictionary:
 		Input.get_axis(pre + "aim_left", pre + "aim_right"),
 		Input.get_axis(pre + "aim_up", pre + "aim_down")
 	)
+	var aim_stick := aim.length() > 0.2      # solo el stick derecho muestra la guía
 	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
 	if aim.length() < 0.2 and absf(vertical) > 0.2:
 		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
@@ -230,6 +240,7 @@ func read(p: int) -> Dictionary:
 	return {
 		"move": move,
 		"aim": aim,
+		"aim_stick": aim_stick,
 		"jump": Input.is_action_just_pressed(pre + "jump") or gesture.up,
 		"a1": Input.is_action_just_pressed(pre + "a1"),
 		"a2": Input.is_action_just_pressed(pre + "a2"),

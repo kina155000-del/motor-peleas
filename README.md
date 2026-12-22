@@ -29,7 +29,7 @@ Para que cada APK se instale como actualización, guarda la clave de firma (PKCS
 | dash | L3 (pulsar stick izq.) | Shift | 0 del teclado numérico |
 | Apuntar proyectiles | Stick derecho | W/S + A/D para diagonales | ↑/↓ + ←/→ para diagonales |
 
-Con stick izquierdo o cruceta, **dos toques rápidos**: ↑ salta, ← → hace dash en esa dirección y ↓ (mantener) levanta el escudo. Hay **doble salto**. R2 también lanza la ulti y L2 también cubre. El stick derecho apunta. En **Controles** hay un probador que muestra lo que envía cada mando.
+Con stick izquierdo o cruceta, **dos toques rápidos**: ↑ salta, ← → hace dash en esa dirección y ↓ (mantener) levanta el escudo. Hay **doble salto**. R2 también lanza la ulti y L2 también cubre. El stick derecho apunta y muestra una línea de puntos hacia donde irá el disparo. En **Controles** hay un probador que muestra lo que envía cada mando.
 
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.

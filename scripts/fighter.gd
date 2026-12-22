@@ -68,6 +68,7 @@ var has_custom_color := false
 var dash_cd := 0
 var dash_dir := 1
 var aim_input := Vector2.ZERO
+var aim_guide := false      # el jugador está apuntando con el stick derecho
 var attack_aim := Vector2.ZERO
 var guard_break_t := 0
 var status := {}
@@ -198,6 +199,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	dash_cd = 0
 	dash_dir = face
 	aim_input = Vector2.ZERO
+	aim_guide = false
 	attack_aim = Vector2.ZERO
 	guard_break_t = 0
 	sync_node()
@@ -294,6 +296,7 @@ func record_input(inp: Dictionary) -> void:
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
 	# Al soltar el stick derecho se vuelve a disparar de frente.
 	aim_input = next_aim.normalized() if next_aim.length() > 0.2 else Vector2.ZERO
+	aim_guide = bool(inp.get("aim_stick", false)) and aim_input != Vector2.ZERO
 
 
 # ================================================================ tick
