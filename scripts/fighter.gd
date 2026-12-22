@@ -483,6 +483,9 @@ func start_attack(slot: String) -> void:
 	energy -= a.cost
 	state = S.ATTACK
 	_snd(slot)
+	_snd("attack_charge")
+	if slot == "ulti":
+		_snd("ultimate_charge")
 	fight.fire(self, "cast", {"slot": slot})
 	if grounded():
 		vel.x = 0.0
