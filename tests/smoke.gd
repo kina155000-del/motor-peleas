@@ -1252,7 +1252,9 @@ func _palito_tests() -> int:
 		var health_before: float = pf.f2.health
 		for i in range(130):
 			pf._fight_tick({}, {})
-			max_combo_hits = maxi(max_combo_hits, pf.f2.combo_taken)
+			# combo_taken pertenece al defensor y se reinicia al terminar el stun;
+			# atk_hits cuenta los impactos de esta ejecución del ataque.
+			max_combo_hits = maxi(max_combo_hits, pf.f1.atk_hits)
 			pf.f1.queue_redraw()
 		var need: int = {"ataque_1": 1, "ataque_2": 1, "ataque_3": 2, "ulti": 8}[slot]
 		var damage_done: bool = pf.f2.health < health_before
