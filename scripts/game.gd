@@ -9,7 +9,7 @@ var STAGE_LEFT := DEFAULT_STAGE_LEFT       # los fija cada escenario al empezar 
 var STAGE_RIGHT := DEFAULT_STAGE_RIGHT
 
 var main = null
-var mode := "npc"               # "npc", "versus" o "ai_vs_ai" (observar dos IA)
+var mode := "versus"               # "npc", "versus" o "ai_vs_ai" (observar dos IA)
 var unlimited_time := true       # las peleas no terminan por tiempo; solo por K.O.
 var rounds_to_win := 2            # mejor de 3 por defecto; opciones: 1, 2, 3 o 4 victorias
 var p1_id := ""
