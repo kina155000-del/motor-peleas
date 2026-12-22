@@ -9,6 +9,7 @@ const MIN_GAP_MS := 40
 
 var _players: Array[AudioStreamPlayer] = []
 var _protected_voices: Array[AudioStreamPlayer] = []
+var _voice_owners: Dictionary = {} # instance_id -> fighter owner_id
 var _music: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
 var _last_ms := {}
@@ -40,7 +41,7 @@ func prepare_one_shot(audio: AudioStream) -> AudioStream:
 	return stream
 
 ## Cada sonido tiene su propio reproductor. Nunca roba ni corta una voz activa.
-func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0) -> void:
 	if audio == null or Game.sfx_volume <= 0.001:
 		return
 	# Las pruebas headless no reproducen audio: no crear reproductores que nunca
@@ -63,16 +64,46 @@ func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float 
 	voice.max_polyphony = 1
 	add_child(voice)
 	_protected_voices.append(voice)
+	_voice_owners[voice.get_instance_id()] = owner_id
 	voice.finished.connect(_on_custom_audio_finished.bind(voice), CONNECT_ONE_SHOT)
 	voice.play()
 	played += 1
 
 func _on_custom_audio_finished(voice: AudioStreamPlayer) -> void:
+	if is_instance_valid(voice):
+		_voice_owners.erase(voice.get_instance_id())
 	_protected_voices.erase(voice)
 	if is_instance_valid(voice):
 		voice.queue_free()
 
-## owner_id se conserva por compatibilidad, pero ya no corta sonidos anteriores.
+## Detiene únicamente las voces pertenecientes al luchador indicado.
+func stop_owner(owner_id: int) -> void:
+	if owner_id == 0:
+		return
+	for voice in _protected_voices.duplicate():
+		if not is_instance_valid(voice):
+			_protected_voices.erase(voice)
+			continue
+		if int(_voice_owners.get(voice.get_instance_id(), 0)) != owner_id:
+			continue
+		voice.stop()
+		_voice_owners.erase(voice.get_instance_id())
+		_protected_voices.erase(voice)
+		voice.queue_free()
+
+## Libera todos los efectos al abandonar un combate o reiniciar el motor.
+func stop_all_custom_audio() -> void:
+	for voice in _protected_voices.duplicate():
+		if is_instance_valid(voice):
+			voice.stop()
+			voice.queue_free()
+	_protected_voices.clear()
+	_voice_owners.clear()
+
+func active_custom_voice_count() -> int:
+	return _protected_voices.size()
+
+## Reproduce sonidos asociados al dueño para permitir limpieza al cancelar acciones o rondas.
 func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
 	var list = sounds.get(event, null)
 	if list == null or list.is_empty() or Game.sfx_volume <= 0.001:
@@ -82,7 +113,7 @@ func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int =
 		return
 	_last_ms[event] = now
 	var audio: AudioStream = list[_rng.randi() % list.size()]
-	play_custom_audio(audio, 0.0, pitch)
+	play_custom_audio(audio, 0.0, pitch, owner_id)
 
 ## Compatibilidad: fin de ataque, daño o transformación no detienen voces.
 func stop_owner(_owner_id: int) -> void:
