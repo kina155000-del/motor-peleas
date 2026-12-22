@@ -15,6 +15,16 @@ También en la pestaña **Actions → última ejecución → Artifacts**.
 
 Para que cada APK se instale como actualización, guarda la clave de firma (PKCS12 en base64, alias `androiddebugkey`, contraseña `android`) en el secreto `ANDROID_KEYSTORE_B64` de GitHub Actions. No subas la clave al repositorio.
 
+## Audio personalizado de personajes
+
+Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada sonido continúa hasta terminar naturalmente, aunque acabe la animación, el ataque o el personaje cambie de fase, reciba daño o sea derrotado.
+
+- Hasta 64 voces personalizadas simultáneas.
+- Si se alcanza el límite, se rechaza el sonido nuevo; nunca se corta uno que ya está sonando.
+- Cada efecto se reproduce una sola vez (sin bucle accidental) y su reproductor se libera al terminar.
+- Se conservan los eventos y variantes aleatorias de los paquetes `.CHA`.
+- El control de volumen de efectos sigue aplicándose a las voces personalizadas.
+
 ## Controles por defecto
 
 | Acción | Mando (PS4 / genérico) | Jugador 1 (teclado) | Jugador 2 (teclado) |
