@@ -86,6 +86,22 @@ class MergeMemoryTests(unittest.TestCase):
             self.assertNotAlmostEqual(merged["neural_experts"][0]["model"]["b2"], 0.1)
             self.assertEqual(merged["neural_samples"], 80)
 
+    def test_preserves_two_legacy_neural_models_without_replay_data(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first_data = self.memory(10, 1, 1.0, 1)
+            first_data.update({"neural_samples": 50, "neural_model": self.neural_model(0.1)})
+            second_data = self.memory(12, 2, 2.0, 2)
+            second_data.update({"neural_samples": 40, "neural_model": self.neural_model(0.2)})
+            first = Path(folder) / "legacy_first.json"
+            second = Path(folder) / "legacy_second.json"
+            first.write_text(json.dumps(first_data), encoding="utf-8")
+            second.write_text(json.dumps(second_data), encoding="utf-8")
+            merged = MERGER.merge_memories([first, second])
+            self.assertEqual(merged["version"], 2)
+            self.assertEqual(len(merged["neural_experts"]), 1)
+            self.assertAlmostEqual(merged["neural_model"]["b2"], 0.1)
+            self.assertAlmostEqual(merged["neural_experts"][0]["model"]["b2"], 0.2)
+
     def test_accepts_legacy_memory_and_rejects_corrupt_replay(self):
         with tempfile.TemporaryDirectory() as folder:
             legacy = Path(folder) / "legacy.json"
