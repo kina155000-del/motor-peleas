@@ -17,6 +17,7 @@ config/quit_on_go_back=false
 Game="*res://scripts/game.gd"
 Controls="*res://scripts/controls.gd"
 CharDB="*res://scripts/char_db.gd"
+AudioManager="*res://scripts/sfx.gd"
 
 [display]
 
