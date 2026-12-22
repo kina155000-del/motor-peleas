@@ -453,6 +453,18 @@ func _two_pads_tests() -> int:
 	shot = gun._projectile_velocity(gun.f1, AimGuide.projectile_of(gun.f1))
 	same_dir = same_dir and shot.normalized().dot(gun.f1.aim_input) > 0.99
 	fails += _ok("apuntado: la línea de puntos coincide con el disparo", same_dir)
+	# La CPU debe calcular un vector de intercepción y entregarlo al mismo sistema
+	# de apuntado que utiliza el jugador, incluyendo objetivos en otra altura.
+	gun.f1.pos = Vector2(300.0, Game.GROUND_Y)
+	gun.f2.pos = Vector2(560.0, Game.GROUND_Y - 150.0)
+	gun.f2.vel = Vector2(1.5, 0.0)
+	var cpu_aim := {}
+	var cpu_brain := NpcBrain.new(77)
+	cpu_brain._set_projectile_aim(cpu_aim, gun.f1, gun.f2, {"projectile": {"speed": 12.0, "lifetime": 90.0, "spawn_x": 30.0, "spawn_y": -40.0}})
+	var cpu_aim_ok: bool = cpu_aim.get("aim_stick", false) and cpu_aim.get("aim", Vector2.ZERO).y < -0.1
+	gun.f1.record_input(cpu_aim)
+	cpu_aim_ok = cpu_aim_ok and gun.f1.aim_input.dot(cpu_aim.aim) > 0.99
+	fails += _ok("IA: calcula y aplica apuntado predictivo de proyectiles a objetivos móviles y elevados", cpu_aim_ok)
 	gun.f1.record_input({"aim": Vector2.UP, "aim_stick": false})
 	fails += _ok("apuntado: sin stick derecho o sin armas no hay línea", guide.points(gun.f1).is_empty() and guide.points(gun.f2).is_empty())
 	guide.queue_free()
