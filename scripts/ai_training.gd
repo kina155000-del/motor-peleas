@@ -294,7 +294,7 @@ func _validated_payload(parsed: Variant) -> bool:
 				return false
 		if not (model.b2 is int or model.b2 is float) or not is_finite(float(model.b2)) or absf(float(model.b2)) > 2.5:
 			return false
-	if int(parsed.get("neural_samples", 0)) < 0:
+	if int(parsed.get("neural_samples", 0)) < 0 or int(parsed.get("neural_samples", 0)) > MAX_NEURAL_SAMPLES:
 		return false
 	if parsed.has("replay_samples"):
 		var replay: Variant = parsed.replay_samples
