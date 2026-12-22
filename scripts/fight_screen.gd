@@ -1457,6 +1457,10 @@ func _end_round() -> void:
 
 func _match_end() -> void:
 	phase = "match_end"
+	# Cierre de seguridad: persiste el aprendizaje al finalizar la partida completa,
+	# también en IA vs IA y aunque la última ronda haya terminado por empate.
+	if AITraining != null and not AITraining.save_local():
+		push_warning(AITraining.last_error)
 	# La música aleatoria del personaje solo pertenece a la partida.
 	# Se detiene al mostrar el resultado; el sonido de victoria sigue reproduciéndose.
 	sfx.stop_music()
