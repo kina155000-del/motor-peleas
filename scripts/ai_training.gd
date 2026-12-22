@@ -10,12 +10,80 @@ var observations := 0
 var matches := 0
 var wins_by_character: Dictionary = {}
 var last_error := ""
+var tournament: Dictionary = {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}
 
 func _ready() -> void:
 	load_local()
 
 func _key(character_id: String, opponent_id: String, slot: String) -> String:
 	return "%s|%s|%s" % [character_id, opponent_id, slot]
+
+
+## Inicia una escalera nueva con dos personajes distintos elegidos al azar.
+func start_tournament(character_ids: Array) -> Dictionary:
+	var available: Array = []
+	for raw_id in character_ids:
+		var character_id := str(raw_id)
+		if character_id != "" and not available.has(character_id):
+			available.append(character_id)
+	if available.size() < 2:
+		last_error = "El torneo necesita al menos dos personajes válidos."
+		return {}
+	available.shuffle()
+	tournament = {
+		"active": true,
+		"champion_id": str(available[0]),
+		"opponent_id": str(available[1]),
+		"rounds": 0,
+		"streak": 0
+	}
+	last_error = ""
+	save_local()
+	return {"p1_id": tournament.champion_id, "p2_id": tournament.opponent_id}
+
+
+## Registra la ronda y prepara al azar el siguiente rival del campeón.
+## En un empate, el campeón vigente conserva su puesto.
+func record_tournament_round(f1: Fighter, f2: Fighter, winner: int, character_ids: Array) -> Dictionary:
+	if not bool(tournament.get("active", false)) or f1 == null or f2 == null:
+		return {}
+	var id1 := str(f1.base_data.get("id", ""))
+	var id2 := str(f2.base_data.get("id", ""))
+	var previous_champion := str(tournament.get("champion_id", id1))
+	var winner_id := previous_champion
+	if winner == 1:
+		winner_id = id1
+	elif winner == 2:
+		winner_id = id2
+	if winner_id == previous_champion:
+		tournament.streak = int(tournament.get("streak", 0)) + 1
+	else:
+		tournament.streak = 1
+	tournament.champion_id = winner_id
+	tournament.rounds = int(tournament.get("rounds", 0)) + 1
+	var candidates: Array = []
+	for raw_id in character_ids:
+		var candidate := str(raw_id)
+		if candidate != "" and candidate != winner_id and not candidates.has(candidate):
+			candidates.append(candidate)
+	if candidates.is_empty():
+		tournament.active = false
+		tournament.opponent_id = ""
+		save_local()
+		return {}
+	var previous_opponent := str(tournament.get("opponent_id", ""))
+	if candidates.size() > 1:
+		candidates.erase(previous_opponent)
+	var next_opponent := str(candidates[randi_range(0, candidates.size() - 1)])
+	tournament.opponent_id = next_opponent
+	last_error = ""
+	save_local()
+	return {"p1_id": winner_id, "p2_id": next_opponent}
+
+
+func stop_tournament() -> void:
+	tournament.active = false
+	save_local()
 
 func action_bias(character_id: String, opponent_id: String, slot: String) -> float:
 	var exact := float(weights.get(_key(character_id, opponent_id, slot), 0.0))
@@ -63,7 +131,7 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character}
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament}
 
 func export_file(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -79,6 +147,8 @@ func _validated_payload(parsed: Variant) -> bool:
 	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) != FORMAT_VERSION:
 		return false
 	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
+		return false
+	if parsed.has("tournament") and not (parsed.tournament is Dictionary):
 		return false
 	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
 		return false
@@ -154,4 +224,5 @@ func load_local() -> void:
 	wins_by_character = parsed.wins_by_character.duplicate(true)
 	observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 	matches = int(parsed.matches)
+	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	last_error = ""
