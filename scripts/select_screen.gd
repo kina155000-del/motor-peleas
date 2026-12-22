@@ -97,7 +97,6 @@ func _ready() -> void:
 	var mode_ids := ["versus", "npc", "ai_vs_ai", "training"]
 	mode_option.select(maxi(0, mode_ids.find(Game.mode)))
 	mode_option.item_selected.connect(_on_mode_selected)
-	header.add_child(mode_option)
 
 	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
 	var narrow := get_viewport_rect().size.x < 760.0
@@ -105,7 +104,6 @@ func _ready() -> void:
 	match_setup.alignment = FlowContainer.ALIGNMENT_CENTER
 	match_setup.add_theme_constant_override("h_separation", 10 if narrow else 16)
 	match_setup.add_theme_constant_override("v_separation", 6)
-	outer.add_child(match_setup)
 	var setup_title := UI.make_label("FORMATO DEL COMBATE", 14 if big else 13, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER)
 	match_setup.add_child(setup_title)
 	rounds_option = OptionButton.new()
@@ -167,6 +165,24 @@ func _ready() -> void:
 		col.add_child(_build_roster(pl))
 		col.add_child(_build_custom_panel(pl))
 		players.add_child(col)
+		if pl == 1:
+			var center_panel := UI.card(UI.C_RED)
+			center_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			center_panel.custom_minimum_size.x = 260 if get_viewport_rect().size.x >= 760.0 else 0
+			var center_margin := MarginContainer.new()
+			for side in ["left", "right", "top", "bottom"]:
+				center_margin.add_theme_constant_override("margin_" + side, 10)
+			center_panel.add_child(center_margin)
+			var center_box := VBoxContainer.new()
+			center_box.add_theme_constant_override("separation", 9)
+			center_margin.add_child(center_box)
+			center_box.add_child(UI.make_label("MODO DE JUEGO", 15, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER))
+			center_box.add_child(mode_option)
+			center_box.add_child(match_setup)
+			center_box.add_child(UI.make_label("La ulti se conserva entre rondas", 12, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
+			center_box.add_child(UI.make_button("CONFIGURAR CONTROLES", func(): _open_controls(), Vector2(0, 42)))
+			center_box.add_child(UI.make_button("AJUSTES GENERALES", func(): Game.goto("menu"), Vector2(0, 42)))
+			players.add_child(center_panel)
 
 	hint_lbl = UI.make_label("", 17 if get_viewport_rect().size.x >= 900.0 else 15, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	outer.add_child(hint_lbl)
