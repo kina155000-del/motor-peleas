@@ -214,7 +214,7 @@ func _build_roster() -> void:
 		var card_w := _card_size().x
 		var card_h := _card_size().y
 		card.custom_minimum_size = Vector2(card_w, card_h)
-				card.focus_mode = Control.FOCUS_ALL
+		card.focus_mode = Control.FOCUS_ALL
 		card.pressed.connect(_select_card.bind(id))
 		var content := VBoxContainer.new()
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
