@@ -323,6 +323,21 @@ HOJAS DE SPRITES:
 - La imagen completa se divide en el número indicado por frames.
 - No añadir separaciones, márgenes ni tamaños de celda desiguales.
 - El personaje mira hacia la derecha.
+
+IMPORTANTE: PERSONAJES COMPLETOS EN SPRITESHEET (NO MODULARES):
+- No es obligatorio construir el personaje con cabeza, torso, brazos y piernas
+  separados. El motor admite personajes dibujados como una imagen completa.
+- En este modo, cada cuadro de la hoja contiene al personaje entero, ya
+  compuesto en una sola imagen, y el motor reproduce los cuadros como una
+  animación de sprites.
+- Se puede entregar una hoja horizontal por estado/acción: idle, walk, air,
+  hit, guard, ko, ataque_1, ataque_2, ataque_3 y ulti, según corresponda.
+- Cada cuadro debe tener el mismo tamaño y conservar el anclaje de los pies.
+- Este flujo funciona como una animación tipo GIF, pero el recurso debe
+  entregarse como spritesheet PNG, WebP o JPG; el archivo GIF animado como tal
+  no figura entre los formatos de imagen admitidos por el cargador.
+- El modo modular/rig sigue disponible como alternativa. No se exige mezclar
+  ambos métodos: el autor puede elegir el que mejor represente al personaje.
 - El anclaje del personaje es el centro de los pies.
 - 1 píxel de sprite equivale a 1 píxel del juego antes de scale.
 - El tamaño del sprite debe respetar visualmente el hurtbox definido por
