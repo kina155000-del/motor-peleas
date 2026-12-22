@@ -1,30 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
 <defs>
- <radialGradient id="bg"><stop stop-color="#18265b"/><stop offset="1" stop-color="#05091d"/></radialGradient>
- <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#354477"/><stop offset="1" stop-color="#111831"/></linearGradient>
- <linearGradient id="hood" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#303d70"/><stop offset="1" stop-color="#080d25"/></linearGradient>
- <linearGradient id="gold"><stop stop-color="#f4dfa0"/><stop offset="1" stop-color="#98723b"/></linearGradient>
- <radialGradient id="cyan"><stop stop-color="#f4ffff"/><stop offset=".35" stop-color="#a9f4ff"/><stop offset="1" stop-color="#2589b9"/></radialGradient>
- <filter id="glow"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
- <clipPath id="frame"><circle cx="256" cy="256" r="245"/></clipPath>
+ <radialGradient id="space"><stop stop-color="#152b65"/><stop offset=".68" stop-color="#080e2b"/><stop offset="1" stop-color="#030615"/></radialGradient>
+ <linearGradient id="hood" x1=".1" y1="0" x2=".9" y2="1"><stop stop-color="#5866a2"/><stop offset=".34" stop-color="#27366e"/><stop offset="1" stop-color="#090f2d"/></linearGradient>
+ <linearGradient id="cloth" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#46558c"/><stop offset=".48" stop-color="#202b5a"/><stop offset="1" stop-color="#080d25"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0bd"/><stop offset=".42" stop-color="#d6b36b"/><stop offset="1" stop-color="#765027"/></linearGradient>
+ <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="#a9f7ff"/><stop offset="1" stop-color="#269bdf"/></linearGradient>
+ <filter id="shine" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="7" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <clipPath id="round"><circle cx="256" cy="256" r="246"/></clipPath>
 </defs>
-<g clip-path="url(#frame)">
- <rect width="512" height="512" fill="url(#bg)"/>
- <g fill="none" stroke="#416b9d" opacity=".48"><circle cx="256" cy="256" r="205" stroke-width="3"/><circle cx="256" cy="256" r="176" stroke-dasharray="5 13" stroke-width="2"/><path d="M256 18V494M18 256H494" stroke-width="2"/></g>
- <path d="M256 44 L280 83 292 123 315 145 333 220 365 290 392 450 350 480 162 480 120 450 147 290 179 220 197 145 220 123 232 83Z" fill="url(#robe)" stroke="#d6c58a" stroke-width="7"/>
- <path d="M256 65 L278 110 302 145 316 231 340 440 256 470 172 440 196 231 210 145 234 110Z" fill="#35406f" stroke="#7185b8" stroke-width="4"/>
- <path d="M210 142 L256 78 302 142 316 208 288 244 224 244 196 208Z" fill="url(#hood)" stroke="#d6c58a" stroke-width="7"/>
- <path d="M218 157 L256 112 294 157 282 207 256 222 230 207Z" fill="#080d24" stroke="#5264a4" stroke-width="4"/>
- <path d="M231 177 Q246 165 254 179 L250 190 232 190Z M281 177 Q266 165 258 179 L262 190 280 190Z" fill="url(#cyan)" filter="url(#glow)"/>
- <path d="M256 84 L267 106 256 119 245 106Z" fill="#0c255c" stroke="#d6c58a" stroke-width="4"/>
- <path d="M256 91 L263 106 256 113 249 106Z" fill="url(#cyan)" filter="url(#glow)"/>
- <path d="M196 224 L155 260 139 335 174 349 213 277Z M316 224 L357 260 373 335 338 349 299 277Z" fill="#5669a6" stroke="#d6c58a" stroke-width="6"/>
- <path d="M139 335 L174 349 185 369 160 377 132 359Z M373 335 L338 349 327 369 352 377 380 359Z" fill="#d6c58a"/>
- <path d="M256 253 L274 272 256 291 238 272Z" fill="url(#cyan)" stroke="#d6c58a" stroke-width="5" filter="url(#glow)"/>
- <path d="M224 298 L288 298 306 440 278 462 234 462 206 440Z" fill="#171b3b" stroke="#d6c58a" stroke-width="5"/>
- <path d="M206 440 L246 440 240 478 190 478Z M266 440 L306 440 322 478 272 478Z" fill="#0d1023" stroke="#5264a4" stroke-width="4"/>
- <path d="M186 300 L204 316 184 428 162 438 150 422Z M326 300 L308 316 328 428 350 438 362 422Z" fill="#202c59" stroke="#7185b8" stroke-width="4"/>
- <circle cx="256" cy="272" r="7" fill="#eaffff" filter="url(#glow)"/>
+<g clip-path="url(#round)">
+ <rect width="512" height="512" fill="url(#space)"/>
+ <g fill="none" stroke="#2479c7" opacity=".62">
+  <circle cx="256" cy="250" r="213" stroke-width="3"/><circle cx="256" cy="250" r="190" stroke-width="1.5" stroke-dasharray="5 10"/>
+  <path d="M30 250 Q256 -25 482 250 Q256 525 30 250Z" stroke-width="2"/>
+  <path d="M256 22V478M28 250H484" stroke-width="1.5" opacity=".5"/>
+ </g>
+ <g fill="#9cefff" filter="url(#shine)"><path d="M77 106l8 20 20 8-20 8-8 20-8-20-20-8 20-8z"/><path d="M428 132l6 15 15 6-15 6-6 15-6-15-15-6 15-6z"/><path d="M95 365l5 12 12 5-12 5-5 12-5-12-12-5 12-5z"/></g>
+ <!-- flowing mantle -->
+ <path d="M38 512Q54 354 132 294Q175 265 206 258L306 258Q362 278 401 318Q459 383 477 512Z" fill="url(#cloth)" stroke="url(#gold)" stroke-width="7"/>
+ <path d="M79 512Q105 365 177 319L223 296 256 365 289 296 337 319Q407 369 434 512Z" fill="#111b43" stroke="#5269ad" stroke-width="4"/>
+ <path d="M118 512Q153 391 215 351L256 419 297 351Q359 390 394 512Z" fill="#202c60" stroke="#8a9bd0" stroke-width="3"/>
+ <!-- hood silhouette -->
+ <path d="M126 211Q124 75 256 23Q388 75 386 211L365 315Q343 361 256 373Q169 361 147 315Z" fill="#070d25" stroke="url(#gold)" stroke-width="10"/>
+ <path d="M145 205Q148 91 256 51Q364 91 367 205L344 295Q316 337 256 346Q196 337 168 295Z" fill="url(#hood)" stroke="#6579bd" stroke-width="5"/>
+ <!-- hood inner shadow and face -->
+ <path d="M164 204L256 94 348 204 329 285Q256 329 183 285Z" fill="#070b1c" stroke="#d2b16b" stroke-width="7"/>
+ <path d="M190 207Q221 169 256 184Q291 169 322 207L305 272Q256 306 207 272Z" fill="#020611"/>
+ <path d="M203 220Q228 195 250 213L239 232Q220 225 204 241Z" fill="url(#cyan)" filter="url(#shine)"/>
+ <path d="M309 220Q284 195 262 213L273 232Q292 225 308 241Z" fill="url(#cyan)" filter="url(#shine)"/>
+ <path d="M238 253L256 267 274 253 256 285Z" fill="#101a3a" stroke="#438dc9" stroke-width="3"/>
+ <!-- angular hood crest -->
+ <path d="M256 53L279 91 256 131 233 91Z" fill="#142b62" stroke="url(#gold)" stroke-width="5"/>
+ <path d="M256 69L267 91 256 111 245 91Z" fill="url(#cyan)" filter="url(#shine)"/>
+ <!-- shoulder mantle and gold edging -->
+ <path d="M153 286Q88 299 54 377Q128 359 190 414L228 365Z" fill="#26376e" stroke="url(#gold)" stroke-width="7"/>
+ <path d="M359 286Q424 299 458 377Q384 359 322 414L284 365Z" fill="#26376e" stroke="url(#gold)" stroke-width="7"/>
+ <path d="M72 376Q136 353 194 402M440 376Q376 353 318 402" fill="none" stroke="#718bd1" stroke-width="5"/>
+ <!-- chest plate -->
+ <path d="M198 323L256 352 314 323 341 437 256 482 171 437Z" fill="#0b1436" stroke="url(#gold)" stroke-width="8"/>
+ <path d="M256 350L291 397 256 448 221 397Z" fill="#113c78" stroke="#91edff" stroke-width="6"/>
+ <path d="M256 365L278 397 256 430 234 397Z" fill="url(#cyan)" filter="url(#shine)"/>
+ <path d="M181 432L222 449 205 512H115Z M331 432L290 449 307 512H397Z" fill="#111a42" stroke="#6578b5" stroke-width="5"/>
+ <!-- magic orbit -->
+ <g fill="none" stroke="#43caff" stroke-width="4" opacity=".9" filter="url(#shine)"><path d="M20 332Q115 270 176 318"/><path d="M492 332Q397 270 336 318"/><path d="M33 449Q145 389 196 423"/><path d="M479 449Q367 389 316 423"/></g>
 </g>
-<circle cx="256" cy="256" r="245" fill="none" stroke="#8ceeff" stroke-width="8"/>
+<circle cx="256" cy="256" r="246" fill="none" stroke="#5bdcff" stroke-width="8"/>
+<circle cx="256" cy="256" r="237" fill="none" stroke="#d7bd7d" stroke-width="2" opacity=".85"/>
 </svg>
