@@ -289,7 +289,7 @@ func record_input(inp: Dictionary) -> void:
 		jump_buf = 6
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
 	# Al soltar el stick derecho se vuelve a disparar de frente.
-	aim_input = next_aim.normalized() if next_aim.length() > 0.2 else Vector2.ZERO
+	aim_input = next_aim.normalized() if next_aim.length() > 0.08 else Vector2.ZERO
 	aim_guide = bool(inp.get("aim_stick", false)) and aim_input != Vector2.ZERO
 
 
