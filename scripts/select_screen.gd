@@ -194,6 +194,9 @@ func _menu_ids() -> Array:
 
 
 func _build_menu() -> void:
+	stage_preview = null
+	stage_preview_title = null
+	stage_preview_desc = null
 	for c in items_box.get_children():
 		items_box.remove_child(c)
 		c.queue_free()
