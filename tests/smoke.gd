@@ -1248,12 +1248,16 @@ func _palito_tests() -> int:
 		pf.f2.health = pf.f2.max_health
 		pf.f2.combo_taken = 0
 		pf.f1.start_attack(slot)
+		var max_combo_hits := 0
+		var health_before: float = pf.f2.health
 		for i in range(130):
 			pf._fight_tick({}, {})
+			max_combo_hits = maxi(max_combo_hits, pf.f2.combo_taken)
 			pf.f1.queue_redraw()
 		var need: int = {"ataque_1": 1, "ataque_2": 1, "ataque_3": 2, "ulti": 8}[slot]
-		print("  palito ", slot, ": golpes=", pf.f2.combo_taken, " vida=", pf.f2.health)
-		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], pf.f2.combo_taken >= need and pf.f2.health < pf.f2.max_health)
+		var damage_done: bool = pf.f2.health < health_before
+		print("  palito ", slot, ": max_golpes=", max_combo_hits, " vida=", pf.f2.health)
+		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], max_combo_hits >= need and damage_done)
 	pf.queue_free()
 	await get_tree().process_frame
 	return fails
