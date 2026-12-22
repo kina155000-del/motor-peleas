@@ -1,0 +1,54 @@
+{
+  "id": "estacion_espacial",
+  "name": "Estación Espacial",
+  "description": "Plataforma orbital con descargas eléctricas periódicas.",
+  "theme": {
+    "preset": "void",
+    "top": "#070d29",
+    "horizon": "#173e75",
+    "ground": "#1d2b49",
+    "ridge": "#172e58",
+    "line": "#4bdfff",
+    "floor": "grid",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/estacion_espacial.svg",
+  "pit_edges": false,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 180,
+      "y": 495,
+      "w": 230
+    },
+    {
+      "x": 525,
+      "y": 425,
+      "w": 230
+    },
+    {
+      "x": 870,
+      "y": 495,
+      "w": 230
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 580,
+      "w": 120,
+      "every": 30,
+      "amount": 5,
+      "damage_type": "electric",
+      "height": 90,
+      "color": "#5deaff"
+    }
+  ]
+}
