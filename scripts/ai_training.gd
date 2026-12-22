@@ -205,7 +205,8 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 			reward = -2.0
 			neural_target = -0.75
 		_: return
-	if neural_samples < MAX_NEURAL_SAMPLES:
+	var trained := neural_samples < MAX_NEURAL_SAMPLES
+	if trained:
 		_train_neural(attacker, defender, slot, neural_target)
 	if observations < MAX_OBSERVATIONS:
 		var attacker_id := str(attacker.base_data.get("id", ""))
@@ -217,7 +218,7 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 		weights[vs_opponent] = clampf(float(weights.get(vs_opponent, 0.0)) * 0.992 + reward * 0.30, -MAX_WEIGHT, MAX_WEIGHT)
 		weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
 		observations += 1
-	if neural_samples % 8 == 0 or (observations > 0 and observations % 8 == 0):
+	if (trained and neural_samples % 8 == 0) or (observations > 0 and observations % 8 == 0):
 		save_local()
 
 func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
