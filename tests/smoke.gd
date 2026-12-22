@@ -491,6 +491,24 @@ func _new_fight():
 	fight.phase = "fight"
 	return fight
 
+func _snapshot_ai_training() -> Dictionary:
+	return {
+		"weights": AITraining.weights.duplicate(true),
+		"observations": AITraining.observations,
+		"matches": AITraining.matches,
+		"wins_by_character": AITraining.wins_by_character.duplicate(true),
+	}
+
+
+func _restore_ai_training(snapshot: Dictionary) -> void:
+	AITraining.weights = snapshot.get("weights", {}).duplicate(true)
+	AITraining.observations = int(snapshot.get("observations", 0))
+	AITraining.matches = int(snapshot.get("matches", 0))
+	AITraining.wins_by_character = snapshot.get("wins_by_character", {}).duplicate(true)
+	AITraining.save_local()
+
+
+
 
 func _run(fight, n: int, in1: Dictionary, in2: Dictionary) -> void:
 	for i in range(n):
@@ -1349,12 +1367,20 @@ func _asset_tests() -> int:
 	for id in ["t_traversal", "t_big", "t_fmt", "t_missing", "t_badimg", "t_dims", "t_skins", "t_ok_noassets"]:
 		CharDB.remove_user(id)
 
-	# 4) Combate con skins distintas: animación, sonidos y simulación idéntica
+	# 4) Combate con skins distintas: animación, sonidos y simulación idéntica.
+	# La memoria compartida de IA se restaura entre muestras: su aprendizaje cambia
+	# deliberadamente las decisiones y no debe contaminar una comparación visual.
 	var results := []
+	var ai_snapshot := _snapshot_ai_training()
+	var previous_seed: int = Game.match_seed
+	var previous_stage: String = Game.stage_id
 	for skins in [["default", "default"], ["hielo", "eclipse"]]:
+		_restore_ai_training(ai_snapshot)
 		Game.mode = "versus"
 		Game.p1_id = "arcano"
 		Game.p2_id = "filo"
+		Game.match_seed = 7654321
+		Game.stage_id = "arena"
 		Game.p1_skin = skins[0]
 		Game.p2_skin = "default"
 		var fight = load("res://scripts/fight_screen.gd").new()
@@ -1392,6 +1418,9 @@ func _asset_tests() -> int:
 		fight.queue_free()
 		await get_tree().process_frame
 	fails += _ok("la skin NO altera la simulación: mismos resultados %s == %s" % [str(results[0]), str(results[1])], results[0] == results[1])
+	_restore_ai_training(ai_snapshot)
+	Game.match_seed = previous_seed
+	Game.stage_id = previous_stage
 	Game.p1_skin = ""
 	Game.p2_skin = ""
 
@@ -1766,16 +1795,23 @@ func _mod_tests() -> int:
 	var fails := 0
 	print("--- permisos, scripts y determinismo")
 
-	# Determinismo: misma semilla y mismas decisiones => mismo estado
+	# Determinismo: misma semilla, entradas y memoria inicial de IA => mismo estado.
+	# AITraining aprende durante el combate; cada repetición debe partir del mismo snapshot.
 	var hashes: Array = []
+	var deterministic_ai_snapshot := _snapshot_ai_training()
+	var deterministic_previous_stage: String = Game.stage_id
 	for k in range(2):
+		_restore_ai_training(deterministic_ai_snapshot)
+		Game.stage_id = "arena"
 		var f = _mk_fight("ingeniero", "filo", 1234)
 		_sim_fight(f, 900)
 		hashes.append(f.state_hash())
 		f.queue_free()
 		await get_tree().process_frame
 	print("hashes: ", hashes)
-	fails += _ok("determinismo: misma semilla => mismo hash", hashes[0] == hashes[1])
+	fails += _ok("determinismo: misma semilla, entradas y memoria inicial => mismo hash", hashes[0] == hashes[1])
+	_restore_ai_training(deterministic_ai_snapshot)
+	Game.stage_id = deterministic_previous_stage
 
 	# Sandbox: un script que excede el presupuesto de acciones se desactiva
 	var fight = _mk_fight("filo", "arcano", 5)
