@@ -10,6 +10,7 @@ var _players: Array = []
 var _music: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
 var _last_ms := {}
+var _owner_players := {}       # una voz activa por luchador: evita superposición de sus propios efectos
 var played := 0                 # sonidos reproducidos (útil para pruebas)
 
 
@@ -27,7 +28,7 @@ func _ready() -> void:
 
 
 ## `sounds` es el diccionario de CharDB.get_sounds(): evento -> [AudioStream].
-func play(sounds: Dictionary, event: String, pitch: float = 1.0) -> void:
+func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
 	var list = sounds.get(event, null)
 	if list == null or list.is_empty() or Game.sfx_volume <= 0.001:
 		return
@@ -35,14 +36,36 @@ func play(sounds: Dictionary, event: String, pitch: float = 1.0) -> void:
 	if now - int(_last_ms.get(event, -1000)) < MIN_GAP_MS:
 		return
 	_last_ms[event] = now
-	for p in _players:
-		if not p.playing:
-			p.stream = list[_rng.randi() % list.size()]
-			p.volume_db = linear_to_db(Game.sfx_volume)
-			p.pitch_scale = pitch
-			p.play()
-			played += 1
-			return
+	var player: AudioStreamPlayer = _owner_players.get(owner_id) if owner_id != 0 else null
+	if player == null or not is_instance_valid(player):
+		for candidate in _players:
+			if not candidate.playing:
+				player = candidate
+				break
+	if player == null:
+		# Prioriza el sonido nuevo: reutiliza la voz más antigua en lugar de dejarlo sin reproducir.
+		player = _players[0]
+		for candidate in _players:
+			if candidate.get_playback_position() > player.get_playback_position():
+				player = candidate
+	if player.playing:
+		player.stop()
+	player.stream = list[_rng.randi() % list.size()]
+	player.volume_db = linear_to_db(Game.sfx_volume)
+	player.pitch_scale = pitch
+	player.play()
+	if owner_id != 0:
+		_owner_players[owner_id] = player
+	played += 1
+
+
+func stop_owner(owner_id: int) -> void:
+	if owner_id == 0 or not _owner_players.has(owner_id):
+		return
+	var player: AudioStreamPlayer = _owner_players[owner_id]
+	if is_instance_valid(player):
+		player.stop()
+	_owner_players.erase(owner_id)
 
 
 func play_music(stream: AudioStream) -> void:
