@@ -1,5 +1,5 @@
 INSTRUCCIONES COMPLETAS PARA CREAR PERSONAJES
-Motor de Peleas / Fight Clash
+ightCHA (antes "Motor de Peleas")
 Documento de referencia para autores de personajes y paquetes .CHA
 Rama objetivo: main
 Motor documentado: Godot 4.4.1
@@ -9,7 +9,7 @@ Motor documentado: Godot 4.4.1
 ======================================================================
 
 Este documento explica cómo diseñar, organizar, equipar, animar, probar e
-integrar un personaje en Motor de Peleas. La meta no es crear solamente un
+integrar un personaje en ightCHA. La meta no es crear solamente un
 modelo bonito: se debe entregar un luchador completo, reconocible, equilibrado,
 legible durante el combate y compatible con el cargador de personajes.
 
@@ -28,6 +28,46 @@ REGLAS FUNDAMENTALES:
   una capacidad nueva, primero hay que implementarla y probarla en el motor.
 - Probar el personaje en combate real, contra distintos estilos y en Android
   y PC cuando se pretenda distribuirlo.
+
+======================================================================
+0.1. CÓMO LEER LOS RANGOS NUMÉRICOS DE ESTE DOCUMENTO (IMPORTANTE)
+======================================================================
+
+Todos los rangos que aparecen en este documento (por ejemplo "vida 1 a 5000",
+"daño 400/900", "hitstun 4 a 120", "cooldown 0 a 1800", "hitbox w 4 a 400")
+son RANGOS DE DISEÑO RECOMENDADOS para un personaje equilibrado y legible.
+No son topes duros del validador. El motor funciona SIN TOPES DE BALANCE:
+
+- Todo valor numérico cuyo límite superior documentado sea mayor que 1 se
+  acepta hasta 10 000 000; todo límite inferior menor que -1 se acepta hasta
+  -10 000 000. Un valor fuera de ese margen absurdo se rechaza.
+- Se mantienen exactos los límites de las PROPORCIONES (valores de 0 a 1 como
+  resistencias, mitigation o ratios) y los de los campos ESTRICTOS, que
+  multiplican trabajo o controlan presentación:
+  * proyectil: burst_count 1..24, spread_degrees 0..60.
+  * spawn: count 1..20, max_alive 1..50.
+  * efectos visuales declarativos: radius, duration, thickness, intensity,
+    pulse, count, life, speed, gravity, size, spread, scale y level conservan
+    los rangos indicados en sus secciones.
+- Daño por golpe, vida, velocidad, tamaños de hitbox, cooldowns, hitstun,
+  knockback y similares: el rango documentado es una recomendación. Un valor
+  superior se importa sin error, pero el autor es responsable de que el
+  personaje siga siendo jugable y justo.
+- Límites de paquete (tamaño del .CHA, entradas, audio, imágenes, skins,
+  cuadros por hoja, etc.) son generosos pero siguen existiendo; ver la
+  sección 16. Un valor "infinito" no existe: la RAM del teléfono es el límite
+  real. Seguirán rechazándose rutas inseguras y valores absurdos (> 10 000 000).
+- Límites de ejecución en combate: hasta 200 entidades por luchador y 400 en
+  total; 1500 proyectiles simultáneos (750 por luchador); los scripts de reglas
+  tienen un presupuesto de 1000 acciones por tick y se desactivan tras 5
+  infracciones.
+- Los números que en este documento aparezcan descritos como "máximo validado"
+  deben leerse como "máximo recomendado" salvo que sean uno de los campos
+  estrictos anteriores.
+
+REGLA PRÁCTICA PARA MODELOS QUE GENEREN PERSONAJES: mantener los valores dentro
+de los rangos documentados. Salirse de ellos no produce error, pero casi seguro
+produce un personaje desequilibrado.
 
 ======================================================================
 1. ESTRUCTURA DEL PERSONAJE Y DEL PAQUETE
@@ -175,9 +215,9 @@ ESTADÍSTICAS:
 Configurar los valores permitidos por el validador actual. Entre los atributos
 usados por el motor están vida, velocidad, salto, energía, ancho y alto del
 hurtbox. Los rangos documentados incluyen:
-- Vida: 1 a 5000.
-- Daño: máximo 400 por golpe y 900 para la ulti, sujeto a las reglas de
-  balance/validación.
+- Vida: 1 a 5000 (rango recomendado; ver 0.1).
+- Daño: recomendado hasta 400 por golpe y 900 para la ulti (rango de diseño,
+  no un tope del validador; ver 0.1).
 - Skins: máximo 64.
 - No usar valores extremos para intentar saltarse el balance.
 
@@ -988,7 +1028,8 @@ Personajes de referencia:
 - characters/ingeniero/
 - characters/cronos/
 - characters/palito/
-- characters/sellador/
+- characters/sellador/ (estados de anulación: silence, seal, dispel, ward, immune)
+- stages/*.json (escenarios integrados; ver sección 15)
 
 Los nombres anteriores son referencias del repositorio; comprobar la rama
 actual antes de depender de una ruta concreta.
@@ -1098,8 +1139,8 @@ Definitiva que consume la barra completa estándar:
 }
 
 Estos ejemplos muestran campos del esquema; los valores de daño deben
-ajustarse al límite de la ranura: hasta 400 por entrada de daño en ataques
-normales y hasta 900 por entrada en ulti. Si energy_max es inferior al
+ajustarse al rango recomendado de la ranura: hasta 400 por entrada de daño en
+ataques normales y hasta 900 por entrada en ulti (ver 0.1). Si energy_max es inferior al
 coste, la habilidad no podrá usarse hasta que exista energía suficiente.
 Un cost de 150 no significa 150 %: son 150 puntos. Con energy_max 100,
 un coste 150 es inalcanzable sin una capacidad máxima mayor.
@@ -1482,7 +1523,7 @@ inventar propiedades adicionales.
 21.2. ESTADÍSTICAS EXACTAS
 
 En character.json, "stats" reconoce:
-- health: vida máxima, 1–5000; valor de respaldo 1000.
+- health: vida máxima, rango recomendado 1–5000 (ver 0.1); respaldo 1000.
 - speed: velocidad horizontal, 0.1–12; respaldo 5.
 - jump: impulso de salto, 0–22; respaldo 15.
 - energy_max: capacidad máxima de energía, 1–300; respaldo 100.
@@ -1625,8 +1666,8 @@ Campos normalizados de ataque:
 - cost: 0–300.
 - gain: 0–100.
 - damage: lista de objetos {"type": tipo, "amount": número}. Debe contener
-  al menos un daño salvo la excepción de una barrera spawn. El límite
-  validado por entrada es 400, o 900 si la ranura es ulti.
+  al menos un daño salvo la excepción de una barrera spawn. El rango
+  recomendado por entrada es 400, o 900 si la ranura es ulti (ver 0.1).
 - hitstun: 4–120 frames.
 - hitstop: 0–30 frames.
 - knockback: {"x": -25..25, "y": -25..25}.
