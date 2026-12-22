@@ -33,11 +33,11 @@ Las APK generadas antes de configurar esta clave usan una firma temporal y no se
 
 ## Audio personalizado de personajes
 
-Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada sonido continúa hasta terminar naturalmente, aunque acabe la animación, el ataque o el personaje cambie de fase, reciba daño o sea derrotado.
+Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada voz queda asociada a su luchador: termina naturalmente o se detiene cuando se cancela/interrumpe su acción, al cerrar la ronda o al abandonar el combate. Así no quedan efectos reproduciéndose en menús ni entre partidas.
 
 - Hasta 64 voces personalizadas simultáneas.
-- Si se alcanza el límite, se rechaza el sonido nuevo; nunca se corta uno que ya está sonando.
-- Cada efecto se reproduce una sola vez (sin bucle accidental) y su reproductor se libera al terminar.
+- Si se alcanza el límite, se rechaza el sonido nuevo; no se corta una voz de otro luchador.
+- Cada efecto se reproduce una sola vez (sin bucle accidental) y su reproductor se libera al terminar o al limpiarse su propietario.
 - Se conservan los eventos y variantes aleatorias de los paquetes `.CHA`.
 - El control de volumen de efectos sigue aplicándose a las voces personalizadas.
 
