@@ -50,6 +50,7 @@ var rng := RandomNumberGenerator.new()   # toda la aleatoriedad de la simulació
 var match_seed := 1
 var script_stats := {"actions": 0, "violations": 0}
 var debug_log: Array = []
+var resource_warnings: Array = [] # diagnóstico previo de sprites y sonidos de los luchadores
 var brain = null
 var brain1 = null
 var fx: FxLayer
@@ -103,6 +104,19 @@ func _ready() -> void:
 		c1 = CharDB.get_character(ids[0])
 	if c2 == null:
 		c2 = CharDB.get_character(ids[ids.size() - 1])
+
+	# Preflight antes de crear luchadores: los recursos opcionales dañados quedan
+	# registrados y usan sus respaldos; un personaje inexistente sí bloquea la pelea.
+	var preflight_1: Dictionary = CharDB.preflight_character_resources(c1.id, Game.p1_skin)
+	var preflight_2: Dictionary = CharDB.preflight_character_resources(c2.id, Game.p2_skin)
+	if not preflight_1.get("ok", false) or not preflight_2.get("ok", false):
+		push_error("No se puede iniciar el combate: %s %s" % [
+			str(preflight_1.get("errors", [])), str(preflight_2.get("errors", []))
+		])
+		phase = "error"
+		return
+	resource_warnings.append_array(preflight_1.get("warnings", []))
+	resource_warnings.append_array(preflight_2.get("warnings", []))
 
 	sfx = AudioManager
 
