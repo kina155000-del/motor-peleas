@@ -995,7 +995,7 @@ func _phase1_regression_tests() -> int:
 	Engine.time_scale = 0.4
 	fight.hitstop = 9
 	fight._end_round()
-	var round_end_ok := fight.phase == "round_end" and fight.wins[0] == 1
+	var round_end_ok: bool = fight.phase == "round_end" and fight.wins[0] == 1
 	round_end_ok = round_end_ok and fight.msg.contains(str(fight.f1.data.get("name", "")).to_upper())
 	round_end_ok = round_end_ok and fight.msg_t == 75 and fight.phase_t == 75
 	round_end_ok = round_end_ok and is_equal_approx(Engine.time_scale, 1.0) and fight.hitstop == 0
