@@ -34,6 +34,7 @@ func start_tournament(character_ids: Array) -> Dictionary:
 		"active": true,
 		"champion_id": str(available[0]),
 		"opponent_id": str(available[1]),
+		"last_opponent_id": "",
 		"rounds": 0,
 		"streak": 0
 	}
@@ -56,11 +57,13 @@ func record_tournament_round(f1: Fighter, f2: Fighter, winner: int, character_id
 		winner_id = id1
 	elif winner == 2:
 		winner_id = id2
+	var just_faced := id2 if winner_id == id1 else id1
 	if winner_id == previous_champion:
 		tournament.streak = int(tournament.get("streak", 0)) + 1
 	else:
 		tournament.streak = 1
 	tournament.champion_id = winner_id
+	tournament.last_opponent_id = just_faced
 	tournament.rounds = int(tournament.get("rounds", 0)) + 1
 	var candidates: Array = []
 	for raw_id in character_ids:
@@ -72,9 +75,8 @@ func record_tournament_round(f1: Fighter, f2: Fighter, winner: int, character_id
 		tournament.opponent_id = ""
 		save_local()
 		return {}
-	var previous_opponent := str(tournament.get("opponent_id", ""))
 	if candidates.size() > 1:
-		candidates.erase(previous_opponent)
+		candidates.erase(just_faced)
 	var next_opponent := str(candidates[randi_range(0, candidates.size() - 1)])
 	tournament.opponent_id = next_opponent
 	last_error = ""
