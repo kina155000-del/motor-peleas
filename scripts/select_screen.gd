@@ -66,7 +66,7 @@ func _ready() -> void:
 	page.add_child(row)
 	row.add_child(_build_player(1))
 	items_box = VBoxContainer.new()
-	items_box.custom_minimum_size.x = 380
+	items_box.custom_minimum_size.x = 300
 	items_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	items_box.add_theme_constant_override("separation", 5)
 	row.add_child(items_box)
@@ -211,19 +211,32 @@ func _build_menu() -> void:
 		items.append({"id": id, "button": b})
 	if _menu_ids().has("stage"):
 		var preview := PanelContainer.new()
-		preview.custom_minimum_size = Vector2(340, 142)
+		preview.custom_minimum_size = Vector2(224, 88)
+		preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var preview_style := StyleBoxFlat.new()
+		preview_style.bg_color = Color("#101a2b")
+		preview_style.border_color = Color("#42617e")
+		preview_style.set_border_width_all(1)
+		preview_style.set_corner_radius_all(9)
+		preview_style.content_margin_left = 7
+		preview_style.content_margin_right = 7
+		preview_style.content_margin_top = 5
+		preview_style.content_margin_bottom = 5
+		preview.add_theme_stylebox_override("panel", preview_style)
 		var preview_box := VBoxContainer.new()
-		preview_box.add_theme_constant_override("separation", 3)
+		preview_box.add_theme_constant_override("separation", 2)
 		preview.add_child(preview_box)
-		stage_preview_title = UI.make_label("VISTA PREVIA DEL MAPA", 14, Color("#8deaff"), HORIZONTAL_ALIGNMENT_CENTER)
+		stage_preview_title = UI.make_label("MAPA · VISTA PREVIA", 11, Color("#8deaff"), HORIZONTAL_ALIGNMENT_CENTER)
 		preview_box.add_child(stage_preview_title)
 		stage_preview = TextureRect.new()
-		stage_preview.custom_minimum_size = Vector2(320, 92)
+		stage_preview.custom_minimum_size = Vector2(204, 54)
+		stage_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		preview_box.add_child(stage_preview)
-		stage_preview_desc = UI.make_label("", 11, Color("#c4d1e8"), HORIZONTAL_ALIGNMENT_CENTER)
-		stage_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		stage_preview_desc = UI.make_label("", 9, Color("#c4d1e8"), HORIZONTAL_ALIGNMENT_CENTER)
+		stage_preview_desc.clip_text = true
+		stage_preview_desc.custom_minimum_size.y = 12
 		preview_box.add_child(stage_preview_desc)
 		items_box.add_child(preview)
 
