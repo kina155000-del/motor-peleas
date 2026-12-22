@@ -933,15 +933,11 @@ func _draw() -> void:
 			_draw_effect_anim(shield_prop, Rect2(cpos.x - h * 0.5, cpos.y - h * 0.62, h * 0.92, h * 1.24), Color.WHITE)
 		elif not shield_fx.is_empty():
 			_draw_effect_anim(shield_fx, Rect2(cpos.x - h * 0.45, cpos.y - h * 0.55, h * 0.9, h * 1.1), Color(gc, 0.35 + 0.65 * ratio))
-		else:
-			draw_circle(cpos, h * 0.62, Color(gc, 0.18 + 0.12 * ratio))
-			draw_arc(cpos, h * 0.62, 0.0, TAU, 32, Color(gc, 0.9), 3.0)
+		# Sin prop ni efecto propio: solo se muestra la pose defensiva del personaje.
 		if guard_frames <= g.parry_window:
 			var parry_fx: Dictionary = skin.get("effects", {}).get("parry", {})
 			if not parry_fx.is_empty():
 				_draw_effect_anim(parry_fx, Rect2(cpos.x - h * 0.55, cpos.y - h * 0.65, h * 1.1, h * 1.3))
-			else:
-				draw_arc(cpos, h * 0.7, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 4.0)
 	if dash_t > 0:
 		var dash_fx: Dictionary = skin.get("effects", {}).get("dash", {})
 		if not dash_fx.is_empty():
@@ -1313,6 +1309,4 @@ func _draw_shape(col: Color, w: float, h: float) -> void:
 	if state == S.ATTACK and attack != null and attack.kind != "melee":
 		var glow: Color = attack.projectile.color if attack.kind == "projectile" else attack.color
 		draw_circle(front_hand, 9.0 + float(anim_t % 6), Color(glow, 0.55))
-	if state == S.GUARD:
-		draw_arc(Vector2(w * 0.35, -h * 0.5), h * 0.58, -PI * 0.65, PI * 0.65, 24, Color(data.slots.escudo.color, 0.9), 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
