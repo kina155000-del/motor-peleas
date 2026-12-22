@@ -202,6 +202,34 @@ func neural_influence() -> float:
 	# La red empieza con influencia pequeña y gana autoridad con datos reales.
 	return clampf(float(neural_samples) / 160.0, 0.0, 1.0)
 
+func defense_bias(character_id: String, opponent_id: String) -> float:
+	var exact := float(weights.get(_key(character_id, opponent_id, "defense"), 0.0))
+	var vs_opponent := float(weights.get(_key("*", opponent_id, "defense"), 0.0))
+	var general := float(weights.get(_key("*", "*", "defense"), 0.0))
+	return clampf((exact * 0.60 + vs_opponent * 0.25 + general * 0.15) / MAX_WEIGHT, -1.0, 1.0)
+
+
+func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> void:
+	if defender == null or attacker == null:
+		return
+	var reward := 0.0
+	match result:
+		"parry": reward = 3.0
+		"block": reward = 1.0
+		_: return
+	var defender_id := str(defender.base_data.get("id", ""))
+	var attacker_id := str(attacker.base_data.get("id", ""))
+	for entry in [
+		[_key(defender_id, attacker_id, "defense"), reward],
+		[_key("*", attacker_id, "defense"), reward * 0.30],
+		[_key("*", "*", "defense"), reward * 0.12]
+	]:
+		var key: String = entry[0]
+		weights[key] = clampf(float(weights.get(key, 0.0)) * 0.985 + float(entry[1]), -MAX_WEIGHT, MAX_WEIGHT)
+	observations = mini(MAX_OBSERVATIONS, observations + 1)
+	if observations % 8 == 0:
+		save_local()
+
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
 	if attacker == null or defender == null or slot == "":
 		return
