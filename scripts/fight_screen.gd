@@ -1269,10 +1269,10 @@ func _build_ai_lab() -> void:
 	var panel_width := minf(460.0, viewport_width - 24.0)
 	ai_lab_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	ai_lab_panel.offset_left = -panel_width * 0.5
-	ai_lab_panel.offset_top = -154
+	ai_lab_panel.offset_top = -182
 	ai_lab_panel.offset_right = panel_width * 0.5
 	ai_lab_panel.offset_bottom = -12
-	ai_lab_panel.custom_minimum_size = Vector2(panel_width, 142)
+	ai_lab_panel.custom_minimum_size = Vector2(panel_width, 170)
 	ai_lab_panel.theme = Game.ui_theme
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
