@@ -1,0 +1,64 @@
+{
+  "id": "templo_ruinas",
+  "name": "Templo en Ruinas",
+  "description": "Templo antiguo con columnas, plataformas y braseros que queman.",
+  "theme": {
+    "preset": "void",
+    "top": "#171a48",
+    "horizon": "#6655a5",
+    "ground": "#38364d",
+    "ridge": "#292b58",
+    "line": "#e4a65d",
+    "floor": "tiles",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/templo_ruinas.svg",
+  "pit_edges": false,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 175,
+      "y": 485,
+      "w": 210
+    },
+    {
+      "x": 535,
+      "y": 420,
+      "w": 210
+    },
+    {
+      "x": 895,
+      "y": 485,
+      "w": 210
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 90,
+      "w": 80,
+      "every": 24,
+      "amount": 5,
+      "damage_type": "fire",
+      "height": 75,
+      "color": "#ff793d"
+    },
+    {
+      "kind": "damage",
+      "x": 1110,
+      "w": 80,
+      "every": 24,
+      "amount": 5,
+      "damage_type": "fire",
+      "height": 75,
+      "color": "#ff793d"
+    }
+  ]
+}
