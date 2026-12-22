@@ -13,6 +13,8 @@ Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Rel
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 
+Para que cada APK se instale como actualización, guarda la clave de firma (PKCS12 en base64, alias `androiddebugkey`, contraseña `android`) en el secreto `ANDROID_KEYSTORE_B64` de GitHub Actions. No subas la clave al repositorio.
+
 ## Controles por defecto
 
 | Acción | Mando (PS4 / genérico) | Jugador 1 (teclado) | Jugador 2 (teclado) |

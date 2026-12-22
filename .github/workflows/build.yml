@@ -73,8 +73,21 @@ jobs:
           if-no-files-found: ignore
 
       - name: Configurar firma debug y SDK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          # Firma fija: con la misma clave, Android instala cada APK como actualización.
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d -i > ~/debug.keystore
+            keytool -list -keystore ~/debug.keystore -storepass android -alias androiddebugkey > /dev/null || { echo "::error::El secreto ANDROID_KEYSTORE_B64 está mal copiado"; exit 1; }
+            echo "Firmando con la clave fija"
+          else
+            echo "::warning::Falta el secreto ANDROID_KEYSTORE_B64: esta APK usa una clave temporal y no actualizará la instalada"
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          fi
+          # Cada compilación lleva un número de versión mayor que la anterior.
+          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
           JAVA_HOME_DETECT=$(dirname $(dirname $(readlink -f $(which javac))))
           SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
           echo "SDK=$SDK  JAVA=$JAVA_HOME_DETECT"

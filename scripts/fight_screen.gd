@@ -1524,7 +1524,13 @@ func _show_menu(title: String, items: Array) -> void:
 		pi.cb = _resume
 		overlay.add_child(pi)
 	layer.add_child(overlay)
-	first.grab_focus()
+	if title == "PAUSA":
+		first.grab_focus()
+	else:
+		# Los jugadores siguen pulsando A al acabar: la opción se activa un momento después.
+		get_tree().create_timer(1.0).timeout.connect(func():
+			if is_instance_valid(first) and first.is_inside_tree():
+				first.grab_focus())
 
 
 # ================================================================ dibujo del escenario

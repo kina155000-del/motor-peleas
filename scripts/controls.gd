@@ -16,6 +16,7 @@ const DEVICE_ANY := -1
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 var two_players := false
+var lost: Array = []         # lados cuyo mando se desconectó, en orden
 var slot := {1: -1, 2: -1}     # mando que se unió a cada lado (-1 = todavía ninguno)
 
 
@@ -33,6 +34,11 @@ func _on_pad_changed(id: int, connected: bool) -> void:
 		for p in [1, 2]:
 			if slot[p] == id:
 				slot[p] = -1
+				lost.append(p)
+	elif not lost.is_empty() and slot[1] != id and slot[2] != id:
+		var p: int = lost.pop_front()
+		if slot[p] < 0:
+			slot[p] = id
 	rebuild()
 
 
@@ -46,6 +52,7 @@ func _add_menu_buttons() -> void:
 
 
 func claim_pad(p: int, dev: int) -> void:
+	lost.erase(p)
 	slot[p] = dev
 	device[p] = DEVICE_AUTO
 	rebuild()

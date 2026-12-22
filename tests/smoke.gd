@@ -220,6 +220,8 @@ func _ready() -> void:
 	fails += _ok("mandos: A activa el botón enfocado", hits[0] == 1)
 	probe.queue_free()
 
+	fails += await _two_pads_tests()
+
 	for s in ["select", "controls", "mods"]:
 		Game.mode = "npc"
 		var scr = load("res://scripts/%s_screen.gd" % s).new()
@@ -232,6 +234,99 @@ func _ready() -> void:
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
+
+
+# ================================================================ dos mandos a la vez
+
+func _pad_button(dev: int, button: int, pressed: bool) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.device = dev
+	ev.button_index = button
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _pad_axis(dev: int, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.device = dev
+	ev.axis = axis
+	ev.axis_value = value
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _two_pads_tests() -> int:
+	var fails := 0
+	Game.mode = "versus"
+	Game.p1_id = "filo"
+	Game.p2_id = "filo"
+	# Ids de mando que no son 0 y 1, como puede pasar en Android.
+	Controls.slot = {1: -1, 2: -1}
+	Controls.two_players = true
+	Controls.claim_pad(1, 3)
+	Controls.claim_pad(2, 7)
+	var pads := {1: 3, 2: 7}
+	var buttons := {"jump": JOY_BUTTON_A, "a1": JOY_BUTTON_X, "a2": JOY_BUTTON_Y, "a3": JOY_BUTTON_B,
+		"ulti": JOY_BUTTON_RIGHT_SHOULDER, "shield": JOY_BUTTON_LEFT_SHOULDER, "dash": JOY_BUTTON_LEFT_STICK}
+	for p in [1, 2]:
+		for act in buttons:
+			await get_tree().process_frame
+			_pad_button(pads[p], buttons[act], true)
+			var mine: bool = bool(Controls.read(p)[act])
+			var other: bool = bool(Controls.read(3 - p)[act])
+			_pad_button(pads[p], buttons[act], false)
+			fails += _ok("mando J%d: %s responde solo a su jugador" % [p, act], mine and not other)
+	await get_tree().process_frame
+	_pad_axis(3, JOY_AXIS_LEFT_X, -1.0)
+	_pad_axis(7, JOY_AXIS_LEFT_X, 1.0)
+	_pad_button(3, JOY_BUTTON_X, true)
+	_pad_button(7, JOY_BUTTON_LEFT_SHOULDER, true)
+	var r1 := Controls.read(1)
+	var r2 := Controls.read(2)
+	fails += _ok("dos mandos a la vez: sticks y botones no se mezclan", r1.move < -0.9 and r2.move > 0.9 and r1.a1 and not r2.a1 and r2.shield and not r1.shield)
+	_pad_button(3, JOY_BUTTON_X, false)
+	_pad_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
+
+	var fight = load("res://scripts/fight_screen.gd").new()
+	add_child(fight)
+	fight.phase = "fight"
+	var x1: float = fight.f1.pos.x
+	var x2: float = fight.f2.pos.x
+	for i in range(20):
+		await get_tree().physics_frame
+	fails += _ok("pelea: cada stick mueve a su luchador", fight.f1.pos.x < x1 - 5.0 and fight.f2.pos.x > x2 + 5.0)
+	_pad_axis(3, JOY_AXIS_LEFT_X, 0.0)
+	_pad_axis(7, JOY_AXIS_LEFT_X, 0.0)
+	for p in [1, 2]:
+		await get_tree().process_frame
+		_pad_button(pads[p], JOY_BUTTON_START, true)
+		_pad_button(pads[p], JOY_BUTTON_START, false)
+		await get_tree().process_frame
+		var paused := get_tree().paused
+		_pad_button(pads[p], JOY_BUTTON_START, true)
+		_pad_button(pads[p], JOY_BUTTON_START, false)
+		await get_tree().process_frame
+		fails += _ok("pelea: Start del mando J%d pausa y continúa" % p, paused and not get_tree().paused)
+
+	# Si un mando Bluetooth se desconecta y vuelve con otro id, recupera su lado.
+	Controls._on_pad_changed(7, false)
+	Controls._on_pad_changed(9, true)
+	fails += _ok("mando reconectado: vuelve a ser J2", Controls.device_for(2) == 9 and Controls.device_for(1) == 3)
+
+	# Al terminar, un A pulsado en pleno combate no debe lanzar la revancha.
+	fight._match_end()
+	await get_tree().process_frame
+	fails += _ok("fin del combate: el menú espera antes de aceptar A", get_viewport().gui_get_focus_owner() == null)
+	await get_tree().create_timer(1.3).timeout
+	fails += _ok("fin del combate: después queda enfocada una opción", get_viewport().gui_get_focus_owner() is Button)
+	get_tree().paused = false
+	fight.queue_free()
+	await get_tree().process_frame
+	Controls.slot = {1: -1, 2: -1}
+	Controls.lost.clear()
+	Controls.rebuild()
+	return fails
 
 
 # ================================================================ entidades dinámicas
