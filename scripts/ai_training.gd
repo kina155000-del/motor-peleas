@@ -316,7 +316,7 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples, "replay_samples": replay_samples}
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples, "neural_experts": neural_experts, "replay_samples": replay_samples}
 
 func export_file(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -328,6 +328,25 @@ func export_file(path: String) -> bool:
 	last_error = ""
 	return true
 
+func _valid_neural_model(model: Variant) -> bool:
+	if not model is Dictionary or not model.has("w1") or not model.has("b1") or not model.has("w2") or not model.has("b2"):
+		return false
+	if not model.w1 is Array or model.w1.size() != NN_HIDDEN or not model.b1 is Array or model.b1.size() != NN_HIDDEN or not model.w2 is Array or model.w2.size() != NN_HIDDEN:
+		return false
+	for h in range(NN_HIDDEN):
+		if not model.w1[h] is Array or model.w1[h].size() != NN_INPUTS:
+			return false
+		for value in model.w1[h]:
+			if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
+				return false
+	for value in model.b1 + model.w2:
+		if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
+			return false
+	if not (model.b2 is int or model.b2 is float) or not is_finite(float(model.b2)) or absf(float(model.b2)) > 2.5:
+		return false
+	return true
+
+
 func _validated_payload(parsed: Variant) -> bool:
 	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
 		return false
@@ -335,22 +354,16 @@ func _validated_payload(parsed: Variant) -> bool:
 		return false
 	if parsed.has("tournament") and not (parsed.tournament is Dictionary):
 		return false
-	if parsed.has("neural_model"):
-		var model: Variant = parsed.neural_model
-		if not model is Dictionary or not model.has("w1") or not model.has("b1") or not model.has("w2") or not model.has("b2"):
+	if parsed.has("neural_model") and not _valid_neural_model(parsed.neural_model):
+		return false
+	var experts: Variant = parsed.get("neural_experts", [])
+	if not experts is Array or experts.size() > MAX_NEURAL_EXPERTS:
+		return false
+	for expert in experts:
+		if not expert is Dictionary or not expert.has("model") or not _valid_neural_model(expert.model):
 			return false
-		if not model.w1 is Array or model.w1.size() != NN_HIDDEN or not model.b1 is Array or model.b1.size() != NN_HIDDEN or not model.w2 is Array or model.w2.size() != NN_HIDDEN:
-			return false
-		for h in range(NN_HIDDEN):
-			if not model.w1[h] is Array or model.w1[h].size() != NN_INPUTS:
-				return false
-			for value in model.w1[h]:
-				if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
-					return false
-		for value in model.b1 + model.w2:
-			if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
-				return false
-		if not (model.b2 is int or model.b2 is float) or not is_finite(float(model.b2)) or absf(float(model.b2)) > 2.5:
+		var expert_samples: Variant = expert.get("samples", 0)
+		if not (expert_samples is int) or expert_samples < 0 or expert_samples > MAX_NEURAL_SAMPLES:
 			return false
 	if int(parsed.get("neural_samples", 0)) < 0 or int(parsed.get("neural_samples", 0)) > MAX_NEURAL_SAMPLES:
 		return false
@@ -383,6 +396,38 @@ func _validated_payload(parsed: Variant) -> bool:
 				return false
 	return true
 
+func _merge_neural_ensemble(parsed: Dictionary) -> bool:
+	var before := JSON.stringify({"model": neural_model, "experts": neural_experts})
+	var candidates: Array = [{"model": neural_model.duplicate(true), "samples": neural_samples}]
+	for expert in neural_experts:
+		candidates.append({"model": expert.model.duplicate(true), "samples": int(expert.get("samples", 0))})
+	var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
+	candidates.append({"model": parsed.neural_model.duplicate(true), "samples": incoming_samples})
+	for expert in parsed.get("neural_experts", []):
+		candidates.append({"model": expert.model.duplicate(true), "samples": int(expert.get("samples", 0))})
+	var unique: Array = []
+	var signatures: Dictionary = {}
+	for candidate in candidates:
+		var signature := JSON.stringify(candidate.model)
+		if signatures.has(signature):
+			var existing_index: int = int(signatures[signature])
+			unique[existing_index].samples = maxi(int(unique[existing_index].samples), int(candidate.samples))
+		else:
+			signatures[signature] = unique.size()
+			unique.append(candidate)
+	var best_index := 0
+	for i in range(1, unique.size()):
+		if int(unique[i].samples) > int(unique[best_index].samples):
+			best_index = i
+	neural_model = unique[best_index].model.duplicate(true)
+	neural_experts.clear()
+	for i in range(unique.size()):
+		if i == best_index or neural_experts.size() >= MAX_NEURAL_EXPERTS:
+			continue
+		neural_experts.append({"model": unique[i].model.duplicate(true), "samples": int(unique[i].samples)})
+	return before != JSON.stringify({"model": neural_model, "experts": neural_experts})
+
+
 func import_file(path: String, merge: bool = true) -> bool:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -409,12 +454,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		if parsed.has("neural_model"):
 			_ensure_neural_model()
 			var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
-			# No promediamos pesos de redes independientes: sus neuronas ocultas
-			# pueden representar conceptos en órdenes distintos. Elegimos la red
-			# con más experiencia y la destilamos con la unión de observaciones.
-			var model_replaced := incoming_samples > neural_samples or (incoming_samples == neural_samples and JSON.stringify(neural_model) != JSON.stringify(parsed.neural_model))
-			if model_replaced:
-				neural_model = parsed.neural_model.duplicate(true)
+			var model_set_changed := _merge_neural_ensemble(parsed)
 			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
 			var combined_replay: Array = replay_samples.duplicate(true)
 			var known: Dictionary = {}
@@ -430,8 +470,8 @@ func import_file(path: String, merge: bool = true) -> bool:
 			if combined_replay.size() > MAX_REPLAY_SAMPLES:
 				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES, combined_replay.size())
 			replay_samples = combined_replay
-			# Una pasada solo cuando hay experiencias nuevas o cambia la red base.
-			if added_replay > 0 or model_replaced:
+			# Consolida observaciones sobre todas las redes preservadas.
+			if added_replay > 0 or model_set_changed:
 				for sample in replay_samples:
 					_train_neural_features(sample.x, float(sample.y), false, false)
 			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(maxi(neural_samples, incoming_samples), replay_samples.size()))
@@ -444,6 +484,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 		neural_model = parsed.get("neural_model", {}).duplicate(true)
 		neural_samples = int(parsed.get("neural_samples", 0))
+		neural_experts = parsed.get("neural_experts", []).duplicate(true)
 		replay_samples = parsed.get("replay_samples", []).duplicate(true)
 		_ensure_neural_model()
 	if not save_local():
@@ -480,6 +521,7 @@ func load_local() -> void:
 	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	neural_model = parsed.get("neural_model", {}).duplicate(true)
 	neural_samples = int(parsed.get("neural_samples", 0))
+	neural_experts = parsed.get("neural_experts", []).duplicate(true)
 	replay_samples = parsed.get("replay_samples", []).duplicate(true)
 	_ensure_neural_model()
 	last_error = ""
