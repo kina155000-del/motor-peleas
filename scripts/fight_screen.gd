@@ -520,21 +520,38 @@ func start_timestop(who: Fighter, frames: int) -> void:
 	log_line("tiempo detenido %d f por J%d" % [freeze_t, who.index])
 
 
-## Plataformas sólidas de escenario. El luchador solo aterriza al caer desde arriba.
+## Posición determinista de una plataforma: movimiento sinusoidal reproducible por tick.
+func platform_position(p: Dictionary, at_tick: int = -1) -> Vector2:
+	var t := tick_count if at_tick < 0 else at_tick
+	var phase := float(t) * float(p.get("motion_speed", 0.04)) + float(p.get("motion_phase", 0.0))
+	return Vector2(float(p.x) + sin(phase) * float(p.get("motion_x", 0.0)), float(p.y) + cos(phase) * float(p.get("motion_y", 0.0)))
+
+
+func _carry_stage_platform(f: Fighter) -> void:
+	if f.state == Fighter.S.KO:
+		return
+	for p in stage.get("platforms", []):
+		var previous := platform_position(p, tick_count - 1)
+		if absf(f.pos.y - previous.y) <= 2.0 and f.pos.x >= previous.x - f.data.w * 0.5 and f.pos.x <= previous.x + float(p.w) + f.data.w * 0.5:
+			f.pos += platform_position(p) - previous
+			return
+
+
 func is_on_platform(f: Fighter) -> bool:
 	for p in stage.get("platforms", []):
-		if absf(f.pos.y - float(p.y)) <= 1.5 and f.pos.x >= float(p.x) - f.data.w * 0.5 and f.pos.x <= float(p.x + p.w) + f.data.w * 0.5:
+		var at := platform_position(p)
+		if absf(f.pos.y - at.y) <= 1.5 and f.pos.x >= at.x - f.data.w * 0.5 and f.pos.x <= at.x + float(p.w) + f.data.w * 0.5:
 			return true
 	return false
 
 
 func platform_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
 	for p in stage.get("platforms", []):
-		var py := float(p.y)
-		var left: float = float(p.x) - float(f.data.w) * 0.5
-		var right: float = float(p.x) + float(p.w) + float(f.data.w) * 0.5
-		if f.pos.x >= left and f.pos.x <= right and previous_y <= py and next_y >= py:
-			return py
+		var at := platform_position(p)
+		var left: float = at.x - float(f.data.w) * 0.5
+		var right: float = at.x + float(p.w) + float(f.data.w) * 0.5
+		if f.pos.x >= left and f.pos.x <= right and previous_y <= at.y and next_y >= at.y:
+			return at.y
 	return -1.0
 
 
@@ -550,7 +567,12 @@ func _tick_hazards() -> void:
 		for f in [f1, f2]:
 			if f.state == Fighter.S.KO:
 				continue
-			if f.pos.x < h.x or f.pos.x > h.x + h.w or Game.GROUND_Y - f.pos.y > h.height:
+			if float(h.get("y", -1.0)) >= 0.0:
+				var hazard_rect := Rect2(float(h.x), float(h.y), float(h.w), float(h.height))
+				var fighter_rect := Rect2(f.pos.x - f.data.w * 0.5, f.pos.y - f.data.h, f.data.w, f.data.h)
+				if not hazard_rect.intersects(fighter_rect):
+					continue
+			elif f.pos.x < h.x or f.pos.x > h.x + h.w or Game.GROUND_Y - f.pos.y > h.height:
 				continue
 			match str(h.kind):
 				"damage":
@@ -606,6 +628,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if not Game.unlimited_time and Game.mode != "training":
 		timer_frames -= 1
 	tick_count += 1
+	_carry_stage_platform(f1)
+	_carry_stage_platform(f2)
 	f1.tick(in1)
 	f2.tick(in2)
 	if Game.mode != "training":
@@ -1748,6 +1772,29 @@ func _stage_colors() -> Dictionary:
 	return StageDB.preset_colors(stage_theme)
 
 
+func _draw_stage_decorations(layer_name: String) -> void:
+	for item in stage.get("decorations", []):
+		if str(item.get("layer", "back")) != layer_name:
+			continue
+		var color: Color = item.get("color", Color.WHITE)
+		var x := float(item.get("x", 0.0))
+		var y := float(item.get("y", 0.0))
+		match str(item.get("shape", "rect")):
+			"rect":
+				draw_rect(Rect2(x, y, float(item.w), float(item.h)), color)
+			"circle":
+				draw_circle(Vector2(x, y), float(item.r), color)
+			"line":
+				draw_line(Vector2(x, y), Vector2(float(item.x2), float(item.y2)), color, float(item.width), true)
+			"polygon":
+				var points: PackedVector2Array = item.get("points", PackedVector2Array())
+				if points.size() >= 3:
+					draw_colored_polygon(points, color)
+					var outline := points.duplicate()
+					outline.append(points[0])
+					draw_polyline(outline, color.lightened(0.18), 2.0, true)
+
+
 func _draw() -> void:
 	var pal := _stage_colors()
 	var top: Color = pal.top
@@ -1756,6 +1803,7 @@ func _draw() -> void:
 	var ridge: Color = pal.ridge
 	for i in range(12):
 		draw_rect(Rect2(0, i * 50, 1280, 51), top.lerp(horizon, i / 11.0))
+	_draw_stage_decorations("back")
 	var moon: Dictionary = stage.moon
 	if not moon.is_empty():
 		draw_circle(Vector2(moon.x, moon.y), moon.r, Color(moon.color, 0.9))
@@ -1787,6 +1835,35 @@ func _draw() -> void:
 			for i in range(0, 1280, 140):
 				draw_line(Vector2(i + 20, 624), Vector2(i + 90, 618), Color(line, 0.5), 3.0)
 				draw_line(Vector2(i + 60, 664), Vector2(i + 130, 658), Color(line, 0.3), 2.0)
+		"hex":
+			for row in range(4):
+				for i in range(0, 1280, 72):
+					var cx := float(i) + (36.0 if row % 2 else 0.0)
+					draw_polyline(PackedVector2Array([Vector2(cx-18,610+row*28),Vector2(cx-9,594+row*28),Vector2(cx+9,594+row*28),Vector2(cx+18,610+row*28),Vector2(cx+9,626+row*28),Vector2(cx-9,626+row*28),Vector2(cx-18,610+row*28)]), Color(line,0.32),1.5)
+		"metal":
+			for y in range(616, 720, 26):
+				draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.28),2.0)
+			for x in range(24,1280,96):
+				for y in range(620,720,52):
+					draw_circle(Vector2(x,y),2.5,Color(line,0.5))
+		"wood":
+			for x in range(0,1280,160):
+				draw_rect(Rect2(x,606,156,114),Color(line,0.07))
+				draw_line(Vector2(x+156,606),Vector2(x+156,720),dark.lightened(0.1),3.0)
+			for y in [640,680]:
+				draw_line(Vector2(0,y),Vector2(1280,y),Color(dark,0.65),2.0)
+		"sand":
+			for i in range(160):
+				var sx := float((i * 83) % 1280)
+				var sy := 610.0 + float((i * 47) % 108)
+				draw_circle(Vector2(sx,sy),1.2,Color(line,0.25))
+		"neon":
+			for x in range(0,1280,80):
+				draw_line(Vector2(x,606),Vector2(x,720),Color(line,0.4),2.0)
+			for y in range(620,720,28):
+				draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.32),2.0)
+			for x in range(0,1280,160):
+				draw_circle(Vector2(x,606),4.0,line)
 		_:
 			for i in range(0, 1280, 80):
 				draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
@@ -1814,11 +1891,22 @@ func _draw() -> void:
 				draw_circle(Vector2(edge_x+outward*(12.0+spark_i*3.0),545.0+spark_i*34.0),2.0,Color("#8df6d0",0.72))
 	# Plataformas sólidas: sombra inferior, cuerpo y borde superior iluminado.
 	for platform in stage.get("platforms", []):
-		var platform_rect := Rect2(float(platform.x), float(platform.y), float(platform.w), 16.0)
+		var at := platform_position(platform)
+		var thickness := float(platform.get("thickness", 16.0))
+		var platform_rect := Rect2(at.x, at.y, float(platform.w), thickness)
+		var platform_color: Color = platform.get("color", ground)
+		var top_color: Color = platform.get("top_color", line)
 		draw_rect(platform_rect.grow(3.0), Color(0.0, 0.0, 0.0, 0.42))
-		draw_rect(platform_rect, ground.darkened(0.12))
-		draw_rect(Rect2(platform_rect.position.x, platform_rect.position.y, platform_rect.size.x, 4.0), line.lightened(0.32))
-		draw_line(Vector2(platform_rect.position.x, platform_rect.end.y), Vector2(platform_rect.end.x, platform_rect.end.y), line.darkened(0.35), 2.0)
+		draw_rect(platform_rect, platform_color.darkened(0.12))
+		draw_rect(Rect2(platform_rect.position.x, platform_rect.position.y, platform_rect.size.x, 4.0), top_color.lightened(0.12))
+		draw_line(Vector2(platform_rect.position.x, platform_rect.end.y), Vector2(platform_rect.end.x, platform_rect.end.y), top_color.darkened(0.35), 2.0)
+	_draw_stage_decorations("front")
+	for hazard in stage.get("hazards", []):
+		var hy := float(hazard.y) if float(hazard.get("y", -1.0)) >= 0.0 else 600.0 - float(hazard.height)
+		var active_alpha := 0.2 if hazard_active(hazard) else 0.07
+		var hazard_rect := Rect2(float(hazard.x), hy, float(hazard.w), float(hazard.height))
+		draw_rect(hazard_rect, Color(hazard.color, active_alpha))
+		draw_rect(hazard_rect, Color(hazard.color, 0.55), false, 2.0)
 	# Límites laterales del campo (solo si no ocupan todo el ancho por defecto)
 	if Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0:
 		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:
