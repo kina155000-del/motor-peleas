@@ -41,7 +41,7 @@ jobs:
             yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
             "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
           else
-            echo "::warning::No se encontró sdkmanager; Godot usará las Build Tools disponibles en la imagen."
+            echo "::notice::No se encontró sdkmanager; Godot preparará las Build Tools requeridas durante la exportación."
           fi
 
       - name: Importar recursos
