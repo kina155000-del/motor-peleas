@@ -1,0 +1,14 @@
+{
+  "id": "tormenta",
+  "name": "Tormenta",
+  "description": "Campo algo más estrecho y cielo cargado.",
+  "theme": {
+    "preset": "storm",
+    "floor": "grid",
+    "moon": false
+  },
+  "bounds": {
+    "left": 120,
+    "right": 1160
+  }
+}

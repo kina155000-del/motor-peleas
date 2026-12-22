@@ -29,6 +29,9 @@ var msg_t := 0
 var debug := false
 var shake := 0.0                # temblor de pantalla (solo presentación)
 var stage_theme := "night"
+var stage: Dictionary = {}               # escenario activo (StageDB)
+var stage_gravity := 1.0
+var stage_friction := 0.82
 var zone_shakes: Array = []
 var afterimages: Array = []
 var portal_fx: Array = []
@@ -62,12 +65,20 @@ var ai_skills := [0, 0]
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	Game.STAGE_LEFT = Game.DEFAULT_STAGE_LEFT
+	Game.STAGE_RIGHT = Game.DEFAULT_STAGE_RIGHT
 
 
 func _ready() -> void:
 	var cpu := Game.mode != "versus"
 	match_seed = Game.match_seed if Game.match_seed != 0 else randi()
 	rng.seed = match_seed
+	stage = StageDB.resolve(Game.stage_id, match_seed)
+	stage_theme = str(stage.preset)
+	stage_gravity = float(stage.gravity)
+	stage_friction = float(stage.friction)
+	Game.STAGE_LEFT = float(stage.left)
+	Game.STAGE_RIGHT = float(stage.right)
 	Controls.two_players = not cpu
 	Controls.rebuild()
 	var ids := CharDB.ids()
@@ -143,7 +154,7 @@ func _start_round() -> void:
 	Engine.time_scale = float(ai_speed) if Game.mode == "ai_vs_ai" else 1.0
 	shake = 0.0
 	if Game.mode != "ai_vs_ai":
-		stage_theme = "night"
+		stage_theme = str(stage.preset)
 	zone_shakes.clear()
 	freeze_t = 0
 	freezer = null
@@ -151,8 +162,8 @@ func _start_round() -> void:
 	# La ulti es un recurso de la serie completa: se conserva entre rondas.
 	var saved_energy_1: float = f1.energy if round_no > 1 else 0.0
 	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
-	f1.reset_round(Vector2(430, Game.GROUND_Y), 1)
-	f2.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	f1.reset_round(Vector2(clampf(430.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), 1)
+	f2.reset_round(Vector2(clampf(850.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), -1)
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
 	if round_no > 1:
@@ -254,12 +265,41 @@ func _physics_process(_delta: float) -> void:
 func start_timestop(who: Fighter, frames: int) -> void:
 	if freeze_t > 0 or phase != "fight":
 		return
+	if who.opp != null and who.opp.status.has("ward"):
+		add_spark(Vector2(who.opp.pos.x, who.opp.pos.y - who.opp.data.h), Color("#ffd166"), 1.2, "BLOQUEADO")
+		log_line("tiempo detenido bloqueado por ward de J%d" % who.opp.index)
+		return
 	freeze_t = clampi(frames, 1, 1000000)
 	freezer = who
 	msg = "¡TIEMPO DETENIDO!"
 	msg_t = 70
 	add_spark(Vector2(who.pos.x, who.pos.y - who.data.h * 0.6), Color("#9fe8ff"), 2.0, "")
 	log_line("tiempo detenido %d f por J%d" % [freeze_t, who.index])
+
+
+## Peligros del escenario: zonas que dañan, curan o aplican estados a quien las pisa.
+func hazard_active(h: Dictionary) -> bool:
+	return int(h.period) <= 0 or (tick_count % int(h.period)) < int(h.on)
+
+
+func _tick_hazards() -> void:
+	for h in stage.get("hazards", []):
+		if not hazard_active(h) or tick_count % int(h.every) != 0:
+			continue
+		for f in [f1, f2]:
+			if f.state == Fighter.S.KO:
+				continue
+			if f.pos.x < h.x or f.pos.x > h.x + h.w or Game.GROUND_Y - f.pos.y > h.height:
+				continue
+			match str(h.kind):
+				"damage":
+					damage_direct(null, f, [{"type": h.damage_type, "amount": h.amount}], h.effects, true)
+					continue
+				"heal":
+					f.health = minf(f.max_health, f.health + h.amount)
+					add_spark(Vector2(f.pos.x, f.pos.y - f.data.h), h.color, 0.5, "+%d" % int(h.amount))
+			for e in h.effects:
+				f.add_status(e.type, e.duration, e.strength)
 
 
 func _stop_timestop() -> void:
@@ -315,6 +355,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_projectiles()
 	_tick_entities()
+	_tick_hazards()
 	_tick_visual_fx()
 	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
 		_end_round()
@@ -1313,28 +1354,57 @@ func _show_menu(title: String, items: Array) -> void:
 
 # ================================================================ dibujo del escenario
 
+func _stage_colors() -> Dictionary:
+	if stage_theme == str(stage.preset):
+		return stage.colors
+	return StageDB.preset_colors(stage_theme)
+
+
 func _draw() -> void:
-	var top := Color("#10182b")
-	var horizon := Color("#3a2a5e")
-	var ground := Color("#26233a")
-	var ridge := Color("#1b2140")
-	match stage_theme:
-		"sunset":
-			top = Color("#351d3e"); horizon = Color("#d46b55"); ground = Color("#4b2938"); ridge = Color("#713b50")
-		"storm":
-			top = Color("#101b2b"); horizon = Color("#354f68"); ground = Color("#202c3a"); ridge = Color("#263e50")
-		"void":
-			top = Color("#090713"); horizon = Color("#30204c"); ground = Color("#171326"); ridge = Color("#211637")
-		"forest":
-			top = Color("#102a25"); horizon = Color("#47765b"); ground = Color("#233b2e"); ridge = Color("#294b37")
+	var pal := _stage_colors()
+	var top: Color = pal.top
+	var horizon: Color = pal.horizon
+	var ground: Color = pal.ground
+	var ridge: Color = pal.ridge
 	for i in range(12):
 		draw_rect(Rect2(0, i * 50, 1280, 51), top.lerp(horizon, i / 11.0))
-	draw_circle(Vector2(1000, 160), 70, Color("#f4e9c8", 0.9))
-	draw_circle(Vector2(1022, 146), 62, Color("#10182b", 0.25))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, 600), Vector2(0, 470), Vector2(150, 430), Vector2(300, 520), Vector2(520, 380),
-		Vector2(760, 540), Vector2(980, 420), Vector2(1280, 560), Vector2(1280, 600)]), ridge)
+	var moon: Dictionary = stage.moon
+	if not moon.is_empty():
+		draw_circle(Vector2(moon.x, moon.y), moon.r, Color(moon.color, 0.9))
+		draw_circle(Vector2(moon.x + moon.r * 0.31, moon.y - moon.r * 0.2), moon.r * 0.89, Color(top, 0.25))
+	if stage.mountains:
+		var pts := PackedVector2Array()
+		pts.append(Vector2(0, 600))
+		for p in stage.ridge_points:
+			pts.append(p)
+		pts.append(Vector2(1280, 600))
+		if pts.size() >= 3:
+			draw_colored_polygon(pts, ridge)
 	draw_rect(Rect2(0, 600, 1280, 120), ground)
-	draw_rect(Rect2(0, 600, 1280, 6), Color("#5b4f8a"))
-	for i in range(0, 1280, 80):
-		draw_line(Vector2(i, 606), Vector2(i - 40, 720), Color("#322e4a"), 2.0)
+	var line: Color = pal.line
+	var dark := ground.darkened(0.25)
+	match str(stage.floor):
+		"tiles":
+			for row in range(3):
+				for i in range(-1, 17):
+					if (i + row) % 2 == 0:
+						draw_rect(Rect2(i * 80 + row * 20, 606 + row * 38, 80, 38), dark)
+		"grid":
+			for i in range(0, 1281, 80):
+				draw_line(Vector2(i, 606), Vector2(i, 720), Color(line, 0.35), 2.0)
+			for j in range(3):
+				draw_line(Vector2(0, 640 + j * 36), Vector2(1280, 640 + j * 36), Color(line, 0.35), 2.0)
+		"ice":
+			draw_rect(Rect2(0, 606, 1280, 114), Color(line, 0.12))
+			for i in range(0, 1280, 140):
+				draw_line(Vector2(i + 20, 624), Vector2(i + 90, 618), Color(line, 0.5), 3.0)
+				draw_line(Vector2(i + 60, 664), Vector2(i + 130, 658), Color(line, 0.3), 2.0)
+		_:
+			for i in range(0, 1280, 80):
+				draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
+	draw_rect(Rect2(0, 600, 1280, 6), line)
+	# Límites laterales del campo (solo si no ocupan todo el ancho por defecto)
+	if Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0:
+		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:
+			draw_rect(Rect2(wx - 6, 440, 12, 160), Color(line, 0.55))
+			draw_rect(Rect2(wx - 6, 440, 12, 6), Color(line, 0.9))

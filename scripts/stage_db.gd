@@ -1,0 +1,218 @@
+class_name StageDB
+extends RefCounted
+## Escenarios: integrados (res://stages/*.json) y los que traen los paquetes .CHA
+## (character.json -> "stages": ["stages/volcan.json"]; id final "<personaje>/<id>").
+##
+## Un escenario define: tema visual, suelo, límites laterales, gravedad, fricción y peligros.
+
+const DIR := "res://stages"
+const DEFAULT_ID := "arena"
+const MAX_HAZARDS := 64
+const MAX_STAGES_PER_PACK := 16
+const MAX_RIDGE_POINTS := 64
+const FLOORS := ["lines", "tiles", "grid", "ice"]
+const HAZARD_KINDS := ["damage", "heal", "status"]
+const FIELD_MIN_W := 300.0
+
+const PRESETS := {
+	"night": {"top": "#10182b", "horizon": "#3a2a5e", "ground": "#26233a", "ridge": "#1b2140", "line": "#5b4f8a"},
+	"sunset": {"top": "#351d3e", "horizon": "#d46b55", "ground": "#4b2938", "ridge": "#713b50", "line": "#8a4f6a"},
+	"storm": {"top": "#101b2b", "horizon": "#354f68", "ground": "#202c3a", "ridge": "#263e50", "line": "#4f7a99"},
+	"void": {"top": "#090713", "horizon": "#30204c", "ground": "#171326", "ridge": "#211637", "line": "#6a4fb0"},
+	"forest": {"top": "#102a25", "horizon": "#47765b", "ground": "#233b2e", "ridge": "#294b37", "line": "#5f9a6e"},
+}
+const DEFAULT_RIDGE := [[0, 470], [150, 430], [300, 520], [520, 380], [760, 540], [980, 420], [1280, 560]]
+
+static var _cache: Dictionary = {}
+static var _order: Array = []
+
+
+static func _read_file(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var text := FileAccess.get_file_as_string(path)
+	var j := JSON.new()
+	if j.parse(text) != OK or typeof(j.data) != TYPE_DICTIONARY:
+		return null
+	return j.data
+
+
+static func _color(v, fallback: Color) -> Color:
+	var s := str(v)
+	if s != "" and Color.html_is_valid(s):
+		return Color.html(s)
+	return fallback
+
+
+static func _safe_id(s: String) -> bool:
+	if s.is_empty() or s.length() > 32:
+		return false
+	for ch in s:
+		if not ("abcdefghijklmnopqrstuvwxyz0123456789_-".contains(ch)):
+			return false
+	return true
+
+
+static func preset_colors(name: String) -> Dictionary:
+	var p: Dictionary = PRESETS.get(name, PRESETS.night)
+	return {"top": Color(p.top), "horizon": Color(p.horizon), "ground": Color(p.ground), "ridge": Color(p.ridge), "line": Color(p.line)}
+
+
+## Valida y completa un escenario. Los errores se acumulan en `errors`.
+static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary:
+	var id := str(d.get("id", "")).to_lower()
+	if not _safe_id(id):
+		errors.append("%s: 'id' del escenario inválido (solo a-z, 0-9, _ y -; máximo 32)" % label)
+		return {}
+	var th = d.get("theme", {})
+	if typeof(th) != TYPE_DICTIONARY:
+		th = {}
+	var preset := str(th.get("preset", "night"))
+	if not PRESETS.has(preset):
+		errors.append("%s: tema base '%s' desconocido" % [label, preset])
+		preset = "night"
+	var colors := preset_colors(preset)
+	for k in ["top", "horizon", "ground", "ridge", "line"]:
+		if th.has(k):
+			colors[k] = _color(th[k], colors[k])
+	var floor_style := str(th.get("floor", "lines"))
+	if not FLOORS.has(floor_style):
+		errors.append("%s: suelo '%s' desconocido (%s)" % [label, floor_style, ", ".join(FLOORS)])
+		floor_style = "lines"
+	var moon = th.get("moon", null)
+	var moon_out := {}
+	if typeof(moon) == TYPE_DICTIONARY and not moon.is_empty():
+		moon_out = {"x": CharDB._num(moon, "x", 0.0, 1280.0, 1000.0, label + " luna", errors, true),
+			"y": CharDB._num(moon, "y", 0.0, 720.0, 160.0, label + " luna", errors, true),
+			"r": CharDB._num(moon, "r", 8.0, 300.0, 70.0, label + " luna", errors, true),
+			"color": _color(moon.get("color", "#f4e9c8"), Color("#f4e9c8"))}
+	elif moon == null or (typeof(moon) == TYPE_DICTIONARY):
+		moon_out = {"x": 1000.0, "y": 160.0, "r": 70.0, "color": Color("#f4e9c8")}
+	# moon: false => sin luna
+	var ridge: Array = []
+	var rp = th.get("ridge_points", DEFAULT_RIDGE)
+	if typeof(rp) != TYPE_ARRAY or rp.size() < 2 or rp.size() > MAX_RIDGE_POINTS:
+		errors.append("%s: 'ridge_points' debe tener entre 2 y %d puntos" % [label, MAX_RIDGE_POINTS])
+		rp = DEFAULT_RIDGE
+	for pt in rp:
+		if typeof(pt) == TYPE_ARRAY and pt.size() == 2:
+			ridge.append(Vector2(clampf(float(pt[0]), 0.0, 1280.0), clampf(float(pt[1]), 0.0, 600.0)))
+	if ridge.size() < 2:
+		for pt in DEFAULT_RIDGE:
+			ridge.append(Vector2(pt[0], pt[1]))
+
+	var bounds = d.get("bounds", {})
+	if typeof(bounds) != TYPE_DICTIONARY:
+		bounds = {}
+	var left: float = CharDB._num(bounds, "left", 0.0, 1280.0, 70.0, label + " límites", errors, true)
+	var right: float = CharDB._num(bounds, "right", 0.0, 1280.0, 1210.0, label + " límites", errors, true)
+	if right - left < FIELD_MIN_W:
+		errors.append("%s: el campo de combate debe medir al menos %d de ancho" % [label, int(FIELD_MIN_W)])
+		left = 70.0
+		right = 1210.0
+
+	var out := {
+		"id": id,
+		"name": str(d.get("name", id)).substr(0, 40),
+		"description": str(d.get("description", "")).substr(0, 160),
+		"preset": preset, "colors": colors, "floor": floor_style, "moon": moon_out,
+		"mountains": bool(th.get("mountains", true)), "ridge_points": ridge,
+		"left": left, "right": right,
+		"gravity": CharDB._num(d, "gravity", 0.2, 3.0, 1.0, label, errors, true),
+		"friction": CharDB._num(d, "friction", 0.5, 0.99, 0.82, label, errors, true),
+		"hazards": [],
+	}
+	var hz = d.get("hazards", [])
+	if typeof(hz) != TYPE_ARRAY:
+		hz = []
+	if hz.size() > MAX_HAZARDS:
+		errors.append("%s: demasiados peligros (máximo %d)" % [label, MAX_HAZARDS])
+		hz = hz.slice(0, MAX_HAZARDS)
+	var n := 0
+	for h in hz:
+		n += 1
+		if typeof(h) != TYPE_DICTIONARY:
+			errors.append("%s: peligro %d inválido" % [label, n])
+			continue
+		var hl := "%s peligro %d" % [label, n]
+		var kind := str(h.get("kind", "damage"))
+		if not HAZARD_KINDS.has(kind):
+			errors.append("%s: kind debe ser damage, heal o status" % hl)
+			continue
+		var period := int(CharDB._num(h, "period", 0.0, 7200.0, 0.0, hl, errors, true))
+		var on_f := int(CharDB._num(h, "on", 1.0, 7200.0, float(maxi(period, 1)), hl, errors, true))
+		var dtype := str(h.get("damage_type", "fire")).substr(0, 16)
+		out.hazards.append({
+			"kind": kind,
+			"x": CharDB._num(h, "x", 0.0, 1280.0, 560.0, hl, errors, true),
+			"w": CharDB._num(h, "w", 8.0, 1280.0, 120.0, hl, errors, true),
+			"height": CharDB._num(h, "height", 8.0, 2000.0, 60.0, hl, errors, true),
+			"every": int(CharDB._num(h, "every", 4.0, 600.0, 30.0, hl, errors, true)),
+			"amount": CharDB._num(h, "amount", 0.0, 1.0e7, 5.0, hl, errors),
+			"damage_type": dtype,
+			"effects": CharDB._norm_effects(h.get("effects", []), hl, errors),
+			"period": period, "on": mini(on_f, period) if period > 0 else on_f,
+			"color": _color(h.get("color", "#ff6a3d"), Color("#ff6a3d")),
+		})
+	return out
+
+
+static func rebuild() -> void:
+	_cache.clear()
+	_order.clear()
+	var files := Array(DirAccess.get_files_at(DIR))
+	files.sort()
+	for f in files:
+		if f.get_extension().to_lower() != "json":
+			continue
+		var raw = _read_file(DIR.path_join(f))
+		if raw == null:
+			push_warning("Escenario ilegible: %s" % f)
+			continue
+		var errs: Array = []
+		var st := normalize(raw, f, errs)
+		if st.is_empty() or errs.size() > 0:
+			push_warning("Escenario %s: %s" % [f, "; ".join(errs)])
+			if st.is_empty():
+				continue
+		_register(st.id, st, "")
+	for cid in CharDB.ids():
+		var ch = CharDB.get_character(cid)
+		for st in ch.get("stage_defs", []):
+			_register("%s/%s" % [cid, st.id], st, str(ch.name))
+
+
+static func _register(full_id: String, st: Dictionary, owner_name: String) -> void:
+	var s: Dictionary = st.duplicate(true)
+	s["id"] = full_id
+	s["owner"] = owner_name
+	_cache[full_id] = s
+	_order.append(full_id)
+
+
+static func ids() -> Array:
+	if _cache.is_empty():
+		rebuild()
+	return _order.duplicate()
+
+
+static func get_stage(id: String) -> Dictionary:
+	if _cache.is_empty():
+		rebuild()
+	if _cache.has(id):
+		return _cache[id]
+	if _cache.has(DEFAULT_ID):
+		return _cache[DEFAULT_ID]
+	var errs: Array = []
+	return normalize({"id": DEFAULT_ID, "name": "Arena"}, "arena", errs)
+
+
+## "random" elige uno de forma reproducible a partir de la semilla.
+static func resolve(id: String, seed_value: int) -> Dictionary:
+	if id == "random":
+		var all := ids()
+		if all.is_empty():
+			return get_stage(DEFAULT_ID)
+		var s := seed_value if seed_value != 0 else randi()
+		return get_stage(all[absi(s) % all.size()])
+	return get_stage(id)

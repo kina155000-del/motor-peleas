@@ -362,3 +362,24 @@ alteran las cajas de combate ni la física del personaje.
   "color": "#8fe8ff"
 }
 ```
+
+## Anulación de poderes
+
+Estados nuevos (se aplican con `effects` en un ataque, con `self_effects` sobre el propio atacante, o con la acción de script `status`):
+
+- `silence`: no se pueden usar `ataque_1/2/3/ulti` (el escudo sí). Interrumpe un ataque que aún está cargándose.
+- `seal`: no se puede usar el escudo.
+- `ward`: barrera contra poderes; bloquea `silence`, `seal`, `dispel` y el tiempo detenido.
+- `immune`: bloquea todos los estados negativos (`slow`, `burn`, `poison`, `bleed`, `silence`, `seal`).
+- `dispel` (instantáneo): `strength` 0 quita bonificaciones, 1 quita estados negativos, 2 quita todo. `ward` lo bloquea.
+- `cleanse` (instantáneo): quita los estados negativos propios.
+
+Ejemplo: `characters/sellador`.
+
+## Escenarios
+
+Los escenarios integrados están en `stages/*.json`. Un paquete `.CHA` puede traer los suyos: en `character.json` añade `"stages": ["stages/cueva.json"]` (id final `personaje/cueva`, máximo 16 por paquete).
+
+Campos: `id`, `name`, `theme` (`preset`: night, sunset, storm, void o forest; colores `top`, `horizon`, `ground`, `ridge`, `line`; `floor`: lines, tiles, grid o ice; `moon`: objeto o `false`; `mountains`; `ridge_points`), `bounds` (`left`, `right`, entre 0 y 1280, mínimo 300 de ancho), `gravity` (0.2–3), `friction` (0.5–0.99) y `hazards` (hasta 64).
+
+Peligro: `kind` (damage, heal, status), `x`, `w`, `height`, `every` (frames entre aplicaciones), `amount`, `damage_type`, `effects`, `period`/`on` (ciclo de encendido) y `color`. El campo de combate cabe en la pantalla de 1280 px; no hay cámara que lo amplíe.

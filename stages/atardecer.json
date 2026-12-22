@@ -1,0 +1,15 @@
+{
+  "id": "atardecer",
+  "name": "Atardecer",
+  "description": "Suelo de baldosas bajo un cielo cálido.",
+  "theme": {
+    "preset": "sunset",
+    "floor": "tiles",
+    "moon": {
+      "x": 900,
+      "y": 210,
+      "r": 90,
+      "color": "#ffd9a0"
+    }
+  }
+}

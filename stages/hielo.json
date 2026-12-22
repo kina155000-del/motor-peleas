@@ -1,0 +1,15 @@
+{
+  "id": "hielo",
+  "name": "Lago helado",
+  "description": "Suelo resbaladizo: cuesta frenar.",
+  "theme": {
+    "preset": "storm",
+    "top": "#0d1f33",
+    "horizon": "#6fb3d9",
+    "ground": "#1c3a52",
+    "ridge": "#2c5878",
+    "line": "#bfeaff",
+    "floor": "ice"
+  },
+  "friction": 0.95
+}

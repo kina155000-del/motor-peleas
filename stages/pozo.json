@@ -1,0 +1,33 @@
+{
+  "id": "pozo",
+  "name": "Pozo de púas",
+  "description": "Campo estrecho con púas centrales que salen y se esconden.",
+  "theme": {
+    "preset": "void",
+    "floor": "tiles"
+  },
+  "bounds": {
+    "left": 300,
+    "right": 980
+  },
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 610,
+      "w": 60,
+      "every": 15,
+      "amount": 9,
+      "damage_type": "physical",
+      "effects": [
+        {
+          "type": "bleed",
+          "duration": 120,
+          "strength": 2
+        }
+      ],
+      "period": 180,
+      "on": 70,
+      "color": "#d0d6e8"
+    }
+  ]
+}

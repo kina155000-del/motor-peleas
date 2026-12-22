@@ -154,6 +154,7 @@ func _ready() -> void:
 	fails += await _visual_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
+	fails += await _stage_tests()
 
 	# Controles táctiles: multitáctil, joystick flotante y deslizar entre botones
 	Controls.touch_force = true
@@ -842,6 +843,47 @@ func _asset_tests() -> int:
 		var audio := CharDB.get_sounds(cid)
 		fails += _ok("%s: sonidos decodificados" % cid, audio.has("jump") and audio.jump.size() > 0 and audio.jump[0] is AudioStream)
 
+	# Anulación de poderes: silencio, sellado, disipar, limpiar, ward e inmunidad.
+	fails += _ok("Sellador cargado sin errores", CharDB.get_character("sellador") != null)
+	var nf = _mk_fight("sellador", "arcano", 1)
+	var na: Fighter = nf.f1
+	var nb: Fighter = nf.f2
+	nb.add_status("silence", 60, 1.0)
+	fails += _ok("silencio bloquea habilidades ofensivas pero no el escudo", not nb.can_use("ataque_1") and not nb.can_use("ulti"))
+	nb.add_status("seal", 60, 1.0)
+	fails += _ok("sellado bloquea el escudo", not nb.can_use("escudo"))
+	nb.add_status("cleanse", 1, 1.0)
+	fails += _ok("limpiar quita estados negativos", not nb.status.has("silence") and not nb.status.has("seal"))
+	nb.add_status("haste", 300, 1.0)
+	nb.add_status("slow", 300, 0.3)
+	nb.add_status("dispel", 1, 0.0)
+	fails += _ok("disipar (buffs) quita bonificaciones y respeta negativos", not nb.status.has("haste") and nb.status.has("slow"))
+	nb.add_status("dispel", 1, 2.0)
+	fails += _ok("disipar (todo) vacía los estados", nb.status.is_empty())
+	nb.add_status("ward", 300, 1.0)
+	var blocked := not nb.add_status("silence", 60, 1.0)
+	nb.add_status("haste", 300, 1.0)
+	nb.add_status("dispel", 1, 2.0)
+	fails += _ok("ward bloquea silencio y disipar", blocked and not nb.status.has("silence") and nb.status.has("haste"))
+	nb.status.clear()
+	nb.add_status("immune", 300, 1.0)
+	fails += _ok("immune bloquea estados negativos", not nb.add_status("burn", 60, 5.0) and not nb.status.has("burn"))
+	nb.status.clear()
+	nb.add_status("ward", 300, 1.0)
+	nf.start_timestop(na, 60)
+	fails += _ok("ward bloquea el tiempo detenido", nf.freeze_t == 0)
+	nb.status.clear()
+	nb.attack = nb.data.slots.ataque_1
+	nb.slot_in_use = "ataque_1"
+	nb.state = Fighter.S.ATTACK
+	nb.atk_frame = 2
+	nb.add_status("silence", 60, 1.0)
+	fails += _ok("silenciar interrumpe un ataque en carga", nb.attack == null)
+	var sa: Dictionary = CharDB.get_character("sellador").slots.ulti
+	fails += _ok("self_effects del ulti (ward, immune) normalizados", sa.self_effects.size() == 2)
+	nf.queue_free()
+	await get_tree().process_frame
+
 	# Las rutas de recursos deben tener longitud acotada incluso antes de abrir el ZIP.
 	fails += _ok("rutas .CHA: rechaza rutas vacías o mayores de 1024 caracteres", not CharDB._safe_path("x".repeat(1025)) and not CharDB._safe_path(""))
 
@@ -1172,6 +1214,109 @@ func _zip_dict(path: String, files: Dictionary) -> void:
 		zp.write_file(files[n])
 		zp.close_file()
 	zp.close()
+
+
+func _stage_tests() -> int:
+	var fails := 0
+	print("--- escenarios")
+	StageDB.rebuild()
+	var sids := StageDB.ids()
+	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer"]:
+		fails += _ok("escenario integrado '%s' cargado" % need, sids.has(need))
+	var errs: Array = []
+	fails += _ok("escenario con id inválido se rechaza", StageDB.normalize({"id": "Mal Id!"}, "t", errs).is_empty())
+	errs = []
+	StageDB.normalize({"id": "angosto", "bounds": {"left": 500, "right": 600}}, "t", errs)
+	fails += _ok("campo demasiado estrecho se rechaza", errs.size() > 0)
+	errs = []
+	StageDB.normalize({"id": "hz", "hazards": [{"kind": "nuclear"}]}, "t", errs)
+	fails += _ok("peligro con kind desconocido se rechaza", errs.size() > 0)
+	errs = []
+	var many: Array = []
+	for i in range(StageDB.MAX_HAZARDS + 5):
+		many.append({"kind": "damage", "x": 10})
+	StageDB.normalize({"id": "muchos", "hazards": many}, "t", errs)
+	fails += _ok("máximo de peligros por escenario", errs.size() > 0)
+	var sol: Dictionary = StageDB.get_stage("volcan")
+	fails += _ok("volcán: límites, peligros y fuego", sol.left == 90.0 and sol.right == 1190.0 and sol.hazards.size() == 2)
+
+	Game.stage_id = "volcan"
+	var sf = _mk_fight("arcano", "filo", 7)
+	await get_tree().process_frame
+	fails += _ok("el escenario fija los límites del campo", Game.STAGE_LEFT == 90.0 and Game.STAGE_RIGHT == 1190.0)
+	var fa: Fighter = sf.f1
+	fa.pos = Vector2(380.0, Game.GROUND_Y)
+	var hp0 := fa.health
+	sf.tick_count = 20
+	sf._tick_hazards()
+	fails += _ok("la lava daña y quema a quien la pisa", fa.health < hp0 and fa.status.has("burn"))
+	var fb: Fighter = sf.f2
+	var hp1 := fb.health
+	fb.pos = Vector2(600.0, Game.GROUND_Y)
+	sf.tick_count = 40
+	sf._tick_hazards()
+	fails += _ok("fuera de la lava no hay daño", is_equal_approx(fb.health, hp1))
+	fb.pos = Vector2(380.0, Game.GROUND_Y - 300.0)
+	sf._tick_hazards()
+	fails += _ok("saltando por encima de la lava no hay daño", is_equal_approx(fb.health, hp1))
+	sf.queue_free()
+	await get_tree().process_frame
+	fails += _ok("al salir del combate se restauran los límites", Game.STAGE_LEFT == Game.DEFAULT_STAGE_LEFT and Game.STAGE_RIGHT == Game.DEFAULT_STAGE_RIGHT)
+
+	Game.stage_id = "hielo"
+	var si = _mk_fight("arcano", "filo", 8)
+	await get_tree().process_frame
+	fails += _ok("hielo: fricción alta", is_equal_approx(si.stage_friction, 0.95))
+	si.queue_free()
+	await get_tree().process_frame
+	Game.stage_id = "vacio"
+	var sv = _mk_fight("arcano", "filo", 9)
+	await get_tree().process_frame
+	var vy0: float = sv.f1.vel.y
+	sv.f1.pos.y = Game.GROUND_Y - 200.0
+	sv.f1._integrate()
+	fails += _ok("vacío: gravedad reducida", is_equal_approx(sv.f1.vel.y - vy0, Fighter.GRAVITY * 0.55))
+	sv.queue_free()
+	await get_tree().process_frame
+	Game.stage_id = "bosque"
+	var sb = _mk_fight("arcano", "filo", 10)
+	await get_tree().process_frame
+	sb.f1.health = 100.0
+	sb.f1.pos = Vector2(640.0, Game.GROUND_Y)
+	sb.tick_count = 45
+	sb._tick_hazards()
+	fails += _ok("el manantial cura", sb.f1.health > 100.0)
+	sb.queue_free()
+	await get_tree().process_frame
+	Game.stage_id = "random"
+	var sr: Dictionary = StageDB.resolve("random", 12345)
+	fails += _ok("escenario aleatorio reproducible", sr.id == StageDB.resolve("random", 12345).id)
+	Game.stage_id = "arena"
+
+	# Escenario dentro de un paquete .CHA
+	var pf := {}
+	_read_json_dir("res://characters/sellador", "", pf)
+	var pman: Dictionary = JSON.parse_string(pf["manifest.json"].get_string_from_utf8())
+	pman["id"] = "t_mapa"
+	pf["manifest.json"] = JSON.stringify(pman).to_utf8_buffer()
+	var pch: Dictionary = JSON.parse_string(pf["character.json"].get_string_from_utf8())
+	pch["stages"] = ["stages/cueva.json"]
+	pf["character.json"] = JSON.stringify(pch).to_utf8_buffer()
+	pf["stages/cueva.json"] = JSON.stringify({"id": "cueva", "name": "Cueva", "gravity": 1.2, "hazards": [{"kind": "heal", "x": 100, "w": 50}]}).to_utf8_buffer()
+	_zip_dict("user://t_mapa.cha", pf)
+	var pr := CharDB.import_cha("user://t_mapa.cha")
+	fails += _ok("importa paquete con escenario propio", pr.ok)
+	StageDB.rebuild()
+	fails += _ok("escenario del paquete registrado como personaje/id", StageDB.ids().has("t_mapa/cueva") and is_equal_approx(StageDB.get_stage("t_mapa/cueva").gravity, 1.2))
+	var bad := pf.duplicate()
+	bad["stages/cueva.json"] = JSON.stringify({"id": "BAD ID"}).to_utf8_buffer()
+	pman["id"] = "t_mapa2"
+	bad["manifest.json"] = JSON.stringify(pman).to_utf8_buffer()
+	_zip_dict("user://t_mapa2.cha", bad)
+	fails += _ok("paquete con escenario inválido se rechaza", not CharDB.import_cha("user://t_mapa2.cha").ok)
+	CharDB.remove_user("t_mapa")
+	StageDB.rebuild()
+	return fails
 
 
 func _mod_tests() -> int:

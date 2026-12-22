@@ -13,6 +13,7 @@ func _draw() -> void:
 	if fight == null:
 		return
 	var font := ThemeDB.fallback_font
+	_draw_hazards()
 	if fight.freeze_t > 0:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.25, 0.4, 0.8, 0.2))
 		for f in [fight.f1, fight.f2]:
@@ -129,6 +130,27 @@ func _draw() -> void:
 			draw_rect(fight.entity_rect(e), Color(1, 0.8, 0.1), false, 2.0)
 		_draw_debug_panel(font)
 
+
+
+func _draw_hazards() -> void:
+	for h in fight.stage.get("hazards", []):
+		var on: bool = fight.hazard_active(h)
+		var col: Color = h.color
+		var a := 0.85 if on else 0.18
+		var t := float(fight.tick_count)
+		draw_rect(Rect2(h.x, Game.GROUND_Y - 4.0, h.w, 12.0), Color(col, a * 0.8))
+		draw_rect(Rect2(h.x, Game.GROUND_Y - 4.0, h.w, 3.0), Color(col.lightened(0.4), a))
+		if on:
+			var n := int(h.w / 14.0) + 1
+			for i in range(n):
+				var x: float = h.x + 7.0 + i * 14.0
+				if x > h.x + h.w:
+					break
+				var hgt := 10.0 + 14.0 * absf(sin(t * 0.09 + float(i) * 1.7))
+				if str(h.kind) == "heal":
+					draw_line(Vector2(x, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt * 0.8), Color(col, 0.6), 2.0)
+				else:
+					draw_colored_polygon(PackedVector2Array([Vector2(x - 6, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt), Vector2(x + 6, Game.GROUND_Y - 4.0)]), Color(col, 0.75))
 
 
 func _draw_weapon_projectile(p: Dictionary) -> void:

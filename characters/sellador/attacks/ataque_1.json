@@ -1,0 +1,35 @@
+{
+  "id": "sello_mudo",
+  "name": "Sello del silencio",
+  "kind": "melee",
+  "color": "#c58bff",
+  "cost": 0,
+  "startup": 8,
+  "active": 4,
+  "recovery": 16,
+  "cooldown": 18,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 34
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -110,
+    "w": 110,
+    "h": 80
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 16,
+  "effects": [
+    {
+      "type": "silence",
+      "duration": 150,
+      "strength": 1
+    }
+  ]
+}

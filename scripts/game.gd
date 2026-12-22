@@ -3,8 +3,10 @@ extends Node
 
 const API_VERSION := 1          # versión de la API de paquetes .CHA
 const GROUND_Y := 600.0
-const STAGE_LEFT := 70.0
-const STAGE_RIGHT := 1210.0
+const DEFAULT_STAGE_LEFT := 70.0
+const DEFAULT_STAGE_RIGHT := 1210.0
+var STAGE_LEFT := DEFAULT_STAGE_LEFT       # los fija cada escenario al empezar el combate
+var STAGE_RIGHT := DEFAULT_STAGE_RIGHT
 
 var main = null
 var mode := "npc"               # "npc", "versus" o "ai_vs_ai" (observar dos IA)
@@ -16,6 +18,7 @@ var p1_skin := ""             # skin elegida por cada jugador ("" = la primera d
 var p2_skin := ""
 var sfx_volume := 0.8           # 0..1
 var music_volume := 0.5         # 0..1
+var stage_id := "arena"          # id de escenario o "random"
 var match_seed := 0             # 0 = aleatoria en cada combate
 var ui_theme: Theme
 var return_to := "menu"         # pantalla a la que vuelve "Controles"

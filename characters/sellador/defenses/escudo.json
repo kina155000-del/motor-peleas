@@ -1,0 +1,9 @@
+{
+  "id": "egida",
+  "name": "Égida",
+  "mitigation": 0.6,
+  "parry_window": 8,
+  "meter": 100,
+  "regen": 0.4,
+  "color": "#e6d7ff"
+}

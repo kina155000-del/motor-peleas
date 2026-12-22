@@ -1,0 +1,10 @@
+{
+  "id": "vacio",
+  "name": "El vacío",
+  "description": "Gravedad reducida: saltos largos y combos aéreos.",
+  "theme": {
+    "preset": "void",
+    "floor": "grid"
+  },
+  "gravity": 0.55
+}

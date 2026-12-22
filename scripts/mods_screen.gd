@@ -94,7 +94,8 @@ func _row(ch: Dictionary) -> Control:
 	hb.add_child(vb)
 	vb.add_child(UI.make_label(ch.name, 28))
 	var kind := "integrado" if ch.source == "builtin" else "mod importado"
-	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health)], 17, Color("#8a93b8"))
+	var stg: String = "" if ch.get("stage_defs", []).is_empty() else " · %d escenario(s)" % ch.stage_defs.size()
+	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d%s" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health), stg], 17, Color("#8a93b8"))
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(meta)
 

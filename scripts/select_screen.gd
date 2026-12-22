@@ -14,6 +14,7 @@ var hint_lbl: Label
 var roster_grid: GridContainer
 var roster_cards := {}
 var selected_player := 1
+var stage_option: OptionButton
 var rounds_option: OptionButton
 var time_option: OptionButton
 
@@ -97,6 +98,23 @@ func _ready() -> void:
 	time_option.select(0 if Game.unlimited_time else 1)
 	time_option.item_selected.connect(_on_time_selected)
 	match_setup.add_child(time_option)
+	stage_option = OptionButton.new()
+	stage_option.custom_minimum_size = Vector2(190, 36)
+	stage_option.add_item("ESCENARIO: ALEATORIO")
+	stage_option.set_item_metadata(0, "random")
+	var sel := 0
+	var stage_ids := StageDB.ids()
+	for i in range(stage_ids.size()):
+		var sd := StageDB.get_stage(stage_ids[i])
+		stage_option.add_item(str(sd.name).to_upper() + ("" if str(sd.owner) == "" else "  (" + str(sd.owner) + ")"))
+		stage_option.set_item_metadata(i + 1, stage_ids[i])
+		if stage_ids[i] == Game.stage_id:
+			sel = i + 1
+	if Game.stage_id == "random":
+		sel = 0
+	stage_option.select(sel)
+	stage_option.item_selected.connect(func(i: int): Game.stage_id = str(stage_option.get_item_metadata(i)))
+	match_setup.add_child(stage_option)
 	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	var roster_panel := PanelContainer.new()

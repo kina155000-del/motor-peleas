@@ -1,0 +1,57 @@
+{
+  "id": "juicio",
+  "name": "Juicio del vacío",
+  "kind": "melee",
+  "color": "#ffd166",
+  "cost": 100,
+  "startup": 18,
+  "active": 6,
+  "recovery": 30,
+  "cooldown": 0,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 110
+    }
+  ],
+  "hitbox": {
+    "x": -60,
+    "y": -110,
+    "w": 220,
+    "h": 80
+  },
+  "knockback": {
+    "x": 8,
+    "y": -2
+  },
+  "hitstun": 36,
+  "effects": [
+    {
+      "type": "silence",
+      "duration": 240,
+      "strength": 1
+    },
+    {
+      "type": "seal",
+      "duration": 240,
+      "strength": 1
+    },
+    {
+      "type": "dispel",
+      "duration": 1,
+      "strength": 0
+    }
+  ],
+  "self_effects": [
+    {
+      "type": "ward",
+      "duration": 420,
+      "strength": 1
+    },
+    {
+      "type": "immune",
+      "duration": 180,
+      "strength": 1
+    }
+  ]
+}

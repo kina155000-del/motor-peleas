@@ -1,0 +1,35 @@
+{
+  "id": "sello_escudo",
+  "name": "Grillete",
+  "kind": "melee",
+  "color": "#8a8f9c",
+  "cost": 0,
+  "startup": 10,
+  "active": 4,
+  "recovery": 18,
+  "cooldown": 24,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 30
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -110,
+    "w": 120,
+    "h": 80
+  },
+  "knockback": {
+    "x": 3,
+    "y": -2
+  },
+  "hitstun": 16,
+  "effects": [
+    {
+      "type": "seal",
+      "duration": 210,
+      "strength": 1
+    }
+  ]
+}

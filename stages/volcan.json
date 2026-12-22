@@ -1,0 +1,53 @@
+{
+  "id": "volcan",
+  "name": "Volcán",
+  "description": "Dos charcos de lava queman a quien los pise; salta sobre ellos.",
+  "theme": {
+    "preset": "sunset",
+    "top": "#2a0e10",
+    "horizon": "#c4361b",
+    "ground": "#2d1512",
+    "ridge": "#4a1a14",
+    "line": "#ff6a3d",
+    "floor": "tiles",
+    "moon": false
+  },
+  "bounds": {
+    "left": 90,
+    "right": 1190
+  },
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 330,
+      "w": 110,
+      "every": 20,
+      "amount": 7,
+      "damage_type": "fire",
+      "effects": [
+        {
+          "type": "burn",
+          "duration": 120,
+          "strength": 3
+        }
+      ],
+      "color": "#ff6a3d"
+    },
+    {
+      "kind": "damage",
+      "x": 840,
+      "w": 110,
+      "every": 20,
+      "amount": 7,
+      "damage_type": "fire",
+      "effects": [
+        {
+          "type": "burn",
+          "duration": 120,
+          "strength": 3
+        }
+      ],
+      "color": "#ff6a3d"
+    }
+  ]
+}

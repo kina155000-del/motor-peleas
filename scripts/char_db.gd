@@ -248,6 +248,7 @@ func reload() -> void:
 func _register(ch: Dictionary) -> void:
 	characters[ch.id] = ch
 	order.append(ch.id)
+	StageDB._cache.clear()
 
 
 func ids() -> Array:
@@ -630,6 +631,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"portrait": null,
 		"permissions": perms,
 		"scripts": [],
+		"stage_defs": [],
 		"phases": {},
 		"source": source,
 		"pack_ref": ref,
@@ -742,6 +744,25 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				ch.scripts.append_array(_norm_rules(sdata, perms, errors))
 			if ch.scripts.size() > MAX_RULES:
 				errors.append("Demasiadas reglas de script en total (máximo %d)" % MAX_RULES)
+	var stage_files = cj.get("stages", [])
+	if typeof(stage_files) == TYPE_ARRAY:
+		if stage_files.size() > StageDB.MAX_STAGES_PER_PACK:
+			errors.append("Demasiados escenarios en el paquete (máximo %d)" % StageDB.MAX_STAGES_PER_PACK)
+		else:
+			for stf in stage_files:
+				var strel := str(stf)
+				if not _safe_path(strel):
+					errors.append("Ruta de escenario no permitida: %s" % strel)
+					continue
+				var stdata = _read_json(pack, strel)
+				if stdata == null:
+					errors.append("No se pudo leer el escenario %s" % strel)
+					continue
+				var st_errs: Array = []
+				var st: Dictionary = StageDB.normalize(stdata, strel, st_errs)
+				errors.append_array(st_errs)
+				if not st.is_empty():
+					ch.stage_defs.append(st)
 	if errors.size() > 0:
 		return _err(errors[0] + ("  (+%d más)" % (errors.size() - 1) if errors.size() > 1 else ""))
 
@@ -818,6 +839,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
 		"rehit": int(_num(a, "rehit", 1, 60, 8, label, errors)),
 		"effects": _norm_effects(a.get("effects", []), label, errors),
+		"self_effects": _norm_effects(a.get("self_effects", []), label, errors),
 		"knockback": Vector2(4, -3),
 		"hitbox": Rect2(20, -100, 80, 50),
 		"projectile": {},

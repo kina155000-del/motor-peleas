@@ -1,0 +1,8 @@
+{
+  "id": "arena",
+  "name": "Arena nocturna",
+  "description": "El escenario clásico.",
+  "theme": {
+    "preset": "night"
+  }
+}

@@ -12,6 +12,10 @@ const ACT_SLOT := {"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3", "ulti":
 const SLOT_ACT := {"ataque_1": "a1", "ataque_2": "a2", "ataque_3": "a3", "ulti": "ulti"}
 const CANCEL_ORDER := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const DOT_TYPES := ["burn", "poison", "bleed"]
+## Estados negativos, bonificaciones y "efectos de anulación" (no se guardan: actúan al instante).
+const NEGATIVE_STATUS := ["slow", "burn", "poison", "bleed", "silence", "seal"]
+const BUFF_STATUS := ["haste", "might", "armor", "regen", "ward", "immune"]
+const POWER_NEGATION := ["silence", "seal", "dispel"]   # los bloquea "ward" (y "immune" bloquea todo lo negativo)
 
 var data: Dictionary = {}
 var index := 1
@@ -249,6 +253,10 @@ func can_use(slot: String) -> bool:
 		return false
 	if cooldowns.get(slot, 0) > 0:
 		return false
+	if status.has("silence") and slot != "escudo":
+		return false
+	if status.has("seal") and slot == "escudo":
+		return false
 	return energy >= a.cost
 
 
@@ -434,6 +442,8 @@ func _tick_attack() -> void:
 	var a = attack
 	atk_frame += 1
 	if atk_frame == a.startup + 1:
+		for e in a.get("self_effects", []):
+			add_status(e.type, e.duration, e.strength)
 		if a.get("timestop", 0) > 0:
 			fight.start_timestop(self, a.timestop)
 		if str(a.get("phase", "")) != "":
@@ -445,7 +455,7 @@ func _tick_attack() -> void:
 	if atk_frame > a.startup and atk_frame <= a.startup + a.active and a.lunge != 0.0:
 		vel.x = facing * a.lunge
 	elif grounded():
-		vel.x *= FRICTION
+		vel.x *= (fight.stage_friction if fight != null else FRICTION)
 	# Cancelación al conectar: permite encadenar hacia una ranura superior.
 	if atk_connected and atk_frame > a.startup:
 		var cur := CANCEL_ORDER.find(slot_in_use)
@@ -491,7 +501,7 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
-	vel.y += GRAVITY
+	vel.y += GRAVITY * (fight.stage_gravity if fight != null else 1.0)
 	pos += vel
 	if pos.y >= Game.GROUND_Y:
 		pos.y = Game.GROUND_Y
@@ -631,12 +641,46 @@ func restore_visual() -> void:
 		sync_node()
 
 
-func add_status(t: String, dur: int, k: float) -> void:
+## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
+func add_status(t: String, dur: int, k: float) -> bool:
+	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
+	if t == "cleanse":
+		for n in NEGATIVE_STATUS:
+			status.erase(n)
+		fight.add_spark(pos + Vector2(0, -data.h * 0.6), Color("#bfffd8"), 0.9, "LIMPIO")
+		return true
+	if t == "dispel":
+		if status.has("ward"):
+			fight.add_spark(pos + Vector2(0, -data.h), Color("#ffd166"), 0.8, "BLOQUEADO")
+			return false
+		var removed := 0
+		for n in status.keys():
+			var is_buff := BUFF_STATUS.has(n) and n != "ward"
+			var is_neg := NEGATIVE_STATUS.has(n)
+			if (k >= 2.0 and (is_buff or is_neg)) or (k >= 1.0 and k < 2.0 and is_neg) or (k < 1.0 and is_buff):
+				status.erase(n)
+				removed += 1
+		fight.add_spark(pos + Vector2(0, -data.h * 0.6), Color("#d9a8ff"), 0.9, "DISIPADO" if removed > 0 else "SIN EFECTO")
+		return removed > 0
+	if POWER_NEGATION.has(t) and status.has("ward"):
+		fight.add_spark(pos + Vector2(0, -data.h), Color("#ffd166"), 0.8, "BLOQUEADO")
+		return false
+	if NEGATIVE_STATUS.has(t) and status.has("immune"):
+		fight.add_spark(pos + Vector2(0, -data.h), Color("#ffffff"), 0.7, "INMUNE")
+		return false
+	# Silenciar interrumpe un ataque que todavía está cargándose (antes de la fase activa).
+	if t == "silence" and state == S.ATTACK and attack != null and atk_frame <= attack.startup and slot_in_use != "escudo":
+		cooldowns[slot_in_use] = attack.cooldown
+		attack = null
+		attack_aim = Vector2.ZERO
+		state = S.IDLE if grounded() else S.AIR
+		fight.add_spark(pos + Vector2(0, -data.h), Color("#c58bff"), 0.9, "INTERRUMPIDO")
 	if status.has(t):
 		status[t].t = maxi(status[t].t, dur)
 		status[t].k = maxf(status[t].k, k)
 	else:
 		status[t] = {"t": dur, "k": k, "n": 0}
+	return true
 
 
 func _tick_status() -> void:
@@ -891,6 +935,10 @@ func _draw() -> void:
 			"poison": c = Color("#7bd957")
 			"slow": c = Color("#7fc8ff")
 			"bleed": c = Color("#d83a3a")
+			"silence": c = Color("#c58bff")
+			"seal": c = Color("#8a8f9c")
+			"ward": c = Color("#ffd166")
+			"immune": c = Color("#eaffea")
 			_: c = Color("#cccccc")
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0

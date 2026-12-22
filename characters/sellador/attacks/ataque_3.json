@@ -1,0 +1,42 @@
+{
+  "id": "disipar",
+  "name": "Disipar",
+  "kind": "melee",
+  "color": "#d9a8ff",
+  "cost": 0,
+  "startup": 12,
+  "active": 5,
+  "recovery": 22,
+  "cooldown": 40,
+  "damage": [
+    {
+      "type": "magic",
+      "amount": 42
+    }
+  ],
+  "hitbox": {
+    "x": 10,
+    "y": -110,
+    "w": 130,
+    "h": 80
+  },
+  "knockback": {
+    "x": 5,
+    "y": -2
+  },
+  "hitstun": 20,
+  "effects": [
+    {
+      "type": "dispel",
+      "duration": 1,
+      "strength": 2
+    }
+  ],
+  "self_effects": [
+    {
+      "type": "cleanse",
+      "duration": 1,
+      "strength": 1
+    }
+  ]
+}
