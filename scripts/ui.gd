@@ -3,14 +3,14 @@ extends RefCounted
 ## Utilidades de interfaz: tema oscuro y constructores rápidos.
 
 
-const C_BG_TOP := Color("#1d1229")
-const C_BG_BOT := Color("#120c1d")
-const C_CARD := Color("#17172a")
-const C_BTN := Color("#2b2b3d")
-const C_BTN_OFF := Color("#3b272d")
-const C_RED := Color("#ff2f3f")
-const C_YELLOW := Color("#ffe83a")
-const C_MUTED := Color("#8e8aa3")
+const C_BG_TOP := Color("#111d35")
+const C_BG_BOT := Color("#080d19")
+const C_CARD := Color("#121d31")
+const C_BTN := Color("#23314a")
+const C_BTN_OFF := Color("#382b3c")
+const C_RED := Color("#f05b70")
+const C_YELLOW := Color("#ffd166")
+const C_MUTED := Color("#9aa9c4")
 const FONT_PATH := "res://assets/fonts/Poppins-Regular.ttf"
 
 
@@ -21,10 +21,10 @@ static func _box(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 16,
 	sb.anti_aliasing = true
 	sb.set_border_width_all(bw)
 	sb.border_color = border
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 9
+	sb.content_margin_bottom = 9
 	if shadow:
 		sb.shadow_color = Color(0, 0, 0, 0.4)
 		sb.shadow_size = 6
@@ -62,8 +62,8 @@ static func build_theme() -> Theme:
 	_button_set(t, "BackButton", "Button", C_BTN, Color("#dcd8ec"))
 
 	# Tarjetas
-	t.set_stylebox("panel", "PanelContainer", _box(C_CARD, Color(0, 0, 0, 0), 24, 0))
-	var popup := _box(C_CARD, Color("#3a3552"), 16, 2)
+	t.set_stylebox("panel", "PanelContainer", _box(C_CARD, Color("#34435e"), 18, 1, true))
+	var popup := _box(C_CARD, Color("#40516e"), 16, 1, true)
 	t.set_stylebox("panel", "PopupPanel", popup)
 
 	# Deslizadores
