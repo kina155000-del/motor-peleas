@@ -3931,7 +3931,7 @@
     "supernatural": 0.25,
     "physical": -0.08
   },
-  "portrait": "assets/portraits/profile.png",
+  "portrait": "assets/portraits/profile.svg",
   "slots": {
     "ataque_1": "attacks/ataque_1.json",
     "ataque_2": "attacks/ataque_2.json",
@@ -3945,7 +3945,7 @@
       "name": "Cartógrafo astral",
       "tint": "#a8f5ff",
       "color": "#8ceeff",
-      "portrait": "assets/portraits/profile.png",
+      "portrait": "assets/portraits/profile.svg",
       "scale": 1,
       "anchor": [
         0,
