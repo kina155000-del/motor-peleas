@@ -106,7 +106,7 @@ func _ready() -> void:
 		var right_input: Dictionary = spectator_fight.brain.think(spectator_fight.f2, spectator_fight.f1)
 		ai_mode_ok = left_input.has("move") and right_input.has("move")
 	fails += _ok("modo IA vs IA: ambos luchadores reciben cerebros independientes", ai_mode_ok)
-	fails += _ok("laboratorio IA: panel de observación y estadísticas en vivo", spectator_fight.ai_lab_panel != null and spectator_fight.ai_lab_stats != null and spectator_fight.ai_lab_stats.text.contains("daño"))
+	fails += _ok("modo IA vs IA: no muestra el panel de laboratorio que tapa el combate", spectator_fight.ai_lab_panel == null and spectator_fight.ai_lab_stats == null)
 	var stage_before: String = spectator_fight.stage_theme
 	spectator_fight._cycle_ai_stage()
 	fails += _ok("laboratorio IA: selector de escenario cambia el fondo", spectator_fight.stage_theme != stage_before)
