@@ -49,6 +49,8 @@ func _draw() -> void:
 		var list := points(f)
 		var col := Color.WHITE if f == fight.f1 else Color("#ffd166")
 		for i in range(list.size()):
-			var alpha := 1.0 - 0.6 * float(i) / float(maxi(1, list.size()))
-			draw_circle(list[i], 6.0, Color(0, 0, 0, 0.6 * alpha))
+			# Indicador discreto: orienta sin competir visualmente con personajes y ataques.
+			var fade := float(i) / float(maxi(1, list.size()))
+			var alpha := 0.32 - 0.14 * fade
+			draw_circle(list[i], 6.0, Color(0, 0, 0, 0.12 * alpha))
 			draw_circle(list[i], 4.0, Color(col, alpha))
