@@ -126,7 +126,25 @@ jobs:
         run: |
           mkdir -v -p build/android
           godot --headless --path . --export-debug "Android" build/android/FightClash.apk
+          test -s build/android/FightClash.apk
           ls -la build/android
+
+      - name: Verificar firma, paquete y versión del APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
+          APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner -print 2>/dev/null | sort -V | tail -n 1)
+          AAPT=$(find "$SDK/build-tools" -type f -name aapt -print 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ] || [ -z "$AAPT" ]; then
+            echo "::error::No se encontraron apksigner/aapt para validar el APK"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs build/android/FightClash.apk
+          BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas'"
+          echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          echo "APK firmado y metadatos verificados correctamente"
 
       - uses: actions/upload-artifact@v7
         with:
