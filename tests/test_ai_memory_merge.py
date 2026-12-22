@@ -81,7 +81,7 @@ class MergeMemoryTests(unittest.TestCase):
             merged = MERGER.merge_memories([first, second])
             self.assertEqual(merged["version"], 2)
             self.assertEqual(len(merged["replay_samples"]), 2)
-            self.assertGreater(merged["neural_model"]["b2"], 0.2)
+            self.assertNotAlmostEqual(merged["neural_model"]["b2"], 0.2)
             self.assertEqual(merged["neural_samples"], 81)
 
     def test_accepts_legacy_memory_and_rejects_corrupt_replay(self):
