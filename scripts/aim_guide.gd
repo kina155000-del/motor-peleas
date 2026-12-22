@@ -3,7 +3,7 @@ extends Node2D
 ## Línea de puntos que muestra hacia dónde saldrá el disparo al mover el stick derecho.
 
 const SPACING := 26.0
-const MAX_LENGTH := 520.0
+const MAX_LENGTH := 260.0
 
 var fight = null
 
