@@ -121,7 +121,21 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"gravity": CharDB._num(d, "gravity", 0.2, 3.0, 1.0, label, errors, true),
 		"friction": CharDB._num(d, "friction", 0.5, 0.99, 0.82, label, errors, true),
 		"hazards": [],
+		"platforms": [],
 	}
+	var raw_platforms = d.get("platforms", [])
+	if typeof(raw_platforms) != TYPE_ARRAY:
+		raw_platforms = []
+	if raw_platforms.size() > 24:
+		errors.append("%s: demasiadas plataformas (máximo 24)" % label)
+	for platform in raw_platforms.slice(0, 24):
+		if typeof(platform) != TYPE_DICTIONARY:
+			errors.append("%s: plataforma inválida" % label)
+			continue
+		var px := CharDB._num(platform, "x", 0.0, 1280.0, 100.0, label + " plataforma", errors, true)
+		var py := CharDB._num(platform, "y", 80.0, 590.0, 480.0, label + " plataforma", errors, true)
+		var pw := CharDB._num(platform, "w", 60.0, 600.0, 220.0, label + " plataforma", errors, true)
+		out.platforms.append({"x": px, "y": py, "w": minf(pw, 1280.0 - px)})
 	var hz = d.get("hazards", [])
 	if typeof(hz) != TYPE_ARRAY:
 		hz = []
