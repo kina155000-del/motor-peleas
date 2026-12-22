@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from tkinter import Tk, filedialog, messagebox
 
 FORMAT = "FIGHT_CLASH_AI"
 VERSION = 1
@@ -98,6 +97,8 @@ def write_memory(path: Path, data: dict) -> None:
 
 
 def run_gui() -> int:
+    from tkinter import Tk, filedialog, messagebox
+
     root = Tk()
     root.withdraw()
     root.title("Fusionador de memorias - Fight Clash")
