@@ -46,6 +46,8 @@ func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float 
 	# Las pruebas headless no reproducen audio: no crear reproductores que nunca
 	# reciben la señal finished del dispositivo de sonido.
 	if DisplayServer.get_name() == "headless":
+		# Mantener el contador observable para las pruebas sin abrir un dispositivo de audio.
+		played += 1
 		return
 	# Límite defensivo silencioso: los efectos nuevos no deben inundar el registro.
 	if _protected_voices.size() >= MAX_PROTECTED_VOICES:
