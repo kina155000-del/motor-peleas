@@ -410,7 +410,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 			if added_replay > 0 or model_replaced:
 				for sample in replay_samples:
 					_train_neural_features(sample.x, float(sample.y), false, false)
-			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(neural_samples, incoming_samples) + added_replay)
+			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(maxi(neural_samples, incoming_samples), replay_samples.size()))
 
 	else:
 		weights = incoming.duplicate(true)
