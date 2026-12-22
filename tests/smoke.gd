@@ -1386,6 +1386,8 @@ func _asset_tests() -> int:
 	fails += _ok("selección: PELEAR deja listos a J1 y J2", sel.ready_flag[1] and sel.ready_flag[2])
 	sel.ready_flag[1] = true
 	sel.ready_flag[2] = true
+	# Restaurar la selección original de J1: la prueba de color usa Palito temporalmente.
+	sel.idx[1] = 0
 	sel._start_fight()
 	fails += _ok("selección: la skin elegida pasa al combate (Game.p1_skin=%s)" % Game.p1_skin, Game.p1_skin == "hielo")
 	sel.queue_free()
