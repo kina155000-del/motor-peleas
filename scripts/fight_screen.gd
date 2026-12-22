@@ -457,9 +457,9 @@ func start_timestop(who: Fighter, frames: int) -> void:
 		return
 	freeze_t = clampi(frames, 1, 1000000)
 	freezer = who
-	msg = "¡TIEMPO DETENIDO!"
-	msg_t = 70
-	add_spark(Vector2(who.pos.x, who.pos.y - who.data.h * 0.6), Color("#9fe8ff"), 2.0, "")
+	# La detención no muestra un rótulo ni impone efectos visuales prefabricados.
+	msg = ""
+	msg_t = 0
 	log_line("tiempo detenido %d f por J%d" % [freeze_t, who.index])
 
 
@@ -518,11 +518,13 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 	tick_count += 1
 	if freezer == f1:
 		f1.tick(in1)
+		f2.tick_frozen_visual()
 		var h1 = _melee_check(f1, f2)
 		if h1 != null:
 			_apply_hit(f1, f2, h1, f1.facing, true)
 	else:
 		f2.tick(in2)
+		f1.tick_frozen_visual()
 		var h2 = _melee_check(f2, f1)
 		if h2 != null:
 			_apply_hit(f2, f1, h2, f2.facing, true)
