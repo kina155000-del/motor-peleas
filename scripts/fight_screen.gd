@@ -666,6 +666,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		if def.guard_frames <= guard.parry_window:
 			def.energy = minf(def.energy_max, def.energy + 12.0)
 			if from_body:
+				att.atk_connected = true
 				att.start_hit(40, Vector2(-dir * 4.0, -2.0))
 			def.flash = 4
 			hitstop = maxi(hitstop, 12)
@@ -715,7 +716,10 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		return "hit"
 	if raw <= 0.01:
 		add_spark(hit_pos, Color("#aaaaaa"), 0.7, "INMUNE")
+		if AITraining != null and att != null:
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
 		if from_body:
+			att.atk_connected = true
 			att.atk_hits += 1
 			att.atk_last_hit = att.atk_frame
 		return "immune"
