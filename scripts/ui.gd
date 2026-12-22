@@ -212,7 +212,8 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP", "* ; Todos los archivos"])
 		fd.use_native_dialog = false
 		fd.title = "Elegir personaje .CHA"
-		fd.size = Vector2i(900, 560)
+		var viewport_size := get_viewport().get_visible_rect().size
+		fd.size = Vector2i(maxi(280, mini(900, int(viewport_size.x) - 32)), maxi(240, mini(560, int(viewport_size.y) - 48)))
 		if OS.get_name() == "Android":
 			fd.current_dir = "/storage/emulated/0/Download"
 			if not DirAccess.dir_exists_absolute(fd.current_dir):
@@ -233,4 +234,5 @@ static func _notify(parent: Node, text: String) -> void:
 	d.confirmed.connect(d.queue_free)
 	d.canceled.connect(d.queue_free)
 	parent.add_child(d)
-	d.popup_centered(Vector2i(700, 260))
+	var viewport_size := parent.get_viewport().get_visible_rect().size
+	d.popup_centered(Vector2i(maxi(280, mini(700, int(viewport_size.x) - 40)), maxi(180, mini(260, int(viewport_size.y) - 40))))
