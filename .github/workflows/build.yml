@@ -201,6 +201,40 @@ jobs:
             build/FightClash-Windows.zip
             build/FightClash-Linux.zip
 
+      - name: Empaquetar fusionador independiente de memorias IA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/fusionador-memorias-ia
+          cp tools/merge_ai_memories.py build/fusionador-memorias-ia/
+          cp tools/FUSIONAR_MEMORIAS_IA.bat build/fusionador-memorias-ia/
+          cat > build/fusionador-memorias-ia/LEEME.txt <<'EOF'
+          FIGHT CLASH - FUSIONADOR DE MEMORIAS IA
+
+          Windows:
+          1. Instala Python 3 (incluyendo Tcl/Tk).
+          2. Extrae esta carpeta del ZIP.
+          3. Haz doble clic en FUSIONAR_MEMORIAS_IA.bat.
+          4. En la ventana, selecciona al menos dos archivos JSON de memoria.
+          5. Elige dónde guardar el JSON fusionado.
+
+          El fusionador conserva los modelos neuronales como conjunto de expertos
+          (hasta ocho redes en total), combina las experiencias guardadas y une
+          estadísticas y observaciones compatibles. Acepta memorias version 1 y 2.
+          No puede reconstruir experiencias que nunca se guardaron.
+
+          También puede ejecutarse desde terminal:
+          python merge_ai_memories.py memoria1.json memoria2.json --output memoria_fusionada.json
+          EOF
+          python3 -m py_compile build/fusionador-memorias-ia/merge_ai_memories.py
+          (cd build && zip -r Fusionador-Memorias-IA.zip fusionador-memorias-ia)
+          test -s build/Fusionador-Memorias-IA.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Fusionador-Memorias-IA
+          path: build/Fusionador-Memorias-IA.zip
+
   release:
     name: Publicar descargas
     needs: [android, desktop]
