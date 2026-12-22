@@ -1,0 +1,54 @@
+{
+  "id": "trampa_mortal",
+  "name": "Trampa Mortal",
+  "description": "Pasillos con pinchos y zonas de daño. Mantente en movimiento.",
+  "theme": {
+    "preset": "night",
+    "top": "#1a1028",
+    "horizon": "#50304d",
+    "ground": "#332535",
+    "ridge": "#422842",
+    "line": "#e5b5c5",
+    "floor": "tiles",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/trampa_mortal.svg",
+  "pit_edges": false,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 360,
+      "y": 490,
+      "w": 560
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 80,
+      "w": 190,
+      "every": 20,
+      "amount": 6,
+      "damage_type": "physical",
+      "height": 100,
+      "color": "#d9d9e8"
+    },
+    {
+      "kind": "damage",
+      "x": 1010,
+      "w": 190,
+      "every": 20,
+      "amount": 6,
+      "damage_type": "physical",
+      "height": 100,
+      "color": "#d9d9e8"
+    }
+  ]
+}
