@@ -22,6 +22,7 @@ var p1_phase := "base"         # fase inicial elegida para J1
 var p2_phase := "base"         # fase inicial elegida para J2 / CPU
 var sfx_volume := 0.8           # 0..1
 var music_volume := 0.5         # 0..1
+var voice_volume := 0.85        # 0..1 voces de personajes
 var show_vs_intro := true        # pantalla de presentación antes de la primera ronda
 var announcer := true            # voz "<nombre> wins" al ganar (usa la voz del sistema)
 var stage_id := "arena"          # id de escenario o "random"
@@ -31,7 +32,24 @@ var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
 func _ready() -> void:
+	_load_settings()
 	ui_theme = UI.build_theme()
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value("audio", "effects", sfx_volume)), 0.0, 1.0)
+		voice_volume = clampf(float(cfg.get_value("audio", "voices", voice_volume)), 0.0, 1.0)
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("audio", "effects", sfx_volume)
+	cfg.set_value("audio", "voices", voice_volume)
+	cfg.save("user://settings.cfg")
 
 
 func goto(screen: String) -> void:
