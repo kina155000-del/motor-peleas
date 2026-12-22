@@ -70,6 +70,10 @@ var versus_tween: Tween
 
 
 func _exit_tree() -> void:
+	# AudioManager es un Autoload y sobrevive al cambio de escena:
+	# detener explícitamente la música evita que siga sonando fuera del combate.
+	if AudioManager != null:
+		AudioManager.stop_music()
 	Engine.time_scale = 1.0
 	Game.STAGE_LEFT = Game.DEFAULT_STAGE_LEFT
 	Game.STAGE_RIGHT = Game.DEFAULT_STAGE_RIGHT
@@ -1374,6 +1378,9 @@ func _end_round() -> void:
 
 func _match_end() -> void:
 	phase = "match_end"
+	# La música aleatoria del personaje solo pertenece a la partida.
+	# Se detiene al mostrar el resultado; el sonido de victoria sigue reproduciéndose.
+	sfx.stop_music()
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
 	play_sound(f1 if wins[0] > wins[1] else f2, "win")
 	get_tree().create_timer(0.8).timeout.connect(func(): announce("%s wins" % winner))
