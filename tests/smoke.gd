@@ -1236,6 +1236,10 @@ func _palito_tests() -> int:
 	var guard_a: Dictionary = StickmanDraw.pose({"kind": "guard", "t": 5, "state_t": 5, "af": 0, "slot": ""})
 	var guard_b: Dictionary = StickmanDraw.pose({"kind": "guard", "t": 18, "state_t": 18, "af": 0, "slot": ""})
 	fails += _ok("la defensa mantiene movimiento sutil", not is_equal_approx(guard_a.hip_y, guard_b.hip_y))
+	var guard_joints: Dictionary = StickmanDraw.joints(guard_a, 120.0)
+	var guard_hands_ok: bool = guard_joints.fa_w.y < guard_joints.sh.y - 10.0 and guard_joints.ba_w.y < guard_joints.sh.y - 10.0
+	guard_hands_ok = guard_hands_ok and absf(guard_joints.fa_w.x - guard_joints.ba_w.x) < 24.0
+	fails += _ok("Palito bloquea con ambas manos delante del rostro y torso, sin escudo esférico", guard_hands_ok)
 	var glow := 0.0
 	for af in range(16, 72):
 		var pu: Dictionary = StickmanDraw.pose({"kind": "attack", "t": af, "state_t": af, "af": af, "slot": "ulti", "startup": 16, "active": 56, "recovery": 26})
