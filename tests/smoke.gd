@@ -113,6 +113,17 @@ func _ready() -> void:
 	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 1
 	neural_ok = neural_ok and AITraining._payload().has("neural_model") and AITraining._payload().has("neural_samples")
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
+	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
+	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
+	var old_matchup_value: Variant = AITraining.weights.get(matchup_test_key, null)
+	AITraining.weights[matchup_test_key] = 8.0
+	var matchup_bias: float = AITraining.action_bias("arcano", "filo", "ataque_2")
+	influence_ok = influence_ok and matchup_bias > 0.0
+	if old_matchup_value == null:
+		AITraining.weights.erase(matchup_test_key)
+	else:
+		AITraining.weights[matchup_test_key] = old_matchup_value
+	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
 	var tournament_pair: Dictionary = AITraining.start_tournament(ids)
 	var tournament_start_ok: bool = not tournament_pair.is_empty() and tournament_pair.p1_id != tournament_pair.p2_id
 	var tournament_result: Dictionary = AITraining.record_tournament_round(spectator_fight.f1, spectator_fight.f2, 1, ids)
