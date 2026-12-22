@@ -395,7 +395,8 @@ func _step_row(p: int, d: int) -> void:
 
 
 func _open_mixer(p: int) -> void:
-	if _locked(p) or not _row_enabled(p, 1):
+	# La edición de color es una fila independiente de la selección de skin.
+	if _locked(p) or not _row_enabled(p, 2):
 		return
 	var start := str(color_sel[p])
 	var c := Color(start) if start != "" else Color.WHITE
@@ -514,13 +515,15 @@ func _change_item(id: String, d: int) -> void:
 func _press_item(id: String, p: int = 1) -> void:
 	match id:
 		"fight":
-			if Game.mode == "ai_vs_ai":
-				ready_flag[1] = true
-				start_t = -1
-				_refresh()
-			else:
-				cursor[p] = -1
-				_toggle_ready(p)
+			# El botón central PELEAR es una confirmación global: no deja al J2
+			# esperando una segunda pulsación accidental. Las tarjetas siguen
+			# permitiendo que cada jugador confirme su lado por separado.
+			cursor[1] = -1
+			cursor[2] = -1
+			ready_flag[1] = true
+			ready_flag[2] = true
+			start_t = -1
+			_refresh()
 		"controls":
 			_open_controls()
 		"mods":
