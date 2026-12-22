@@ -61,6 +61,7 @@ var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
 var jump_buf := 0
+var drop_through_t := 0
 var air_jumps := 0          # saltos en el aire ya usados (máximo 1: doble salto)
 var dash_t := 0
 var custom_color := Color.WHITE      # color elegido por el jugador (personajes con customizable_color)
@@ -241,7 +242,7 @@ func hurtbox() -> Rect2:
 
 
 func grounded() -> bool:
-	return pos.y >= Game.GROUND_Y - 0.01
+	return pos.y >= Game.GROUND_Y - 0.01 or (fight != null and fight.is_on_platform(self))
 
 
 func reach(slot: String) -> float:
@@ -365,6 +366,8 @@ func tick(inp: Dictionary) -> void:
 			restore_copied_skill()
 	if dash_cd > 0:
 		dash_cd -= 1
+	if drop_through_t > 0:
+		drop_through_t -= 1
 	if guard_break_t > 0:
 		guard_break_t -= 1
 	_tick_status()
@@ -430,7 +433,14 @@ func _tick_free(inp: Dictionary) -> void:
 		vel.x = 0.0
 		_snd("escudo")
 		return
-	if on_ground and jump_buf > 0:
+	if on_ground and jump_buf > 0 and bool(inp.get("down", false)) and fight != null and fight.is_on_platform(self):
+		drop_through_t = 14
+		pos.y += 2.0
+		vel.y = 2.0
+		state = S.AIR
+		jump_buf = 0
+		on_ground = false
+	elif on_ground and jump_buf > 0:
 		vel.y = -float(data.jump)
 		_snd("jump")
 		state = S.AIR
@@ -543,8 +553,16 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
+	var previous_y := pos.y
 	vel.y += GRAVITY * (fight.stage_gravity if fight != null else 1.0)
 	pos += vel
+	if fight != null and vel.y >= 0.0 and drop_through_t <= 0:
+		var platform_y: float = fight.platform_landing_y(self, previous_y, pos.y)
+		if platform_y >= 0.0:
+			pos.y = platform_y
+			vel.y = 0.0
+			if state == S.AIR:
+				state = S.IDLE
 	if pos.y >= Game.GROUND_Y:
 		pos.y = Game.GROUND_Y
 		if vel.y > 0.0:
