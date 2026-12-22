@@ -166,9 +166,11 @@ def merge_memories(paths: list[Path]) -> dict:
         # Distilamos todas las experiencias únicas sobre la red base.
         for sample in replay:
             train_one(merged["neural_model"], sample["x"], float(sample["y"]))
+        # El contador representa confianza/experiencia, no suma archivos
+        # potencialmente derivados entre sí; así importar la misma rama no infla datos.
         merged["neural_samples"] = min(
             MAX_NEURAL_SAMPLES,
-            merged["neural_samples"] + max(0, len(replay) - len(base.get("replay_samples", []))),
+            max(merged["neural_samples"], len(replay)),
         )
     return merged
 
