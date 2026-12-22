@@ -10,6 +10,9 @@ var page_lbl: Label
 var import_btn: Button
 var status_lbl: Label
 var confirm_box: Control = null
+var _batch_paths: Array[String] = []
+var _batch_ok := 0
+var _batch_failed: Array[String] = []
 
 
 func _ready() -> void:
@@ -39,7 +42,7 @@ func _ready() -> void:
 	bar.add_theme_constant_override("separation", 24)
 	outer.add_child(bar)
 	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(220, 60)))
-	var imp := UI.make_button("Importar .CHA", func(): UI.pick_file(self, _import), Vector2(260, 60))
+	var imp := UI.make_button("Importar .CHA (varios)", func(): UI.pick_files(self, _import_many), Vector2(290, 60))
 	bar.add_child(imp)
 	import_btn = imp
 	bar.add_child(UI.make_button("◀", func(): _turn(-1), Vector2(80, 60)))
@@ -191,6 +194,45 @@ func _show_diag(ch: Dictionary) -> void:
 
 func _import(path: String) -> void:
 	ModImport.begin(self, path, _on_import_done)
+
+
+func _import_many(paths: PackedStringArray) -> void:
+	_batch_paths.clear()
+	for path in paths:
+		if not path.is_empty() and not _batch_paths.has(path):
+			_batch_paths.append(path)
+	_batch_ok = 0
+	_batch_failed.clear()
+	if _batch_paths.is_empty():
+		_say("No se seleccionaron archivos.", Color("#ffd166"))
+		return
+	_say("Preparando %d paquetes…" % _batch_paths.size())
+	_import_next_batch()
+
+
+func _import_next_batch() -> void:
+	if _batch_paths.is_empty():
+		var summary := "Importación terminada: %d instalados, %d con error." % [_batch_ok, _batch_failed.size()]
+		if not _batch_failed.is_empty():
+			summary += " " + " | ".join(_batch_failed.slice(0, 3))
+		_say(summary, Color("#46d17a") if _batch_failed.is_empty() else Color("#ffd166"))
+		_rebuild()
+		_refocus()
+		return
+	var path: String = _batch_paths.pop_front()
+	_say("Importando %s… (%d restantes)" % [path.get_file(), _batch_paths.size()])
+	ModImport.begin(self, path, _on_batch_import_done)
+
+
+func _on_batch_import_done(r: Dictionary) -> void:
+	if r.get("cancel", false):
+		_batch_failed.append("cancelado")
+	elif r.get("ok", false):
+		_batch_ok += 1
+	else:
+		_batch_failed.append("%s: %s" % [str(r.get("character", {}).get("name", "paquete")), str(r.get("error", "error desconocido"))])
+	_rebuild()
+	_import_next_batch()
 
 
 func _on_import_done(r: Dictionary) -> void:
