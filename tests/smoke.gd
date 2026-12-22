@@ -59,7 +59,10 @@ func _ready() -> void:
 		fight.queue_free()
 		await get_tree().process_frame
 
-	# Matriz de compatibilidad: cada personaje disponible contra todos los demás.
+	# Matriz de compatibilidad: todos los cruces del roster. Cada cruce ejecuta
+	# una muestra determinista de 120 ticks; las pruebas de combate dedicadas
+	# cubren aparte las secuencias largas. Agrupar la limpieza evita miles de
+	# cambios de frame en CI cuando hay muchos personajes importados.
 	var matchup_count := 0
 	var matchup_ok := true
 	for left_id in ids:
@@ -72,7 +75,7 @@ func _ready() -> void:
 			matchup.phase = "fight"
 			var ai_left := NpcBrain.new(100 + matchup_count)
 			var ai_right := NpcBrain.new(200 + matchup_count)
-			for tick in range(700):
+			for tick in range(120):
 				var input_left := ai_left.think(matchup.f1, matchup.f2)
 				var input_right := ai_right.think(matchup.f2, matchup.f1)
 				matchup.f1.record_input(input_left)
@@ -85,7 +88,9 @@ func _ready() -> void:
 			matchup_ok = matchup_ok and matchup.f1.health <= matchup.f1.max_health and matchup.f2.health <= matchup.f2.max_health
 			matchup_count += 1
 			matchup.queue_free()
-			await get_tree().process_frame
+			if matchup_count % 8 == 0:
+				await get_tree().process_frame
+	await get_tree().process_frame
 	print("matriz IA: ", matchup_count, " enfrentamientos; estados válidos=", matchup_ok)
 	fails += _ok("IA adaptable: todos los cruces del roster completan simulación sin valores inválidos", matchup_ok and matchup_count == ids.size() * ids.size())
 
