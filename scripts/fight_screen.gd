@@ -205,7 +205,7 @@ func _start_round() -> void:
 	phase_t = 100
 	msg = "ROUND %d" % round_no
 	msg_t = 100
-	if round_no == 1 and Game.show_vs_intro and Game.mode != "ai_vs_ai" and Game.mode != "training":
+	if round_no == 1 and Game.show_vs_intro and Game.mode != "training":
 		vs_x1 = f1.pos.x
 		vs_x2 = f2.pos.x
 		phase = "versus"
@@ -266,11 +266,12 @@ func _show_versus_intro() -> void:
 	name2.position = Vector2(44, 545)
 	name2.size = Vector2(570, 58)
 	right.add_child(name2)
-	var tag1 := UI.make_label("PLAYER 01", 16, Color("#83dfff"), HORIZONTAL_ALIGNMENT_CENTER)
+	var tag_prefix := "CPU" if Game.mode == "ai_vs_ai" else "PLAYER"
+	var tag1 := UI.make_label("%s 01" % tag_prefix, 16, Color("#83dfff"), HORIZONTAL_ALIGNMENT_CENTER)
 	tag1.position = Vector2(36, 505)
 	tag1.size = Vector2(570, 30)
 	left.add_child(tag1)
-	var tag2 := UI.make_label("PLAYER 02", 16, Color("#ff9aaa"), HORIZONTAL_ALIGNMENT_CENTER)
+	var tag2 := UI.make_label("%s 02" % tag_prefix, 16, Color("#ff9aaa"), HORIZONTAL_ALIGNMENT_CENTER)
 	tag2.position = Vector2(44, 505)
 	tag2.size = Vector2(570, 30)
 	right.add_child(tag2)
