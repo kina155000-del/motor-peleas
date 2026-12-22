@@ -138,6 +138,12 @@ func _ready() -> void:
 
 	layer = CanvasLayer.new()
 	add_child(layer)
+	# Listener persistente: Esc/Start/B deben funcionar tanto antes como durante la pausa.
+	# PauseInput procesa siempre, sin reactivar el bucle de combate mientras el árbol está pausado.
+	var pause_input := PauseInput.new()
+	pause_input.name = "FightPauseInput"
+	pause_input.cb = _toggle_pause
+	add_child(pause_input)
 	hud = FightHud.new()
 	hud.fight = self
 	layer.add_child(hud)
@@ -1450,14 +1456,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			_toggle_pause()
-		elif event.keycode == KEY_F3:
+		if event.keycode == KEY_F3:
 			debug = not debug
 	elif event is InputEventJoypadButton and event.pressed:
-		if event.button_index == JOY_BUTTON_START:
-			_toggle_pause()
-		elif event.button_index == JOY_BUTTON_BACK or event.button_index == JOY_BUTTON_TOUCHPAD:
+		if event.button_index == JOY_BUTTON_BACK or event.button_index == JOY_BUTTON_TOUCHPAD:
 			debug = not debug
 
 
@@ -1552,9 +1554,6 @@ func _show_menu(title: String, items: Array) -> void:
 		if first == null:
 			first = UI.primary(b)
 	vb.add_child(UI.make_label("Esc / Start / B: cerrar", 13 if compact_dropdown else 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
-	var pi := PauseInput.new()
-	pi.cb = _resume
-	overlay.add_child(pi)
 	layer.add_child(overlay)
 	if first != null:
 		if phase == "match_end":
