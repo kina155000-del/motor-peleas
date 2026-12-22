@@ -1,0 +1,39 @@
+{
+  "id": "plataformas",
+  "name": "Distrito elevado",
+  "description": "Un escenario urbano de varios niveles. Salta entre terrazas y atraviesa las plataformas manteniendo abajo y pulsando salto.",
+  "theme": {
+    "preset": "storm",
+    "floor": "grid",
+    "moon": {
+      "x": 1040,
+      "y": 130,
+      "r": 54,
+      "color": "#d8eaff"
+    },
+    "mountains": true
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "platforms": [
+    {
+      "x": 150,
+      "y": 500,
+      "w": 300
+    },
+    {
+      "x": 490,
+      "y": 415,
+      "w": 300
+    },
+    {
+      "x": 830,
+      "y": 500,
+      "w": 300
+    }
+  ]
+}
