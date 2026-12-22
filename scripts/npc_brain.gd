@@ -52,7 +52,8 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 
 	# Defensa anticipada contra proyectiles y ataques que realmente pueden alcanzar.
 	if (_incoming_projectile(me, foe) or _foe_is_threatening(foe, dist)) and me.grounded() and me.guard_meter > 12.0:
-		var defend_chance := clampf(0.30 + threat_memory * 0.45 + opponent_pressure * 0.22, 0.25, 0.92)
+		var learned_defense := AITraining.defense_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")))
+		var defend_chance := clampf(0.30 + threat_memory * 0.45 + opponent_pressure * 0.22 + learned_defense * 0.12, 0.20, 0.94)
 		if foe.state == Fighter.S.ATTACK and foe.attack != null and str(foe.attack.kind) == "projectile":
 			defend_chance = maxf(defend_chance, 0.72)
 		if rng.randf() < defend_chance:
