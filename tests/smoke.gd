@@ -1800,6 +1800,7 @@ func _mod_tests() -> int:
 	var hashes: Array = []
 	var deterministic_ai_snapshot := _snapshot_ai_training()
 	var deterministic_previous_stage: String = Game.stage_id
+	var deterministic_previous_seed: int = Game.match_seed
 	for k in range(2):
 		_restore_ai_training(deterministic_ai_snapshot)
 		Game.stage_id = "arena"
@@ -1812,6 +1813,7 @@ func _mod_tests() -> int:
 	fails += _ok("determinismo: misma semilla, entradas y memoria inicial => mismo hash", hashes[0] == hashes[1])
 	_restore_ai_training(deterministic_ai_snapshot)
 	Game.stage_id = deterministic_previous_stage
+	Game.match_seed = deterministic_previous_seed
 
 	# Sandbox: un script que excede el presupuesto de acciones se desactiva
 	var fight = _mk_fight("filo", "arcano", 5)
