@@ -14,6 +14,8 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
+	if fight.phase == "versus":
+		_draw_versus(font)
 	if fight.freeze_t > 0:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.25, 0.4, 0.8, 0.2))
 		for f in [fight.f1, fight.f2]:
@@ -130,6 +132,46 @@ func _draw() -> void:
 			draw_rect(fight.entity_rect(e), Color(1, 0.8, 0.1), false, 2.0)
 		_draw_debug_panel(font)
 
+
+
+func _draw_versus(font: Font) -> void:
+	var t: int = fight.VS_FRAMES - fight.phase_t
+	var k: float = 1.0 - pow(1.0 - clampf(float(t) / 24.0, 0.0, 1.0), 3.0)
+	var c1: Color = Color(fight.f1.data.color).darkened(0.25)
+	var c2: Color = Color(fight.f2.data.color).darkened(0.25)
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.38 * k))
+	var ox := (1.0 - k) * 760.0
+	# Bandas superiores en diagonal, una por jugador
+	draw_colored_polygon(PackedVector2Array([Vector2(-ox, 0), Vector2(665 - ox, 0), Vector2(565 - ox, 150), Vector2(-ox, 150)]), Color(c1, 0.92))
+	draw_colored_polygon(PackedVector2Array([Vector2(1280 + ox, 0), Vector2(615 + ox, 0), Vector2(715 + ox, 150), Vector2(1280 + ox, 150)]), Color(c2, 0.92))
+	# Rayo central que parpadea
+	if k > 0.9:
+		var flick := 1.0 if (t / 3) % 4 != 0 else 0.45
+		var bolt := PackedVector2Array([Vector2(668, 0), Vector2(612, 70), Vector2(660, 92), Vector2(600, 170), Vector2(650, 190), Vector2(640, 230)])
+		draw_polyline(bolt, Color("#fff2a8", 0.35 * flick), 16.0)
+		draw_polyline(bolt, Color("#ffffff", flick), 5.0)
+	# "VS"
+	var pulse := 1.0 + (0.25 * (1.0 - float(t - 24) / 12.0) if t >= 24 and t < 36 else 0.0)
+	var vs_size := int(96.0 * pulse)
+	var vs_a := clampf(float(t - 14) / 10.0, 0.0, 1.0)
+	draw_string_outline(font, Vector2(540, 112), "VS", HORIZONTAL_ALIGNMENT_CENTER, 200, vs_size, 12, Color(0.05, 0.05, 0.1, vs_a))
+	draw_string(font, Vector2(540, 112), "VS", HORIZONTAL_ALIGNMENT_CENTER, 200, vs_size, Color(1.0, 0.86, 0.3, vs_a))
+	# Placas de nombre inferiores
+	var oy := (1.0 - k) * 140.0
+	draw_colored_polygon(PackedVector2Array([Vector2(-ox, 632 + oy), Vector2(620 - ox, 632 + oy), Vector2(580 - ox, 720), Vector2(-ox, 720)]), Color(c1, 0.95))
+	draw_colored_polygon(PackedVector2Array([Vector2(1280 + ox, 632 + oy), Vector2(660 + ox, 632 + oy), Vector2(700 + ox, 720), Vector2(1280 + ox, 720)]), Color(c2, 0.95))
+	var n1: String = str(fight.f1.data.name).to_upper()
+	var n2: String = str(fight.f2.data.name).to_upper()
+	var s1 := 56 if n1.length() <= 10 else 40
+	var s2 := 56 if n2.length() <= 10 else 40
+	draw_string_outline(font, Vector2(28 - ox, 696 + oy), n1, HORIZONTAL_ALIGNMENT_LEFT, 560, s1, 8, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2(28 - ox, 696 + oy), n1, HORIZONTAL_ALIGNMENT_LEFT, 560, s1, Color.WHITE)
+	draw_string_outline(font, Vector2(692 + ox, 696 + oy), n2, HORIZONTAL_ALIGNMENT_RIGHT, 560, s2, 8, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2(692 + ox, 696 + oy), n2, HORIZONTAL_ALIGNMENT_RIGHT, 560, s2, Color.WHITE)
+	var tag1 := "JUGADOR 1"
+	var tag2 := "JUGADOR 2" if Game.mode == "versus" else "CPU"
+	draw_string(font, Vector2(30 - ox, 654 + oy), tag1, HORIZONTAL_ALIGNMENT_LEFT, 300, 18, Color(1, 1, 1, 0.8))
+	draw_string(font, Vector2(950 + ox, 654 + oy), tag2, HORIZONTAL_ALIGNMENT_RIGHT, 300, 18, Color(1, 1, 1, 0.8))
 
 
 func _draw_hazards() -> void:

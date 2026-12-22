@@ -294,6 +294,33 @@ func record_input(inp: Dictionary) -> void:
 
 # ================================================================ tick
 
+## Pose de presentación (pantalla VS): no avanza la simulación ni gasta recursos.
+func demo_step(mode: String, frame: int) -> void:
+	anim_t += 1
+	state_t += 1
+	vel = Vector2.ZERO
+	match mode:
+		"walk":
+			attack = null
+			state = S.WALK
+		"attack":
+			var a = data.slots.get("ataque_1")
+			if a != null:
+				attack = a
+				slot_in_use = "ataque_1"
+				state = S.ATTACK
+				atk_frame = frame
+			else:
+				attack = null
+				state = S.IDLE
+		_:
+			attack = null
+			state = S.IDLE
+	_tick_rig_transition()
+	sync_node()
+	queue_redraw()
+
+
 func tick(inp: Dictionary) -> void:
 	anim_t += 1
 	if training_dummy:

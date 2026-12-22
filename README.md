@@ -383,3 +383,9 @@ Los escenarios integrados están en `stages/*.json`. Un paquete `.CHA` puede tra
 Campos: `id`, `name`, `theme` (`preset`: night, sunset, storm, void o forest; colores `top`, `horizon`, `ground`, `ridge`, `line`; `floor`: lines, tiles, grid o ice; `moon`: objeto o `false`; `mountains`; `ridge_points`), `bounds` (`left`, `right`, entre 0 y 1280, mínimo 300 de ancho), `gravity` (0.2–3), `friction` (0.5–0.99) y `hazards` (hasta 64).
 
 Peligro: `kind` (damage, heal, status), `x`, `w`, `height`, `every` (frames entre aplicaciones), `amount`, `damage_type`, `effects`, `period`/`on` (ciclo de encendido) y `color`. El campo de combate cabe en la pantalla de 1280 px; no hay cámara que lo amplíe.
+
+## Presentación VS y anunciador
+
+Antes de la primera ronda (modos 1 jugador y 2 jugadores) se muestra una presentación: los dos luchadores entran caminando y muestran su ataque 1 con sus propias animaciones, con bandas de color, nombres y "VS". Se salta tocando o pulsando una tecla tras medio segundo. Se desactiva con `Game.show_vs_intro = false`.
+
+Al terminar el combate, una voz dice "<nombre> wins" usando la síntesis de voz del sistema (`DisplayServer.tts_speak`, voz en inglés, tono grave). Si el dispositivo no tiene voz en inglés instalada, no suena. Se desactiva con `Game.announcer = false`.

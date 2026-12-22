@@ -3,6 +3,8 @@ extends Node
 ## simula combates completos NPC vs NPC y construye todas las pantallas.
 
 func _ready() -> void:
+	Game.show_vs_intro = false
+	Game.announcer = false
 	var fails := 0
 
 	var r := CharDB.import_cha("res://samples/sombra.cha")
@@ -1292,6 +1294,26 @@ func _stage_tests() -> int:
 	var sr: Dictionary = StageDB.resolve("random", 12345)
 	fails += _ok("escenario aleatorio reproducible", sr.id == StageDB.resolve("random", 12345).id)
 	Game.stage_id = "arena"
+
+	# Pantalla de presentación VS
+	Game.show_vs_intro = true
+	Game.mode = "versus"
+	var sx0 = _mk_fight("arcano", "filo", 21)
+	await get_tree().process_frame
+	sx0._start_round()
+	var x1_0: float = sx0.vs_x1
+	fails += _ok("el combate empieza con la presentación VS", sx0.phase == "versus")
+	var shown_attack := false
+	for i in range(sx0.VS_FRAMES):
+		sx0._physics_process(0.0)
+		if sx0.f1.state == Fighter.S.ATTACK or sx0.f2.state == Fighter.S.ATTACK:
+			shown_attack = true
+	fails += _ok("la presentación muestra animaciones de ataque", shown_attack)
+	fails += _ok("tras la presentación empieza la ronda con posiciones y estado limpios", sx0.phase == "intro" and is_equal_approx(sx0.f1.pos.x, x1_0) and sx0.f1.state == Fighter.S.IDLE and sx0.f1.attack == null)
+	sx0.queue_free()
+	await get_tree().process_frame
+	Game.show_vs_intro = false
+	Game.mode = "npc"
 
 	# Escenario dentro de un paquete .CHA
 	var pf := {}

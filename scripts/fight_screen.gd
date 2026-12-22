@@ -23,6 +23,9 @@ var round_no := 1
 var wins := [0, 0]
 var phase := "intro"
 var phase_t := 0
+const VS_FRAMES := 210
+var vs_x1 := 0.0
+var vs_x2 := 0.0
 var timer_frames := ROUND_FRAMES
 var msg := ""
 var msg_t := 0
@@ -185,6 +188,62 @@ func _start_round() -> void:
 	phase_t = 100
 	msg = "ROUND %d" % round_no
 	msg_t = 100
+	if round_no == 1 and Game.show_vs_intro and Game.mode != "ai_vs_ai" and Game.mode != "training":
+		vs_x1 = f1.pos.x
+		vs_x2 = f2.pos.x
+		phase = "versus"
+		phase_t = VS_FRAMES
+		msg = ""
+		msg_t = 0
+		if hud != null:
+			hud.visible = false
+
+
+func _vs_step(t: int) -> void:
+	var walk_t := 70
+	for i in range(2):
+		var f: Fighter = f1 if i == 0 else f2
+		var start_x: float = vs_x1 if i == 0 else vs_x2
+		var dir := -1.0 if i == 0 else 1.0
+		var atk_at := 100 if i == 0 else 140
+		var a = f.data.slots.get("ataque_1")
+		var total := 30
+		if a != null:
+			total = int(a.startup + a.active + a.recovery)
+		if t < walk_t:
+			var k := 1.0 - float(t) / float(walk_t)
+			f.pos.x = start_x + dir * k * 330.0
+			f.demo_step("walk", 0)
+		elif t >= atk_at and t < atk_at + total:
+			f.pos.x = start_x
+			f.demo_step("attack", t - atk_at)
+		else:
+			f.pos.x = start_x
+			f.demo_step("idle", 0)
+
+
+func _end_versus() -> void:
+	f1.reset_round(Vector2(vs_x1, Game.GROUND_Y), 1)
+	f2.reset_round(Vector2(vs_x2, Game.GROUND_Y), -1)
+	phase = "intro"
+	phase_t = 100
+	msg = "ROUND %d" % round_no
+	msg_t = 100
+	if hud != null:
+		hud.visible = true
+
+
+## Voz del anunciador con la síntesis de voz del sistema (Android/escritorio). Sin voz disponible no hace nada.
+func announce(text: String) -> void:
+	if not Game.announcer or Game.mode == "ai_vs_ai":
+		return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		return
+	var voices: PackedStringArray = DisplayServer.tts_get_voices_for_language("en")
+	if voices.is_empty():
+		return
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text, voices[0], int(clampf(Game.sfx_volume, 0.2, 1.0) * 100.0), 0.55, 0.8)
 
 
 # ================================================================ bucle principal
@@ -203,6 +262,11 @@ func _physics_process(_delta: float) -> void:
 
 	var hp_before := [f1.health, f2.health] if f1 != null and f2 != null else [0.0, 0.0]
 	match phase:
+		"versus":
+			phase_t -= 1
+			_vs_step(VS_FRAMES - phase_t)
+			if phase_t <= 0:
+				_end_versus()
 		"intro":
 			phase_t -= 1
 			if round_no == 1:
@@ -1176,6 +1240,7 @@ func _match_end() -> void:
 	phase = "match_end"
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
 	play_sound(f1 if wins[0] > wins[1] else f2, "win")
+	get_tree().create_timer(0.8).timeout.connect(func(): announce("%s wins" % winner))
 	msg = "¡GANA %s!" % winner.to_upper()
 	msg_t = 100000
 	_show_menu("FIN DEL COMBATE", [
@@ -1250,6 +1315,12 @@ func _cycle_ai_stage() -> void:
 # ================================================================ menús superpuestos
 
 func _unhandled_input(event: InputEvent) -> void:
+	if phase == "versus" and VS_FRAMES - phase_t > 30:
+		var tap: bool = (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed)
+		if tap:
+			phase_t = 1
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			_toggle_pause()
