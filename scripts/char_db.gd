@@ -72,6 +72,7 @@ var _perms: Array = []    # permisos del paquete que se está validando
 var _portrait_cache := {}   # "personaje/skin" -> Texture2D
 var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
 var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
+var _audio_load_warnings := {} # personaje -> errores de decodificación de audio
 var _music_cache := {}      # personaje -> AudioStream
 var _global_music_cache: Array[AudioStream] = []
 var _global_music_loaded := false
@@ -1181,6 +1182,7 @@ func clear_cache() -> void:
 	_portrait_cache.clear()
 	_skin_cache.clear()
 	_sound_cache.clear()
+	_audio_load_warnings.clear()
 	_music_cache.clear()
 	_global_music_cache.clear()
 	_global_music_loaded = false
@@ -1327,6 +1329,7 @@ func get_sounds(char_id: String) -> Dictionary:
 	if _sound_cache.has(char_id):
 		return _sound_cache[char_id]
 	var out := {}
+	var warnings: Array[String] = []
 	var ch = characters.get(char_id, null)
 	if ch != null and not ch.sounds.is_empty():
 		var pack = _open_pack(ch)
@@ -1338,14 +1341,37 @@ func get_sounds(char_id: String) -> Dictionary:
 					if not by_path.has(p):
 						by_path[p] = pack.audio(p)
 						if by_path[p] == null:
-							push_warning("%s: no se pudo decodificar el sonido %s" % [char_id, p])
+							var warning := "%s: no se pudo decodificar el sonido %s" % [char_id, p]
+							warnings.append(warning)
+							push_warning(warning)
 					if by_path[p] != null:
 						list.append(by_path[p])
 				if not list.is_empty():
 					out[ev] = list
 			pack.close()
 	_sound_cache[char_id] = out
+	_audio_load_warnings[char_id] = warnings
 	return out
+
+
+## Preflight de los dos recursos seleccionados antes de construir el combate.
+## Un sprite o sonido opcional dañado se informa como advertencia y usa el respaldo;
+## solo un personaje inexistente se considera un error que impide iniciar.
+func preflight_character_resources(char_id: String, skin_id: String = "") -> Dictionary:
+	var ch = characters.get(char_id, null)
+	if ch == null:
+		return {"ok": false, "errors": ["Personaje '%s' no está registrado" % char_id], "warnings": []}
+	var skin := get_skin_res(char_id, skin_id)
+	var sounds := get_sounds(char_id)
+	var warnings: Array = skin.get("warnings", []).duplicate()
+	warnings.append_array(_audio_load_warnings.get(char_id, []))
+	return {
+		"ok": true,
+		"errors": [],
+		"warnings": warnings,
+		"has_sprites": bool(skin.get("has_sprites", false)),
+		"sound_events": sounds.keys(),
+	}
 
 
 func get_music(char_id: String) -> AudioStream:
