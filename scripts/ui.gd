@@ -212,7 +212,7 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP", "* ; Todos los archivos"])
 		fd.use_native_dialog = false
 		fd.title = "Elegir personaje .CHA"
-		var viewport_size := get_viewport().get_visible_rect().size
+		var viewport_size := parent.get_viewport().get_visible_rect().size
 		fd.size = Vector2i(maxi(280, mini(900, int(viewport_size.x) - 32)), maxi(240, mini(560, int(viewport_size.y) - 48)))
 		if OS.get_name() == "Android":
 			fd.current_dir = "/storage/emulated/0/Download"
