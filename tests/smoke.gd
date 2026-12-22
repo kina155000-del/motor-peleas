@@ -128,7 +128,11 @@ func _ready() -> void:
 		AITraining.weights[matchup_test_key] = old_matchup_value
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
 	var defense_key := AITraining._key("arcano", "filo", "defense")
+	var defense_opponent_key := AITraining._key("*", "filo", "defense")
+	var defense_global_key := AITraining._key("*", "*", "defense")
 	var old_defense_value: Variant = AITraining.weights.get(defense_key, null)
+	var old_defense_opponent: Variant = AITraining.weights.get(defense_opponent_key, null)
+	var old_defense_global: Variant = AITraining.weights.get(defense_global_key, null)
 	var old_defense_observations := AITraining.observations
 	AITraining.observe_defense(spectator_fight.f1, spectator_fight.f2, "parry")
 	var defense_learning_ok := AITraining.defense_bias("arcano", "filo") > 0.0
@@ -136,6 +140,14 @@ func _ready() -> void:
 		AITraining.weights.erase(defense_key)
 	else:
 		AITraining.weights[defense_key] = old_defense_value
+	if old_defense_opponent == null:
+		AITraining.weights.erase(defense_opponent_key)
+	else:
+		AITraining.weights[defense_opponent_key] = old_defense_opponent
+	if old_defense_global == null:
+		AITraining.weights.erase(defense_global_key)
+	else:
+		AITraining.weights[defense_global_key] = old_defense_global
 	AITraining.observations = old_defense_observations
 	fails += _ok("memoria defensiva: aprende parries y conserva patrones por rival", defense_learning_ok)
 	var enemy_id := str(spectator_fight.f2.base_data.get("id", ""))
