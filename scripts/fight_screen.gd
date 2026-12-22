@@ -1611,6 +1611,13 @@ func _draw() -> void:
 			for i in range(0, 1280, 80):
 				draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
 	draw_rect(Rect2(0, 600, 1280, 6), line)
+	# Plataformas sólidas: sombra inferior, cuerpo y borde superior iluminado.
+	for platform in stage.get("platforms", []):
+		var platform_rect := Rect2(float(platform.x), float(platform.y), float(platform.w), 16.0)
+		draw_rect(platform_rect.grow(3.0), Color(0.0, 0.0, 0.0, 0.42))
+		draw_rect(platform_rect, ground.darkened(0.12))
+		draw_rect(Rect2(platform_rect.position.x, platform_rect.position.y, platform_rect.size.x, 4.0), line.lightened(0.32))
+		draw_line(Vector2(platform_rect.position.x, platform_rect.end.y), Vector2(platform_rect.end.x, platform_rect.end.y), line.darkened(0.35), 2.0)
 	# Límites laterales del campo (solo si no ocupan todo el ancho por defecto)
 	if Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0:
 		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:
