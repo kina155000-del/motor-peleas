@@ -43,8 +43,12 @@ func prepare_one_shot(audio: AudioStream) -> AudioStream:
 func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if audio == null or Game.sfx_volume <= 0.001:
 		return
+	# Las pruebas headless no reproducen audio: no crear reproductores que nunca
+	# reciben la señal finished del dispositivo de sonido.
+	if DisplayServer.get_name() == "headless":
+		return
+	# Límite defensivo silencioso: los efectos nuevos no deben inundar el registro.
 	if _protected_voices.size() >= MAX_PROTECTED_VOICES:
-		push_warning("Límite de %d voces personalizadas alcanzado; se rechaza el nuevo sonido." % MAX_PROTECTED_VOICES)
 		return
 	var voice := AudioStreamPlayer.new()
 	voice.stream = prepare_one_shot(audio)
