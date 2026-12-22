@@ -1557,7 +1557,17 @@ func _show_menu(title: String, items: Array) -> void:
 	overlay.add_child(pi)
 	layer.add_child(overlay)
 	if first != null:
-		first.grab_focus()
+		if phase == "match_end":
+			_focus_menu_after_delay(first)
+		else:
+			first.grab_focus()
+
+
+func _focus_menu_after_delay(button: Button) -> void:
+	# Evita que el botón de revancha reciba el A que terminó el combate.
+	await get_tree().create_timer(1.1, true).timeout
+	if is_instance_valid(button) and is_instance_valid(overlay):
+		button.grab_focus()
 
 
 # ================================================================ dibujo del escenario
