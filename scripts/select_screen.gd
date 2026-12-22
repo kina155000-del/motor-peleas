@@ -76,7 +76,7 @@ func _ready() -> void:
 	left_box.size_flags_stretch_ratio = 1.0
 	header.add_child(left_box)
 	left_box.add_child(UI.back_button(func(): go_back(), "⚙ AJUSTES", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
-	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 46), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("VERSUS", 24 if vw < 760.0 else (32 if vw < 850.0 else 46), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_stretch_ratio = 1.0
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
