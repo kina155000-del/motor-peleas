@@ -543,13 +543,16 @@ func _refresh() -> void:
 		v.skin.text = "◀  %s  ▶" % skin.name
 		v.meta.text = "%s · HP %d%s" % ["PERSONAJE INTEGRADO" if ch.source == "builtin" else "PERSONAJE MOD", int(ch.health), " · AUDIO" if not ch.sounds.is_empty() or ch.music != "" else ""]
 		v.desc.text = ch.description
-		if p == 2 and cpu:
+		if Game.mode == "ai_vs_ai":
+			v.status.text = "IA · COMBATE AUTOMÁTICO"
+		elif p == 2 and cpu:
 			v.status.text = "RIVAL CPU · ALEATORIO"
 		elif ready_flag[p]:
 			v.status.text = "✔ JUGADOR %d LISTO" % p
 		else:
 			v.status.text = "JUGADOR %d · ELIGE TU LUCHADOR" % p
 		if v.ready_btn != null:
+			v.ready_btn.visible = Game.mode != "ai_vs_ai"
 			v.ready_btn.text = "CANCELAR" if ready_flag[p] else "LISTO"
 		var key := "%s|%d" % [ch.id, skin_i[p]]
 		if custom_key[p] != key:
@@ -602,7 +605,7 @@ func _process(_delta: float) -> void:
 		if toast_t == 0:
 			toast_lbl.text = ""
 	for p in [1, 2]:
-		if p == 2 and cpu:
+		if Game.mode == "ai_vs_ai" or (p == 2 and cpu):
 			continue
 		if Controls.just(p, "left"):
 			_move(p, -1)
