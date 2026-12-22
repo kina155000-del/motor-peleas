@@ -1,34 +1,36 @@
 {
-  "id": "pulso_fuego",
-  "name": "Pulso de fuego",
+  "id": "sello_de_quiebre",
+  "name": "Sello de quiebre",
   "kind": "melee",
-  "color": "#ff8a3d",
-  "startup": 16,
-  "active": 6,
-  "recovery": 26,
-  "cooldown": 20,
+  "color": "#d6c58a",
+  "startup": 12,
+  "active": 4,
+  "recovery": 19,
+  "cooldown": 24,
+  "gain": 9,
   "damage": [
     {
-      "type": "fire",
-      "amount": 70
+      "type": "magic",
+      "amount": 62
     }
   ],
   "hitbox": {
-    "x": 10,
-    "y": -110,
-    "w": 150,
-    "h": 110
+    "x": 18,
+    "y": -104,
+    "w": 126,
+    "h": 92
   },
   "knockback": {
-    "x": 7,
-    "y": -4
+    "x": 5,
+    "y": -3
   },
   "hitstun": 22,
+  "hitstop": 6,
   "effects": [
     {
-      "type": "burn",
-      "duration": 120,
-      "strength": 3
+      "type": "silence",
+      "duration": 42,
+      "strength": 1
     }
   ]
 }
