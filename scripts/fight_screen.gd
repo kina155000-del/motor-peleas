@@ -253,7 +253,6 @@ func _show_versus_intro() -> void:
 	portrait2.size = Vector2(440, 450)
 	portrait2.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 	portrait2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait2.flip_h = true
 	portrait2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(portrait2)
 	var name1 := UI.make_label(str(f1.data.get("name", "JUGADOR 1")).to_upper(), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
