@@ -199,6 +199,13 @@ func _start_round() -> void:
 	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
 	f1.reset_round(Vector2(clampf(430.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(clampf(850.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), -1)
+	# La fase inicial elegida en selección se aplica después de cada reset de ronda.
+	var initial_phase_1 := str(Game.p1_phase)
+	var initial_phase_2 := str(Game.p2_phase)
+	if initial_phase_1 != "base" and not f1.set_phase(initial_phase_1):
+		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_1, f1.base_data.name])
+	if initial_phase_2 != "base" and not f2.set_phase(initial_phase_2):
+		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_2, f2.base_data.name])
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
 	if round_no > 1:
