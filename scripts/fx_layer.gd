@@ -17,11 +17,8 @@ func _draw() -> void:
 	if fight.phase == "versus":
 		_draw_versus(font)
 	if fight.freeze_t > 0:
+		# Mantiene la señal ambiental del tiempo detenido sin dibujar cajas ni etiquetas sobre los luchadores.
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.25, 0.4, 0.8, 0.2))
-		for f in [fight.f1, fight.f2]:
-			if f != fight.freezer:
-				draw_rect(f.hurtbox().grow(4), Color("#9fe8ff", 0.9), false, 3.0)
-				draw_string(font, Vector2(f.pos.x - 60, f.pos.y - f.data.h - 20), "CONGELADO", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, Color("#9fe8ff"))
 	for effect in fight.zone_shakes:
 		var ratio := float(effect.life) / float(effect.max)
 		var radius: float = effect.radius * (0.35 + 0.65 * ratio)
