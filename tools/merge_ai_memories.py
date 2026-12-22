@@ -19,6 +19,7 @@ MAX_WEIGHT = 18.0
 MAX_OBSERVATIONS = 200_000
 MAX_NEURAL_SAMPLES = 2_000_000
 MAX_REPLAY_SAMPLES = 12_000
+MAX_NEURAL_EXPERTS = 7
 NN_INPUTS = 16
 NN_HIDDEN = 12
 NN_LEARNING_RATE = 0.012
@@ -81,6 +82,13 @@ def load_memory(path: Path) -> dict:
         raise ValueError(f"{path}: contador neuronal inválido.")
     if "neural_model" in data:
         validate_model(data["neural_model"], path)
+    experts = data.get("neural_experts", [])
+    if not isinstance(experts, list) or len(experts) > MAX_NEURAL_EXPERTS or (experts and "neural_model" not in data):
+        raise ValueError(f"{path}: conjunto de redes expertas inválido.")
+    for expert in experts:
+        if not isinstance(expert, dict) or not isinstance(expert.get("samples", 0), int) or isinstance(expert.get("samples", 0), bool) or not 0 <= expert.get("samples", 0) <= MAX_NEURAL_SAMPLES:
+            raise ValueError(f"{path}: contador de red experta inválido.")
+        validate_model(expert.get("model"), path)
     replay = data.get("replay_samples", [])
     if not isinstance(replay, list) or len(replay) > MAX_REPLAY_SAMPLES:
         raise ValueError(f"{path}: memoria de experiencias inválida o demasiado grande.")
@@ -150,11 +158,23 @@ def merge_memories(paths: list[Path]) -> dict:
 
     neural_memories = [item for item in memories if "neural_model" in item]
     if neural_memories:
-        # Las capas ocultas de dos MLP pueden tener neuronas permutadas.
-        # No promediamos pesos incompatibles: elegimos la red más entrenada
-        # y la consolidamos con el conjunto común de experiencias (replay).
-        base = max(neural_memories, key=lambda item: item.get("neural_samples", 0))
-        merged["neural_model"] = json.loads(json.dumps(base["neural_model"]))
+        # Preservamos redes independientes como expertos: promediar sus pesos
+        # puede destruirlas porque el orden de las neuronas ocultas no está alineado.
+        candidates: dict[str, dict] = {}
+        for item in neural_memories:
+            models = [{"model": item["neural_model"], "samples": item.get("neural_samples", 0)}]
+            models.extend(item.get("neural_experts", []))
+            for candidate in models:
+                signature = json.dumps(candidate["model"], sort_keys=True, separators=(",", ":"), allow_nan=False)
+                if signature not in candidates or candidate.get("samples", 0) > candidates[signature]["samples"]:
+                    candidates[signature] = {
+                        "model": json.loads(json.dumps(candidate["model"])),
+                        "samples": candidate.get("samples", 0),
+                    }
+        ordered = sorted(candidates.values(), key=lambda item: item["samples"], reverse=True)
+        primary = ordered[0]
+        merged["neural_model"] = primary["model"]
+        merged["neural_experts"] = ordered[1:1 + MAX_NEURAL_EXPERTS]
         merged["neural_samples"] = max(item.get("neural_samples", 0) for item in neural_memories)
         replay_by_signature: dict[str, dict] = {}
         for item in memories:
@@ -163,15 +183,14 @@ def merge_memories(paths: list[Path]) -> dict:
                 replay_by_signature[signature] = sample
         replay = list(replay_by_signature.values())[-MAX_REPLAY_SAMPLES:]
         merged["replay_samples"] = replay
-        # Distilamos todas las experiencias únicas sobre la red base.
-        for sample in replay:
-            train_one(merged["neural_model"], sample["x"], float(sample["y"]))
-        # El contador representa confianza/experiencia, no suma archivos
-        # potencialmente derivados entre sí; así importar la misma rama no infla datos.
-        merged["neural_samples"] = min(
-            MAX_NEURAL_SAMPLES,
-            max(merged["neural_samples"], len(replay)),
-        )
+        # Entrenamos cada experto con el conjunto de experiencias compartido.
+        models_to_train = [merged["neural_model"]] + [expert["model"] for expert in merged["neural_experts"]]
+        for model in models_to_train:
+            for sample in replay:
+                train_one(model, sample["x"], float(sample["y"]))
+        # El contador es una medida conservadora de experiencia, no la suma de
+        # archivos que podrían proceder de una misma rama de entrenamiento.
+        merged["neural_samples"] = min(MAX_NEURAL_SAMPLES, max(merged["neural_samples"], len(replay)))
     return merged
 
 
