@@ -13,7 +13,23 @@ Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Rel
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 
-Para que cada APK se instale como actualización, guarda la clave de firma (PKCS12 en base64, alias `androiddebugkey`, contraseña `android`) en el secreto `ANDROID_KEYSTORE_B64` de GitHub Actions. No subas la clave al repositorio.
+Para que cada APK se instale como actualización, guarda una clave PKCS12 permanente en el secreto `ANDROID_KEYSTORE_B64` de GitHub Actions. **No subas el archivo de clave al repositorio ni lo compartas públicamente.**
+
+Genera una sola vez una clave compatible con el flujo actual (JDK instalado):
+
+```bash
+keytool -genkeypair -v -keystore fightclash-release.keystore -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Fight Clash,O=Fight Clash,C=EC"
+base64 -w 0 fightclash-release.keystore
+```
+
+Copia el texto base64 resultante en **GitHub → Settings → Secrets and variables → Actions → New repository secret**, con nombre `ANDROID_KEYSTORE_B64`. Conserva una copia de seguridad segura de `fightclash-release.keystore`: si se pierde, no se podrán publicar actualizaciones compatibles con las instalaciones firmadas con esa clave.
+
+En Windows PowerShell, convierte el archivo con:
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("fightclash-release.keystore")) | Set-Clipboard
+```
+
+Las APK generadas antes de configurar esta clave usan una firma temporal y no se pueden actualizar con la nueva firma: habrá que desinstalar esa versión antigua una vez y luego instalar la nueva. La compilación CI verifica firma, identificador de paquete y número de versión.
 
 ## Audio personalizado de personajes
 
