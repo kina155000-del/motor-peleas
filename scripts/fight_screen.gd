@@ -1345,8 +1345,15 @@ func spawn_structure(who: Fighter, width: float, height: float, hp: float, durat
 # ================================================================ rondas
 
 func _end_round() -> void:
+	# Puede detectarse el KO desde el tick normal o desde tiempo detenido.
+	# La fase evita contar dos veces la misma ronda.
+	if phase != "fight":
+		return
 	_stop_timestop()
 	freeze_lock = 0
+	hitstop = 0
+	Engine.time_scale = 1.0
+
 	var w := 0
 	if f1.health <= 0.0 and f2.health <= 0.0:
 		w = 0
@@ -1365,18 +1372,48 @@ func _end_round() -> void:
 			w = 2
 	if w > 0:
 		wins[w - 1] += 1
+
 	var ko := f1.health <= 0.0 or f2.health <= 0.0
 	for f in [f1, f2]:
 		if f.health <= 0.0 and f.state != Fighter.S.KO:
 			f.ko(-f.facing)
-	if ko:
-		Engine.time_scale = 0.4          # cámara lenta en el K.O. (la simulación sigue siendo por ticks)
-		shake = 14.0
-	msg = "K.O." if ko else ("¡TIEMPO!" if w > 0 else "EMPATE")
-	msg_t = 150
-	phase = "round_end"
-	phase_t = 150
+		# No dejar ataques cargando, buffers ni scripts pendientes durante el intermedio.
+		f.attack = null
+		f.buffer.clear()
+		f.vel = Vector2.ZERO
+		if f.state != Fighter.S.KO:
+			f.state = Fighter.S.IDLE
+		if f.runner != null:
+			f.runner.reset()
+		if sfx != null:
+			sfx.stop_owner(f.get_instance_id())
 
+	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
+	projectiles.clear()
+	entities.clear()
+	_stop_timestop()
+	sparks.clear()
+	particles.clear()
+	auras.clear()
+	afterimages.clear()
+	portal_fx.clear()
+	visual_events.clear()
+	zone_shakes.clear()
+	shockwaves.clear()
+	cinematic_t = 0
+	cinematic_label = ""
+	shake = 0.0
+	position = Vector2.ZERO
+
+	if w == 0:
+		msg = "EMPATE"
+	else:
+		var winner: Fighter = f1 if w == 1 else f2
+		msg = "¡GANA %s!" % str(winner.data.get("name", "JUGADOR %d" % w)).to_upper()
+	msg_t = 75
+	phase = "round_end"
+	# Intermedio corto y a velocidad normal: evita la pausa larga por cámara lenta de KO.
+	phase_t = 75
 
 func _match_end() -> void:
 	phase = "match_end"
