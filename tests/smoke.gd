@@ -132,7 +132,7 @@ func _ready() -> void:
 		fusion_file.store_string(JSON.stringify(fusion_payload))
 		fusion_file.close()
 	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
-	var fusion_ok := fusion_imported and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1 and AITraining.neural_experts.size() >= 1
+	var fusion_ok: bool = bool(fusion_imported) and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1 and AITraining.neural_experts.size() >= 1
 	_restore_ai_training(fusion_snapshot)
 	if FileAccess.file_exists(fusion_path):
 		DirAccess.remove_absolute(fusion_path)
