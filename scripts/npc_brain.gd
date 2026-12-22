@@ -63,7 +63,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var obstacle := _barrier_to_cross(me, foe, dir)
 	if not obstacle.is_empty() and jump_cd == 0 and me.grounded():
 		var barrier_height := float(obstacle.get("h", 0.0))
-		var gravity_scale := float(me.fight.stage.get("gravity", 1.0)) if me.fight != null else 1.0
+		var gravity_scale := float(me.fight.stage_gravity) if me.fight != null else 1.0
 		var jump_height := (float(me.data.jump) * float(me.data.jump)) / maxf(0.1, 1.5 * 0.75 * gravity_scale)
 		if me.data.jump > 0.0 and barrier_height <= jump_height * 1.65:
 			inp.jump = true
@@ -270,7 +270,7 @@ func _choose(me: Fighter, foe: Fighter, dist: float, dy: float) -> void:
 
 ## Devuelve la barrera enemiga más cercana que corta el camino hacia el rival.
 func _barrier_to_cross(me: Fighter, foe: Fighter, dir: float) -> Dictionary:
-	if me.fight == null or not me.fight.has_method("get"):
+	if me.fight == null:
 		return {}
 	var chosen: Dictionary = {}
 	var nearest := INF
