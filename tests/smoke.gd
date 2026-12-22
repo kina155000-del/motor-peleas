@@ -984,6 +984,29 @@ func _phase1_regression_tests() -> int:
 	fight.queue_free()
 	await get_tree().process_frame
 
+	# Cierre de ronda: cancelar acciones incompletas, evitar doble conteo y anunciar ganador.
+	fight = _new_fight()
+	fight.phase = "fight"
+	fight.f1.health = fight.f1.max_health
+	fight.f2.health = 0.0
+	fight.f1.start_attack("ataque_1")
+	fight.f1.buffer["ataque_2"] = true
+	fight.spawn_projectile(fight.f1, projectile_attack)
+	Engine.time_scale = 0.4
+	fight.hitstop = 9
+	fight._end_round()
+	var round_end_ok := fight.phase == "round_end" and fight.wins[0] == 1
+	round_end_ok = round_end_ok and fight.msg.contains(str(fight.f1.data.get("name", "")).to_upper())
+	round_end_ok = round_end_ok and fight.msg_t == 75 and fight.phase_t == 75
+	round_end_ok = round_end_ok and is_equal_approx(Engine.time_scale, 1.0) and fight.hitstop == 0
+	round_end_ok = round_end_ok and fight.f1.attack == null and fight.f1.buffer.is_empty() and fight.projectiles.is_empty()
+	fight._end_round()
+	round_end_ok = round_end_ok and fight.wins[0] == 1
+	fails += _ok("fin de ronda: limpia acciones, anuncia ganador y no cuenta dos veces", round_end_ok)
+	fight.queue_free()
+	await get_tree().process_frame
+
+
 	fails += _ok("presupuesto de scripts acotado para cada luchador", ScriptRunner.MAX_ACTIONS_PER_TICK == 1000)
 	return fails
 
