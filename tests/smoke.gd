@@ -1230,6 +1230,12 @@ func _palito_tests() -> int:
 		fails += _ok("pose '%s' válida" % kind, is_finite(jz.head.x) and is_finite(jz.fl_f.y))
 	var jid: Dictionary = StickmanDraw.joints(StickmanDraw.pose({"kind": "idle", "t": 0, "state_t": 0, "af": 0, "slot": ""}), 120.0)
 	fails += _ok("en reposo los pies tocan el suelo", absf(maxf(jid.fl_f.y, jid.bl_f.y)) < 0.01)
+	var hit_early: Dictionary = StickmanDraw.joints(StickmanDraw.pose({"kind": "hit", "t": 4, "state_t": 0, "af": 0, "slot": ""}), 120.0)
+	var hit_recovered: Dictionary = StickmanDraw.joints(StickmanDraw.pose({"kind": "hit", "t": 4, "state_t": 12, "af": 0, "slot": ""}), 120.0)
+	fails += _ok("el retroceso al recibir golpes se recupera con animación", hit_early.head.distance_to(hit_recovered.head) > 0.1)
+	var guard_a: Dictionary = StickmanDraw.pose({"kind": "guard", "t": 5, "state_t": 5, "af": 0, "slot": ""})
+	var guard_b: Dictionary = StickmanDraw.pose({"kind": "guard", "t": 18, "state_t": 18, "af": 0, "slot": ""})
+	fails += _ok("la defensa mantiene movimiento sutil", not is_equal_approx(guard_a.hip_y, guard_b.hip_y))
 	var glow := 0.0
 	for af in range(16, 72):
 		var pu: Dictionary = StickmanDraw.pose({"kind": "attack", "t": af, "state_t": af, "af": af, "slot": "ulti", "startup": 16, "active": 56, "recovery": 26})
