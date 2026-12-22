@@ -1,10 +1,11 @@
 extends Node
 ## Memoria compartida de aprendizaje por resultados observados.
 ## Combina memoria heurística por enfrentamiento y una red neuronal ligera persistente.
-const FORMAT_VERSION := 1
+const FORMAT_VERSION := 2
 const SAVE_PATH := "user://ai_training.json"
 const MAX_OBSERVATIONS := 200000
 const MAX_NEURAL_SAMPLES := 2000000
+const MAX_REPLAY_SAMPLES := 12000
 const MAX_WEIGHT := 18.0
 var weights: Dictionary = {}
 var observations := 0
@@ -17,6 +18,7 @@ const NN_HIDDEN := 12
 const NN_LEARNING_RATE := 0.012
 var neural_model: Dictionary = {}
 var neural_samples := 0
+var replay_samples: Array = []
 
 func _ready() -> void:
 	_ensure_neural_model()
@@ -79,8 +81,16 @@ func neural_score(attacker: Fighter, defender: Fighter, slot: String) -> float:
 	return clampf(tanh(output), -1.0, 1.0)
 
 func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: float) -> void:
+	if attacker == null or defender == null:
+		return
+	_train_neural_features(_neural_features(attacker, defender, slot), target, true, true)
+
+
+## Entrena desde una observación serializable; permite fusionar experiencias de otras CPU.
+func _train_neural_features(x: Array, target: float, count_sample: bool = true, remember: bool = false) -> void:
+	if x.size() != NN_INPUTS:
+		return
 	_ensure_neural_model()
-	var x := _neural_features(attacker, defender, slot)
 	var hidden: Array = []
 	for h in range(NN_HIDDEN):
 		var z := float(neural_model.b1[h])
@@ -100,9 +110,12 @@ func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: f
 		for i in range(NN_INPUTS):
 			neural_model.w1[h][i] = clampf(float(neural_model.w1[h][i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
 	neural_model.b2 = clampf(float(neural_model.b2) + NN_LEARNING_RATE * delta, -2.5, 2.5)
-	neural_samples += 1
-	if neural_samples % 8 == 0:
-		save_local()
+	if count_sample:
+		neural_samples += 1
+	if remember:
+		replay_samples.append({"x": x.duplicate(), "y": clampf(target, -1.0, 1.0)})
+		if replay_samples.size() > MAX_REPLAY_SAMPLES:
+			replay_samples.pop_front()
 
 func _key(character_id: String, opponent_id: String, slot: String) -> String:
 	return "%s|%s|%s" % [character_id, opponent_id, slot]
@@ -245,7 +258,7 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples}
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples, "replay_samples": replay_samples}
 
 func export_file(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -258,7 +271,7 @@ func export_file(path: String) -> bool:
 	return true
 
 func _validated_payload(parsed: Variant) -> bool:
-	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) != FORMAT_VERSION:
+	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
 		return false
 	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
 		return false
@@ -283,6 +296,20 @@ func _validated_payload(parsed: Variant) -> bool:
 			return false
 	if int(parsed.get("neural_samples", 0)) < 0:
 		return false
+	if parsed.has("replay_samples"):
+		var replay: Variant = parsed.replay_samples
+		if not replay is Array or replay.size() > MAX_REPLAY_SAMPLES:
+			return false
+		for sample in replay:
+			if not sample is Dictionary or not sample.has("x") or not sample.has("y"):
+				return false
+			if not sample.x is Array or sample.x.size() != NN_INPUTS:
+				return false
+			for feature in sample.x:
+				if not (feature is int or feature is float) or not is_finite(float(feature)) or absf(float(feature)) > 2.0:
+					return false
+			if not (sample.y is int or sample.y is float) or not is_finite(float(sample.y)) or absf(float(sample.y)) > 1.0:
+				return false
 	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
 		return false
 	for key in parsed.get("weights", {}):
@@ -323,20 +350,30 @@ func import_file(path: String, merge: bool = true) -> bool:
 		matches += int(parsed.matches)
 		if parsed.has("neural_model"):
 			_ensure_neural_model()
-			var other_model: Dictionary = parsed.neural_model
 			var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
-			var current_samples := maxi(0, neural_samples)
-			var total_samples := current_samples + incoming_samples
-			# Promedio ponderado: una memoria entrenada no se diluye con una nueva.
-			var incoming_ratio := float(incoming_samples) / float(total_samples) if total_samples > 0 else 0.5
-			var current_ratio := 1.0 - incoming_ratio
-			for h in range(NN_HIDDEN):
-				for i in range(NN_INPUTS):
-					neural_model.w1[h][i] = float(neural_model.w1[h][i]) * current_ratio + float(other_model.w1[h][i]) * incoming_ratio
-				neural_model.b1[h] = float(neural_model.b1[h]) * current_ratio + float(other_model.b1[h]) * incoming_ratio
-				neural_model.w2[h] = float(neural_model.w2[h]) * current_ratio + float(other_model.w2[h]) * incoming_ratio
-			neural_model.b2 = float(neural_model.b2) * current_ratio + float(other_model.b2) * incoming_ratio
-			neural_samples = mini(MAX_NEURAL_SAMPLES, total_samples)
+			# No promediamos pesos de redes independientes: sus neuronas ocultas
+			# pueden representar conceptos en órdenes distintos. Elegimos la red
+			# con más experiencia y la destilamos con la unión de observaciones.
+			if incoming_samples > neural_samples:
+				neural_model = parsed.neural_model.duplicate(true)
+			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
+			var combined_replay: Array = replay_samples.duplicate(true)
+			var known: Dictionary = {}
+			for sample in combined_replay:
+				known[JSON.stringify(sample)] = true
+			for sample in incoming_replay:
+				var signature := JSON.stringify(sample)
+				if not known.has(signature):
+					known[signature] = true
+					combined_replay.append(sample.duplicate(true))
+			if combined_replay.size() > MAX_REPLAY_SAMPLES:
+				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES)
+			replay_samples = combined_replay
+			# Una pasada de consolidación integra experiencias de ambas memorias.
+			for sample in replay_samples:
+				_train_neural_features(sample.x, float(sample.y), false, false)
+			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(neural_samples, incoming_samples) + incoming_replay.size())
+
 	else:
 		weights = incoming.duplicate(true)
 		wins_by_character = incoming_matches.duplicate(true)
@@ -345,6 +382,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 		neural_model = parsed.get("neural_model", {}).duplicate(true)
 		neural_samples = int(parsed.get("neural_samples", 0))
+		replay_samples = parsed.get("replay_samples", []).duplicate(true)
 		_ensure_neural_model()
 	if not save_local():
 		return false
@@ -380,5 +418,6 @@ func load_local() -> void:
 	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	neural_model = parsed.get("neural_model", {}).duplicate(true)
 	neural_samples = int(parsed.get("neural_samples", 0))
+	replay_samples = parsed.get("replay_samples", []).duplicate(true)
 	_ensure_neural_model()
 	last_error = ""
