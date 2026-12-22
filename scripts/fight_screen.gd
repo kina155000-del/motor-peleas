@@ -64,6 +64,8 @@ var ai_speed := 1
 var ai_damage := [0.0, 0.0]
 var ai_hits := [0, 0]
 var ai_skills := [0, 0]
+var versus_overlay: Control
+var versus_tween: Tween
 
 
 func _exit_tree() -> void:
@@ -207,6 +209,76 @@ func _start_round() -> void:
 		msg_t = 0
 		if hud != null:
 			hud.visible = false
+		_show_versus_intro()
+
+
+func _show_versus_intro() -> void:
+	if versus_overlay != null and is_instance_valid(versus_overlay):
+		versus_overlay.queue_free()
+	versus_overlay = Control.new()
+	versus_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	versus_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(versus_overlay)
+	var left := ColorRect.new()
+	left.color = Color("#101d36", 0.94)
+	left.position = Vector2(-650, 0)
+	left.size = Vector2(650, 720)
+	versus_overlay.add_child(left)
+	var right := ColorRect.new()
+	right.color = Color("#351b2d", 0.94)
+	right.position = Vector2(1280, 0)
+	right.size = Vector2(650, 720)
+	versus_overlay.add_child(right)
+	var left_edge := ColorRect.new()
+	left_edge.color = Color("#55d6ff", 0.95)
+	left_edge.position = Vector2(642, 0)
+	left_edge.size = Vector2(8, 720)
+	left.add_child(left_edge)
+	var right_edge := ColorRect.new()
+	right_edge.color = Color("#ff5b75", 0.95)
+	right_edge.position = Vector2(0, 0)
+	right_edge.size = Vector2(8, 720)
+	right.add_child(right_edge)
+	var name1 := UI.make_label(str(f1.data.get("name", "JUGADOR 1")).to_upper(), 38, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	name1.position = Vector2(36, 300)
+	name1.size = Vector2(570, 64)
+	left.add_child(name1)
+	var name2 := UI.make_label(str(f2.data.get("name", "JUGADOR 2")).to_upper(), 38, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	name2.position = Vector2(44, 300)
+	name2.size = Vector2(570, 64)
+	right.add_child(name2)
+	var tag1 := UI.make_label("PLAYER 01", 16, Color("#83dfff"), HORIZONTAL_ALIGNMENT_CENTER)
+	tag1.position = Vector2(36, 258)
+	tag1.size = Vector2(570, 30)
+	left.add_child(tag1)
+	var tag2 := UI.make_label("PLAYER 02", 16, Color("#ff9aaa"), HORIZONTAL_ALIGNMENT_CENTER)
+	tag2.position = Vector2(44, 258)
+	tag2.size = Vector2(570, 30)
+	right.add_child(tag2)
+	var vs := UI.make_label("VS", 96, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	vs.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	vs.position = Vector2(-105, -64)
+	vs.size = Vector2(210, 128)
+	vs.scale = Vector2(0.35, 0.35)
+	versus_overlay.add_child(vs)
+	var sub := UI.make_label("PREPÁRATE PARA LUCHAR", 15, Color("#d6dced"), HORIZONTAL_ALIGNMENT_CENTER)
+	sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	sub.position = Vector2(-190, 55)
+	sub.size = Vector2(380, 32)
+	versus_overlay.add_child(sub)
+	versus_tween = create_tween().set_parallel(true)
+	versus_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	versus_tween.tween_property(left, "position:x", 0.0, 0.72)
+	versus_tween.tween_property(right, "position:x", 630.0, 0.72)
+	versus_tween.tween_property(vs, "scale", Vector2.ONE, 0.55).set_delay(0.42)
+	versus_tween.tween_property(vs, "modulate:a", 1.0, 0.25).set_delay(0.42)
+	versus_tween.chain().tween_interval(1.55)
+	versus_tween.tween_property(versus_overlay, "modulate:a", 0.0, 0.45)
+	versus_tween.tween_callback(func():
+		if is_instance_valid(versus_overlay):
+			versus_overlay.queue_free()
+		versus_overlay = null
+	)
 
 
 func _vs_step(t: int) -> void:
@@ -241,6 +313,9 @@ func _end_versus() -> void:
 	msg_t = 100
 	if hud != null:
 		hud.visible = true
+	if versus_overlay != null and is_instance_valid(versus_overlay):
+		versus_overlay.queue_free()
+	versus_overlay = null
 
 
 ## Voz del anunciador con la síntesis de voz del sistema (Android/escritorio). Sin voz disponible no hace nada.
