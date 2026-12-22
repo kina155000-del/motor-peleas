@@ -61,7 +61,7 @@ func _rebuild_layout() -> void:
 		"jump": {"pos": Vector2(x0 - 340.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "SALTO", "col": Color("#8fd3ff")},
 		"shield": {"pos": Vector2(x0 - 220.0 * scale, y0 - 220.0 * scale), "r": 50.0 * scale, "label": "ESCUDO", "col": Color("#4aa8ff")},
 		"ulti": {"pos": Vector2(x0 - 100.0 * scale, y0 - 220.0 * scale), "r": 54.0 * scale, "label": "ULTI", "col": Color("#c06bff")},
-		"pause": {"pos": Vector2(w * 0.5, top + 140.0 * scale), "r": 26.0 * scale, "label": "II", "col": Color("#aab3d6")},
+		"pause": {"pos": Vector2(x0 - 30.0 * scale, top + 40.0 * scale), "r": 26.0 * scale, "label": "II", "col": Color("#aab3d6")},
 	}
 	stick_home = Vector2(left + 170.0 * scale, y0 - 160.0 * scale)
 	if aim_finger == -1:
