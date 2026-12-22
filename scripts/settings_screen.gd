@@ -26,7 +26,7 @@ func _ready() -> void:
 	effects_value.value_changed.connect(func(v): Game.sfx_volume = v; Game.save_settings())
 	page.add_child(UI.make_label("ENTRENAMIENTO COMPARTIDO DE LA IA", 22, Color.WHITE))
 	page.add_child(UI.make_label("Ambos luchadores alimentan la misma memoria. El aprendizaje se guarda automáticamente en este dispositivo.", 14, Color("#aab5d0")))
-	var stats := UI.make_label("Partidas registradas: %d   ·   Observaciones: %d" % [AITraining.matches, AITraining.observations], 15, Color("#ffd166"))
+	var stats := UI.make_label("Asaltos registrados: %d   ·   Observaciones: %d" % [AITraining.matches, AITraining.observations], 15, Color("#ffd166"))
 	page.add_child(stats)
 	var row := HFlowContainer.new()
 	row.alignment = FlowContainer.ALIGNMENT_CENTER
