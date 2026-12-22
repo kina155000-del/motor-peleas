@@ -116,6 +116,26 @@ func _ready() -> void:
 	neural_ok = neural_ok and neural_payload.has("neural_model") and neural_payload.has("neural_samples") and neural_payload.has("replay_samples") and AITraining.replay_samples.size() > 0
 	neural_ok = neural_ok and int(neural_payload.get("version", 0)) == 2 and AITraining._validated_payload(neural_payload)
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
+	var fusion_snapshot := _snapshot_ai_training()
+	var fusion_payload: Dictionary = AITraining._payload().duplicate(true)
+	var fusion_features: Array = []
+	for feature_index in range(AITraining.NN_INPUTS):
+		fusion_features.append(0.35 if feature_index % 2 == 0 else -0.2)
+	fusion_payload["neural_samples"] = mini(AITraining.MAX_NEURAL_SAMPLES, int(fusion_payload.neural_samples) + 1)
+	fusion_payload["replay_samples"].append({"x": fusion_features, "y": -0.4})
+	fusion_payload["weights"]["__fusion_test__|filo|ataque_3"] = 2.0
+	var fusion_path := "user://ai_memory_fusion_smoke.json"
+	var fusion_file := FileAccess.open(fusion_path, FileAccess.WRITE)
+	var fusion_written := fusion_file != null
+	if fusion_written:
+		fusion_file.store_string(JSON.stringify(fusion_payload))
+		fusion_file.close()
+	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
+	var fusion_ok := fusion_imported and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1
+	_restore_ai_training(fusion_snapshot)
+	if FileAccess.file_exists(fusion_path):
+		DirAccess.remove_absolute(fusion_path)
+	fails += _ok("fusión interna: importa experiencias neuronales y memoria táctica sin perder la memoria original", fusion_ok)
 	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
 	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
 	var old_matchup_value: Variant = AITraining.weights.get(matchup_test_key, null)
