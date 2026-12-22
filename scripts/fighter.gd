@@ -235,7 +235,10 @@ func hurtbox() -> Rect2:
 
 
 func grounded() -> bool:
-	return pos.y >= Game.GROUND_Y - 0.01 or (fight != null and fight.is_on_platform(self))
+	var on_main_ground := pos.y >= Game.GROUND_Y - 0.01
+	if fight != null and bool(fight.stage.get("pit_edges", false)):
+		on_main_ground = on_main_ground and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
+	return on_main_ground or (fight != null and fight.is_on_platform(self))
 
 
 func reach(slot: String) -> float:
@@ -596,7 +599,8 @@ func _integrate() -> void:
 		health = 0.0
 		ko(-facing)
 		return
-	if pos.y >= Game.GROUND_Y and not pit_edges:
+	var inside_stage := pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
+	if pos.y >= Game.GROUND_Y and (not pit_edges or inside_stage):
 		pos.y = Game.GROUND_Y
 		if vel.y > 0.0:
 			vel.y = 0.0
