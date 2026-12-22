@@ -739,7 +739,7 @@ func state_hash() -> int:
 ## Reproduce un evento de sonido del personaje (solo presentación; no afecta a la simulación).
 func play_sound(who: Fighter, event: String) -> void:
 	if sfx != null and who != null:
-		sfx.play(who.sounds, event)
+		sfx.play(who.sounds, event, 1.0, who.get_instance_id())
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
