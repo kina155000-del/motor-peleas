@@ -123,17 +123,20 @@ func import_file(path: String, merge: bool = true) -> bool:
 		wins_by_character = incoming_matches.duplicate(true)
 		observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 		matches = int(parsed.matches)
-	save_local()
+	if not save_local():
+		return false
 	last_error = ""
 	return true
 
-func save_local() -> void:
+func save_local() -> bool:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
 		last_error = "No se pudo guardar la memoria local de IA."
-		return
+		return false
 	file.store_string(JSON.stringify(_payload()))
 	file.close()
+	last_error = ""
+	return true
 
 func load_local() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
