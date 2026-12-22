@@ -219,6 +219,8 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 		if absf(dy) > 105.0 and kind != "projectile":
 			score -= 28.0
 		score += minf(16.0, _damage_value(a) * 0.035)
+		# Los dos controladores consultan la misma memoria persistente y compartida.
+		score += AITraining.action_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")), slot)
 		score -= float(a.get("cost", 0.0)) * 0.10
 		if slot == recent_attack:
 			score -= 12.0
