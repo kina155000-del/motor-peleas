@@ -81,7 +81,8 @@ func _ready() -> void:
 	title.size_flags_stretch_ratio = 1.0
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)\n\tmode.visible = vw >= 760.0
+	var mode := UI.make_label("LUCHADORES" if vw < 760.0 else "SELECCIÓN DE LUCHADORES", 10 if vw < 760.0 else 16, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_RIGHT)
+\tmode.visible = vw >= 760.0
 	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode.size_flags_stretch_ratio = 1.0
 	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -243,7 +244,8 @@ func _roster_cols() -> int:
 func _card_size() -> Vector2:
 	var viewport := get_viewport_rect().size
 	var cols := float(_roster_cols())
-	var side_width := viewport.x if viewport.x < 760.0 else viewport.x * 0.5\n\tvar w := clampf((side_width - 54.0) / cols - 7.0, 54.0, 112.0)
+	var side_width := viewport.x if viewport.x < 760.0 else viewport.x * 0.5
+\tvar w := clampf((side_width - 54.0) / cols - 7.0, 54.0, 112.0)
 	var h := clampf(w * 0.88, 54.0, 100.0)
 	return Vector2(w, h)
 
@@ -465,8 +467,9 @@ func _set_active_player(p: int) -> void:
 	_refresh_grid()
 
 
-func _select_card(id: String) -> void:
-	_move_to_id(selected_player, id)
+func _select_card(id: String, p: int) -> void:
+	selected_player = p
+	_move_to_id(p, id)
 
 
 func _move_to_id(p: int, id: String) -> void:
@@ -490,7 +493,8 @@ func _move_vertical(p: int, d: int) -> void:
 	if ready_flag[p] and not (p == 2 and cpu):
 		return
 	var n := _ids().size()
-	var grid: GridContainer = roster_grids.get(p, roster_grid)\n\tvar step := grid.columns if grid != null else 1
+	var grid: GridContainer = roster_grids.get(p, roster_grid)
+\tvar step := grid.columns if grid != null else 1
 	idx[p] = posmod(idx[p] + d * step, n)
 	skin_i[p] = 0
 	_refresh()
