@@ -1,35 +1,47 @@
 {
-  "id": "rayo_arcano",
-  "name": "Rayo arcano",
+  "id": "convergencia_celeste",
+  "name": "Convergencia celeste",
   "kind": "projectile",
-  "color": "#c79bff",
+  "color": "#e6d9a8",
   "cost": 100,
-  "startup": 26,
-  "active": 2,
-  "recovery": 40,
-  "hitstop": 16,
+  "startup": 24,
+  "active": 3,
+  "recovery": 34,
+  "hitstop": 14,
   "damage": [
     {
       "type": "magic",
-      "amount": 200
+      "amount": 174
     },
     {
       "type": "energy",
-      "amount": 80
+      "amount": 55
     }
   ],
   "projectile": {
-    "speed": 18,
-    "lifetime": 80,
-    "w": 160,
-    "h": 80,
-    "spawn_x": 60,
-    "spawn_y": -70,
+    "speed": 17,
+    "lifetime": 84,
+    "w": 112,
+    "h": 68,
+    "spawn_x": 58,
+    "spawn_y": -74,
     "pierce": true
   },
   "knockback": {
-    "x": 14,
-    "y": -8
+    "x": 12,
+    "y": -7
   },
-  "hitstun": 48
+  "hitstun": 42,
+  "effects": [
+    {
+      "type": "silence",
+      "duration": 70,
+      "strength": 1
+    },
+    {
+      "type": "slow",
+      "duration": 90,
+      "strength": 0.25
+    }
+  ]
 }
