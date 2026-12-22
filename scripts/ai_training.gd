@@ -217,6 +217,12 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 		"parry":
 			reward = -2.0
 			neural_target = -0.75
+		"immune":
+			reward = -1.5
+			neural_target = -0.60
+		"miss":
+			reward = -0.9
+			neural_target = -0.25
 		_: return
 	var trained := neural_samples < MAX_NEURAL_SAMPLES
 	if trained:
