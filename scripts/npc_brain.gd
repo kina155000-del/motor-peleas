@@ -266,6 +266,7 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 		score += minf(16.0, _damage_value(a) * 0.035)
 		# Los dos controladores consultan la misma memoria persistente y compartida.
 		score += AITraining.action_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")), slot)
+		score += AITraining.neural_score(me, foe, slot) * 9.0
 		score -= float(a.get("cost", 0.0)) * 0.10
 		if slot == recent_attack:
 			score -= 12.0
