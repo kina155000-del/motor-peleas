@@ -12,8 +12,6 @@ var _t := 0
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Mantiene el enrutamiento correcto según el modo real: P1 puede usar
-	# cualquier mando en modo NPC y cada jugador su propio mando en versus.
 	Controls.two_players = Game.mode == "versus"
 	Controls.rebuild()
 	add_child(UI.make_bg(Color("#0b0e17")))
@@ -21,28 +19,30 @@ func _ready() -> void:
 	var margin := UI.make_screen_margin(18)
 	add_child(margin)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 8)
+	outer.add_theme_constant_override("separation", 10)
 	margin.add_child(outer)
 
-	# Barra superior fija: "Volver" siempre queda visible y al alcance del dedo.
+	var narrow := get_viewport_rect().size.x < 560.0
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", 8)
+	top.custom_minimum_size.y = 48
 	outer.add_child(top)
-	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(168, 56))
-	top.add_child(back)
-	var title := UI.make_label("CONTROLES", 48, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	top.add_child(UI.back_button(func(): _back(), "◄ VOLVER", Vector2(104 if narrow else 150, 44)))
+	var title := UI.make_label("CONTROLES", 26 if narrow else 42, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(title)
 	var balance := Control.new()
-	balance.custom_minimum_size = Vector2(168, 0)
+	balance.custom_minimum_size = Vector2(104 if narrow else 150, 0)
 	top.add_child(balance)
 
-	pad_lbl = UI.make_label(Controls.pads_summary(), 18, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
+	pad_lbl = UI.make_label(Controls.pads_summary(), 14 if narrow else 17, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER)
+	pad_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(pad_lbl)
 
-	# El contenido va en un área desplazable: antes desbordaba la pantalla y el botón quedaba fuera.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	outer.add_child(scroll)
@@ -51,30 +51,21 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 12)
 	scroll.add_child(body)
 
-	# En pantallas estrechas apila las tarjetas para evitar columnas comprimidas.
-	var row: BoxContainer
-	if get_viewport_rect().size.x < 1050.0:
-		row = VBoxContainer.new()
-	else:
-		row = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	var row: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 900.0 else HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
 	body.add_child(row)
 	row.add_child(_build_player(1))
 	row.add_child(_build_player(2))
-
 	body.add_child(_build_touch_row())
 
-	info_lbl = UI.make_label("", 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
+	info_lbl = UI.make_label("", 16 if narrow else 18, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_lbl.custom_minimum_size = Vector2(minf(900.0, get_viewport_rect().size.x - 60.0), 0)
-	info_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(info_lbl)
-
-	var bottom := HBoxContainer.new()
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	var bottom := HFlowContainer.new()
+	bottom.alignment = FlowContainer.ALIGNMENT_CENTER
 	body.add_child(bottom)
-	bottom.add_child(UI.back_button(func(): _back(), "◄ Volver", Vector2(260, 60)))
-	back.grab_focus()
+	bottom.add_child(UI.back_button(func(): _back(), "◄ VOLVER", Vector2(220, 52)))
 	_refresh()
 
 
@@ -86,55 +77,66 @@ func _build_player(p: int) -> Control:
 		mc.add_theme_constant_override("margin_" + side, 12)
 	panel.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	mc.add_child(vb)
-	vb.add_child(UI.make_label("JUGADOR %d" % p, 28, Color("#46d17a") if p == 1 else Color("#ff7a59"), HORIZONTAL_ALIGNMENT_CENTER))
+	vb.add_child(UI.make_label("JUGADOR %d" % p, 25, Color("#46d17a") if p == 1 else Color("#ff7a59"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	var dev_row := HBoxContainer.new()
-	dev_row.add_theme_constant_override("separation", 10)
+	dev_row.add_theme_constant_override("separation", 8)
 	vb.add_child(dev_row)
-	dev_row.add_child(UI.make_label("Mando:", 20))
-	var db := UI.make_button("", func(): _cycle_device(p), Vector2(260, 44))
+	dev_row.add_child(UI.make_label("MANDO", 14, Color("#8a93b8")))
+	var db := UI.make_button("", func(): _cycle_device(p), Vector2(0, 42))
+	db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dev_row.add_child(db)
 	dev_btns[p] = db
 
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 4)
-	vb.add_child(grid)
-	grid.add_child(UI.make_label("Acción", 18, Color("#8a93b8")))
-	grid.add_child(UI.make_label("Teclado", 18, Color("#8a93b8")))
-	grid.add_child(UI.make_label("Mando", 18, Color("#8a93b8")))
+	var narrow := get_viewport_rect().size.x < 560.0
 	for act in Controls.ACTIONS:
-		var l := UI.make_label(Controls.LABELS[act], 22)
-		l.custom_minimum_size = Vector2(130, 0)
-		grid.add_child(l)
-		var kb := UI.make_button("", func(): _wait(p, act, "key"), Vector2(150, 42))
-		grid.add_child(kb)
-		var jb := UI.make_button("", func(): _wait(p, act, "joy"), Vector2(190, 42))
+		var action_row: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+		action_row.add_theme_constant_override("separation", 6)
+		var label := UI.make_label(Controls.LABELS[act], 15 if narrow else 17, Color("#e7c77e"))
+		label.custom_minimum_size = Vector2(112, 0) if not narrow else Vector2(0, 22)
+		action_row.add_child(label)
+		var buttons := HBoxContainer.new()
+		buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.add_theme_constant_override("separation", 6)
+		var kb := UI.make_button("—", func(): _wait(p, act, "key"), Vector2(0 if narrow else 126, 40))
+		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.add_child(kb)
+		var jb := UI.make_button("—", func(): _wait(p, act, "joy"), Vector2(0 if narrow else 150, 40))
+		jb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if act == "left" or act == "right":
 			jb.disabled = true
-		grid.add_child(jb)
-		cells["%d_%s" % [p, act]] = {"label": l, "key": kb, "joy": jb}
+		buttons.add_child(jb)
+		action_row.add_child(buttons)
+		vb.add_child(action_row)
+		var sep := HSeparator.new()
+		vb.add_child(sep)
+		cells["%d_%s" % [p, act]] = {"label": label, "key": kb, "joy": jb}
 
-	vb.add_child(UI.make_button("Restaurar valores", func(): _reset(p), Vector2(260, 48)))
+	var reset := UI.make_button("RESTAURAR VALORES", func(): _reset(p), Vector2(0, 46))
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(reset)
 	return panel
 
 
 func _build_touch_row() -> Control:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	row.add_child(UI.make_label("Táctil · tamaño", 20, Color("#8a93b8")))
-	row.add_child(_slider(0.7, 1.2, Controls.touch_scale, func(v):
-		Controls.touch_scale = v
-		Controls.save_cfg()))
-	row.add_child(UI.make_label("transparencia", 20, Color("#8a93b8")))
-	row.add_child(_slider(0.25, 1.0, Controls.touch_opacity, func(v):
-		Controls.touch_opacity = v
-		Controls.save_cfg()))
-	return row
+	var narrow := get_viewport_rect().size.x < 620.0
+	var root: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+	root.add_theme_constant_override("separation", 8 if narrow else 16)
+	for entry in [
+		{"label": "TÁCTIL · TAMAÑO", "value": Controls.touch_scale, "lo": 0.7, "hi": 1.2, "cb": func(v): Controls.touch_scale = v; Controls.save_cfg()},
+		{"label": "TÁCTIL · OPACIDAD", "value": Controls.touch_opacity, "lo": 0.25, "hi": 1.0, "cb": func(v): Controls.touch_opacity = v; Controls.save_cfg()}
+	]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(UI.make_label(entry.label, 14, Color("#8a93b8")))
+		var slider := _slider(entry.lo, entry.hi, entry.value, entry.cb)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.custom_minimum_size.x = 130 if narrow else 190
+		row.add_child(slider)
+		root.add_child(row)
+	return root
 
 
 func _slider(lo: float, hi: float, val: float, cb: Callable) -> HSlider:
