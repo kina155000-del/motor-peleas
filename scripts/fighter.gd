@@ -86,6 +86,8 @@ var state_t := 0                  # ticks desde el último cambio de estado (par
 var _last_state := -1
 var _last_slot := ""
 var _attack_anim := false
+var attack1_is_kick := false
+var _attack1_next_kick := false
 var _rig_angles: Array[float] = []
 var _rig_from: Array[float] = []
 var _rig_to: Array[float] = []
@@ -472,7 +474,14 @@ func _try_attacks() -> bool:
 
 
 func start_attack(slot: String) -> void:
-	var a = data.slots[slot]
+	var a: Dictionary = data.slots[slot].duplicate(true)
+	if slot == "ataque_1":
+		attack1_is_kick = _attack1_next_kick
+		_attack1_next_kick = not _attack1_next_kick
+	elif slot == "ataque_2":
+		a.color = Color("#ff4058") if index == 1 else Color("#369bff")
+	elif slot == "ataque_3":
+		a.color = Color("#a855f7")
 	attack = a
 	last_cast_slot = slot
 	attack_aim = aim_input
@@ -526,6 +535,8 @@ func _tick_attack() -> void:
 func _end_attack() -> void:
 	if attack != null:
 		cooldowns[slot_in_use] = attack.cooldown
+	if fight != null and fight.sfx != null:
+		fight.sfx.stop_owner(get_instance_id())
 	attack = null
 	attack_aim = Vector2.ZERO
 	state = S.IDLE if grounded() else S.AIR
@@ -768,7 +779,12 @@ func _current_anim(allow_fallback: bool = true):
 	var selected = null
 	match state:
 		S.ATTACK:
-			selected = skin.attacks.get(slot_in_use, null)
+			selected = null
+			if slot_in_use == "ataque_1":
+				var alt_key := "ataque_1_patada" if attack1_is_kick else "ataque_1_puno"
+				selected = skin.attacks.get(alt_key, null)
+			if selected == null:
+				selected = skin.attacks.get(slot_in_use, null)
 			if selected != null and attack != null:
 				_attack_anim = true
 				return selected
