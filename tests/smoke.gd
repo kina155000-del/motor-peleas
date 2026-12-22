@@ -106,6 +106,13 @@ func _ready() -> void:
 		var right_input: Dictionary = spectator_fight.brain.think(spectator_fight.f2, spectator_fight.f1)
 		ai_mode_ok = left_input.has("move") and right_input.has("move")
 	fails += _ok("modo IA vs IA: ambos luchadores reciben cerebros independientes", ai_mode_ok)
+	var neural_before := AITraining.neural_samples
+	var neural_value := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
+	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 35.0, "hit")
+	var neural_after := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
+	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 1
+	neural_ok = neural_ok and AITraining._payload().has("neural_model") and AITraining._payload().has("neural_samples")
+	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
 	var tournament_pair: Dictionary = AITraining.start_tournament(ids)
 	var tournament_start_ok: bool = not tournament_pair.is_empty() and tournament_pair.p1_id != tournament_pair.p2_id
 	var tournament_result: Dictionary = AITraining.record_tournament_round(spectator_fight.f1, spectator_fight.f2, 1, ids)
@@ -536,6 +543,8 @@ func _snapshot_ai_training() -> Dictionary:
 		"matches": AITraining.matches,
 		"wins_by_character": AITraining.wins_by_character.duplicate(true),
 		"tournament": AITraining.tournament.duplicate(true),
+		"neural_model": AITraining.neural_model.duplicate(true),
+		"neural_samples": AITraining.neural_samples,
 	}
 
 
@@ -545,6 +554,8 @@ func _restore_ai_training(snapshot: Dictionary) -> void:
 	AITraining.matches = int(snapshot.get("matches", 0))
 	AITraining.wins_by_character = snapshot.get("wins_by_character", {}).duplicate(true)
 	AITraining.tournament = snapshot.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
+	AITraining.neural_model = snapshot.get("neural_model", {}).duplicate(true)
+	AITraining.neural_samples = int(snapshot.get("neural_samples", 0))
 	AITraining.save_local()
 
 
