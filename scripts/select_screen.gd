@@ -40,11 +40,16 @@ func _ready() -> void:
 	if cpu:
 		idx[2] = randi() % ids.size()
 		ready_flag[2] = true
+	if Game.mode == "ai_vs_ai":
+		idx[1] = randi() % ids.size()
+		ready_flag[1] = true
 	for p in [1, 2]:
 		var ch = CharDB.get_character(ids[idx[p]])
 		skin_i[p] = CharDB.skin_index(ch, Game.p1_skin if p == 1 else Game.p2_skin)
 	if cpu:
 		_random_skin(2)
+	if Game.mode == "ai_vs_ai":
+		_random_skin(1)
 
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(16)
