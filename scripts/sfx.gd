@@ -1,24 +1,24 @@
 class_name Sfx
 extends Node
-## Reproductor de efectos y música del combate. Solo presentación: no influye en la simulación.
-## Reserva un número fijo de voces (un mod no puede saturar el audio) y elige una variante al azar.
+## Gestor global de efectos y música. Los audios personalizados viven
+## independientemente de las animaciones y del ciclo de vida de cada luchador.
 
 const VOICES := 10
-const MIN_GAP_MS := 40          # evita que un mismo evento suene dos veces casi a la vez
+const MAX_PROTECTED_VOICES := 64
+const MIN_GAP_MS := 40
 
-var _players: Array = []
+var _players: Array[AudioStreamPlayer] = []
+var _protected_voices: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
 var _last_ms := {}
-var _owner_players := {}       # una voz activa por luchador: evita superposición de sus propios efectos
-var played := 0                 # sonidos reproducidos (útil para pruebas)
-
+var played := 0
 
 func _init() -> void:
 	_rng.randomize()
 
-
 func _ready() -> void:
+	# Reserva clásica para futuros efectos genéricos del motor.
 	for i in range(VOICES):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -26,8 +26,47 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
 
+## Duplica el recurso y desactiva cualquier repetición accidental.
+func prepare_one_shot(audio: AudioStream) -> AudioStream:
+	if audio == null:
+		return null
+	var stream := audio.duplicate() as AudioStream
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif stream is AudioStreamOggVorbis:
+		stream.loop = false
+	elif stream is AudioStreamMP3:
+		stream.loop = false
+	return stream
 
-## `sounds` es el diccionario de CharDB.get_sounds(): evento -> [AudioStream].
+## Cada sonido tiene su propio reproductor. Nunca roba ni corta una voz activa.
+func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if audio == null or Game.sfx_volume <= 0.001:
+		return
+	if _protected_voices.size() >= MAX_PROTECTED_VOICES:
+		push_warning("Límite de %d voces personalizadas alcanzado; se rechaza el nuevo sonido." % MAX_PROTECTED_VOICES)
+		return
+	var voice := AudioStreamPlayer.new()
+	voice.stream = prepare_one_shot(audio)
+	if voice.stream == null:
+		voice.queue_free()
+		return
+	voice.volume_db = volume_db + linear_to_db(Game.sfx_volume)
+	voice.pitch_scale = pitch
+	voice.bus = &"Master"
+	voice.max_polyphony = 1
+	add_child(voice)
+	_protected_voices.append(voice)
+	voice.finished.connect(_on_custom_audio_finished.bind(voice), CONNECT_ONE_SHOT)
+	voice.play()
+	played += 1
+
+func _on_custom_audio_finished(voice: AudioStreamPlayer) -> void:
+	_protected_voices.erase(voice)
+	if is_instance_valid(voice):
+		voice.queue_free()
+
+## owner_id se conserva por compatibilidad, pero ya no corta sonidos anteriores.
 func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
 	var list = sounds.get(event, null)
 	if list == null or list.is_empty() or Game.sfx_volume <= 0.001:
@@ -36,37 +75,12 @@ func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int =
 	if now - int(_last_ms.get(event, -1000)) < MIN_GAP_MS:
 		return
 	_last_ms[event] = now
-	var player: AudioStreamPlayer = _owner_players.get(owner_id) if owner_id != 0 else null
-	if player == null or not is_instance_valid(player):
-		for candidate in _players:
-			if not candidate.playing:
-				player = candidate
-				break
-	if player == null:
-		# Prioriza el sonido nuevo: reutiliza la voz más antigua en lugar de dejarlo sin reproducir.
-		player = _players[0]
-		for candidate in _players:
-			if candidate.get_playback_position() > player.get_playback_position():
-				player = candidate
-	if player.playing:
-		player.stop()
-	player.stream = list[_rng.randi() % list.size()]
-	player.volume_db = linear_to_db(Game.sfx_volume)
-	player.pitch_scale = pitch
-	player.play()
-	if owner_id != 0:
-		_owner_players[owner_id] = player
-	played += 1
+	var audio: AudioStream = list[_rng.randi() % list.size()]
+	play_custom_audio(audio, 0.0, pitch)
 
-
-func stop_owner(owner_id: int) -> void:
-	if owner_id == 0 or not _owner_players.has(owner_id):
-		return
-	var player: AudioStreamPlayer = _owner_players[owner_id]
-	if is_instance_valid(player):
-		player.stop()
-	_owner_players.erase(owner_id)
-
+## Compatibilidad: fin de ataque, daño o transformación no detienen voces.
+func stop_owner(_owner_id: int) -> void:
+	pass
 
 func play_music(stream: AudioStream) -> void:
 	if stream == null or Game.music_volume <= 0.001:
@@ -81,7 +95,6 @@ func play_music(stream: AudioStream) -> void:
 	_music.stream = stream
 	_music.volume_db = linear_to_db(Game.music_volume)
 	_music.play()
-
 
 func stop_music() -> void:
 	_music.stop()
