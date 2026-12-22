@@ -8,7 +8,7 @@ Estado: **cerrada por decisión del proyecto; la validación física Android que
 
 - [x] Corregir la documentación del tamaño máximo de `.CHA` (512 MB comprimidos), entidades, proyectiles y presupuesto de scripts.
 - [x] Sin tope de balance para el daño de entidades de daño repetido (solo se rechazan valores absurdos).
-- [x] Añadir prueba de regresión: 150 permitido y 151 rechazado.
+- [x] Prueba de regresión: el daño repetido alto se acepta y solo se rechazan valores absurdos (> 10 000 000).
 - [x] Centralizar la admisión de proyectiles: máximo 1500 globales y 750 por luchador, incluidos los disparos de torretas.
 - [x] Aplicar el mismo límite de 200 entidades por luchador a estructuras ambientales y entidades de habilidades.
 - [x] Limpiar proyectiles, entidades, estados visuales transitorios y cinemáticas al iniciar cada ronda, conservando la energía de ulti.
