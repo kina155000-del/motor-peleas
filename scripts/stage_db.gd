@@ -8,9 +8,10 @@ extends RefCounted
 const DIR := "res://stages"
 const DEFAULT_ID := "arena"
 const MAX_HAZARDS := 64
+const MAX_DECORATIONS := 96
 const MAX_STAGES_PER_PACK := 16
 const MAX_RIDGE_POINTS := 64
-const FLOORS := ["lines", "tiles", "grid", "ice"]
+const FLOORS := ["lines", "tiles", "grid", "ice", "hex", "metal", "wood", "sand", "neon"]
 const HAZARD_KINDS := ["damage", "heal", "status"]
 const FIELD_MIN_W := 300.0
 
@@ -122,6 +123,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"friction": CharDB._num(d, "friction", 0.5, 0.99, 0.82, label, errors, true),
 		"hazards": [],
 		"platforms": [],
+		"decorations": [],
 		"background": str(d.get("background", "")),
 		"pit_edges": bool(d.get("pit_edges", false)),
 		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),
@@ -129,16 +131,49 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 	var raw_platforms = d.get("platforms", [])
 	if typeof(raw_platforms) != TYPE_ARRAY:
 		raw_platforms = []
-	if raw_platforms.size() > 24:
-		errors.append("%s: demasiadas plataformas (máximo 24)" % label)
-	for platform in raw_platforms.slice(0, 24):
+	if raw_platforms.size() > 64:
+		errors.append("%s: demasiadas plataformas (máximo 64)" % label)
+	for platform in raw_platforms.slice(0, 64):
 		if typeof(platform) != TYPE_DICTIONARY:
 			errors.append("%s: plataforma inválida" % label)
 			continue
 		var px := CharDB._num(platform, "x", 0.0, 1280.0, 100.0, label + " plataforma", errors, true)
 		var py := CharDB._num(platform, "y", 80.0, 590.0, 480.0, label + " plataforma", errors, true)
 		var pw := CharDB._num(platform, "w", 60.0, 600.0, 220.0, label + " plataforma", errors, true)
-		out.platforms.append({"x": px, "y": py, "w": minf(pw, 1280.0 - px)})
+		var motion_x := CharDB._num(platform, "motion_x", -400.0, 400.0, 0.0, label, errors)
+		var motion_y := CharDB._num(platform, "motion_y", -250.0, 250.0, 0.0, label, errors)
+		var motion_speed := CharDB._num(platform, "motion_speed", 0.001, 0.2, 0.04, label, errors)
+		var motion_phase := CharDB._num(platform, "motion_phase", 0.0, 6.2832, 0.0, label, errors)
+		var thickness := CharDB._num(platform, "thickness", 6.0, 36.0, 16.0, label, errors)
+		out.platforms.append({"x": px, "y": py, "w": minf(pw, 1280.0 - px), "motion_x": motion_x, "motion_y": motion_y, "motion_speed": motion_speed, "motion_phase": motion_phase, "thickness": thickness, "color": _color(platform.get("color", ""), colors.ground), "top_color": _color(platform.get("top_color", ""), colors.line)})
+	var raw_decorations = d.get("decorations", [])
+	if typeof(raw_decorations) != TYPE_ARRAY:
+		raw_decorations = []
+	if raw_decorations.size() > MAX_DECORATIONS:
+		errors.append("%s: demasiados elementos decorativos (máximo %d)" % [label, MAX_DECORATIONS])
+	for item in raw_decorations.slice(0, MAX_DECORATIONS):
+		if typeof(item) != TYPE_DICTIONARY:
+			errors.append("%s: elemento decorativo inválido" % label)
+			continue
+		var shape := str(item.get("shape", "rect"))
+		if not ["rect", "circle", "line", "polygon"].has(shape):
+			errors.append("%s: forma decorativa inválida" % label)
+			continue
+		var layer := str(item.get("layer", "back"))
+		if not ["back", "front"].has(layer):
+			layer = "back"
+		var deco := {"shape": shape, "layer": layer, "x": CharDB._num(item, "x", -256.0, 1536.0, 0.0, label, errors), "y": CharDB._num(item, "y", -256.0, 976.0, 0.0, label, errors), "w": CharDB._num(item, "w", 0.0, 1536.0, 80.0, label, errors), "h": CharDB._num(item, "h", 0.0, 976.0, 40.0, label, errors), "r": CharDB._num(item, "r", 0.0, 400.0, 24.0, label, errors), "x2": CharDB._num(item, "x2", -256.0, 1536.0, 80.0, label, errors), "y2": CharDB._num(item, "y2", -256.0, 976.0, 40.0, label, errors), "width": CharDB._num(item, "width", 1.0, 40.0, 3.0, label, errors), "color": _color(item.get("color", "#ffffff"), Color.WHITE), "points": []}
+		var raw_points = item.get("points", [])
+		if shape == "polygon":
+			if typeof(raw_points) != TYPE_ARRAY or raw_points.size() < 3 or raw_points.size() > 24:
+				errors.append("%s: polígono debe tener 3-24 puntos" % label)
+			else:
+				for point in raw_points:
+					if typeof(point) == TYPE_ARRAY and point.size() == 2:
+						deco.points.append(Vector2(clampf(float(point[0]), -256.0, 1536.0), clampf(float(point[1]), -256.0, 976.0)))
+					else:
+						errors.append("%s: punto de polígono inválido" % label)
+		out.decorations.append(deco)
 	var hz = d.get("hazards", [])
 	if typeof(hz) != TYPE_ARRAY:
 		hz = []
@@ -162,6 +197,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		out.hazards.append({
 			"kind": kind,
 			"x": CharDB._num(h, "x", 0.0, 1280.0, 560.0, hl, errors, true),
+			"y": CharDB._num(h, "y", -1.0, 720.0, -1.0, hl, errors),
 			"w": CharDB._num(h, "w", 8.0, 1280.0, 120.0, hl, errors, true),
 			"height": CharDB._num(h, "height", 8.0, 2000.0, 60.0, hl, errors, true),
 			"every": int(CharDB._num(h, "every", 4.0, 600.0, 30.0, hl, errors, true)),
