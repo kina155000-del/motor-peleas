@@ -421,7 +421,7 @@ func _rebuild_custom(p: int) -> void:
 		crow.add_theme_constant_override("h_separation", 8)
 		crow.add_theme_constant_override("v_separation", 6)
 		box.add_child(crow)
-		crow.add_child(UI.make_label("COLOR", 15, UI.C_MUTED))
+		crow.add_child(UI.make_label("COLOR LIBRE" if ch.id == "palito" else "COLOR", 15, UI.C_MUTED))
 		for hex in SWATCHES:
 			var sw := Button.new()
 			sw.custom_minimum_size = Vector2(40, 40)
