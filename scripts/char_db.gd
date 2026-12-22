@@ -1194,7 +1194,7 @@ func trim_cache(keep_ids: Array) -> void:
 		for k in cache.keys():
 			if not keep_ids.has(String(k).get_slice("/", 0)):
 				cache.erase(k)
-	for cache in [_sound_cache, _music_cache]:
+	for cache in [_sound_cache, _music_cache, _audio_load_warnings]:
 		for k in cache.keys():
 			if not keep_ids.has(k):
 				cache.erase(k)
