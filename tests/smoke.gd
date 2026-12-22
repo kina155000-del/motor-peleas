@@ -140,11 +140,18 @@ func _ready() -> void:
 	var adaptive_brain := NpcBrain.new(909)
 	adaptive_brain._update_read(spectator_fight.f1, spectator_fight.f2, 120.0)
 	var adaptive_defense_ok: bool = adaptive_brain.opponent_pressure > 0.8
-	for restore_pair in [[enemy_key, old_enemy], [enemy_general_key, old_enemy_general], [global_attack_key, old_global_attack]]:
-		if restore_pair[1] == null:
-			AITraining.weights.erase(restore_pair[0])
-		else:
-			AITraining.weights[restore_pair[0]] = restore_pair[1]
+	if old_enemy == null:
+		AITraining.weights.erase(enemy_key)
+	else:
+		AITraining.weights[enemy_key] = old_enemy
+	if old_enemy_general == null:
+		AITraining.weights.erase(enemy_general_key)
+	else:
+		AITraining.weights[enemy_general_key] = old_enemy_general
+	if old_global_attack == null:
+		AITraining.weights.erase(global_attack_key)
+	else:
+		AITraining.weights[global_attack_key] = old_global_attack
 	spectator_fight.f2.state = Fighter.S.IDLE
 	spectator_fight.f2.slot_in_use = ""
 	fails += _ok("IA combinada: reconoce ataques eficaces del rival y adapta la defensa", adaptive_defense_ok)
