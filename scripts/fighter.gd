@@ -907,6 +907,8 @@ func _draw() -> void:
 		_draw_metamorfo(w, h, col)
 	elif data.id == "operador":
 		_draw_operator(w, h)
+	elif data.id == "sellador":
+		_draw_sellador(w, h, col)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
@@ -1149,6 +1151,59 @@ func _draw_operator(_w: float, h: float) -> void:
 		if not shield_prop.is_empty():
 			_draw_effect_anim(shield_prop, Rect2(13,-111,42,88), Color.WHITE)
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
+## Sellador: taumaturgo de anulación con capucha, túnica ceremonial y sellos flotantes.
+func _draw_sellador(w: float, h: float, col: Color) -> void:
+	var pulse := 0.7 + 0.3 * sin(float(anim_t) * 0.12)
+	var sway := sin(float(anim_t) * 0.07) * 2.0 if state == S.IDLE or state == S.WALK else 0.0
+	var dark := Color("#241b3b")
+	var mid := Color("#493568")
+	var violet := Color("#9364c9")
+	var pale := Color("#e4d7ff")
+	var gold := Color("#d9b86c")
+	var step := sin(float(anim_t) * 0.25) * 5.0 if state == S.WALK else 0.0
+	draw_ellipse(Rect2(-w * 0.58, -5, w * 1.16, 9), Color(0, 0, 0, 0.28))
+	# Túnica acampanada con faldones y ribetes.
+	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.25,-h*0.73),Vector2(w*0.25,-h*0.73),Vector2(w*0.53+sway,-h*0.08),Vector2(w*0.31,-2),Vector2(-w*0.31,-2),Vector2(-w*0.53+sway,-h*0.08)]),dark)
+	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.18,-h*0.7),Vector2(w*0.18,-h*0.7),Vector2(w*0.25,-h*0.12),Vector2(0,-h*0.04),Vector2(-w*0.25,-h*0.12)]),mid)
+	draw_line(Vector2(-w*0.43+sway,-h*0.1),Vector2(-w*0.19,-h*0.72),violet,3)
+	draw_line(Vector2(w*0.43+sway,-h*0.1),Vector2(w*0.19,-h*0.72),violet,3)
+	draw_line(Vector2(0,-h*0.12),Vector2(0,-h*0.69),gold,2)
+	# Botas y piernas visibles en movimiento.
+	draw_line(Vector2(-w*0.14,-h*0.22),Vector2(-w*0.22+step,-5),dark,maxf(6.0,w*0.16))
+	draw_line(Vector2(w*0.14,-h*0.22),Vector2(w*0.22-step,-5),dark,maxf(6.0,w*0.16))
+	draw_line(Vector2(-w*0.22+step,-5),Vector2(-w*0.34+step,-4),gold,5)
+	draw_line(Vector2(w*0.22-step,-5),Vector2(w*0.34-step,-4),gold,5)
+	# Emblema de sello en el pecho.
+	draw_colored_polygon(PackedVector2Array([Vector2(0,-h*0.65),Vector2(w*0.13,-h*0.56),Vector2(0,-h*0.47),Vector2(-w*0.13,-h*0.56)]),pale)
+	draw_circle(Vector2(0,-h*0.56),maxf(3.0,w*0.045),violet)
+	# Hombros y brazos; las manos forman una guardia frontal sin esfera.
+	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.28,-h*0.76),Vector2(-w*0.12,-h*0.83),Vector2(0,-h*0.76),Vector2(-w*0.2,-h*0.66)]),violet)
+	draw_colored_polygon(PackedVector2Array([Vector2(w*0.28,-h*0.76),Vector2(w*0.12,-h*0.83),Vector2(0,-h*0.76),Vector2(w*0.2,-h*0.66)]),mid)
+	var left_hand := Vector2(-w*0.18,-h*(0.63 if state == S.GUARD else 0.55))
+	var right_hand := Vector2(w*(0.2 if state == S.ATTACK else 0.17),-h*(0.62 if state == S.GUARD else 0.52))
+	if state == S.ATTACK:
+		right_hand.x += 10.0 + float(is_active()) * 8.0
+	draw_line(Vector2(-w*0.2,-h*0.73),left_hand,violet,maxf(5.0,w*0.13))
+	draw_line(Vector2(w*0.2,-h*0.73),right_hand,mid,maxf(5.0,w*0.13))
+	draw_circle(left_hand,5.0,pale)
+	draw_circle(right_hand,5.0,pale)
+	# Capucha alta y máscara ceremonial.
+	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.29,-h*0.84),Vector2(-w*0.2,-h*1.02),Vector2(0,-h*1.08),Vector2(w*0.2,-h*1.02),Vector2(w*0.29,-h*0.84),Vector2(w*0.17,-h*0.79),Vector2(-w*0.17,-h*0.79)]),dark)
+	draw_circle(Vector2(0,-h*0.91),w*0.19,mid)
+	draw_colored_polygon(PackedVector2Array([Vector2(-w*0.15,-h*0.91),Vector2(0,-h*0.85),Vector2(w*0.15,-h*0.91),Vector2(w*0.1,-h*0.84),Vector2(-w*0.1,-h*0.84)]),pale)
+	draw_line(Vector2(-w*0.09,-h*0.91),Vector2(w*0.09,-h*0.91),dark,3)
+	draw_circle(Vector2(-w*0.075,-h*0.93),2,Color.WHITE)
+	draw_circle(Vector2(w*0.075,-h*0.93),2,Color.WHITE)
+	# Cinco runas independientes orbitan el cuerpo; no forman una barrera automática.
+	for i in range(5):
+		var a := -PI*0.9 + float(i)*PI*0.45 + float(anim_t)*0.008
+		var center := Vector2(cos(a)*w*0.42,-h*0.57+sin(a)*h*0.22)
+		draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(3,0),center+Vector2(0,4),center+Vector2(-3,0)]),Color(pale,0.45+0.45*pulse))
+	if state == S.ATTACK and is_active():
+		draw_arc(right_hand,18,-1.2,1.2,16,Color(pale,pulse),3)
+	if state == S.GUARD:
+		draw_arc(Vector2(0,-h*0.58),w*0.34,-1.1,1.1,20,Color(gold,0.5*pulse),2)
 
 
 func _draw_code_visual() -> bool:
