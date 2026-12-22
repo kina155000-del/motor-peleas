@@ -230,9 +230,9 @@ func read(p: int) -> Dictionary:
 		Input.get_axis(pre + "aim_left", pre + "aim_right"),
 		Input.get_axis(pre + "aim_up", pre + "aim_down")
 	)
-	var aim_stick := aim.length() > 0.2      # solo el stick derecho muestra la guía
+	var aim_stick := aim.length() > 0.08     # zona muerta reducida: apunta con movimientos más pequeños
 	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
-	if aim.length() < 0.2 and absf(vertical) > 0.2:
+	if aim.length() < 0.08 and absf(vertical) > 0.2:
 		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
 	if aim.length() > 1.0:
 		aim = aim.normalized()
