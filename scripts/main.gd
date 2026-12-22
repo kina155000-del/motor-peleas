@@ -31,7 +31,7 @@ func _ready() -> void:
 
 
 func show_screen(screen: String) -> void:
-	if not SCREENS.has(screen) or screen == current_name or _transitioning:
+	if not SCREENS.has(screen) or _transitioning:
 		return
 	if current == null:
 		_swap_screen(screen)
