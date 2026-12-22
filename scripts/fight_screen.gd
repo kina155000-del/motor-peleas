@@ -653,11 +653,15 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			def.flash = 4
 			hitstop = maxi(hitstop, 12)
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
+			if AITraining != null and att != null:
+				AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "parry")
 			play_sound(def, "parry")
 			fire(def, "parry", {})
 			return "parry"
 		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true)
 		def.guard_meter -= dmg_b * 0.6 + 4.0
+		if AITraining != null and att != null:
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg_b * 0.08, "block")
 		def.health = maxf(1.0, def.health - dmg_b * 0.08)
 		def.vel.x = dir * 3.5
 		hitstop = maxi(hitstop, 6)
@@ -702,6 +706,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
 	var dmg := raw * combo_scale * att.out_mult() * def.in_mult()
+	if AITraining != null and att != null:
+		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
 	def.health = maxf(0.0, def.health - dmg)
 	var kb: Vector2 = atk.knockback
 	var stun := maxi(8, int(atk.hitstun) - 2 * (def.combo_taken - 1))
@@ -1403,6 +1409,9 @@ func _end_round() -> void:
 			w = 2
 	if w > 0:
 		wins[w - 1] += 1
+	# Cada asalto aporta datos de ambos personajes, incluso en combates manuales.
+	if AITraining != null:
+		AITraining.record_round(f1, f2, w)
 
 	var ko := f1.health <= 0.0 or f2.health <= 0.0
 	for f in [f1, f2]:
