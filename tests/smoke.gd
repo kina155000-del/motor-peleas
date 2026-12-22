@@ -1609,7 +1609,28 @@ func _stage_tests() -> int:
 	fails += _ok("tras la presentación empieza la ronda con posiciones y estado limpios", sx0.phase == "intro" and is_equal_approx(sx0.f1.pos.x, x1_0) and sx0.f1.state == Fighter.S.IDLE and sx0.f1.attack == null)
 	sx0.queue_free()
 	await get_tree().process_frame
+
+	# La misma presentación debe mostrarse en el modo CPU contra CPU.
+	Game.mode = "ai_vs_ai"
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
+	Game.match_seed = 22
+	var ai_intro_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(ai_intro_fight)
+	await get_tree().process_frame
+	ai_intro_fight._start_round()
+	fails += _ok("CPU vs CPU: comienza con la presentación VS", ai_intro_fight.phase == "versus" and ai_intro_fight.versus_overlay != null)
+	var ai_intro_attack := false
+	for i in range(ai_intro_fight.VS_FRAMES):
+		ai_intro_fight._physics_process(0.0)
+		if ai_intro_fight.f1.state == Fighter.S.ATTACK or ai_intro_fight.f2.state == Fighter.S.ATTACK:
+			ai_intro_attack = true
+	fails += _ok("CPU vs CPU: la presentación incluye movimiento y ataques", ai_intro_attack)
+	fails += _ok("CPU vs CPU: termina la presentación y comienza la cuenta previa", ai_intro_fight.phase == "intro")
+	ai_intro_fight.queue_free()
+	await get_tree().process_frame
 	Game.show_vs_intro = false
+	Game.mode = "npc"
 	Game.mode = "npc"
 
 	# Escenario dentro de un paquete .CHA
