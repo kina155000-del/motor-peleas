@@ -8,8 +8,8 @@ const REPEAT_DELAY := 0.4             # al mantener una dirección se repite
 const REPEAT_EVERY := 0.13
 const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
 const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
-const MODES := ["versus", "npc", "ai_vs_ai", "training"]
-const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO"]
+const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
+const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
 const STRIP := 5                      # retratos visibles en la tira de cada jugador
 
 var idx := {1: 0, 2: 0}
@@ -176,6 +176,8 @@ func _value_button(cb: Callable) -> Button:
 
 
 func _menu_ids() -> Array:
+	if Game.mode == "ai_tournament":
+		return ["fight", "mode", "settings", "controls", "mods", "help", "exit"]
 	var out := ["fight", "mode", "stage", "rounds", "time"]
 	if Game.mode == "ai_vs_ai":
 		out.append("fighter1")
@@ -236,7 +238,7 @@ func _phase_label(ch: Dictionary, id: String) -> String:
 
 
 func _pads_missing() -> int:
-	var needed := 2 if Game.mode == "versus" else (0 if Game.mode == "ai_vs_ai" else 1)
+	var needed := 2 if Game.mode == "versus" else (0 if Game.mode in ["ai_vs_ai", "ai_tournament"] else 1)
 	return maxi(0, needed - Input.get_connected_joypads().size())
 
 
@@ -277,16 +279,20 @@ func _refresh() -> void:
 		var skin: Dictionary = ch.skins[skin_i[p]]
 		phase_sel[p] = _valid_phase(ch, str(phase_sel[p]))
 		var phase_options := _phase_ids(ch)
-		var is_cpu: bool = Game.mode == "ai_vs_ai" or (p == 2 and cpu)
+		var is_cpu: bool = Game.mode in ["ai_vs_ai", "ai_tournament"] or (p == 2 and cpu)
 		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
-		v.name.text = "◀  %s  ▶" % ch.name
-		v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.health), "INTEGRADO" if ch.source == "builtin" else "MOD"]
-		if Game.mode == "ai_vs_ai":
+		if Game.mode == "ai_tournament":
+			v.name.text = "SELECCIÓN ALEATORIA"
+			v.meta.text = "TODOS LOS PERSONAJES · 1 ROUND"
+		else:
+			v.name.text = "◀  %s  ▶" % ch.name
+			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.health), "INTEGRADO" if ch.source == "builtin" else "MOD"]
+		if Game.mode in ["ai_vs_ai", "ai_tournament"]:
 			v.head.text = "CPU %d" % p
 		else:
 			v.head.text = "CPU" if is_cpu else "JUGADOR %d" % p
 		if is_cpu:
-			v.pad.text = "Se elige en el menú central"
+			v.pad.text = "Rival aleatorio en cada ronda" if Game.mode == "ai_tournament" else "Se elige en el menú central"
 		elif cursor[p] >= 0:
 			v.pad.text = "En el menú central · B para volver"
 		elif _has_pad(p):
@@ -822,7 +828,29 @@ func _start_fight() -> void:
 		start_t = -1
 		_refresh()
 		return
-	_store_selection()
+	if Game.mode == "ai_tournament":
+		var pair: Dictionary = AITraining.start_tournament(ids)
+		if pair.is_empty():
+			_toast(AITraining.last_error, Color("#ff5a5a"), 180)
+			ready_flag[1] = false
+			ready_flag[2] = true
+			start_t = -1
+			_refresh()
+			return
+		Game.p1_id = str(pair.p1_id)
+		Game.p2_id = str(pair.p2_id)
+		Game.p1_skin = ""
+		Game.p2_skin = ""
+		Game.p1_color = ""
+		Game.p2_color = ""
+		Game.p1_phase = "base"
+		Game.p2_phase = "base"
+		Game.rounds_to_win = 1
+		Game.unlimited_time = false
+		Game.stage_id = "random"
+		Game.match_seed = 0
+	else:
+		_store_selection()
 	Game.goto("fight")
 
 
