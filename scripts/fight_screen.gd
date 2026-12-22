@@ -135,12 +135,16 @@ func _ready() -> void:
 	hud = FightHud.new()
 	hud.fight = self
 	layer.add_child(hud)
-	if not Controls.touch_enabled():
-		# Botón de pausa clicable (el táctil trae el suyo): da acceso al menú y a "volver".
-		var pb := UI.make_small_button("II  Pausa", _toggle_pause, Vector2(104, 34), 18)
+	if not Controls.touch_enabled() and Game.mode != "ai_vs_ai":
+		# Botón anclado al borde inferior: no invade barras, nombres ni temporizador.
+		var pb := UI.make_small_button("II  PAUSA", _toggle_pause, Vector2(124, 42), 15)
 		pb.theme = Game.ui_theme
 		pb.focus_mode = Control.FOCUS_NONE
-		pb.position = Vector2(588, 118)
+		pb.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		pb.offset_left = -142
+		pb.offset_top = -58
+		pb.offset_right = -18
+		pb.offset_bottom = -16
 		layer.add_child(pb)
 	if Controls.touch_enabled():
 		var tc := TouchControls.new()
@@ -1261,27 +1265,36 @@ func _build_ai_lab() -> void:
 	ai_lab_panel = PanelContainer.new()
 	ai_lab_panel.name = "AILabControls"
 	ai_lab_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	ai_lab_panel.position = Vector2(440, 164)
-	ai_lab_panel.custom_minimum_size = Vector2(400, 112)
+	var viewport_width := get_viewport_rect().size.x
+	var panel_width := minf(460.0, viewport_width - 24.0)
+	ai_lab_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	ai_lab_panel.offset_left = -panel_width * 0.5
+	ai_lab_panel.offset_top = -154
+	ai_lab_panel.offset_right = panel_width * 0.5
+	ai_lab_panel.offset_bottom = -12
+	ai_lab_panel.custom_minimum_size = Vector2(panel_width, 142)
 	ai_lab_panel.theme = Game.ui_theme
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 	ai_lab_panel.add_child(vb)
 	var title := UI.make_label("LABORATORIO IA VS IA", 15, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(title)
-	ai_lab_stats = UI.make_label(_ai_lab_stats_text(), 12, Color("#e6eaf5"), HORIZONTAL_ALIGNMENT_CENTER)
+	ai_lab_stats = UI.make_label(_ai_lab_stats_text(), 11, Color("#e6eaf5"), HORIZONTAL_ALIGNMENT_CENTER)
+	ai_lab_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ai_lab_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(ai_lab_stats)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 5)
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 5)
+	row.add_theme_constant_override("v_separation", 5)
 	vb.add_child(row)
 	for speed in [1, 2, 4]:
-		var speed_button := UI.make_small_button("x%d" % speed, _set_ai_speed.bind(speed), Vector2(54, 28), 12)
+		var speed_button := UI.make_small_button("x%d" % speed, _set_ai_speed.bind(speed), Vector2(48, 30), 12)
 		row.add_child(speed_button)
-	ai_pause_button = UI.make_small_button("PAUSAR", _toggle_ai_pause, Vector2(76, 28), 11)
+	ai_pause_button = UI.make_small_button("PAUSAR", _toggle_ai_pause, Vector2(76, 30), 11)
 	row.add_child(ai_pause_button)
-	row.add_child(UI.make_small_button("REINICIAR", _rematch, Vector2(88, 28), 11))
-	row.add_child(UI.make_small_button("ESCENARIO", _cycle_ai_stage, Vector2(90, 28), 10))
+	row.add_child(UI.make_small_button("REINICIAR", _rematch, Vector2(86, 30), 11))
+	row.add_child(UI.make_small_button("ESCENARIO", _cycle_ai_stage, Vector2(90, 30), 10))
 	layer.add_child(ai_lab_panel)
 
 
