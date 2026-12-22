@@ -15,6 +15,7 @@ var start_t := -1
 var pending_player := 1
 var hint_lbl: Label
 var roster_grid: GridContainer
+var roster_grids := {}
 var roster_cards := {}
 var selected_player := 1
 var stage_option: OptionButton
@@ -69,7 +70,7 @@ func _ready() -> void:
 	left_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_box.size_flags_stretch_ratio = 1.0
 	header.add_child(left_box)
-	left_box.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
+	left_box.add_child(UI.back_button(func(): go_back(), "⚙ AJUSTES", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
 	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 46), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_stretch_ratio = 1.0
@@ -152,43 +153,18 @@ func _ready() -> void:
 	match_setup.add_child(stage_option)
 	match_setup.add_child(UI.make_label("La ulti se conserva entre rondas", 13 if big else 11, Color("#8fa6d6"), HORIZONTAL_ALIGNMENT_CENTER))
 
-	var roster_panel := PanelContainer.new()
-	# El selector no debe ocupar toda la altura disponible: mantiene una
-	# proporción compacta y deja visibles los dos paneles de jugadores.
-	var cs := _card_size()
-	var rows_n := mini(2, int(ceil(float(CharDB.ids().size()) / float(_roster_cols()))))
-	roster_panel.custom_minimum_size.y = rows_n * (cs.y + 7.0) + 30.0
-	roster_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	roster_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	outer.add_child(roster_panel)
-	var roster_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		roster_margin.add_theme_constant_override("margin_" + side, 10)
-	roster_panel.add_child(roster_margin)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	roster_margin.add_child(scroll)
-	var roster_center := CenterContainer.new()
-	roster_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(roster_center)
-	roster_grid = GridContainer.new()
-	roster_grid.add_theme_constant_override("h_separation", 7)
-	roster_grid.add_theme_constant_override("v_separation", 7)
-	roster_grid.columns = _roster_cols()
-	roster_center.add_child(roster_grid)
-	_build_roster()
-
+	# Dos selectores independientes: cada jugador desplaza y elige su propia lista.
 	var players: BoxContainer = VBoxContainer.new() if get_viewport_rect().size.x < 760.0 else HBoxContainer.new()
-	players.custom_minimum_size.y = 0
-	players.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	players.add_theme_constant_override("separation", 8)
+	players.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	players.add_theme_constant_override("separation", 12)
 	outer.add_child(players)
 	for pl in [1, 2]:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 6)
 		col.add_child(_build_player_bar(pl))
+		col.add_child(_build_roster(pl))
 		col.add_child(_build_custom_panel(pl))
 		players.add_child(col)
 
@@ -239,57 +215,73 @@ func _on_time_selected(index: int) -> void:
 
 func _roster_cols() -> int:
 	var vw := get_viewport_rect().size.x
-	var cols := 8 if vw >= 1120 else (6 if vw >= 760 else 4)
+	var cols := 4 if vw >= 1120 else (3 if vw >= 760 else 2)
 	return maxi(1, mini(cols, CharDB.ids().size()))
 
 
 func _card_size() -> Vector2:
 	var viewport := get_viewport_rect().size
 	var cols := float(_roster_cols())
-	var w := clampf((viewport.x - 64.0) / cols - 8.0, 64.0, 150.0)
-	var h := clampf(w * (0.9 if viewport.x >= 900.0 else 0.76), 62.0, 140.0)
+	var w := clampf((viewport.x * 0.5 - 54.0) / cols - 7.0, 54.0, 112.0)
+	var h := clampf(w * 0.88, 54.0, 100.0)
 	return Vector2(w, h)
 
 
-func _build_roster() -> void:
-	for child in roster_grid.get_children():
-		child.queue_free()
-	roster_cards.clear()
-	var ids := _ids()
-	for id in ids:
+func _build_roster(p: int) -> Control:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 7)
+	panel.add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.columns = _roster_cols()
+	scroll.add_child(grid)
+	roster_grids[p] = grid
+	if p == 1:
+		roster_grid = grid
+	var cards := {}
+	for id in _ids():
 		var ch = CharDB.get_character(id)
 		if ch == null:
 			continue
 		var card := Button.new()
-		var viewport := get_viewport_rect().size
-		var compact := viewport.x < 900.0 or viewport.y < 620.0
-		var card_w := _card_size().x
-		var card_h := _card_size().y
-		card.custom_minimum_size = Vector2(card_w, card_h)
+		var compact := get_viewport_rect().size.x < 900.0 or get_viewport_rect().size.y < 620.0
+		var card_size := _card_size()
+		card.custom_minimum_size = card_size
 		card.focus_mode = Control.FOCUS_ALL
-		card.pressed.connect(_select_card.bind(id))
+		card.pressed.connect(_select_card.bind(id, p))
 		var content := VBoxContainer.new()
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 4
-		content.offset_right = -4
+		content.offset_left = 3
+		content.offset_right = -3
 		content.offset_top = 3
 		content.offset_bottom = -3
 		content.add_theme_constant_override("separation", 2)
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(content)
 		var portrait := PortraitView.new()
-		portrait.custom_minimum_size = Vector2(card_w - 12.0, card_h * 0.68)
+		portrait.custom_minimum_size = Vector2(card_size.x - 10.0, card_size.y * 0.68)
 		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(portrait)
-		var name_l := UI.make_label(ch.name.to_upper(), 13 if compact else 16, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
+		var name_l := UI.make_label(ch.name.to_upper(), 11 if compact else 13, Color("#f4f5fb"), HORIZONTAL_ALIGNMENT_CENTER)
 		name_l.clip_text = true
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(name_l)
-		roster_grid.add_child(card)
-		roster_cards[id] = {"button": card, "portrait": portrait, "label": name_l}
+		grid.add_child(card)
+		cards[id] = {"button": card, "portrait": portrait, "label": name_l}
+	roster_cards[p] = cards
 	_refresh_grid()
-
+	return panel
 
 func _build_player_bar(p: int) -> Control:
 	var panel := UI.card(Color.WHITE if p == 1 else UI.C_YELLOW)
@@ -480,7 +472,7 @@ func _move_vertical(p: int, d: int) -> void:
 	if ready_flag[p] and not (p == 2 and cpu):
 		return
 	var n := _ids().size()
-	var step := roster_grid.columns if roster_grid != null else 1
+	var grid: GridContainer = roster_grids.get(p, roster_grid)\n\tvar step := grid.columns if grid != null else 1
 	idx[p] = posmod(idx[p] + d * step, n)
 	skin_i[p] = 0
 	_refresh()
@@ -554,69 +546,36 @@ func _refresh() -> void:
 
 
 func _refresh_grid() -> void:
-	if roster_grid == null:
+	if roster_grids.is_empty():
 		return
-	for id in roster_cards.keys():
-		var data: Dictionary = roster_cards[id]
-		var ch = CharDB.get_character(id)
-		var skin_id := "default"
-		if id == _ids()[idx[1]]:
-			skin_id = _skins_of(1)[skin_i[1]].id
-		elif id == _ids()[idx[2]]:
-			skin_id = _skins_of(2)[skin_i[2]].id
-		var card_color := ""
-		if id == _ids()[idx[1]]:
-			card_color = str(color_sel[1])
-		elif id == _ids()[idx[2]]:
-			card_color = str(color_sel[2])
-		data.portrait.set_character(ch, skin_id, card_color)
-		var p1: bool = id == _ids()[int(idx[1])]
-		var p2: bool = id == _ids()[int(idx[2])]
-		var bg := UI.C_BTN
-		var border := Color(0, 0, 0, 0)
-		var width := 0
-		if p1 and p2:
-			bg = Color("#3a3552")
-			border = Color("#ffb0b8")
-			width = 5
-		elif p1:
-			bg = Color("#34344a")
-			border = Color.WHITE
-			width = 5
-		elif p2:
-			bg = Color("#3a3a2a")
-			border = UI.C_YELLOW
-			width = 5
-		var style := StyleBoxFlat.new()
-		style.bg_color = bg
-		style.border_color = border
-		style.set_border_width_all(width)
-		style.set_corner_radius_all(16)
-		style.anti_aliasing = true
-		style.shadow_size = 0
-		style.shadow_offset = Vector2(0, 2)
-		style.content_margin_left = 5
-		style.content_margin_right = 5
-		style.content_margin_top = 5
-		style.content_margin_bottom = 5
-		var hover_style: StyleBoxFlat = style.duplicate()
-		hover_style.bg_color = bg.lightened(0.13)
-		hover_style.border_color = border.lightened(0.22)
-		hover_style.shadow_size = 8
-		var focus_style: StyleBoxFlat = hover_style.duplicate()
-		focus_style.border_color = Color("#fff0c8")
-		focus_style.set_border_width_all(maxi(width, 3))
-		data.button.add_theme_stylebox_override("normal", style)
-		data.button.add_theme_stylebox_override("hover", hover_style)
-		data.button.add_theme_stylebox_override("pressed", hover_style)
-		data.button.add_theme_stylebox_override("focus", focus_style)
-		var marker := ""
-		if p1:
-			marker += "  P1"
-		if p2:
-			marker += "  P2"
-		data.label.text = ch.name.to_upper() + marker
-		data.label.add_theme_color_override("font_color", border)
+	for p in [1, 2]:
+		var cards: Dictionary = roster_cards.get(p, {})
+		for id in cards.keys():
+			var data: Dictionary = cards[id]
+			var ch = CharDB.get_character(id)
+			var player_id: String = _ids()[idx[p]]
+			var skin_id := "default"
+			var card_color := ""
+			if id == player_id:
+				skin_id = _skins_of(p)[skin_i[p]].id
+				card_color = str(color_sel[p])
+			data.portrait.set_character(ch, skin_id, card_color)
+			var selected := id == player_id
+			var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color("#34344a") if selected else UI.C_BTN
+			style.border_color = accent if selected else Color(0, 0, 0, 0)
+			style.set_border_width_all(4 if selected else 0)
+			style.set_corner_radius_all(14)
+			style.anti_aliasing = true
+			var hover: StyleBoxFlat = style.duplicate()
+			hover.bg_color = style.bg_color.lightened(0.13)
+			data.button.add_theme_stylebox_override("normal", style)
+			data.button.add_theme_stylebox_override("hover", hover)
+			data.button.add_theme_stylebox_override("pressed", hover)
+			data.button.add_theme_stylebox_override("focus", hover)
+			data.label.text = ch.name.to_upper() + ("  ✓" if selected else "")
+			data.label.add_theme_color_override("font_color", accent if selected else Color("#f4f5fb"))
 
 
 func _process(_delta: float) -> void:
