@@ -25,6 +25,9 @@ var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
 var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
 var items_box: VBoxContainer
+var stage_preview: TextureRect
+var stage_preview_title: Label
+var stage_preview_desc: Label
 var help_box: Control = null
 var toast_lbl: Label
 var toast_t := 0
@@ -203,6 +206,23 @@ func _build_menu() -> void:
 			b.custom_minimum_size.y = 56
 		items_box.add_child(b)
 		items.append({"id": id, "button": b})
+	if _menu_ids().has("stage"):
+		var preview := PanelContainer.new()
+		preview.custom_minimum_size = Vector2(340, 142)
+		var preview_box := VBoxContainer.new()
+		preview_box.add_theme_constant_override("separation", 3)
+		preview.add_child(preview_box)
+		stage_preview_title = UI.make_label("VISTA PREVIA DEL MAPA", 14, Color("#8deaff"), HORIZONTAL_ALIGNMENT_CENTER)
+		preview_box.add_child(stage_preview_title)
+		stage_preview = TextureRect.new()
+		stage_preview.custom_minimum_size = Vector2(320, 92)
+		stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		preview_box.add_child(stage_preview)
+		stage_preview_desc = UI.make_label("", 11, Color("#c4d1e8"), HORIZONTAL_ALIGNMENT_CENTER)
+		stage_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		preview_box.add_child(stage_preview_desc)
+		items_box.add_child(preview)
 
 
 # ================================================================ refresco
@@ -344,6 +364,12 @@ func _refresh() -> void:
 		var b: Button = items[i].button
 		b.text = _item_text(items[i].id)
 		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
+	if stage_preview != null:
+		var selected_stage := StageDB.get_stage(Game.stage_id) if Game.stage_id != "random" else StageDB.get_stage("isla_flotante")
+		stage_preview_title.text = "VISTA PREVIA · %s" % str(selected_stage.get("name", "MAPA")).to_upper()
+		stage_preview_desc.text = str(selected_stage.get("description", ""))
+		var preview_path := str(selected_stage.get("background", ""))
+		stage_preview.texture = load(preview_path) as Texture2D if not preview_path.is_empty() and ResourceLoader.exists(preview_path) else null
 	if toast_t <= 0:
 		var missing := _pads_missing()
 		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"
