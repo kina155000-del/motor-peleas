@@ -82,7 +82,7 @@ class MergeMemoryTests(unittest.TestCase):
             self.assertEqual(merged["version"], 2)
             self.assertEqual(len(merged["replay_samples"]), 2)
             self.assertNotAlmostEqual(merged["neural_model"]["b2"], 0.2)
-            self.assertEqual(merged["neural_samples"], 81)
+            self.assertEqual(merged["neural_samples"], 80)
 
     def test_accepts_legacy_memory_and_rejects_corrupt_replay(self):
         with tempfile.TemporaryDirectory() as folder:
