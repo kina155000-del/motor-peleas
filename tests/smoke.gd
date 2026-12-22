@@ -126,7 +126,7 @@ func _ready() -> void:
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
 	var enemy_key := AITraining._key(str(spectator_fight.f2.base_data.get("id", "")), str(spectator_fight.f1.base_data.get("id", "")), "ataque_1")
 	var previous_enemy_weight: Variant = AITraining.weights.get(enemy_key, null)
-	AITraining.weights[enemy_key] = 12.0
+	AITraining.weights[enemy_key] = 18.0
 	spectator_fight.f2.state = Fighter.S.ATTACK
 	spectator_fight.f2.slot_in_use = "ataque_1"
 	var adaptive_brain := NpcBrain.new(909)
