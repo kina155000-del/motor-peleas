@@ -673,8 +673,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
 			if AITraining != null and att != null:
 				AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "parry")
-				var defender_is_cpu := (brain != null and def == f2) or (brain1 != null and def == f1)
-				if defender_is_cpu:
+				var parry_defender_is_cpu := (brain != null and def == f2) or (brain1 != null and def == f1)
+				if parry_defender_is_cpu:
 					AITraining.observe_defense(def, att, "parry")
 			play_sound(def, "parry")
 			fire(def, "parry", {})
@@ -683,8 +683,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		def.guard_meter -= dmg_b * 0.6 + 4.0
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg_b * 0.08, "block")
-			var defender_is_cpu := (brain != null and def == f2) or (brain1 != null and def == f1)
-			if defender_is_cpu:
+			var block_defender_is_cpu := (brain != null and def == f2) or (brain1 != null and def == f1)
+			if block_defender_is_cpu:
 				AITraining.observe_defense(def, att, "block")
 		def.health = maxf(1.0, def.health - dmg_b * 0.08)
 		def.vel.x = dir * 3.5
