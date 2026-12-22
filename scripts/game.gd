@@ -18,6 +18,8 @@ var p1_color := ""             # color personalizado "#rrggbb" ("" = el de la sk
 var p2_color := ""
 var p1_skin := ""             # skin elegida por cada jugador ("" = la primera del personaje)
 var p2_skin := ""
+var p1_phase := "base"         # fase inicial elegida para J1
+var p2_phase := "base"         # fase inicial elegida para J2 / CPU
 var sfx_volume := 0.8           # 0..1
 var music_volume := 0.5         # 0..1
 var show_vs_intro := true        # pantalla de presentación antes de la primera ronda
