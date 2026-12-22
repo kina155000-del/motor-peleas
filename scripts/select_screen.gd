@@ -20,12 +20,13 @@ var selected_player := 1
 var stage_option: OptionButton
 var rounds_option: OptionButton
 var time_option: OptionButton
+var mode_option: OptionButton
 
 
 func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cpu = Game.mode == "npc" or Game.mode == "training"
+	cpu = Game.mode == "npc" or Game.mode == "training" or Game.mode == "ai_vs_ai"
 	Controls.two_players = not cpu
 	Controls.rebuild()
 	var ids := CharDB.ids()
@@ -79,6 +80,23 @@ func _ready() -> void:
 	mode.size_flags_stretch_ratio = 1.0
 	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(mode)
+
+	# Selector de modalidad integrado en la pantalla principal de selección.
+	mode_option = OptionButton.new()
+	mode_option.custom_minimum_size = Vector2(210, 42 if big else 36)
+	mode_option.add_theme_font_size_override("font_size", 15 if big else 12)
+	mode_option.add_item("JUGADOR VS JUGADOR")
+	mode_option.set_item_metadata(0, "versus")
+	mode_option.add_item("JUGADOR VS IA")
+	mode_option.set_item_metadata(1, "npc")
+	mode_option.add_item("IA VS IA")
+	mode_option.set_item_metadata(2, "ai_vs_ai")
+	mode_option.add_item("IA VS ENTRENAMIENTO")
+	mode_option.set_item_metadata(3, "training")
+	var mode_ids := ["versus", "npc", "ai_vs_ai", "training"]
+	mode_option.select(maxi(0, mode_ids.find(Game.mode)))
+	mode_option.item_selected.connect(_on_mode_selected)
+	header.add_child(mode_option)
 
 	# Formato de la serie: una ronda o enfrentamiento al mejor de 3/5/7.
 	var narrow := get_viewport_rect().size.x < 760.0
@@ -182,6 +200,30 @@ func _ready() -> void:
 	toast_lbl.custom_minimum_size = Vector2(minf(900.0, get_viewport_rect().size.x - 32.0), 0)
 	toast_lbl.position.x = -toast_lbl.custom_minimum_size.x * 0.5
 	add_child(toast_lbl)
+	_refresh()
+
+
+
+func _on_mode_selected(index: int) -> void:
+	if mode_option == null:
+		return
+	Game.mode = str(mode_option.get_item_metadata(index))
+	cpu = Game.mode == "npc" or Game.mode == "training" or Game.mode == "ai_vs_ai"
+	Controls.two_players = Game.mode == "versus"
+	Controls.rebuild()
+	ready_flag[1] = Game.mode == "ai_vs_ai"
+	ready_flag[2] = Game.mode != "versus"
+	if Game.mode == "ai_vs_ai":
+		var ids := _ids()
+		idx[1] = randi() % ids.size()
+		idx[2] = randi() % ids.size()
+		_random_skin(1)
+		_random_skin(2)
+	elif Game.mode != "versus":
+		var ids := _ids()
+		idx[2] = randi() % ids.size()
+		_random_skin(2)
+	start_t = -1
 	_refresh()
 
 
