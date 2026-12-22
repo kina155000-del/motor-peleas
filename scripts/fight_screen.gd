@@ -120,10 +120,17 @@ func _ready() -> void:
 		f1.runner = ScriptRunner.new(self, f1, c1.scripts, c1.id)
 	if c2.scripts.size() > 0:
 		f2.runner = ScriptRunner.new(self, f2, c2.scripts, c2.id)
-	var music: AudioStream = CharDB.get_music(c1.id)
-	if music == null:
-		music = CharDB.get_music(c2.id)
-	sfx.play_music(music)
+	# Cada combate usa una sola pista de fondo. Si ambos personajes aportan música,
+	# el motor elige una al azar; nunca mezcla ni superpone las dos pistas.
+	var music_candidates: Array[AudioStream] = []
+	var music_1: AudioStream = CharDB.get_music(c1.id)
+	var music_2: AudioStream = CharDB.get_music(c2.id)
+	if music_1 != null:
+		music_candidates.append(music_1)
+	if music_2 != null:
+		music_candidates.append(music_2)
+	if not music_candidates.is_empty():
+		sfx.play_music(music_candidates[rng.randi_range(0, music_candidates.size() - 1)])
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
