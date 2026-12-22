@@ -14,6 +14,7 @@ const STRIP := 5                      # retratos visibles en la tira de cada jug
 
 var idx := {1: 0, 2: 0}
 var skin_i := {1: 0, 2: 0}            # índice de la skin elegida por jugador
+var phase_sel := {1: "base", 2: "base"} # fase inicial elegida por jugador
 var ready_flag := {1: false, 2: false}
 var cpu := false
 var views := {}
@@ -45,6 +46,7 @@ func _ready() -> void:
 	for p in [1, 2]:
 		var ch = CharDB.get_character(ids[idx[p]])
 		skin_i[p] = CharDB.skin_index(ch, Game.p1_skin if p == 1 else Game.p2_skin)
+		phase_sel[p] = _valid_phase(ch, Game.p1_phase if p == 1 else Game.p2_phase)
 
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(14)
@@ -148,12 +150,14 @@ func _build_player(p: int) -> Control:
 	box.add_child(skin_b)
 	var color_b := _value_button(func(): _tap_row(p, 2))
 	box.add_child(color_b)
-	var ready_b := _value_button(func(): _tap_row(p, 3))
+	var phase_b := _value_button(func(): _tap_row(p, 3))
+	box.add_child(phase_b)
+	var ready_b := _value_button(func(): _tap_row(p, 4))
 	ready_b.custom_minimum_size.y = 50
 	box.add_child(ready_b)
 
 	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad, "minis": minis,
-		"skin": skin_b, "color": color_b, "ready_btn": ready_b}
+		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b}
 	return panel
 
 
@@ -209,6 +213,28 @@ func _skins_of(p: int) -> Array:
 	return CharDB.get_character(_ids()[idx[p]]).skins
 
 
+func _phase_ids(ch: Dictionary) -> Array:
+	var out: Array = ["base"]
+	for id in ch.get("phases", {}).keys():
+		out.append(str(id))
+	out.sort()
+	out.erase("base")
+	out.push_front("base")
+	return out
+
+
+func _valid_phase(ch: Dictionary, wanted: String) -> String:
+	var options := _phase_ids(ch)
+	return wanted if options.has(wanted) else "base"
+
+
+func _phase_label(ch: Dictionary, id: String) -> String:
+	if id == "base":
+		return "BASE"
+	var spec: Dictionary = ch.get("phases", {}).get(id, {})
+	return str(spec.get("name", id)).to_upper()
+
+
 func _pads_missing() -> int:
 	var needed := 2 if Game.mode == "versus" else (0 if Game.mode == "ai_vs_ai" else 1)
 	return maxi(0, needed - Input.get_connected_joypads().size())
@@ -248,6 +274,8 @@ func _refresh() -> void:
 		var v: Dictionary = views[p]
 		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
 		var skin: Dictionary = ch.skins[skin_i[p]]
+		phase_sel[p] = _valid_phase(ch, str(phase_sel[p]))
+		var phase_options := _phase_ids(ch)
 		var is_cpu: bool = Game.mode == "ai_vs_ai" or (p == 2 and cpu)
 		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
 		v.name.text = "◀  %s  ▶" % ch.name
@@ -276,6 +304,8 @@ func _refresh() -> void:
 		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
 		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
 		v.color.disabled = not ch.customizable_color
+		v.phase.text = "FASE INICIAL: %s" % _phase_label(ch, str(phase_sel[p]))
+		v.phase.disabled = phase_options.size() <= 1
 		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
@@ -288,8 +318,8 @@ func _refresh() -> void:
 			v.ready_btn.text = "◀  BRILLO %d %%  ▶" % int(round(m.v * 100.0))
 			v.skin.disabled = false
 			v.color.disabled = false
-		var buttons: Array = [v.name, v.skin, v.color, v.ready_btn]
-		var marked: int = mixer[p].row + 1 if mixing else row[p]
+		var buttons: Array = [v.name, v.skin, v.color, v.phase, v.ready_btn]
+		var marked: int = ([1, 2, 4][mixer[p].row] if mixing else row[p])
 		for i in range(4):
 			var b: Button = buttons[i]
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -341,6 +371,7 @@ func _move(p: int, d: int) -> void:
 		return
 	idx[p] = posmod(idx[p] + d, _ids().size())
 	skin_i[p] = 0
+	phase_sel[p] = "base"
 	_refresh()
 
 
@@ -362,6 +393,18 @@ func _next_color(p: int, d: int) -> void:
 	_refresh()
 
 
+func _next_phase(p: int, d: int) -> void:
+	if _locked(p):
+		return
+	var ch: Dictionary = CharDB.get_character(_ids()[idx[p]])
+	var options := _phase_ids(ch)
+	if options.size() <= 1:
+		return
+	var current := options.find(str(phase_sel[p]))
+	phase_sel[p] = options[posmod(maxi(0, current) + d, options.size())]
+	_refresh()
+
+
 func _toggle_ready(p: int) -> void:
 	if p == 2 and cpu:
 		return
@@ -377,12 +420,14 @@ func _row_enabled(p: int, i: int) -> bool:
 		return _skins_of(p).size() > 1
 	if i == 2:
 		return CharDB.get_character(_ids()[idx[p]]).customizable_color
+	if i == 3:
+		return _phase_ids(CharDB.get_character(_ids()[idx[p]])).size() > 1
 	return true
 
 
 func _step_row(p: int, d: int) -> void:
 	var i: int = row[p] + d
-	while i >= 0 and i <= 3:
+	while i >= 0 and i <= 4:
 		if _row_enabled(p, i):
 			# Moverse a otra fila estando listo quita el "listo" para poder cambiarla.
 			if ready_flag[p]:
@@ -440,10 +485,10 @@ func _mixer_command(p: int, cmd: String) -> void:
 
 ## Toque o clic sobre un botón de la tarjeta.
 func _tap_row(p: int, i: int) -> void:
-	if p == 2 and cpu:
+	if p == 2 and cpu and i != 3:
 		return
 	if not mixer[p].is_empty():
-		if i > 0:
+		if i >= 1 and i <= 3:
 			mixer[p].row = i - 1
 			_mixer_command(p, "right")
 	elif i == 0:
@@ -452,6 +497,8 @@ func _tap_row(p: int, i: int) -> void:
 		_next_skin(p, 1)
 	elif i == 2:
 		_open_mixer(p)
+	elif i == 3:
+		_next_phase(p, 1)
 	else:
 		_toggle_ready(p)
 
@@ -468,6 +515,8 @@ func _card_command(p: int, cmd: String) -> void:
 				_next_skin(p, d)
 			elif row[p] == 2:
 				_next_color(p, d)
+			elif row[p] == 3:
+				_next_phase(p, d)
 		"lb": _next_color(p, -1)
 		"rb": _next_color(p, 1)
 		"accept":
@@ -475,6 +524,8 @@ func _card_command(p: int, cmd: String) -> void:
 				return
 			if row[p] == 2:
 				_open_mixer(p)
+			elif row[p] == 3:
+				_next_phase(p, 1)
 			else:
 				_toggle_ready(p)
 		"back":
@@ -749,6 +800,8 @@ func _store_selection() -> void:
 	Game.p2_skin = _skins_of(2)[skin_i[2]].id
 	Game.p1_color = str(color_sel[1])
 	Game.p2_color = str(color_sel[2])
+	Game.p1_phase = str(phase_sel[1])
+	Game.p2_phase = str(phase_sel[2])
 
 
 func _open_controls() -> void:
