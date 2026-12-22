@@ -11,9 +11,97 @@ var matches := 0
 var wins_by_character: Dictionary = {}
 var last_error := ""
 var tournament: Dictionary = {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}
+const NN_INPUTS := 16
+const NN_HIDDEN := 12
+const NN_LEARNING_RATE := 0.012
+var neural_model: Dictionary = {}
+var neural_samples := 0
 
 func _ready() -> void:
+	_ensure_neural_model()
 	load_local()
+
+func _ensure_neural_model() -> void:
+	if not neural_model.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x4E455552
+	var w1: Array = []
+	var b1: Array = []
+	var w2: Array = []
+	for h in range(NN_HIDDEN):
+		var row: Array = []
+		for i in range(NN_INPUTS):
+			row.append(rng.randf_range(-0.18, 0.18))
+		w1.append(row)
+		b1.append(0.0)
+		w2.append(rng.randf_range(-0.12, 0.12))
+	neural_model = {"w1": w1, "b1": b1, "w2": w2, "b2": 0.0}
+
+func _neural_features(attacker: Fighter, defender: Fighter, slot: String) -> Array:
+	var dx := defender.pos.x - attacker.pos.x
+	var dy := defender.pos.y - attacker.pos.y
+	var dist := Vector2(dx, dy).length()
+	var slots := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+	var features: Array = [
+		clampf(dist / 1000.0, 0.0, 1.5),
+		clampf(dy / 720.0, -1.0, 1.0),
+		clampf((defender.vel.x - attacker.vel.x) / 24.0, -1.0, 1.0),
+		clampf((defender.vel.y - attacker.vel.y) / 24.0, -1.0, 1.0),
+		clampf(attacker.health / maxf(1.0, attacker.max_health), 0.0, 1.0),
+		clampf(defender.health / maxf(1.0, defender.max_health), 0.0, 1.0),
+		clampf(attacker.energy / maxf(1.0, attacker.energy_max), 0.0, 1.0),
+		clampf(attacker.guard_meter / 100.0, 0.0, 1.0),
+		1.0 if attacker.grounded() else 0.0,
+		1.0 if defender.grounded() else 0.0,
+		1.0 if attacker.state == Fighter.S.ATTACK else 0.0,
+		1.0 if defender.state == Fighter.S.ATTACK else 0.0,
+	]
+	for candidate in slots:
+		features.append(1.0 if slot == candidate else 0.0)
+	return features
+
+func neural_score(attacker: Fighter, defender: Fighter, slot: String) -> float:
+	if attacker == null or defender == null:
+		return 0.0
+	_ensure_neural_model()
+	var x := _neural_features(attacker, defender, slot)
+	var hidden: Array = []
+	for h in range(NN_HIDDEN):
+		var z := float(neural_model.b1[h])
+		for i in range(NN_INPUTS):
+			z += float(neural_model.w1[h][i]) * float(x[i])
+		hidden.append(tanh(z))
+	var output := float(neural_model.b2)
+	for h in range(NN_HIDDEN):
+		output += float(neural_model.w2[h]) * float(hidden[h])
+	return clampf(tanh(output), -1.0, 1.0)
+
+func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: float) -> void:
+	_ensure_neural_model()
+	var x := _neural_features(attacker, defender, slot)
+	var hidden: Array = []
+	for h in range(NN_HIDDEN):
+		var z := float(neural_model.b1[h])
+		for i in range(NN_INPUTS):
+			z += float(neural_model.w1[h][i]) * float(x[i])
+		hidden.append(tanh(z))
+	var raw := float(neural_model.b2)
+	for h in range(NN_HIDDEN):
+		raw += float(neural_model.w2[h]) * float(hidden[h])
+	var prediction := tanh(raw)
+	var delta := clampf(target - prediction, -1.5, 1.5) * (1.0 - prediction * prediction)
+	var old_w2: Array = neural_model.w2.duplicate()
+	for h in range(NN_HIDDEN):
+		var grad_hidden := delta * float(old_w2[h]) * (1.0 - float(hidden[h]) * float(hidden[h]))
+		neural_model.w2[h] = clampf(float(neural_model.w2[h]) + NN_LEARNING_RATE * delta * float(hidden[h]), -2.5, 2.5)
+		neural_model.b1[h] = clampf(float(neural_model.b1[h]) + NN_LEARNING_RATE * grad_hidden, -2.5, 2.5)
+		for i in range(NN_INPUTS):
+			neural_model.w1[h][i] = clampf(float(neural_model.w1[h][i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
+	neural_model.b2 = clampf(float(neural_model.b2) + NN_LEARNING_RATE * delta, -2.5, 2.5)
+	neural_samples += 1
+	if neural_samples % 8 == 0:
+		save_local()
 
 func _key(character_id: String, opponent_id: String, slot: String) -> String:
 	return "%s|%s|%s" % [character_id, opponent_id, slot]
@@ -97,11 +185,19 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 	if attacker == null or defender == null or slot == "" or observations >= MAX_OBSERVATIONS:
 		return
 	var reward := 0.0
+	var neural_target := 0.0
 	match result:
-		"hit": reward = clampf(maxf(damage, 0.0) * 0.12, 0.5, 8.0)
-		"block": reward = -1.2
-		"parry": reward = -2.0
+		"hit":
+			reward = clampf(maxf(damage, 0.0) * 0.12, 0.5, 8.0)
+			neural_target = clampf(0.25 + maxf(damage, 0.0) / 55.0, 0.25, 1.0)
+		"block":
+			reward = -1.2
+			neural_target = -0.35
+		"parry":
+			reward = -2.0
+			neural_target = -0.75
 		_: return
+	_train_neural(attacker, defender, slot, neural_target)
 	var exact := _key(str(attacker.base_data.get("id", "")), str(defender.base_data.get("id", "")), slot)
 	var general := _key("*", "*", slot)
 	weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -MAX_WEIGHT, MAX_WEIGHT)
@@ -134,7 +230,7 @@ func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament}
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples
 
 func export_file(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -152,6 +248,25 @@ func _validated_payload(parsed: Variant) -> bool:
 	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
 		return false
 	if parsed.has("tournament") and not (parsed.tournament is Dictionary):
+		return false
+	if parsed.has("neural_model"):
+		var model: Variant = parsed.neural_model
+		if not model is Dictionary or not model.has("w1") or not model.has("b1") or not model.has("w2") or not model.has("b2"):
+			return false
+		if not model.w1 is Array or model.w1.size() != NN_HIDDEN or not model.b1 is Array or model.b1.size() != NN_HIDDEN or not model.w2 is Array or model.w2.size() != NN_HIDDEN:
+			return false
+		for h in range(NN_HIDDEN):
+			if not model.w1[h] is Array or model.w1[h].size() != NN_INPUTS:
+				return false
+			for value in model.w1[h]:
+				if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
+					return false
+		for value in model.b1 + model.w2:
+			if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value)) > 2.5:
+				return false
+		if not (model.b2 is int or model.b2 is float) or not is_finite(float(model.b2)) or absf(float(model.b2)) > 2.5:
+			return false
+	if int(parsed.get("neural_samples", 0)) < 0:
 		return false
 	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
 		return false
@@ -191,12 +306,25 @@ func import_file(path: String, merge: bool = true) -> bool:
 			wins_by_character[key] = current
 		observations = mini(MAX_OBSERVATIONS, observations + int(parsed.observations))
 		matches += int(parsed.matches)
+		if parsed.has("neural_model"):
+			_ensure_neural_model()
+			var other_model: Dictionary = parsed.neural_model
+			for h in range(NN_HIDDEN):
+				for i in range(NN_INPUTS):
+					neural_model.w1[h][i] = (float(neural_model.w1[h][i]) + float(other_model.w1[h][i])) * 0.5
+				neural_model.b1[h] = (float(neural_model.b1[h]) + float(other_model.b1[h])) * 0.5
+				neural_model.w2[h] = (float(neural_model.w2[h]) + float(other_model.w2[h])) * 0.5
+			neural_model.b2 = (float(neural_model.b2) + float(other_model.b2)) * 0.5
+			neural_samples += int(parsed.get("neural_samples", 0))
 	else:
 		weights = incoming.duplicate(true)
 		wins_by_character = incoming_matches.duplicate(true)
 		observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 		matches = int(parsed.matches)
 		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
+		neural_model = parsed.get("neural_model", {}).duplicate(true)
+		neural_samples = int(parsed.get("neural_samples", 0))
+		_ensure_neural_model()
 	if not save_local():
 		return false
 	last_error = ""
@@ -229,4 +357,7 @@ func load_local() -> void:
 	observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 	matches = int(parsed.matches)
 	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
+	neural_model = parsed.get("neural_model", {}).duplicate(true)
+	neural_samples = int(parsed.get("neural_samples", 0))
+	_ensure_neural_model()
 	last_error = ""
