@@ -109,8 +109,9 @@ func _ready() -> void:
 	var neural_before := AITraining.neural_samples
 	var neural_value := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
 	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 35.0, "hit")
+	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 0.0, "miss")
 	var neural_after := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
-	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 1
+	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 2
 	var neural_payload: Dictionary = AITraining._payload()
 	neural_ok = neural_ok and neural_payload.has("neural_model") and neural_payload.has("neural_samples") and neural_payload.has("replay_samples") and AITraining.replay_samples.size() > 0
 	neural_ok = neural_ok and int(neural_payload.get("version", 0)) == 2 and AITraining._validated_payload(neural_payload)
@@ -126,6 +127,17 @@ func _ready() -> void:
 	else:
 		AITraining.weights[matchup_test_key] = old_matchup_value
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
+	var defense_key := AITraining._key("arcano", "filo", "defense")
+	var old_defense_value: Variant = AITraining.weights.get(defense_key, null)
+	var old_defense_observations := AITraining.observations
+	AITraining.observe_defense(spectator_fight.f1, spectator_fight.f2, "parry")
+	var defense_learning_ok := AITraining.defense_bias("arcano", "filo") > 0.0
+	if old_defense_value == null:
+		AITraining.weights.erase(defense_key)
+	else:
+		AITraining.weights[defense_key] = old_defense_value
+	AITraining.observations = old_defense_observations
+	fails += _ok("memoria defensiva: aprende parries y conserva patrones por rival", defense_learning_ok)
 	var enemy_id := str(spectator_fight.f2.base_data.get("id", ""))
 	var defender_id := str(spectator_fight.f1.base_data.get("id", ""))
 	var enemy_key := AITraining._key(enemy_id, defender_id, "ataque_1")
