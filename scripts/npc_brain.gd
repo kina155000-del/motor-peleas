@@ -17,7 +17,7 @@ func _init(seed_value: int = 1337) -> void:
 
 
 func think(me: Fighter, foe: Fighter) -> Dictionary:
-	var inp := {"move": 0.0, "jump": false, "a1": false, "a2": false, "a3": false, "ulti": false, "shield": false}
+	var inp := {"move": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a3": false, "ulti": false, "shield": false}
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
 		plan_t = 0
 		guard_t = 0
@@ -42,6 +42,19 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			return inp
 
 	jump_cd = maxi(0, jump_cd - 1)
+	# En escenarios con plataformas, la CPU intenta alcanzar al rival en altura
+	# o bajar de una plataforma si el rival está claramente debajo.
+	if me.fight != null and not me.fight.stage.get("platforms", []).is_empty() and jump_cd == 0 and me.grounded():
+		if foe.pos.y < me.pos.y - 55.0 and me.data.jump > 0.0:
+			inp.jump = true
+			inp.move = dir
+			jump_cd = 70
+			return inp
+		if foe.pos.y > me.pos.y + 65.0 and me.fight.is_on_platform(me):
+			inp.down = true
+			inp.jump = true
+			jump_cd = 28
+			return inp
 	plan_t -= 1
 	if plan_t <= 0:
 		_choose(me, foe, dist)
