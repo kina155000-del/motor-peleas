@@ -396,7 +396,7 @@ func announce(text: String) -> void:
 	if voices.is_empty():
 		return
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text, voices[0], int(clampf(Game.sfx_volume, 0.2, 1.0) * 100.0), 0.55, 0.8)
+	DisplayServer.tts_speak(text, voices[0], int(clampf(Game.voice_volume, 0.2, 1.0) * 100.0), 0.55, 0.8)
 
 
 # ================================================================ bucle principal
