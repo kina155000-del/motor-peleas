@@ -214,7 +214,7 @@ func _import_next_batch() -> void:
 	if _batch_paths.is_empty():
 		var summary := "Importación terminada: %d instalados, %d con error." % [_batch_ok, _batch_failed.size()]
 		if not _batch_failed.is_empty():
-			summary += " " + " | ".join(_batch_failed.slice(0, 3))
+			summary += " " + str(_batch_failed.slice(0, 3))
 		_say(summary, Color("#46d17a") if _batch_failed.is_empty() else Color("#ffd166"))
 		_rebuild()
 		_refocus()
