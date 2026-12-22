@@ -547,7 +547,7 @@ func _end_attack() -> void:
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
 		# después de que termine la animación de lanzamiento.
 		if not atk_connected and str(attack.get("kind", "melee")) != "projectile" and fight != null and AITraining != null:
-			var is_cpu := (fight.brain != null and fight.f2 == self) or (fight.brain1 != null and fight.f1 == self)
+			var is_cpu: bool = (fight.brain != null and fight.f2 == self) or (fight.brain1 != null and fight.f1 == self)
 			if is_cpu:
 				var opponent: Fighter = fight.f2 if fight.f1 == self else fight.f1
 				AITraining.observe_attack(self, opponent, slot_in_use, 0.0, "miss")
