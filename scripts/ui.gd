@@ -3,80 +3,104 @@ extends RefCounted
 ## Utilidades de interfaz: tema oscuro y constructores rápidos.
 
 
-static func _box(bg: Color, border: Color, radius: int = 12, bw: int = 2, shadow: bool = true) -> StyleBoxFlat:
+const C_BG_TOP := Color("#1d1229")
+const C_BG_BOT := Color("#120c1d")
+const C_CARD := Color("#17172a")
+const C_BTN := Color("#2b2b3d")
+const C_BTN_OFF := Color("#3b272d")
+const C_RED := Color("#ff2f3f")
+const C_YELLOW := Color("#ffe83a")
+const C_MUTED := Color("#8e8aa3")
+const FONT_PATH := "res://assets/fonts/Poppins-Regular.ttf"
+
+
+static func _box(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 16, bw: int = 0, shadow: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
 	sb.anti_aliasing = true
 	sb.set_border_width_all(bw)
 	sb.border_color = border
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	if shadow:
-		sb.shadow_color = Color(0, 0, 0, 0.48)
-		sb.shadow_size = 7
-		sb.shadow_offset = Vector2(0, 2)
+		sb.shadow_color = Color(0, 0, 0, 0.4)
+		sb.shadow_size = 6
 	return sb
 
 
-static func _button_set(t: Theme, type_name: String, base: String, bg: Color, border: Color, hover_border: Color, font: Color) -> void:
+static func _button_set(t: Theme, type_name: String, base: String, bg: Color, font: Color) -> void:
 	if base != "":
 		t.set_type_variation(type_name, base)
-	t.set_stylebox("normal", type_name, _box(bg, border))
-	t.set_stylebox("hover", type_name, _box(bg.lightened(0.12), hover_border))
-	var pr := _box(bg.darkened(0.15), hover_border, 12, 2, false)
-	pr.content_margin_top = 10
-	pr.content_margin_bottom = 6
-	t.set_stylebox("pressed", type_name, pr)
-	t.set_stylebox("focus", type_name, _box(bg.lightened(0.12), Color("#ffd166"), 12, 4))
-	t.set_stylebox("disabled", type_name, _box(Color("#141824"), Color("#252b3d"), 12, 2, false))
+	t.set_stylebox("normal", type_name, _box(bg))
+	t.set_stylebox("hover", type_name, _box(bg.lightened(0.10)))
+	t.set_stylebox("pressed", type_name, _box(bg.darkened(0.2)))
+	t.set_stylebox("focus", type_name, _box(bg.lightened(0.06), Color.WHITE, 16, 4))
+	t.set_stylebox("disabled", type_name, _box(C_BTN_OFF))
 	t.set_color("font_color", type_name, font)
 	t.set_color("font_hover_color", type_name, Color.WHITE)
 	t.set_color("font_pressed_color", type_name, Color.WHITE)
-	t.set_color("font_focus_color", type_name, Color("#ffd166"))
-	t.set_color("font_disabled_color", type_name, Color("#6b7390"))
+	t.set_color("font_focus_color", type_name, Color.WHITE)
+	t.set_color("font_disabled_color", type_name, Color("#8a7a80"))
 
 
 static func build_theme() -> Theme:
 	var t := Theme.new()
+	if ResourceLoader.exists(FONT_PATH):
+		var f = load(FONT_PATH)
+		if f is Font:
+			t.default_font = f
 	t.default_font_size = 26
-	t.set_color("font_color", "Label", Color("#e8ecff"))
+	t.set_color("font_color", "Label", Color("#f2f0fa"))
 
-	# Botones: normal y variantes (principal, peligro, volver)
-	_button_set(t, "Button", "", Color("#182238"), Color("#526486"), Color("#8ea5d8"), Color.WHITE)
-	_button_set(t, "PrimaryButton", "Button", Color("#3a2b16"), Color("#bd9146"), Color("#ffe0a0"), Color("#ffe6a8"))
-	_button_set(t, "DangerButton", "Button", Color("#3a1a22"), Color("#a84a58"), Color("#ff6b7a"), Color("#ffc2c9"))
-	_button_set(t, "BackButton", "Button", Color("#111a2b"), Color("#425675"), Color("#91a8d4"), Color("#c9d0ea"))
+	# Botones planos: normal, principal (rojo), peligro (apagado) y volver
+	_button_set(t, "Button", "", C_BTN, Color.WHITE)
+	_button_set(t, "PrimaryButton", "Button", Color("#d9283a"), Color.WHITE)
+	_button_set(t, "DangerButton", "Button", C_BTN_OFF, Color("#d8bcc3"))
+	_button_set(t, "BackButton", "Button", C_BTN, Color("#dcd8ec"))
 
-	# Paneles
-	var panel := _box(Color("#111a2b"), Color("#394b6b"), 18, 2)
-	panel.shadow_size = 8
-	t.set_stylebox("panel", "PanelContainer", panel)
+	# Tarjetas
+	t.set_stylebox("panel", "PanelContainer", _box(C_CARD, Color(0, 0, 0, 0), 24, 0))
+	var popup := _box(C_CARD, Color("#3a3552"), 16, 2)
+	t.set_stylebox("panel", "PopupPanel", popup)
 
 	# Deslizadores
-	var track := _box(Color("#252c42"), Color("#3a4766"), 5, 1, false)
+	var track := _box(Color("#2b2b3d"), Color(0, 0, 0, 0), 6, 0)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 	t.set_stylebox("slider", "HSlider", track)
-	var fill := _box(Color("#c99a2e"), Color("#c99a2e"), 5, 1, false)
-	t.set_stylebox("grabber_area", "HSlider", fill)
-	t.set_stylebox("grabber_area_highlight", "HSlider", _box(Color("#ffd166"), Color("#ffd166"), 5, 1, false))
+	t.set_stylebox("grabber_area", "HSlider", _box(C_RED, Color(0, 0, 0, 0), 6, 0))
+	t.set_stylebox("grabber_area_highlight", "HSlider", _box(Color("#ff6b78"), Color(0, 0, 0, 0), 6, 0))
 
 	# Barras de desplazamiento (anchas para dedo)
 	for kind in ["VScrollBar", "HScrollBar"]:
-		var sc := _box(Color("#161c2e"), Color("#161c2e"), 6, 0, false)
+		var sc := _box(Color("#1d1d30"), Color(0, 0, 0, 0), 6, 0)
 		sc.content_margin_left = 8
 		sc.content_margin_right = 8
 		sc.content_margin_top = 8
 		sc.content_margin_bottom = 8
 		t.set_stylebox("scroll", kind, sc)
-		var gr := _box(Color("#4a5a8c"), Color("#4a5a8c"), 6, 0, false)
-		t.set_stylebox("grabber", kind, gr)
-		t.set_stylebox("grabber_highlight", kind, _box(Color("#6f82bd"), Color("#6f82bd"), 6, 0, false))
-		t.set_stylebox("grabber_pressed", kind, _box(Color("#ffd166"), Color("#ffd166"), 6, 0, false))
+		t.set_stylebox("grabber", kind, _box(Color("#4a4666"), Color(0, 0, 0, 0), 6, 0))
+		t.set_stylebox("grabber_highlight", kind, _box(Color("#6a6590"), Color(0, 0, 0, 0), 6, 0))
+		t.set_stylebox("grabber_pressed", kind, _box(C_RED, Color(0, 0, 0, 0), 6, 0))
 	return t
+
+
+## Tarjeta oscura con barra de color arriba (como las de jugador).
+static func card(accent: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := _box(C_CARD, accent, 24, 0)
+	sb.border_width_top = 8
+	sb.content_margin_top = 14
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+
+## Título grande en rojo.
+static func title(text: String, size: int = 64) -> Label:
+	return make_label(text, size, C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Marca un botón como acción principal (dorado), peligrosa (roja) o de "volver".

@@ -30,7 +30,7 @@ func _ready() -> void:
 	outer.add_child(top)
 	var back := UI.back_button(func(): _back(), "◄ Volver", Vector2(168, 56))
 	top.add_child(back)
-	var title := UI.make_label("CONTROLES", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("CONTROLES", 48, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	var balance := Control.new()

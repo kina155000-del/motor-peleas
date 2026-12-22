@@ -18,7 +18,7 @@ func _ready() -> void:
 	outer.add_theme_constant_override("separation", 10)
 	margin.add_child(outer)
 
-	outer.add_child(UI.make_label("PERSONAJES Y MODS", 40 if get_viewport_rect().size.x >= 760.0 else 28, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	outer.add_child(UI.make_label("PERSONAJES Y MODS", 48 if get_viewport_rect().size.x >= 760.0 else 30, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
 	status_lbl = UI.make_label("", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(status_lbl)

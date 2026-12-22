@@ -64,7 +64,7 @@ func _ready() -> void:
 	left_box.size_flags_stretch_ratio = 1.0
 	header.add_child(left_box)
 	left_box.add_child(UI.back_button(func(): go_back(), "◀ VOLVER", Vector2(108, 38) if vw < 760.0 else Vector2(160, 48)))
-	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 34), Color("#ffe08a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("V E R S U S", 20 if vw < 760.0 else (24 if vw < 850.0 else 46), UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_stretch_ratio = 1.0
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -240,18 +240,8 @@ func _build_roster() -> void:
 
 
 func _build_player_bar(p: int) -> Control:
-	var panel := PanelContainer.new()
+	var panel := UI.card(Color.WHITE if p == 1 else UI.C_YELLOW)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#281923") if p == 1 else Color("#14243b")
-	box.border_color = Color("#ff5268") if p == 1 else Color("#55a8ff")
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(14)
-	box.anti_aliasing = true
-	box.shadow_color = Color(0, 0, 0, 0.42)
-	box.shadow_size = 7
-	box.shadow_offset = Vector2(0, 3)
-	panel.add_theme_stylebox_override("panel", box)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 8)
@@ -420,29 +410,28 @@ func _refresh_grid() -> void:
 		data.portrait.set_character(ch, skin_id)
 		var p1: bool = id == _ids()[int(idx[1])]
 		var p2: bool = id == _ids()[int(idx[2])]
-		var bg := Color("#202a3d")
-		var border := Color("#52617d")
-		var width := 1
+		var bg := UI.C_BTN
+		var border := Color(0, 0, 0, 0)
+		var width := 0
 		if p1 and p2:
-			bg = Color("#302b36")
-			border = Color("#ffd166")
+			bg = Color("#3a3552")
+			border = Color("#ffb0b8")
 			width = 5
 		elif p1:
-			bg = Color("#3b202b")
-			border = Color("#ff5268")
+			bg = Color("#34344a")
+			border = Color.WHITE
 			width = 5
 		elif p2:
-			bg = Color("#1c304b")
-			border = Color("#55a8ff")
+			bg = Color("#3a3a2a")
+			border = UI.C_YELLOW
 			width = 5
 		var style := StyleBoxFlat.new()
 		style.bg_color = bg
 		style.border_color = border
 		style.set_border_width_all(width)
-		style.set_corner_radius_all(10)
+		style.set_corner_radius_all(16)
 		style.anti_aliasing = true
-		style.shadow_color = Color(0, 0, 0, 0.32)
-		style.shadow_size = 5 if width > 1 else 2
+		style.shadow_size = 0
 		style.shadow_offset = Vector2(0, 2)
 		style.content_margin_left = 5
 		style.content_margin_right = 5
