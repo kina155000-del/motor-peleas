@@ -71,9 +71,10 @@ var versus_tween: Tween
 
 func _exit_tree() -> void:
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
-	# detener explícitamente la música evita que siga sonando fuera del combate.
+	# liberar música y voces evita que queden sonidos del combate en los menús.
 	if AudioManager != null:
 		AudioManager.stop_music()
+		AudioManager.stop_all_custom_audio()
 	Engine.time_scale = 1.0
 	Game.STAGE_LEFT = Game.DEFAULT_STAGE_LEFT
 	Game.STAGE_RIGHT = Game.DEFAULT_STAGE_RIGHT
