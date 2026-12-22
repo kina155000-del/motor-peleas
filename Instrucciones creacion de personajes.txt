@@ -1,0 +1,920 @@
+INSTRUCCIONES COMPLETAS PARA CREAR PERSONAJES
+Motor de Peleas / Fight Clash
+Documento de referencia para autores de personajes y paquetes .CHA
+Rama objetivo: main
+Motor documentado: Godot 4.4.1
+
+======================================================================
+0. OBJETIVO Y REGLA FUNDAMENTAL
+======================================================================
+
+Este documento explica cómo diseñar, organizar, equipar, animar, probar e
+integrar un personaje en Motor de Peleas. La meta no es crear solamente un
+modelo bonito: se debe entregar un luchador completo, reconocible, equilibrado,
+legible durante el combate y compatible con el cargador de personajes.
+
+REGLAS FUNDAMENTALES:
+- Respetar la estructura y los nombres de archivos indicados.
+- Mantener las cinco ranuras obligatorias: ataque_1, ataque_2, ataque_3,
+  ulti y escudo.
+- Cada habilidad debe tener propósito, identidad visual y función mecánica.
+- No asumir que un recurso opcional es obligatorio: si falta, el motor usa
+  recursos de respaldo cuando corresponde.
+- No incluir GDScript, ejecutables, DLL, código nativo ni scripts arbitrarios
+  dentro de un .CHA. El paquete utiliza datos JSON y recursos multimedia.
+- Los assets son presentación: no deben usarse para modificar la simulación,
+  el daño, las colisiones ni la física.
+- No declarar como implementado algo que el motor no soporte. Si se necesita
+  una capacidad nueva, primero hay que implementarla y probarla en el motor.
+- Probar el personaje en combate real, contra distintos estilos y en Android
+  y PC cuando se pretenda distribuirlo.
+
+======================================================================
+1. ESTRUCTURA DEL PERSONAJE Y DEL PAQUETE
+======================================================================
+
+Un personaje puede vivir como carpeta de desarrollo en characters/ o
+empaquetarse como archivo .CHA. Un .CHA es un ZIP renombrado.
+
+Estructura recomendada:
+
+mi_personaje/
+|-- manifest.json
+|-- character.json
+|-- attacks/
+|   |-- ataque_1.json
+|   |-- ataque_2.json
+|   |-- ataque_3.json
+|   |-- ulti.json
+|-- defenses/
+|   |-- escudo.json
+|-- assets/
+|   |-- portraits/
+|   |   |-- profile.png
+|   |-- skins/
+|   |   |-- base/
+|   |   |   |-- idle.png
+|   |   |   |-- walk.png
+|   |   |   |-- air.png
+|   |   |   |-- hit.png
+|   |   |   |-- guard.png
+|   |   |   |-- ko.png
+|   |   |   |-- ataque_1.png
+|   |   |   |-- ataque_2.png
+|   |   |   |-- ataque_3.png
+|   |   |   |-- ulti.png
+|   |   |   |-- proyectil_ataque_1.png
+|   |   |   |-- orbe_ataque_2.png
+|   |   |   |-- entidad_ulti.png
+|   |   |   |-- escudo_prop.png
+|   |   |   |-- escudo_fx.png
+|   |   |   |-- parry.png
+|   |   |   |-- dash.png
+|   |   |   |-- guard_break.png
+|   |   |   |-- hit_flash.png
+|   |   |   |-- ko_fx.png
+|   |   |-- alternativa/
+|   |       |-- ...
+|   |-- ...
+|-- audio/
+|   |-- jump.ogg
+|   |-- hurt.ogg
+|   |-- ataque_1.ogg
+|   |-- ataque_1_hit.ogg
+|   |-- musica.ogg
+|-- stages/
+|   |-- escenario.json
+|-- rules/
+|   |-- reglas.json
+
+La estructura de assets es orientativa: solo se incluyen los recursos que
+realmente se declaren en character.json. Los nombres de archivos pueden ser
+distintos, siempre que la ruta declarada sea exacta y segura.
+
+ARCHIVOS OBLIGATORIOS:
+1. manifest.json
+2. character.json
+3. attacks/ataque_1.json
+4. attacks/ataque_2.json
+5. attacks/ataque_3.json
+6. attacks/ulti.json
+7. defenses/escudo.json
+
+ARCHIVOS OPCIONALES:
+- Retrato y sprites.
+- Sonidos y música.
+- Skins adicionales.
+- Efectos, sprites de proyectiles, orbes y entidades.
+- Reglas declarativas JSON.
+- Escenarios personalizados admitidos por el motor.
+
+======================================================================
+2. manifest.json
+======================================================================
+
+El manifiesto identifica el paquete y declara compatibilidad y permisos.
+
+Ejemplo:
+
+{
+  "id": "mi_personaje",
+  "name": "Mi Personaje",
+  "version": "1.0.0",
+  "api_version": 1,
+  "author": "Autor",
+  "permissions": []
+}
+
+CAMPOS:
+- id: identificador único y estable. Usar minúsculas, números y guion bajo
+  por seguridad y compatibilidad. No cambiarlo para una simple actualización.
+- name: nombre que verá el jugador.
+- version: versión del personaje/paquete.
+- api_version: versión de API admitida por el motor. El ejemplo actual usa 1;
+  no inventar una versión superior.
+- author: autor o equipo creador.
+- permissions: lista de permisos que requieren las reglas/acciones especiales.
+
+Permisos documentados:
+- spawn: crear entidades o estructuras.
+- heal: curación y acciones de energía asociadas.
+- damage: acciones de daño de scripts.
+- status: aplicar estados mediante scripts.
+- movement: teletransporte y acciones de movimiento.
+- visual: partículas, aura y transformaciones visuales.
+- time: control de tiempo detenido.
+- environment: cambios ambientales, temblores y destrucción de estructuras.
+
+Solicitar únicamente permisos que el personaje necesite. El importador puede
+mostrar una confirmación y rechazar un paquete que use capacidades protegidas
+sin autorización.
+
+======================================================================
+3. character.json: IDENTIDAD, ESTADÍSTICAS Y CONFIGURACIÓN
+======================================================================
+
+Este archivo define el luchador y conecta sus recursos.
+
+Debe contener como mínimo la información que el motor requiere para
+identificarlo y calcular su combate: nombre, descripción, color, estadísticas,
+resistencias y configuración visual/ranuras según el formato de personajes
+del proyecto. Usar como referencia los personajes existentes y el validador
+real; no inventar nombres de propiedades.
+
+DISEÑO DE IDENTIDAD:
+- Nombre corto y fácil de leer en HUD y selección.
+- Descripción que explique su fantasía y estilo de combate.
+- Silueta reconocible incluso a tamaño pequeño.
+- Paleta de 2 a 5 colores principales, con contraste suficiente.
+- Tema consistente entre cuerpo, ataques, proyectiles, defensa, sonidos y ulti.
+- Diferencias visibles entre estados y habilidades.
+- Evitar que todos los personajes compartan la misma silueta o efectos.
+
+ESTADÍSTICAS:
+Configurar los valores permitidos por el validador actual. Entre los atributos
+usados por el motor están vida, velocidad, salto, energía, ancho y alto del
+hurtbox. Los rangos documentados incluyen:
+- Vida: 1 a 5000.
+- Daño: máximo 400 por golpe y 900 para la ulti, sujeto a las reglas de
+  balance/validación.
+- Skins: máximo 64.
+- No usar valores extremos para intentar saltarse el balance.
+
+El tamaño visual debe corresponder razonablemente con stats.width y
+stats.height. El hurtbox es una caja de combate, no la silueta exacta de
+cada píxel del dibujo.
+
+RESISTENCIAS:
+- Definir únicamente tipos de daño reconocidos por el motor.
+- Valores positivos reducen el daño; valores negativos representan
+  vulnerabilidad, de acuerdo con el sistema de daño del juego.
+- Evitar inmunidades o resistencias excesivas sin una compensación.
+- Verificar el resultado contra daño físico, elemental y sobrenatural cuando
+  corresponda. No inventar nuevas familias de daño sin modificar el motor.
+
+======================================================================
+4. LAS CINCO RANURAS Y EL DISEÑO DE HABILIDADES
+======================================================================
+
+Todo personaje debe tener cuatro ataques y una defensa:
+- ataque_1: normalmente una herramienta rápida, sencilla o de inicio de combo.
+- ataque_2: opción complementaria: control, alcance, presión, movilidad o zona.
+- ataque_3: herramienta de mayor compromiso, castigo, control o daño.
+- ulti: habilidad máxima, con identidad y potencia especial.
+- escudo: defensa propia del personaje.
+
+No es obligatorio que todas sean golpes directos. El motor documenta ataques
+de tipo proyectil y spawn, además de golpes y efectos. La selección debe
+reflejar la personalidad del personaje.
+
+Cada JSON de ataque debe utilizar campos admitidos por el motor. Campos
+habituales documentados:
+- id y name.
+- kind y color.
+- startup, active y recovery (frames).
+- cooldown y gain.
+- damage: lista de tipos y cantidades.
+- projectile: configuración del proyectil cuando kind sea projectile.
+- spawn: configuración de entidad cuando kind sea spawn.
+- knockback.
+- hitstun y hitstop.
+- effects y self_effects, cuando proceda.
+- timestop, cuando proceda y esté permitido.
+
+No copiar un bloque sin comprenderlo. Un ataque debe probarse en cuanto a
+tiempos, alcance, daño, recuperación, energía y efectos. Los tiempos se
+expresan en frames de la simulación, que funciona a 60 ticks fijos.
+
+DISEÑO DE COMBOS:
+- Dar a ataque_1 una función clara y una recuperación razonable.
+- ataque_2 y ataque_3 pueden permitir cancelaciones al conectar si el sistema
+  de combate lo admite.
+- La cadena de cancelación documentada es ataque_1 -> ataque_2 -> ataque_3
+  -> ulti, con cancelación al conectar y escalado de combo.
+- No diseñar ataques que bloqueen indefinidamente al rival.
+- Evitar que un efecto de estado, una zona o una entidad genere daño abusivo.
+- Evaluar contra personajes rápidos, pesados, zoners, invocadores y defensivos.
+
+======================================================================
+5. UN SPRITE PROPIO PARA CADA ATAQUE, ORBE, PROYECTIL Y ENTIDAD
+======================================================================
+
+REGLA DE PRODUCCIÓN VISUAL:
+Cada habilidad puede y, cuando tenga un elemento visual distintivo, debería
+tener su propio sprite/animación. No se debe reutilizar automáticamente el
+mismo dibujo para todo el personaje si los ataques son visualmente distintos.
+
+El sistema de skins documenta mapas separados:
+- sprites: animaciones del cuerpo y estados generales.
+- attacks: animación del luchador al ejecutar cada ranura.
+- projectiles: animación del proyectil asociado a cada ranura.
+- entities: animación de la entidad creada por cada ranura.
+- props: objetos físicos que sostiene el luchador, como el escudo.
+- effects: efectos de defensa, parry, dash, guard break, impacto y KO.
+
+Ejemplo de declaración conceptual dentro de una skin:
+
+"attacks": {
+  "ataque_1": {"file": "assets/skins/base/ataque_1.png", "frames": 5, "fps": 12},
+  "ataque_2": {"file": "assets/skins/base/ataque_2.png", "frames": 7, "fps": 12},
+  "ataque_3": {"file": "assets/skins/base/ataque_3.png", "frames": 8, "fps": 14},
+  "ulti":     {"file": "assets/skins/base/ulti.png",     "frames": 12, "fps": 16}
+},
+"projectiles": {
+  "ataque_1": {"file": "assets/skins/base/proyectil_ataque_1.png", "frames": 6, "fps": 14},
+  "ataque_2": {"file": "assets/skins/base/orbe_ataque_2.png",       "frames": 8, "fps": 16},
+  "ataque_3": {"file": "assets/skins/base/rayo_ataque_3.png",       "frames": 5, "fps": 12},
+  "ulti":     {"file": "assets/skins/base/proyectil_ulti.png",      "frames": 10, "fps": 18}
+},
+"entities": {
+  "ataque_3": {"file": "assets/skins/base/entidad_ataque_3.png", "frames": 6, "fps": 10},
+  "ulti":     {"file": "assets/skins/base/entidad_ulti.png",     "frames": 12, "fps": 12}
+}
+
+Este fragmento ilustra la organización y los nombres de ranura; debe
+integrarse dentro de character.json y de una skin válida. No declarar una
+entrada de proyectil para una habilidad que no cree proyectil. El motor solo
+mostrará los mapas que correspondan al tipo de objeto y a los recursos
+cargados.
+
+DISTINGUIR LOS ELEMENTOS:
+A. Animación del luchador ejecutando ataque_1.
+B. Sprite del proyectil de ataque_1, por ejemplo una aguja, cuchilla o bala.
+C. Sprite de una explosión o efecto de impacto, si el efecto se implementa
+   mediante los recursos visuales admitidos.
+D. Sprite de la entidad persistente que genera ataque_1, si la habilidad
+   genera una entidad.
+
+Son objetos distintos. El sprite de la animación corporal no sustituye el
+sprite del proyectil. El sprite del orbe no sustituye el efecto de impacto.
+Una torreta, clon, muro, trampa, zona o invocación también puede tener una
+animación propia mediante entities.<ranura> cuando sea una entidad de esa
+habilidad.
+
+EJEMPLOS DE NOMENCLATURA:
+- attacks.ataque_1: el luchador carga y dispara.
+- projectiles.ataque_1: la esfera/aguja que viaja.
+- entities.ataque_1: la torreta o criatura persistente, si la habilidad crea
+  una entidad.
+- attacks.ulti: animación especial del luchador.
+- projectiles.ulti: orbe definitivo, rayo o proyectil de la ulti.
+- entities.ulti: invocación, estructura o entidad final persistente.
+
+Cada una de las cuatro ranuras puede tener sprites diferentes. Un orbe
+pequeño y una esfera definitiva no tienen por qué compartir sprite. Dos
+proyectiles de una misma habilidad pueden usar la animación de la ranura
+correspondiente; si se requiere asignación visual individual por subobjeto
+que el mapa actual no permita, esa extensión debe implementarse en el motor
+antes de prometerla.
+
+======================================================================
+6. SPRITES PNG / WEBP / JPG: PREPARACIÓN TÉCNICA
+======================================================================
+
+Formatos de imagen documentados para sprites: PNG, WebP y JPG. PNG es
+recomendable para transparencias y bordes limpios. Para personajes y efectos
+con transparencia, preferir PNG o WebP con alfa; JPG no conserva transparencia.
+
+HOJAS DE SPRITES:
+- Una imagen por animación.
+- Los cuadros se colocan en una sola fila horizontal.
+- Todos los cuadros tienen exactamente el mismo ancho y alto.
+- La imagen completa se divide en el número indicado por frames.
+- No añadir separaciones, márgenes ni tamaños de celda desiguales.
+- El personaje mira hacia la derecha.
+- El anclaje del personaje es el centro de los pies.
+- 1 píxel de sprite equivale a 1 píxel del juego antes de scale.
+- El tamaño del sprite debe respetar visualmente el hurtbox definido por
+  stats.width y stats.height.
+- Las animaciones de ataque se distribuyen a lo largo de startup + active +
+  recovery, para sincronizar la presentación con la simulación.
+
+LÍMITES DOCUMENTADOS:
+- Hasta 1024 cuadros por hoja.
+- Dimensiones de imagen hasta 16384 x 16384 px, sujeto al presupuesto.
+- Presupuesto de texturas de 1 GB por skin.
+- Recursos cargados bajo demanda; no cargar indiscriminadamente todas las
+  skins y recursos durante el combate.
+
+DECLARACIÓN DE UNA ANIMACIÓN:
+Cada entrada de sprite usa los campos documentados:
+- file: ruta relativa del recurso.
+- frames: cantidad de cuadros horizontales.
+- fps: velocidad de reproducción.
+- loop: cuando se admita para esa categoría de efecto.
+
+ESTADOS GENERALES:
+- idle: reposo; normalmente en bucle.
+- walk: caminar; en bucle.
+- air: salto/estado aéreo; en bucle según la animación.
+- hit: recibir daño; no debe repetirse indefinidamente.
+- guard: defensa; normalmente en bucle.
+- ko: caída/derrota; no debe repetirse indefinidamente.
+- attack: animación genérica de respaldo.
+- ataque_1, ataque_2, ataque_3, ulti: animaciones propias de ranura.
+
+Si falta una hoja de estado, el motor puede usar idle. Si no hay hojas,
+utiliza las formas de respaldo. Esto permite personajes sin sprites, pero no
+es excusa para dejar un personaje distribuible sin una presentación coherente.
+
+CONSEJOS DE ANIMACIÓN:
+- idle: respiración, movimiento de ropa, aura leve.
+- walk: alternancia de piernas y brazos; el cuerpo no debe deslizarse
+  visualmente sin movimiento.
+- air: postura de salto reconocible.
+- hit: reacción clara y breve.
+- guard: postura defensiva estable.
+- ko: caída o desvanecimiento legible.
+- ataques: anticipación, ejecución y recuperación reconocibles.
+- proyectiles: origen, trayectoria visual, rotación o pulso coherentes.
+- entidades: estado activo, disparo/ataque y desaparición, según el recurso.
+- No dibujar el efecto de impacto como parte fija del sprite del personaje.
+
+======================================================================
+7. ASSETS DIBUJADOS POR CÓDIGO: code_visual
+======================================================================
+
+Se puede construir un personaje sin sprites usando code_visual en
+character.json. Es un sistema declarativo de primitivas; no es código
+GDScript ejecutable.
+
+Modos:
+- visual_mode = "assets": utiliza hojas de sprites de las skins. Es el modo
+  predeterminado para paquetes antiguos.
+- visual_mode = "code": dibuja mediante code_visual.
+- visual_mode = "hybrid": usa sprites si existen para el estado y completa
+  estados ausentes con code_visual.
+
+Estados admitidos en code_visual:
+idle, walk, air, hit, guard, ko, attack, ataque_1, ataque_2, ataque_3 y ulti.
+
+Cada estado define fps y frames. Cada frame contiene hasta 128 primitivas.
+Primitivas admitidas:
+- rect: rectángulo.
+- circle: círculo.
+- line: línea.
+- polygon: polígono con puntos.
+
+Las coordenadas se miden en píxeles respecto al centro de los pies.
+Y negativo apunta hacia arriba. El personaje mira a la derecha.
+
+Ejemplo:
+
+{
+  "visual_mode": "code",
+  "code_visual": {
+    "idle": {
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        [
+          {"type": "circle", "x": 0, "y": -90, "r": 13, "color": "#8ceeff"},
+          {"type": "rect", "x": -14, "y": -78, "w": 28, "h": 48, "color": "#26345f"}
+        ],
+        [
+          {"type": "circle", "x": 0, "y": -92, "r": 13, "color": "#8ceeff"},
+          {"type": "rect", "x": -14, "y": -80, "w": 28, "h": 48, "color": "#26345f"}
+        ]
+      ]
+    }
+  }
+}
+
+CAMPOS POR PRIMITIVA:
+- type: rect, circle, line o polygon.
+- Coordenadas y dimensiones apropiadas a la primitiva.
+- color: color hexadecimal.
+- polygon: points, lista de puntos.
+- Transformaciones locales opcionales: scale_x y scale_y (0.1 a 3.0),
+  rotation en grados (-180 a 180), pivot_x y pivot_y.
+Las transformaciones se aplican por pieza y no alteran hitboxes ni física.
+
+RECOMENDACIONES:
+- Construir primero la silueta con formas grandes.
+- Añadir cabeza, torso, brazos, piernas y elementos distintivos.
+- Mantener proporciones consistentes entre frames.
+- Animar articulaciones con variaciones pequeñas y progresivas.
+- Crear estados diferentes para cada ataque.
+- No usar 128 primitivas en cada frame si no son necesarias.
+- Mantener el número de frames y el coste visual razonables.
+- No simular colisiones ni daño dibujando formas: la lógica pertenece a los
+  JSON de habilidades y al motor.
+- Si se necesita un escudo dibujado por código, definir una pose guard propia
+  en code_visual.
+
+Para que cada ataque tenga una animación exclusiva, definir por separado
+code_visual.ataque_1, code_visual.ataque_2, code_visual.ataque_3 y
+code_visual.ulti. La animación corporal puede dibujar el gesto del ataque,
+pero un proyectil u orbe independiente necesita además el sistema visual de
+proyectiles correspondiente; no asumir que code_visual del luchador crea
+automáticamente un objeto de proyectil.
+
+======================================================================
+8. MODO stickman
+======================================================================
+
+El modo visual_mode = "stickman" dibuja al luchador como un personaje de
+palitos mediante cinemática por ángulos. Incluye ciclo de caminata, salto,
+golpe recibido, guardia, caída KO y animaciones propias de las ranuras.
+Usarlo cuando la identidad buscada sea deliberadamente minimalista.
+No confundir stickman con code_visual: ambos son opciones visuales distintas.
+
+======================================================================
+9. SKINS, HERENCIA Y COLOR
+======================================================================
+
+Se permiten hasta 64 skins. Si no se declara ninguna, existe una skin default
+implícita.
+
+Una skin puede definir:
+- id: identificador de skin.
+- name: nombre visible.
+- color: color de formas de respaldo/retrato sin imagen.
+- tint: tinte multiplicativo de sprites.
+- portrait: retrato de esa skin.
+- scale: escala visual, rango documentado 0.25 a 4.
+- anchor: desplazamiento de anclaje.
+- sprites, attacks, projectiles, entities, props y effects.
+
+HERENCIA:
+Una skin puede declarar base con el id de una skin anterior y heredar sus
+recursos, cambiando solo lo necesario. Es útil para variaciones de color o
+retrato. Diseñar los sprites base en escala de grises si se pretende aplicar
+tintes multiplicativos de forma consistente.
+
+Cada skin debe conservar la legibilidad de las habilidades. Si cambia la
+apariencia del personaje, revisar también el retrato, el escudo, proyectiles,
+orbes y entidades para que no parezcan pertenecer a otra skin.
+
+customizable_color = true habilita una paleta/selector de color para
+personajes dibujados por código y formas. No recolorea automáticamente
+personajes que usan sprites.
+
+======================================================================
+10. RETRATOS
+======================================================================
+
+El retrato se declara en character.json o en la skin mediante portrait.
+Usar una imagen cuadrada 1:1, clara y reconocible a tamaño pequeño.
+Formatos admitidos: PNG, WebP, JPG o SVG. El retrato se reduce a 512 px.
+Ruta recomendada: assets/portraits/profile.png.
+
+Crear un retrato que represente la identidad real del personaje y no una
+imagen genérica. Si cada skin tiene una identidad visual diferente, puede
+declarar su propio portrait.
+
+======================================================================
+11. ESCUDOS, PROPS Y EFECTOS DEFENSIVOS
+======================================================================
+
+Una skin puede declarar props.shield para mostrar un sprite del escudo físico
+que el personaje sostiene. Este prop tiene prioridad sobre el escudo
+procedural y sobre effects.shield, evitando que se dibujen superpuestos.
+
+Para un escudo dibujado por código:
+- visual_mode = "code".
+- Definir code_visual.guard con una pose defensiva específica.
+- No dibujar una esfera genérica automática si la identidad requiere solo
+  levantar los brazos, una barrera plana o una postura corporal.
+
+Efectos opcionales por skin:
+- effects.shield
+- effects.parry
+- effects.dash
+- effects.guard_break
+- effects.hit_flash
+- effects.ko_effect
+
+Son hojas horizontales con file, frames, fps y loop. Si faltan, el motor
+conserva los efectos de respaldo.
+
+El JSON defenses/escudo.json define la mecánica defensiva, no el dibujo.
+Campos que aparecen en el formato de ejemplo:
+- id y name.
+- mitigation.
+- mitigation_by.
+- parry_window.
+- meter.
+- regen.
+- color.
+
+No dar por sentado que todos los personajes necesitan un escudo visual
+material. La defensa puede ser una pose, una barrera, una guardia energética
+o un objeto propio, pero debe ser coherente con la implementación.
+
+======================================================================
+12. AUDIO: EFECTOS, VOCES Y MÚSICA
+======================================================================
+
+Formatos admitidos:
+- .ogg
+- .wav (PCM 16 bits)
+- .mp3
+
+Límites documentados:
+- Máximo 64 MB por archivo de sonido.
+- Hasta 1000 archivos de audio.
+- Música: máximo 256 MB.
+
+Declarar los recursos en character.json dentro de sounds y music.
+
+EVENTOS DE SONIDO DOCUMENTADOS:
+- jump: salto.
+- hurt: recibir daño.
+- hit: impacto conectado.
+- block: bloqueo.
+- parry: parry.
+- guard_break: ruptura de guardia.
+- ko: derrota.
+- intro: entrada/presentación.
+- win: victoria.
+- escudo: levantar defensa.
+- dash: impulso.
+- ataque_1, ataque_2, ataque_3 y ulti: lanzamiento/activación.
+- ataque_1_hit, ataque_2_hit, ataque_3_hit y ulti_hit: impacto propio de
+  cada ranura. Si falta el sonido específico, se utiliza hit como respaldo.
+
+Cada evento admite una ruta o hasta cuatro variantes; el motor elige una
+variante al azar. La música declarada en music se reproduce en bucle durante
+el combate. Se utiliza primero la música del jugador 1 y, si no tiene, la del
+jugador 2. Los volúmenes se gestionan globalmente por Game.sfx_volume y
+Game.music_volume.
+
+RECOMENDACIONES:
+- Distinguir activación de impacto. No usar el mismo sonido para todo.
+- El sonido de un orbe debe comunicar carga, lanzamiento e impacto de forma
+  diferenciada cuando sea posible.
+- Evitar clips demasiado largos en acciones rápidas.
+- Evitar picos de volumen y saturación.
+- No usar audio protegido sin derechos/licencia.
+- No declarar una ruta que no exista.
+- Probar audio en Android y PC; no confiar solo en el editor.
+
+Ejemplo de configuración:
+
+{
+  "sounds": {
+    "jump": "audio/jump.ogg",
+    "hurt": "audio/hurt.ogg",
+    "ataque_1": "audio/ataque_1.ogg",
+    "ataque_1_hit": "audio/ataque_1_hit.ogg",
+    "ulti": ["audio/ulti_a.ogg", "audio/ulti_b.ogg"]
+  },
+  "music": "audio/musica.ogg"
+}
+
+======================================================================
+13. ENTIDADES, INVOCACIONES Y HABILIDADES SPAWN
+======================================================================
+
+Una habilidad puede usar kind = "spawn" para crear entidades dinámicas.
+La ranura sigue siendo ataque_1, ataque_2, ataque_3 o ulti.
+
+Entidades documentadas:
+- turret: torreta con vida que dispara al rival dentro de su alcance.
+- barrier: barrera que bloquea el paso y absorbe proyectiles; puede ser
+  dañada por golpes cuerpo a cuerpo.
+- trap: trampa que se arma y golpea una vez al rival que la pisa.
+- zone: área persistente que golpea cada intervalo mientras el rival está
+  dentro.
+- summon: invocación que camina hacia el rival y lo golpea periódicamente.
+- clone: clon translúcido que camina hacia el rival y lo golpea.
+
+Campos comunes documentados:
+- duration: frames, 20 a 900.
+- x: distancia delante del luchador.
+- w y h: dimensiones.
+- max_alive: de 1 a 50 por habilidad.
+- count: de 1 a 20.
+- color.
+
+Campos específicos:
+- turret: projectile obligatorio, interval, range, hp y arm.
+- barrier: hp, w y h.
+- trap: arm, w y h.
+- zone: interval, arm, w y h.
+- summon: speed, interval y hp.
+- clone: count y spread, sujeto a max_alive.
+
+El daño, empuje, aturdimiento y efectos salen de los campos normales del
+ataque: damage, knockback, hitstun y effects. Las entidades repetitivas
+tienen límites de validación específicos; no intentar abusar de valores
+extremos.
+
+VISUAL DE CADA ENTIDAD:
+- Usar entities.<ranura> para la animación de la entidad creada por esa
+  ranura cuando el sistema de skin lo admite.
+- Usar projectiles.<ranura> para el proyectil de esa habilidad.
+- Usar attacks.<ranura> para la animación del luchador al invocarla.
+- No confundir la torreta con su bala: son recursos visuales distintos.
+- Una zona puede necesitar una representación de entidad/efecto coherente;
+  no asumir que el mapa entities sustituye automáticamente todos los
+  efectos de zona.
+- Comprobar el comportamiento real del renderer para cada tipo de entidad.
+
+LÍMITES GLOBALES DOCUMENTADOS:
+- Hasta 200 entidades por luchador y 400 en total.
+- Hasta 1500 proyectiles simultáneos, 750 por luchador.
+- No diseñar habilidades que saturen estos topes.
+
+======================================================================
+14. REGLAS JSON Y ACCIONES ESPECIALES
+======================================================================
+
+El sistema admite reglas declarativas JSON, no código arbitrario.
+character.json puede listar hasta 32 archivos JSON de reglas y 500 reglas
+totales. Cada regla admite hasta 100 acciones.
+
+Eventos documentados:
+round_start, tick (con every), cast (con slot), hit, hurt, block, parry y ko.
+
+Condiciones documentadas:
+hp_lt, hp_gt, energy_gte, combo_gte, airborne, enemy_dist_lt,
+enemy_dist_gt, has_status, enemy_has_status y var_gte.
+
+Acciones documentadas:
+heal, energy, damage, status, knockback, teleport, add_var, particles,
+aura, phase, visual_form, corrupt, set_skin, copy_skill, disguise,
+afterimage, portal, cinematic, restore_visual, timestop, heal_percent,
+heal_area, heal_all, set_background, shake_zone, break_structure y
+spawn_structure.
+
+Las acciones especiales requieren los permisos correspondientes. Los
+presupuestos de ejecución limitan el número de acciones. Tras infracciones
+repetidas, un script puede desactivarse y quedar registrado en
+user://mod_log.txt.
+
+Estados de anulación documentados:
+- silence: bloquea ataque_1/2/3/ulti, pero no el escudo; interrumpe una
+  habilidad que todavía se está cargando.
+- seal: bloquea el escudo.
+- ward: protege frente a silence, seal, dispel y tiempo detenido.
+- immune: bloquea estados negativos.
+- dispel: elimina bonificaciones/estados según strength.
+- cleanse: elimina estados negativos propios.
+
+No añadir acciones inventadas ni esperar que el motor interprete campos
+desconocidos. Para nuevas acciones hay que modificar motor, validador,
+documentación y pruebas.
+
+======================================================================
+15. ESCENARIOS PERSONALIZADOS
+======================================================================
+
+Un paquete puede declarar escenarios en character.json mediante stages,
+con rutas a JSON. Máximo documentado: 16 escenarios por paquete.
+Los escenarios integrados se encuentran en stages/*.json.
+
+Campos documentados:
+- id y name.
+- theme: preset night, sunset, storm, void o forest, y parámetros visuales
+  de colores, suelo, luna, montañas y ridge_points.
+- bounds: left y right entre 0 y 1280, con mínimo 300 de ancho.
+- gravity: 0.2 a 3.
+- friction: 0.5 a 0.99.
+- hazards: hasta 64.
+
+Peligros documentados:
+kind damage, heal o status; x, w, height, every, amount, damage_type,
+effects, period/on y color.
+
+Un escenario debe ser jugable, legible y no impedir que los luchadores
+interactúen. No utilizar peligros que dañen continuamente sin oportunidad
+razonable de respuesta.
+
+======================================================================
+16. SEGURIDAD, RUTAS Y LÍMITES DEL .CHA
+======================================================================
+
+El paquete .CHA es un ZIP renombrado.
+
+Límites documentados:
+- 512 MB comprimido.
+- 20 000 entradas.
+- 2 GB descomprimidos en total.
+- 256 MB por entrada descomprimida.
+- 16 MB por JSON.
+- Ruta máxima de 1024 caracteres.
+- Directorio central ZIP máximo de 64 MB.
+- Texturas: presupuesto de 1 GB por skin.
+- Máximo 1024 frames por hoja.
+- Máximo 16384 x 16384 px por imagen.
+
+RUTAS:
+- Usar rutas relativas al directorio del personaje.
+- No usar rutas absolutas.
+- No usar .. para salir del paquete.
+- No usar barras iniciales, backslash ni dos puntos.
+- Verificar mayúsculas/minúsculas y extensión exacta.
+- No incluir archivos innecesarios.
+
+SEGURIDAD:
+- No incluir código ejecutable ni intentar ejecutar GDScript.
+- No usar rutas que escapen del paquete.
+- No crear ZIP bombs ni recursos sobredimensionados.
+- No incluir datos privados ni credenciales.
+- No confiar en archivos que no se puedan abrir o decodificar.
+- El motor valida formatos, tamaños, dimensiones y rutas; un error debe
+  corregirse, no ocultarse.
+
+EMPAQUETADO:
+Desde la carpeta que contiene manifest.json:
+
+  zip -r ../mi_personaje.cha .
+
+Verificar que manifest.json quede en la raíz del ZIP, no dentro de una
+carpeta adicional. Reabrir el ZIP y revisar las rutas antes de importarlo.
+
+======================================================================
+17. PROCESO RECOMENDADO DE CREACIÓN
+======================================================================
+
+FASE A — CONCEPTO
+1. Definir nombre, tema, personalidad y silueta.
+2. Elegir paleta y materiales.
+3. Definir fortalezas y debilidades.
+4. Elegir un rol: rushdown, zoner, grappler, invocador, control, equilibrado,
+   defensivo u otro.
+5. Escribir la función de cada una de las cinco ranuras antes de programar.
+
+FASE B — MECÁNICAS
+6. Ajustar estadísticas y resistencias.
+7. Diseñar ataque_1 y probarlo.
+8. Diseñar ataque_2 y probarlo.
+9. Diseñar ataque_3 y probarlo.
+10. Diseñar ulti y probar coste, daño y recuperación.
+11. Diseñar escudo y comprobar parry/medidor/mitigación.
+12. Verificar que los combos no sean infinitos ni injustos.
+
+FASE C — VISUAL
+13. Elegir assets, code_visual, hybrid o stickman.
+14. Crear idle, walk, air, hit, guard y ko.
+15. Crear una animación corporal separada para cada ataque.
+16. Crear un sprite separado para cada proyectil, orbe o rayo de cada ranura
+    que lo utilice.
+17. Crear sprites para las entidades persistentes de cada ranura cuando
+    corresponda.
+18. Crear efectos de parry, dash, guard break, impacto y KO.
+19. Crear retrato y revisar escala/anclaje.
+20. Verificar que cada recurso corresponde a su ranura y no se cruza con otro.
+
+FASE D — AUDIO
+21. Crear sonidos de movimiento y reacciones.
+22. Crear sonido de activación individual por ranura.
+23. Crear sonido de impacto individual por ranura cuando proceda.
+24. Añadir música opcional.
+25. Ajustar volumen, duración y formato.
+
+FASE E — CONTENIDO
+26. Añadir skins y herencia.
+27. Añadir reglas JSON y permisos solo si se necesitan.
+28. Añadir entidades, escenarios y peligros solo si aportan a la identidad.
+29. Revisar límites de rendimiento y seguridad.
+
+FASE F — INTEGRACIÓN Y PRUEBAS
+30. Validar JSON y rutas.
+31. Importar el .CHA o probar la carpeta de desarrollo.
+32. Revisar selección, retrato, skins y colores.
+33. Probar cada habilidad en combate.
+34. Probar defensa, parry, guard break y KO.
+35. Probar colisiones, proyectiles y entidades.
+36. Probar la IA y el comportamiento contra diferentes personajes.
+37. Ejecutar pruebas headless del proyecto.
+38. Compilar/exportar Android y PC.
+39. Revisar logs y corregir errores.
+40. Actualizar documentación y versión del paquete.
+
+======================================================================
+18. LISTA DE CONTROL DE CALIDAD
+======================================================================
+
+ESTRUCTURA:
+[ ] manifest.json existe y es válido.
+[ ] character.json existe y es válido.
+[ ] ataque_1, ataque_2, ataque_3, ulti y escudo existen.
+[ ] Todas las rutas declaradas existen.
+[ ] El id es estable y no colisiona con otro personaje.
+
+COMBATE:
+[ ] Las estadísticas están dentro de los rangos.
+[ ] Cada habilidad tiene función diferenciada.
+[ ] Startup, active, recovery y cooldown son razonables.
+[ ] Daño, energía, empuje y efectos están equilibrados.
+[ ] No hay bucles infinitos ni daño involuntario excesivo.
+[ ] La defensa funciona y tiene respuesta visual correcta.
+
+VISUAL:
+[ ] El personaje tiene silueta clara.
+[ ] Idle, walk, air, hit, guard y ko se ven correctamente.
+[ ] Cada ranura tiene animación corporal propia cuando corresponde.
+[ ] Cada orbe/proyectil tiene sprite propio cuando corresponde.
+[ ] Cada entidad tiene representación visual adecuada.
+[ ] Los sprites están alineados y orientados correctamente.
+[ ] Retrato y skin corresponden al personaje.
+[ ] No se superponen escudo procedural, prop y efecto.
+
+AUDIO:
+[ ] Los sonidos se reproducen en el evento correcto.
+[ ] Activación e impacto no se confunden.
+[ ] Los recursos tienen formatos y tamaños válidos.
+[ ] La música se reproduce en bucle sin errores.
+
+INTEGRACIÓN:
+[ ] El personaje aparece en selección.
+[ ] Se puede elegir cada skin.
+[ ] La IA puede combatir con el personaje.
+[ ] No aparecen errores de carga.
+[ ] No se producen errores de runtime.
+[ ] Pruebas y compilaciones requeridas terminan correctamente.
+
+======================================================================
+19. REFERENCIAS DEL PROYECTO
+======================================================================
+
+Consultar siempre el código y los personajes existentes antes de introducir
+un campo nuevo. El README del repositorio describe el formato .CHA, assets,
+code_visual, entidades, reglas, escenarios y límites.
+
+Archivos centrales del motor:
+- scripts/char_db.gd: catálogo, validador, carga de skins y audio.
+- scripts/fighter.gd: máquina de estados del luchador.
+- scripts/combat.gd: reglas de daño.
+- scripts/fight_screen.gd: combate, rondas y resolución de impactos.
+- scripts/npc_brain.gd: IA.
+- scripts/sfx.gd: sonido y música.
+- tests/smoke.gd: prueba de humo usada por CI.
+
+Personajes de referencia:
+- characters/arcano/
+- characters/ingeniero/
+- characters/cronos/
+- characters/palito/
+- characters/sellador/
+
+Los nombres anteriores son referencias del repositorio; comprobar la rama
+actual antes de depender de una ruta concreta.
+
+COMANDO DE PRUEBA DOCUMENTADO:
+
+  godot --headless --path . res://tests/smoke.tscn
+
+El proyecto utiliza Godot 4.4.1 y renderer Compatibility / GL Compatibility.
+
+======================================================================
+20. REGLA FINAL
+======================================================================
+
+Un personaje se considera terminado solo cuando:
+- su estructura está completa;
+- su identidad es consistente;
+- sus cinco ranuras funcionan;
+- cada elemento visual y sonoro está enlazado correctamente;
+- los sprites de cuerpo, ataques, proyectiles/orbes y entidades no se
+  confunden entre sí;
+- la importación y validación no producen errores;
+- ha sido probado en combate;
+- no rompe la IA, el rendimiento ni la compatibilidad de las plataformas.
+
+Diseñar primero la mecánica, luego la presentación sincronizada, y finalmente
+validar todo junto. La calidad final depende de la integración entre JSON,
+assets, animación, sonido, simulación y pruebas.
