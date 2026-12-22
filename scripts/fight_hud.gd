@@ -68,7 +68,15 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 	var box := Rect2(px, 24, 72, 72)
 	draw_rect(box.grow(3), Color(0, 0, 0, 0.78))
 	var tex = portraits[idx]
-	if tex != null:
+	if str(f.data.get("visual_mode", "")) == "stickman":
+		var col: Color = f.custom_color if f.has_custom_color else Color(f.data.color)
+		var ui_scale := minf(size.x / 1280.0, size.y / 720.0)
+		var ui_offset := (size - Vector2(1280.0, 720.0) * ui_scale) * 0.5
+		draw_rect(box, Color("#1b1b2e"))
+		var ctx := {"kind": "idle", "t": 0, "state_t": 0, "af": 0, "slot": "", "vy": 0.0}
+		StickmanDraw.render(self, StickmanDraw.pose(ctx), col, 58.0, 0, ui_offset + Vector2(px + 36.0, 92.0) * ui_scale, ui_scale)
+		draw_set_transform(ui_offset, 0.0, Vector2(ui_scale, ui_scale))
+	elif tex != null:
 		draw_texture_rect(tex, box, false)
 	else:
 		draw_rect(box, Color(f.data.color).darkened(0.5))

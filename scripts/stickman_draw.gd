@@ -215,15 +215,15 @@ static func _limb(ci: CanvasItem, a: Vector2, b: Vector2, c: Vector2, col: Color
 	ci.draw_circle(c, w * 0.5, col)
 
 
-static func render(ci: CanvasItem, p: Dictionary, col: Color, h: float, anim_t: int = 0) -> void:
+static func render(ci: CanvasItem, p: Dictionary, col: Color, h: float, anim_t: int = 0, origin: Vector2 = Vector2.ZERO, scl: float = 1.0) -> void:
 	var u: float = h / 120.0
 	var w := 8.5 * u
 	var outline := Color(0.04, 0.03, 0.08, 0.55)
 	var rot: float = -PI * 0.5 * p.fall
 	if p.fall > 0.0:
-		ci.draw_set_transform(Vector2(0, -6.0), rot, Vector2.ONE)
+		ci.draw_set_transform(origin + Vector2(0, -6.0) * scl, rot, Vector2(scl, scl))
 	else:
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_set_transform(origin, 0.0, Vector2(scl, scl))
 	var j := joints(p, h)
 	# Aura de la ulti
 	if p.aura > 0.0:

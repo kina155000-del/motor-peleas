@@ -1,7 +1,8 @@
 extends Control
 ## Pantalla principal estilo consola: J1 a la izquierda, menú al centro, J2 a la derecha.
 ## Todo cabe en 1280x720 sin desplazamiento. Cada mando maneja su propio lado:
-##   ← → personaje · ↑ ↓ skin · L1/R1 color · A listo · B cancelar · Start/X menú central
+##   Eligiendo: ← → personaje · ↑ ↓ skin · L1/R1 color · A pasa a los botones · Start/X menú central
+##   En los botones: ↑ ↓ fila · ← → cambiar · A aceptar · B volver
 
 const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#55e0ff", "#5a7bff", "#b36bff", "#ff6bd6", "#2a2a35"]
 const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
@@ -16,6 +17,8 @@ var cpu := false
 var views := {}
 var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el de la skin)
 var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
+var row := {1: -1, 2: -1}             # fila de la tarjeta: -1 personaje, 0 skin, 1 color, 2 listo
+var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
 var items_box: VBoxContainer
 var help_box: Control = null
@@ -64,7 +67,7 @@ func _ready() -> void:
 	toast_lbl = UI.make_label("", 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.clip_text = true
 	page.add_child(toast_lbl)
-	page.add_child(UI.make_label("← → luchador  ·  ↑ ↓ skin  ·  L1 / R1 color  ·  A listo  ·  B cancelar  ·  Start o X: menú central", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("← → luchador  ·  A elegir  ·  ↑ ↓ skin, color y listo  ·  ← → cambiar  ·  B volver  ·  Start o X: menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
@@ -86,6 +89,8 @@ func _apply_mode() -> void:
 	Controls.rebuild()
 	ready_flag[1] = false
 	ready_flag[2] = cpu
+	row = {1: -1, 2: -1}
+	mixer = {1: {}, 2: {}}
 	start_t = -1
 
 
@@ -136,11 +141,11 @@ func _build_player(p: int) -> Control:
 		strip.add_child(m)
 		minis.append(m)
 
-	var skin_b := _value_button(func(): _next_skin(p, 1))
+	var skin_b := _value_button(func(): _tap_row(p, 0))
 	box.add_child(skin_b)
-	var color_b := _value_button(func(): _next_color(p, 1))
+	var color_b := _value_button(func(): _tap_row(p, 1))
 	box.add_child(color_b)
-	var ready_b := _value_button(func(): _toggle_ready(p))
+	var ready_b := _value_button(func(): _tap_row(p, 2))
 	ready_b.custom_minimum_size.y = 50
 	box.add_child(ready_b)
 
@@ -264,13 +269,37 @@ func _refresh() -> void:
 		v.skin.text = "◀  %s  ▶" % skin.name
 		v.skin.disabled = ch.skins.size() <= 1
 		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
-		v.color.text = "COLOR: %s" % COLOR_NAMES[ci] if ch.customizable_color else "COLOR FIJO"
+		var custom: bool = SWATCHES.find(str(color_sel[p])) < 0
+		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
+		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
 		v.color.disabled = not ch.customizable_color
-		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  LISTO")
+		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else ("¡LISTO!" if row[p] >= 0 else "A  ·  ELEGIR"))
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
-		for st in ["normal", "hover", "pressed", "focus"]:
-			v.ready_btn.remove_theme_stylebox_override(st)
+		var mixing: bool = not mixer[p].is_empty()
+		if mixing:
+			var m: Dictionary = mixer[p]
+			v.pad.text = "COLOR A TU GUSTO · A guardar · B cancelar"
+			v.skin.text = "◀  TONO %d°  ▶" % int(round(m.h * 360.0))
+			v.color.text = "◀  SATURACIÓN %d %%  ▶" % int(round(m.s * 100.0))
+			v.ready_btn.text = "◀  BRILLO %d %%  ▶" % int(round(m.v * 100.0))
+			v.skin.disabled = false
+			v.color.disabled = false
+		var buttons: Array = [v.skin, v.color, v.ready_btn]
+		var marked: int = mixer[p].row if mixing else row[p]
+		for i in range(3):
+			var b: Button = buttons[i]
+			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+				b.remove_theme_stylebox_override(st)
+			if i == marked and not is_cpu and cursor[p] < 0:
+				var sb: StyleBoxFlat = Game.ui_theme.get_stylebox("normal", b.theme_type_variation if b.theme_type_variation != &"" else &"Button").duplicate()
+				sb.content_margin_top = 2
+				sb.content_margin_bottom = 2
+				sb.set_border_width_all(4)
+				sb.border_color = Color.WHITE if p == 1 else UI.C_YELLOW
+				sb.bg_color = sb.bg_color.lightened(0.14)
+				for st in ["normal", "hover", "pressed", "focus"]:
+					b.add_theme_stylebox_override(st, sb)
 	for i in range(items.size()):
 		var b: Button = items[i].button
 		b.text = _item_text(items[i].id)
@@ -304,6 +333,7 @@ func _locked(p: int) -> bool:
 
 
 func _move(p: int, d: int) -> void:
+	mixer[p] = {}
 	if _locked(p):
 		return
 	idx[p] = posmod(idx[p] + d, _ids().size())
@@ -335,6 +365,116 @@ func _toggle_ready(p: int) -> void:
 	ready_flag[p] = not ready_flag[p]
 	start_t = -1
 	_refresh()
+
+
+# ---------------------------------------------------------------- tarjeta del jugador
+
+func _row_enabled(p: int, i: int) -> bool:
+	if i == 0:
+		return _skins_of(p).size() > 1
+	if i == 1:
+		return CharDB.get_character(_ids()[idx[p]]).customizable_color
+	return true
+
+
+func _step_row(p: int, d: int) -> void:
+	var i: int = row[p] + d
+	while i >= 0 and i <= 2:
+		if _row_enabled(p, i):
+			# Moverse a otra opción estando listo quita el "listo" para poder cambiarla.
+			if ready_flag[p]:
+				ready_flag[p] = false
+				start_t = -1
+			row[p] = i
+			break
+		i += d
+	_refresh()
+
+
+func _open_mixer(p: int) -> void:
+	if _locked(p) or not _row_enabled(p, 1):
+		return
+	var start := str(color_sel[p])
+	var c := Color(start) if start != "" else Color.WHITE
+	var s := c.s
+	var v := c.v
+	if s < 0.1:                    # desde blanco o negro el tono no se notaría
+		s = 0.8
+		v = 1.0
+	mixer[p] = {"h": c.h, "s": s, "v": v, "row": 0, "before": start}
+	row[p] = 1
+	_apply_mixer(p)
+
+
+func _apply_mixer(p: int) -> void:
+	var m: Dictionary = mixer[p]
+	color_sel[p] = "#" + Color.from_hsv(m.h, m.s, m.v).to_html(false)
+	_refresh()
+
+
+func _mixer_command(p: int, cmd: String) -> void:
+	var m: Dictionary = mixer[p]
+	match cmd:
+		"up": m.row = posmod(m.row - 1, 3)
+		"down": m.row = posmod(m.row + 1, 3)
+		"left", "right":
+			var d := -1 if cmd == "left" else 1
+			if m.row == 0:
+				m.h = fposmod(m.h + d / 24.0, 1.0)
+			elif m.row == 1:
+				m.s = clampf(snappedf(m.s + d * 0.1, 0.1), 0.0, 1.0)
+			else:
+				m.v = clampf(snappedf(m.v + d * 0.1, 0.1), 0.2, 1.0)
+			_apply_mixer(p)
+			return
+		"accept": mixer[p] = {}
+		"back", "menu":
+			color_sel[p] = m.before
+			mixer[p] = {}
+	_refresh()
+
+
+## Toque o clic sobre un botón de la tarjeta.
+func _tap_row(p: int, i: int) -> void:
+	if p == 2 and cpu:
+		return
+	if not mixer[p].is_empty():
+		mixer[p].row = i
+		_mixer_command(p, "right")
+	elif i == 0:
+		_next_skin(p, 1)
+	elif i == 1:
+		_open_mixer(p)
+	else:
+		row[p] = 2
+		_toggle_ready(p)
+
+
+func _card_command(p: int, cmd: String) -> void:
+	match cmd:
+		"up": _step_row(p, -1)
+		"down": _step_row(p, 1)
+		"left", "right":
+			var d := -1 if cmd == "left" else 1
+			if row[p] == 0:
+				_next_skin(p, d)
+			elif row[p] == 1:
+				_next_color(p, d)
+		"lb": _next_color(p, -1)
+		"rb": _next_color(p, 1)
+		"accept":
+			if row[p] == 0:
+				_next_skin(p, 1)
+			elif row[p] == 1:
+				_open_mixer(p)
+			elif not ready_flag[p]:
+				_toggle_ready(p)
+		"back":
+			if ready_flag[p]:
+				_toggle_ready(p)
+			else:
+				row[p] = -1
+				_refresh()
 
 
 ## Cambia el valor de una fila del menú central (← →).
@@ -394,7 +534,7 @@ func _show_help() -> void:
 	help_box = ColorRect.new()
 	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
 	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador y confirma con A (✕). El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador con A, ajusta skin o color y pulsa A en ¡LISTO! El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	help_box.add_child(l)
@@ -431,6 +571,18 @@ func _command(p: int, cmd: String) -> void:
 			"back", "menu": cursor[p] = -1
 		_refresh()
 		return
+	if not mixer[p].is_empty():
+		_mixer_command(p, cmd)
+		return
+	if cmd == "menu":
+		cursor[p] = 0
+		_refresh()
+		return
+	if p == 2 and cpu:
+		return
+	if row[p] >= 0:
+		_card_command(p, cmd)
+		return
 	match cmd:
 		"left": _move(p, -1)
 		"right": _move(p, 1)
@@ -439,13 +591,7 @@ func _command(p: int, cmd: String) -> void:
 		"lb": _next_color(p, -1)
 		"rb": _next_color(p, 1)
 		"accept":
-			if not ready_flag[p]:
-				_toggle_ready(p)
-		"back":
-			if ready_flag[p]:
-				_toggle_ready(p)
-		"menu":
-			cursor[p] = 0
+			row[p] = 2
 			_refresh()
 
 

@@ -32,9 +32,8 @@ func _draw() -> void:
 	if stickman:
 		draw_rect(r.grow(-4), Color("#1b1b2e"))
 		var c := color if custom.a == 0.0 else custom
-		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.93), 0.0, Vector2.ONE)
 		var ctx := {"kind": "idle", "t": 0, "state_t": 0, "af": 0, "slot": "", "vy": 0.0}
-		StickmanDraw.render(self, StickmanDraw.pose(ctx), c, size.y * 0.78, 0)
+		StickmanDraw.render(self, StickmanDraw.pose(ctx), c, size.y * 0.76, 0, Vector2(size.x * 0.5, size.y * 0.93))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif texture != null:
 		draw_texture_rect(texture, r.grow(-4), false)

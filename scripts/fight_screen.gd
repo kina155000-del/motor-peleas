@@ -60,6 +60,7 @@ var overlay = null
 var ai_lab_panel: PanelContainer
 var ai_lab_stats: Label
 var ai_pause_button: Button
+var pause_btn: Button
 var ai_speed := 1
 var ai_damage := [0.0, 0.0]
 var ai_hits := [0, 0]
@@ -148,6 +149,7 @@ func _ready() -> void:
 		pb.offset_right = -18
 		pb.offset_bottom = -16
 		layer.add_child(pb)
+		pause_btn = pb
 
 	if Game.mode == "npc":
 		brain = NpcBrain.new(rng.randi())
@@ -200,6 +202,8 @@ func _start_round() -> void:
 		vs_x1 = f1.pos.x
 		vs_x2 = f2.pos.x
 		phase = "versus"
+		if pause_btn != null:
+			pause_btn.visible = false      # no tapa el nombre de J2 en la presentación
 		phase_t = VS_FRAMES
 		msg = ""
 		msg_t = 0
@@ -235,20 +239,16 @@ func _show_versus_intro() -> void:
 	right_edge.position = Vector2(0, 0)
 	right_edge.size = Vector2(8, 720)
 	right.add_child(right_edge)
-	var portrait1 := TextureRect.new()
-	portrait1.texture = CharDB.get_portrait(str(f1.data.get("id", "")), Game.p1_skin)
+	var portrait1 := PortraitView.new()
+	portrait1.set_character(f1.data, Game.p1_skin, Game.p1_color)
 	portrait1.position = Vector2(105, 58)
 	portrait1.size = Vector2(440, 450)
-	portrait1.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-	portrait1.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(portrait1)
-	var portrait2 := TextureRect.new()
-	portrait2.texture = CharDB.get_portrait(str(f2.data.get("id", "")), Game.p2_skin)
+	var portrait2 := PortraitView.new()
+	portrait2.set_character(f2.data, Game.p2_skin, Game.p2_color)
 	portrait2.position = Vector2(105, 58)
 	portrait2.size = Vector2(440, 450)
-	portrait2.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-	portrait2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(portrait2)
 	var name1 := UI.make_label(str(f1.data.get("name", "JUGADOR 1")).to_upper(), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -317,6 +317,8 @@ func _vs_step(t: int) -> void:
 
 
 func _end_versus() -> void:
+	if pause_btn != null:
+		pause_btn.visible = true
 	f1.reset_round(Vector2(vs_x1, Game.GROUND_Y), 1)
 	f2.reset_round(Vector2(vs_x2, Game.GROUND_Y), -1)
 	phase = "intro"
