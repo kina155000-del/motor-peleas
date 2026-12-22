@@ -168,8 +168,6 @@ func _ready() -> void:
 		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
 	_start_round()
-	if Game.mode == "ai_vs_ai":
-		_build_ai_lab()
 
 
 func _start_round() -> void:
