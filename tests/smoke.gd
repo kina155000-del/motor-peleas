@@ -1236,10 +1236,12 @@ func _palito_tests() -> int:
 		glow = maxf(glow, maxf(pu.glow_fa, pu.glow_ba))
 	fails += _ok("la ulti brilla en los puños durante la fase activa", glow > 0.9)
 	Game.p1_color = "#ff00aa"
-	var pf = _mk_fight("palito", "arcano", 31)
+	Game.p2_color = "#00d9ff"
+	var pf = _mk_fight("palito", "palito", 31)
 	await get_tree().process_frame
-	fails += _ok("el color elegido se aplica al luchador", pf.f1.has_custom_color and pf.f1.custom_color.is_equal_approx(Color("#ff00aa")) and not pf.f2.has_custom_color)
+	fails += _ok("cada Palito conserva su color personalizado independiente", pf.f1.has_custom_color and pf.f1.custom_color.is_equal_approx(Color("#ff00aa")) and pf.f2.has_custom_color and pf.f2.custom_color.is_equal_approx(Color("#00d9ff")))
 	Game.p1_color = ""
+	Game.p2_color = ""
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
 		pf.f1.energy = 100.0
 		pf.f1.cooldowns.clear()
