@@ -1,13 +1,13 @@
 {
-  "id": "barrera_arcana",
-  "name": "Barrera arcana",
-  "mitigation": 0.5,
+  "id": "parapeto_de_glifos",
+  "name": "Parapeto de glifos",
+  "mitigation": 0.56,
   "mitigation_by": {
-    "elemental": 0.85,
-    "supernatural": 0.85
+    "elemental": 0.72,
+    "supernatural": 0.78
   },
-  "parry_window": 6,
+  "parry_window": 8,
   "meter": 100,
-  "regen": 0.4,
-  "color": "#8fd3ff"
+  "regen": 0.52,
+  "color": "#9cf6ff"
 }
