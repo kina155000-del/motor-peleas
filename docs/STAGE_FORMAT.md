@@ -1,0 +1,41 @@
+# Formato ampliado de escenarios
+
+Los escenarios integrados viven en `res://stages/*.json`. Los paquetes `.CHA` pueden incluir escenarios declarativos en `character.json` mediante `"stages": ["stages/mi_mapa.json"]`. Los mapas de paquetes pasan por el mismo normalizador y no ejecutan código externo.
+
+## Opciones del escenario
+
+- `theme.preset`: `night`, `sunset`, `storm`, `void` o `forest`.
+- `theme.floor`: `lines`, `tiles`, `grid`, `ice`, `hex`, `metal`, `wood`, `sand` o `neon`.
+- `theme.top`, `horizon`, `ground`, `ridge`, `line`: colores HTML opcionales.
+- `theme.mountains`, `theme.moon`, `theme.ridge_points`: silueta y decoración de fondo.
+- `bounds.left/right`: límites laterales; al menos 300 unidades de ancho.
+- `gravity`, `friction`: física global del escenario.
+- `background`: textura de fondo del proyecto.
+- `pit_edges`, `fall_y`: vacío y altura de KO por caída.
+
+## Plataformas
+
+Hasta 64 plataformas unidireccionales por mapa. Todas permiten atravesarlas hacia abajo con abajo + salto. Cada entrada admite:
+
+- `x`, `y`, `w`: posición base y ancho.
+- `thickness`: grosor visual.
+- `color`, `top_color`: colores propios.
+- `motion_x`, `motion_y`: amplitud de movimiento horizontal/vertical en unidades.
+- `motion_speed`, `motion_phase`: velocidad y fase del movimiento sinusoidal.
+
+Las plataformas móviles transportan al luchador que permanece apoyado sobre ellas. El reloj ambiental es determinista y se detiene durante el timestop.
+
+## Peligros
+
+Hasta 64 peligros. Se conservan las zonas tradicionales de suelo. Si se define `y`, el peligro se convierte en un rectángulo situado en cualquier altura y comprueba la intersección con el cuerpo del luchador. Se mantienen `damage`, `heal`, `status`, temporizador `period/on`, `every`, `amount`, `damage_type`, `effects` y `color`.
+
+## Decoración vectorial
+
+Hasta 96 elementos decorativos, en capa `back` o `front`. No tienen colisión y no alteran la física. Formas permitidas:
+
+- `rect`: `x`, `y`, `w`, `h`.
+- `circle`: `x`, `y`, `r`.
+- `line`: `x`, `y`, `x2`, `y2`, `width`.
+- `polygon`: `points`, entre 3 y 24 pares `[x, y]`.
+
+Todas las formas admiten `color`. Las coordenadas, tamaños, cantidad de puntos y colores se validan y limitan antes de dibujar. Los ejemplos `laboratorio_cinetico.json` y `puente_aereo.json` muestran combinaciones completas.
