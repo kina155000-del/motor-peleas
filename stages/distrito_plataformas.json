@@ -1,0 +1,59 @@
+{
+  "id": "distrito_plataformas",
+  "name": "Distrito de Plataformas",
+  "description": "Azoteas futuristas a distintas alturas para combatir en vertical.",
+  "theme": {
+    "preset": "storm",
+    "top": "#183d77",
+    "horizon": "#82c8ee",
+    "ground": "#263c5c",
+    "ridge": "#426b9b",
+    "line": "#5eeaff",
+    "floor": "grid",
+    "mountains": true,
+    "moon": false
+  },
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "background": "res://assets/stages/distrito_plataformas.svg",
+  "pit_edges": false,
+  "fall_y": 850,
+  "platforms": [
+    {
+      "x": 90,
+      "y": 510,
+      "w": 260
+    },
+    {
+      "x": 390,
+      "y": 430,
+      "w": 220
+    },
+    {
+      "x": 670,
+      "y": 430,
+      "w": 220
+    },
+    {
+      "x": 930,
+      "y": 510,
+      "w": 260
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "damage",
+      "x": 600,
+      "w": 80,
+      "every": 36,
+      "amount": 4,
+      "damage_type": "electric",
+      "height": 90,
+      "color": "#62eaff"
+    }
+  ]
+}
