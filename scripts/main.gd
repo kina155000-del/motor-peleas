@@ -5,6 +5,7 @@ const SCREENS := {
 	"select": preload("res://scripts/select_screen.gd"),
 	"controls": preload("res://scripts/controls_screen.gd"),
 	"mods": preload("res://scripts/mods_screen.gd"),
+	"settings": preload("res://scripts/settings_screen.gd"),
 	"fight": preload("res://scripts/fight_screen.gd"),
 }
 
