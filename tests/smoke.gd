@@ -1556,6 +1556,19 @@ func _stage_tests() -> int:
 	Game.stage_id = "random"
 	var sr: Dictionary = StageDB.resolve("random", 12345)
 	fails += _ok("escenario aleatorio reproducible", sr.id == StageDB.resolve("random", 12345).id)
+	Game.stage_id = "plataformas"
+	var pfight = _mk_fight("arcano", "filo", 12)
+	await get_tree().process_frame
+	var platform_fighter: Fighter = pfight.f1
+	platform_fighter.pos = Vector2(320.0, 480.0)
+	platform_fighter.vel = Vector2(0.0, 12.0)
+	platform_fighter._integrate()
+	fails += _ok("plataformas: aterriza al caer desde arriba", is_equal_approx(platform_fighter.pos.y, 500.0) and platform_fighter.grounded())
+	platform_fighter.record_input({"jump": true})
+	platform_fighter.tick({"down": true, "jump": true})
+	fails += _ok("plataformas: abajo + salto permite atravesar hacia abajo", platform_fighter.pos.y > 500.0 and platform_fighter.drop_through_t > 0)
+	pfight.queue_free()
+	await get_tree().process_frame
 	Game.stage_id = "arena"
 
 	# Pantalla de presentación VS
