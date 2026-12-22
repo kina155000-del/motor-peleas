@@ -70,6 +70,15 @@ var versus_overlay: Control
 var versus_tween: Tween
 
 
+## Si el combate no puede empezar, vuelve al menú en vez de dejar una pantalla vacía.
+func _abort_to_menu() -> void:
+	phase = "error"
+	set_process(false)
+	set_physics_process(false)
+	set_process_unhandled_input(false)
+	Game.call_deferred("goto", "menu")
+
+
 func _exit_tree() -> void:
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
 	# liberar música y voces evita que queden sonidos del combate en los menús.
@@ -96,7 +105,7 @@ func _ready() -> void:
 	var ids := CharDB.ids()
 	if ids.is_empty():
 		push_error("No hay personajes válidos cargados; no se puede iniciar el combate")
-		phase = "error"
+		_abort_to_menu()
 		return
 	var c1 = CharDB.get_character(Game.p1_id)
 	var c2 = CharDB.get_character(Game.p2_id)
@@ -113,7 +122,7 @@ func _ready() -> void:
 		push_error("No se puede iniciar el combate: %s %s" % [
 			str(preflight_1.get("errors", [])), str(preflight_2.get("errors", []))
 		])
-		phase = "error"
+		_abort_to_menu()
 		return
 	resource_warnings.append_array(preflight_1.get("warnings", []))
 	resource_warnings.append_array(preflight_2.get("warnings", []))
@@ -1408,7 +1417,7 @@ func _end_round() -> void:
 		if f.runner != null:
 			f.runner.reset()
 		if sfx != null:
-			sfx.stop_owner(f.get_instance_id())
+			sfx.stop_owner_voices(f.get_instance_id())
 
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()

@@ -77,7 +77,9 @@ func _on_custom_audio_finished(voice: AudioStreamPlayer) -> void:
 		voice.queue_free()
 
 ## Detiene únicamente las voces pertenecientes al luchador indicado.
-func stop_owner(owner_id: int) -> void:
+## Solo debe usarse al cerrar un asalto; el fin de un ataque, el daño o una transformación
+## NO cortan voces (por eso `stop_owner` sigue siendo una función sin efecto).
+func stop_owner_voices(owner_id: int) -> void:
 	if owner_id == 0:
 		return
 	for voice in _protected_voices.duplicate():
