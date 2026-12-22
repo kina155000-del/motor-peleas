@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fusionador externo de memorias Fight Clash. Solo usa la biblioteca estándar."""
+"""Fusionador de memorias Fight Clash: combina estadísticas, pesos y experiencia neuronal."""
 
 from __future__ import annotations
 
@@ -8,14 +8,46 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import sys
 import tempfile
 
 FORMAT = "FIGHT_CLASH_AI"
-VERSION = 1
+VERSION = 2
+LEGACY_VERSION = 1
 MAX_WEIGHT = 18.0
 MAX_OBSERVATIONS = 200_000
+MAX_NEURAL_SAMPLES = 2_000_000
+MAX_REPLAY_SAMPLES = 12_000
+NN_INPUTS = 16
+NN_HIDDEN = 12
+NN_LEARNING_RATE = 0.012
 DEFAULT_RECORD = {"wins": 0, "losses": 0, "draws": 0}
+
+
+def finite_number(value: object) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def validate_model(model: object, path: Path) -> None:
+    if not isinstance(model, dict) or set(("w1", "b1", "w2", "b2")) - model.keys():
+        raise ValueError(f"{path}: modelo neuronal incompleto.")
+    if not isinstance(model["w1"], list) or len(model["w1"]) != NN_HIDDEN:
+        raise ValueError(f"{path}: dimensión w1 incompatible.")
+    if not isinstance(model["b1"], list) or len(model["b1"]) != NN_HIDDEN:
+        raise ValueError(f"{path}: dimensión b1 incompatible.")
+    if not isinstance(model["w2"], list) or len(model["w2"]) != NN_HIDDEN:
+        raise ValueError(f"{path}: dimensión w2 incompatible.")
+    for row in model["w1"]:
+        if not isinstance(row, list) or len(row) != NN_INPUTS:
+            raise ValueError(f"{path}: fila neuronal incompatible.")
+        if any(not finite_number(v) or abs(v) > 2.5 for v in row):
+            raise ValueError(f"{path}: peso neuronal inválido.")
+    for values in (model["b1"], model["w2"]):
+        if any(not finite_number(v) or abs(v) > 2.5 for v in values):
+            raise ValueError(f"{path}: parámetro neuronal inválido.")
+    if not finite_number(model["b2"]) or abs(model["b2"]) > 2.5:
+        raise ValueError(f"{path}: sesgo neuronal inválido.")
 
 
 def load_memory(path: Path) -> dict:
@@ -23,7 +55,7 @@ def load_memory(path: Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"{path}: no se pudo leer un JSON válido ({exc}).") from exc
-    if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != VERSION:
+    if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") not in (LEGACY_VERSION, VERSION):
         raise ValueError(f"{path}: formato o versión incompatible.")
     for field in ("observations", "matches"):
         value = data.get(field)
@@ -34,7 +66,7 @@ def load_memory(path: Path) -> dict:
     if not isinstance(weights, dict) or not isinstance(records, dict):
         raise ValueError(f"{path}: faltan los diccionarios weights o wins_by_character.")
     for key, value in weights.items():
-        if not isinstance(key, str) or isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if not isinstance(key, str) or not finite_number(value):
             raise ValueError(f"{path}: peso inválido en {key!r}.")
     for key, record in records.items():
         if not isinstance(key, str) or not isinstance(record, dict):
@@ -43,7 +75,45 @@ def load_memory(path: Path) -> dict:
             value = record.get(field, 0)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f"{path}: contador {field} inválido en {key!r}.")
+
+    samples = data.get("neural_samples", 0)
+    if isinstance(samples, bool) or not isinstance(samples, int) or not 0 <= samples <= MAX_NEURAL_SAMPLES:
+        raise ValueError(f"{path}: contador neuronal inválido.")
+    if "neural_model" in data:
+        validate_model(data["neural_model"], path)
+    replay = data.get("replay_samples", [])
+    if not isinstance(replay, list) or len(replay) > MAX_REPLAY_SAMPLES:
+        raise ValueError(f"{path}: memoria de experiencias inválida o demasiado grande.")
+    for sample in replay:
+        if not isinstance(sample, dict) or not isinstance(sample.get("x"), list) or len(sample["x"]) != NN_INPUTS:
+            raise ValueError(f"{path}: observación neuronal incompatible.")
+        if any(not finite_number(v) or abs(v) > 2.0 for v in sample["x"]):
+            raise ValueError(f"{path}: característica neuronal inválida.")
+        if not finite_number(sample.get("y")) or abs(sample["y"]) > 1.0:
+            raise ValueError(f"{path}: objetivo neuronal inválido.")
     return data
+
+
+def train_one(model: dict, features: list[float], target: float) -> None:
+    hidden = []
+    for h in range(NN_HIDDEN):
+        z = float(model["b1"][h])
+        for i in range(NN_INPUTS):
+            z += float(model["w1"][h][i]) * float(features[i])
+        hidden.append(math.tanh(z))
+    raw = float(model["b2"])
+    for h in range(NN_HIDDEN):
+        raw += float(model["w2"][h]) * hidden[h]
+    prediction = math.tanh(raw)
+    delta = max(-1.5, min(1.5, target - prediction)) * (1.0 - prediction * prediction)
+    old_w2 = list(model["w2"])
+    for h in range(NN_HIDDEN):
+        grad_hidden = delta * float(old_w2[h]) * (1.0 - hidden[h] * hidden[h])
+        model["w2"][h] = max(-2.5, min(2.5, float(model["w2"][h]) + NN_LEARNING_RATE * delta * hidden[h]))
+        model["b1"][h] = max(-2.5, min(2.5, float(model["b1"][h]) + NN_LEARNING_RATE * grad_hidden))
+        for i in range(NN_INPUTS):
+            model["w1"][h][i] = max(-2.5, min(2.5, float(model["w1"][h][i]) + NN_LEARNING_RATE * grad_hidden * float(features[i])))
+    model["b2"] = max(-2.5, min(2.5, float(model["b2"]) + NN_LEARNING_RATE * delta))
 
 
 def merge_memories(paths: list[Path]) -> dict:
@@ -67,6 +137,8 @@ def merge_memories(paths: list[Path]) -> dict:
         "matches": sum(item["matches"] for item in memories),
         "weights": {},
         "wins_by_character": {},
+        "neural_samples": 0,
+        "replay_samples": [],
     }
     for item in memories:
         for key, value in item["weights"].items():
@@ -75,6 +147,29 @@ def merge_memories(paths: list[Path]) -> dict:
             target = merged["wins_by_character"].setdefault(key, DEFAULT_RECORD.copy())
             for field in ("wins", "losses", "draws"):
                 target[field] += record.get(field, 0)
+
+    neural_memories = [item for item in memories if "neural_model" in item]
+    if neural_memories:
+        # Las capas ocultas de dos MLP pueden tener neuronas permutadas.
+        # No promediamos pesos incompatibles: elegimos la red más entrenada
+        # y la consolidamos con el conjunto común de experiencias (replay).
+        base = max(neural_memories, key=lambda item: item.get("neural_samples", 0))
+        merged["neural_model"] = json.loads(json.dumps(base["neural_model"]))
+        merged["neural_samples"] = max(item.get("neural_samples", 0) for item in neural_memories)
+        replay_by_signature: dict[str, dict] = {}
+        for item in memories:
+            for sample in item.get("replay_samples", []):
+                signature = json.dumps(sample, sort_keys=True, separators=(",", ":"), allow_nan=False)
+                replay_by_signature[signature] = sample
+        replay = list(replay_by_signature.values())[-MAX_REPLAY_SAMPLES:]
+        merged["replay_samples"] = replay
+        # Distilamos todas las experiencias únicas sobre la red base.
+        for sample in replay:
+            train_one(merged["neural_model"], sample["x"], float(sample["y"]))
+        merged["neural_samples"] = min(
+            MAX_NEURAL_SAMPLES,
+            merged["neural_samples"] + max(0, len(replay) - len(base.get("replay_samples", []))),
+        )
     return merged
 
 
@@ -122,7 +217,7 @@ def run_gui() -> int:
         title="Guardar memoria fusionada",
         initialfile="fight_clash_ai_merged.json",
         defaultextension=".json",
-        filetypes=[("Memorias Fight Clash", "*.json")],
+        filetypes=[("Memorias Fight Clash", "*.json"), ("Todos los archivos", "*.*")],
     )
     if not destination:
         root.destroy()
@@ -142,7 +237,8 @@ def run_gui() -> int:
         "Fusión completada",
         f"Memorias combinadas: {len(set(item.expanduser().resolve() for item in source_paths))}\n"
         f"Rondas registradas: {merged['matches']}\n"
-        f"Observaciones: {merged['observations']}\n\nGuardado en:\n{output}",
+        f"Observaciones: {merged['observations']}\n"
+        f"Experiencias neuronales: {len(merged.get('replay_samples', []))}\n\nGuardado en:\n{output}",
         parent=root,
     )
     root.destroy()
@@ -170,6 +266,7 @@ def main() -> int:
         return 1
     print(f"Memorias fusionadas: {len(sources)}")
     print(f"Rondas: {merged['matches']} | Observaciones: {merged['observations']}")
+    print(f"Experiencias neuronales: {len(merged.get('replay_samples', []))}")
     print(f"Archivo: {output}")
     return 0
 
