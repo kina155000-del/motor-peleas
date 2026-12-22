@@ -7,6 +7,7 @@ var waiting = null          # {"p": int, "act": String, "kind": "key"|"joy"}
 var cells := {}             # "p_act" -> {"key", "joy"}
 var dev_btns := {}
 var info_lbl: Label
+var test_lbl: Label
 
 
 func _ready() -> void:
@@ -48,6 +49,9 @@ func _ready() -> void:
 	info_lbl = UI.make_label("", 16, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.clip_text = true
 	outer.add_child(info_lbl)
+	test_lbl = UI.make_label("PROBADOR: pulsa cualquier botón, cruceta o stick y aquí verás qué detecta", 18, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	test_lbl.clip_text = true
+	outer.add_child(test_lbl)
 	var back := UI.back_button(func(): _back(), "B · VOLVER", Vector2(260, 46))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	outer.add_child(back)
@@ -113,7 +117,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		_back()
 
 
+## Probador: muestra lo que envía cada mando.
+func _show_input(event: InputEvent) -> void:
+	var what := ""
+	if event is InputEventJoypadButton and event.pressed:
+		what = Controls.joy_label(event.button_index, event.device)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
+		match event.axis:
+			JOY_AXIS_LEFT_X: what = "stick izquierdo " + ("→" if event.axis_value > 0 else "←")
+			JOY_AXIS_LEFT_Y: what = "stick izquierdo " + ("↓" if event.axis_value > 0 else "↑")
+			JOY_AXIS_RIGHT_X: what = "stick derecho " + ("→" if event.axis_value > 0 else "←")
+			JOY_AXIS_RIGHT_Y: what = "stick derecho " + ("↓" if event.axis_value > 0 else "↑")
+			JOY_AXIS_TRIGGER_LEFT: what = "L2"
+			JOY_AXIS_TRIGGER_RIGHT: what = "R2"
+			_: what = "eje %d" % event.axis
+	elif event is InputEventKey and event.pressed and not event.echo:
+		what = "tecla " + Controls.key_name(event.physical_keycode if event.physical_keycode != 0 else event.keycode)
+	if what == "":
+		return
+	var who := "Teclado" if event is InputEventKey else "Mando %d" % event.device
+	test_lbl.text = "PROBADOR · %s: %s" % [who, what]
+
+
 func _input(event: InputEvent) -> void:
+	_show_input(event)
 	if waiting == null:
 		return
 	var p: int = waiting.p

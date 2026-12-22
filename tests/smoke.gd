@@ -309,6 +309,65 @@ func _two_pads_tests() -> int:
 		await get_tree().process_frame
 		fails += _ok("pelea: Start del mando J%d pausa y continúa" % p, paused and not get_tree().paused)
 
+	# Toques dobles, doble salto, apuntado y gatillos.
+	var tap := func(dev: int, button: int):
+		_pad_button(dev, button, true)
+		var first := Controls.read(1)
+		await get_tree().physics_frame
+		_pad_button(dev, button, false)
+		Controls.read(1)
+		await get_tree().physics_frame
+		return first
+	for i in range(25):
+		await get_tree().physics_frame
+	Controls.read(1)
+	for gesture in [[JOY_BUTTON_DPAD_UP, "jump", "↑ salta"], [JOY_BUTTON_DPAD_LEFT, "dash", "← dash"], [JOY_BUTTON_DPAD_RIGHT, "dash", "→ dash"], [JOY_BUTTON_DPAD_DOWN, "shield", "↓ escudo"]]:
+		var one: Dictionary = await tap.call(3, gesture[0])
+		var two: Dictionary = await tap.call(3, gesture[0])
+		fails += _ok("mando toque doble %s (uno solo no)" % gesture[2], not one[gesture[1]] and two[gesture[1]])
+		for i in range(25):
+			await get_tree().physics_frame
+		Controls.read(1)
+	_pad_axis(3, JOY_AXIS_LEFT_Y, -1.0)
+	var stick_one: bool = Controls.read(1).jump
+	_pad_axis(3, JOY_AXIS_LEFT_Y, 0.0)
+	Controls.read(1)
+	await get_tree().physics_frame
+	_pad_axis(3, JOY_AXIS_LEFT_Y, -1.0)
+	var stick_two: bool = Controls.read(1).jump
+	_pad_axis(3, JOY_AXIS_LEFT_Y, 0.0)
+	Controls.read(1)
+	fails += _ok("mando stick: dos toques arriba saltan", not stick_one and stick_two)
+	_pad_axis(3, JOY_AXIS_RIGHT_Y, -1.0)
+	var aimed: Vector2 = Controls.read(1).aim
+	_pad_axis(3, JOY_AXIS_RIGHT_Y, 0.0)
+	fails += _ok("mando: el stick derecho apunta y al soltar deja de apuntar", aimed.y < -0.9 and Controls.read(1).aim == Vector2.ZERO)
+	await get_tree().process_frame
+	_pad_axis(7, JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_pad_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	var trig := Controls.read(2)
+	fails += _ok("mando: L2 cubre y R2 lanza la ulti", trig.shield and trig.ulti)
+	_pad_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_pad_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+
+	var jumper = fight.f1
+	jumper.reset_round(Vector2(400.0, Game.GROUND_Y), 1)
+	var step := func(press: bool):
+		var inp := {"jump": press}
+		jumper.record_input(inp)
+		jumper.tick(inp)
+	step.call(true)
+	for i in range(8):
+		step.call(false)
+	step.call(true)
+	var second: bool = jumper.air_jumps == 1 and jumper.vel.y < 0.0
+	for i in range(6):
+		step.call(false)
+	var vy: float = jumper.vel.y
+	step.call(true)
+	fails += _ok("pelea: doble salto, sin triple", second and jumper.vel.y > vy)
+	Input.add_joy_mapping("abc,Mando Android," + Controls.ANDROID_PAD_MAP, false)
+
 	# Si un mando Bluetooth se desconecta y vuelve con otro id, recupera su lado.
 	Controls._on_pad_changed(7, false)
 	Controls._on_pad_changed(9, true)

@@ -1,4 +1,4 @@
-# Hoja de ruta técnica de ightCHA
+# Hoja de ruta técnica de Fight Clash
 
 Este documento es el registro de implementación. Una tarea solo pasa a **completada** cuando existe código funcional, una prueba reproducible y documentación. La exportación de Android en CI no sustituye una prueba en un teléfono físico.
 

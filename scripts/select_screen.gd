@@ -47,7 +47,7 @@ func _ready() -> void:
 	page.add_theme_constant_override("separation", 6)
 	margin.add_child(page)
 
-	page.add_child(UI.make_label("ightCHA", 46, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("FIGHT CLASH", 46, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -394,7 +394,7 @@ func _show_help() -> void:
 	help_box = ColorRect.new()
 	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
 	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador y confirma con A (✕). El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse y saltar  ·  X / Y / B: ataques 1, 2 y 3\nR1: ulti  ·  L1: escudo  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Elige luchador y confirma con A (✕). El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	help_box.add_child(l)

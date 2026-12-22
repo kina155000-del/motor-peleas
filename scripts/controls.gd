@@ -12,10 +12,18 @@ const LABELS := {
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
 const DEVICE_ANY := -1
+const DOUBLE_TAP_TICKS := 18      # 0,3 s para el segundo toque
+
+## Android: Godot solo lee la cruceta si llega como "hat"; muchos mandos la envían como
+## botones (b11-b14), igual que L2/R2 (b15/b16). Este mapeo admite las dos formas.
+const ANDROID_PAD_MAP := "a:b0,b:b1,x:b2,y:b3,back:b4,start:b6,leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,lefttrigger:b15,righttrigger:b16,platform:Android,"
 
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 var two_players := false
+var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
+var _guard_tap := {1: false, 2: false}
+var _mapped := {}             # mandos de Android ya remapeados
 var lost: Array = []         # lados cuyo mando se desconectó, en orden
 var slot := {1: -1, 2: -1}     # mando que se unió a cada lado (-1 = todavía ninguno)
 
@@ -25,11 +33,25 @@ func _ready() -> void:
 	reset_player(2)
 	load_cfg()
 	_add_menu_buttons()
+	for id in Input.get_connected_joypads():
+		_fix_android_pad(id)
 	rebuild()
 	Input.joy_connection_changed.connect(_on_pad_changed)
 
 
+func _fix_android_pad(id: int) -> void:
+	if OS.get_name() != "Android":
+		return
+	var guid := Input.get_joy_guid(id)
+	if guid == "" or _mapped.has(guid):
+		return
+	_mapped[guid] = true
+	Input.add_joy_mapping("%s,Mando Android,%s" % [guid, ANDROID_PAD_MAP], true)
+
+
 func _on_pad_changed(id: int, connected: bool) -> void:
+	if connected:
+		_fix_android_pad(id)
 	if not connected:
 		for p in [1, 2]:
 			if slot[p] == id:
@@ -144,11 +166,13 @@ func rebuild() -> void:
 					_add_joy_button(aname, JOY_BUTTON_DPAD_DOWN, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, 1.0, dev)
 				"jump":
-					_add_joy_button(aname, JOY_BUTTON_DPAD_UP, dev)
-					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, -1.0, dev)
 					if p == 1:
 						_add_key(aname, KEY_SPACE)
 				_:
+					if act == "shield":
+						_add_joy_axis(aname, JOY_AXIS_TRIGGER_LEFT, 1.0, dev)
+					elif act == "ulti":
+						_add_joy_axis(aname, JOY_AXIS_TRIGGER_RIGHT, 1.0, dev)
 					if p == 2:
 						var kp := {"a1": KEY_KP_1, "a2": KEY_KP_2, "a3": KEY_KP_3, "ulti": KEY_KP_4, "shield": KEY_KP_5, "dash": KEY_KP_0}
 						if kp.has(act):
@@ -202,17 +226,41 @@ func read(p: int) -> Dictionary:
 		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
 	if aim.length() > 1.0:
 		aim = aim.normalized()
+	var gesture := _gestures(p)
 	return {
 		"move": move,
 		"aim": aim,
-		"jump": Input.is_action_just_pressed(pre + "jump"),
+		"jump": Input.is_action_just_pressed(pre + "jump") or gesture.up,
 		"a1": Input.is_action_just_pressed(pre + "a1"),
 		"a2": Input.is_action_just_pressed(pre + "a2"),
 		"a3": Input.is_action_just_pressed(pre + "a3"),
 		"ulti": Input.is_action_just_pressed(pre + "ulti"),
-		"shield": Input.is_action_pressed(pre + "shield"),
-		"dash": Input.is_action_just_pressed(pre + "dash"),
+		"shield": Input.is_action_pressed(pre + "shield") or _guard_tap[p],
+		"dash": Input.is_action_just_pressed(pre + "dash") or gesture.left or gesture.right,
 	}
+
+
+## Toque doble con stick o cruceta: arriba = saltar, lados = dash, abajo (mantener) = escudo.
+func _gestures(p: int) -> Dictionary:
+	var out := {"left": false, "right": false, "up": false, "down": false}
+	var now := Engine.get_physics_frames()
+	for d in out:
+		var key := "%d_%s" % [p, d]
+		var t: Dictionary = _taps.get(key, {"was": false, "tick": -1000})
+		var held := Input.is_action_pressed("p%d_%s" % [p, d])
+		if held and not t.was:
+			if now - int(t.tick) <= DOUBLE_TAP_TICKS:
+				out[d] = true
+				t.tick = -1000
+			else:
+				t.tick = now
+		t.was = held
+		_taps[key] = t
+	if out.down:
+		_guard_tap[p] = true
+	elif not Input.is_action_pressed("p%d_down" % p):
+		_guard_tap[p] = false
+	return out
 
 
 func just(p: int, act: String) -> bool:

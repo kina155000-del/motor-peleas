@@ -1,6 +1,6 @@
-# ightCHA — juego de combate 2D (Godot 4.4)
+# Fight Clash — juego de combate 2D (Godot 4.4)
 
-**ightCHA** es un juego de combate 2D desarrollado con Godot 4.4 para Android y PC. Incluye combates locales, personajes modulares en paquetes `.CHA`, cinco ranuras universales de habilidades y controles por mando o teclado.
+**Fight Clash** es un juego de combate 2D desarrollado con Godot 4.4 para Android y PC. Incluye combates locales, personajes modulares en paquetes `.CHA`, cinco ranuras universales de habilidades y controles por mando o teclado.
 
 El proyecto conserva una simulación de combate a 60 ticks fijos y una arquitectura modular en GDScript. Esta documentación describe cómo jugar, configurar partidas, crear personajes y ejecutar las pruebas.
 
@@ -8,8 +8,8 @@ El proyecto conserva una simulación de combate a 60 ticks fijos y una arquitect
 
 Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Release* con:
 
-- `ightCHA.apk` → instalar en Android (permitir "instalar apps desconocidas").
-- `ightCHA-Windows.zip` / `ightCHA-Linux.zip` → versiones para PC.
+- `FightClash.apk` → instalar en Android (permitir "instalar apps desconocidas").
+- `FightClash-Windows.zip` / `FightClash-Linux.zip` → versiones para PC.
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 
@@ -20,7 +20,7 @@ Para que cada APK se instale como actualización, guarda la clave de firma (PKCS
 | Acción | Mando (PS4 / genérico) | Jugador 1 (teclado) | Jugador 2 (teclado) |
 |---|---|---|---|
 | Mover | Stick izq. / cruceta | A · D | ← → |
-| Saltar | X (cruz) / A | W · Espacio | ↑ |
+| Saltar | X (cruz) / A, o dos toques ↑ | W · Espacio | ↑ |
 | ataque_1 | Cuadrado / X | J | , |
 | ataque_2 | Triángulo / Y | K | . |
 | ataque_3 | Círculo / B | L | / |
@@ -28,6 +28,8 @@ Para que cada APK se instale como actualización, guarda la clave de firma (PKCS
 | escudo | L1 / LB | I | ' |
 | dash | L3 (pulsar stick izq.) | Shift | 0 del teclado numérico |
 | Apuntar proyectiles | Stick derecho | W/S + A/D para diagonales | ↑/↓ + ←/→ para diagonales |
+
+Con stick izquierdo o cruceta, **dos toques rápidos**: ↑ salta, ← → hace dash en esa dirección y ↓ (mantener) levanta el escudo. Hay **doble salto**. R2 también lanza la ulti y L2 también cubre. El stick derecho apunta. En **Controles** hay un probador que muestra lo que envía cada mando.
 
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.

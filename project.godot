@@ -1,15 +1,15 @@
 ; Engine configuration file.
-; ightCHA - juego de combate 2D modular - Godot 4.4
+; Fight Clash - juego de combate 2D modular - Godot 4.4
 
 config_version=5
 
 [application]
 
-config/name="ightCHA"
-config/description="ightCHA: juego de combate 2D con personajes modulares en paquetes .CHA"
+config/name="Fight Clash"
+config/description="Fight Clash: juego de combate 2D con personajes modulares en paquetes .CHA"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 config/quit_on_go_back=false
 
 [autoload]

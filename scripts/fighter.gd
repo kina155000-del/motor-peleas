@@ -61,6 +61,7 @@ var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
 var jump_buf := 0
+var air_jumps := 0          # saltos en el aire ya usados (máximo 1: doble salto)
 var dash_t := 0
 var custom_color := Color.WHITE      # color elegido por el jugador (personajes con customizable_color)
 var has_custom_color := false
@@ -187,6 +188,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	buffer.clear()
 	status.clear()
 	jump_buf = 0
+	air_jumps = 0
 	combo_taken = 0
 	invuln = 0
 	flash = 0
@@ -290,8 +292,8 @@ func record_input(inp: Dictionary) -> void:
 	if inp.get("jump", false):
 		jump_buf = 6
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
-	if next_aim.length() > 0.2:
-		aim_input = next_aim.normalized()
+	# Al soltar el stick derecho se vuelve a disparar de frente.
+	aim_input = next_aim.normalized() if next_aim.length() > 0.2 else Vector2.ZERO
 
 
 # ================================================================ tick
@@ -397,6 +399,8 @@ func tick(inp: Dictionary) -> void:
 
 func _tick_free(inp: Dictionary) -> void:
 	var on_ground := grounded()
+	if on_ground:
+		air_jumps = 0
 	if dash_t > 0:
 		dash_t -= 1
 		vel.x = float(dash_dir) * data.speed * 2.8
@@ -429,6 +433,12 @@ func _tick_free(inp: Dictionary) -> void:
 		state = S.AIR
 		jump_buf = 0
 		on_ground = false
+	elif not on_ground and jump_buf > 0 and air_jumps < 1:
+		vel.y = -float(data.jump) * 0.85
+		air_jumps += 1
+		jump_buf = 0
+		_snd("jump")
+		state = S.AIR
 	var mv := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
 	var spd: float = data.speed * slow_mult()
 	if on_ground:

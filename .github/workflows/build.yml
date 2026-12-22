@@ -113,13 +113,13 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -v -p build/android
-          godot --headless --path . --export-debug "Android" build/android/ightCHA.apk
+          godot --headless --path . --export-debug "Android" build/android/FightClash.apk
           ls -la build/android
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ightCHA-Android
-          path: build/android/ightCHA.apk
+          name: FightClash-Android
+          path: build/android/FightClash.apk
 
   desktop:
     name: Windows y Linux
@@ -146,21 +146,21 @@ jobs:
       - name: Exportar Windows
         run: |
           mkdir -v -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/ightCHA.exe
-          cd build/windows && zip -r ../ightCHA-Windows.zip . && cd ../..
+          godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
+          cd build/windows && zip -r ../FightClash-Windows.zip . && cd ../..
 
       - name: Exportar Linux
         run: |
           mkdir -v -p build/linux
-          godot --headless --path . --export-release "Linux" build/linux/ightCHA.x86_64
-          cd build/linux && zip -r ../ightCHA-Linux.zip . && cd ../..
+          godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
+          cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ightCHA-PC
+          name: FightClash-PC
           path: |
-            build/ightCHA-Windows.zip
-            build/ightCHA-Linux.zip
+            build/FightClash-Windows.zip
+            build/FightClash-Linux.zip
 
   release:
     name: Publicar descargas
@@ -174,6 +174,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: build-${{ github.run_number }}
-          name: ightCHA · compilación ${{ github.run_number }}
-          body: "ightCHA para Android, Windows y Linux. Compilación automática del proyecto."
+          name: Fight Clash · compilación ${{ github.run_number }}
+          body: "Fight Clash para Android, Windows y Linux. Compilación automática del proyecto."
           files: dist/**/*
