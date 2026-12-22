@@ -111,7 +111,9 @@ func _ready() -> void:
 	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 35.0, "hit")
 	var neural_after := AITraining.neural_score(spectator_fight.f1, spectator_fight.f2, "ataque_1")
 	var neural_ok: bool = is_finite(neural_value) and is_finite(neural_after) and AITraining.neural_samples == neural_before + 1
-	neural_ok = neural_ok and AITraining._payload().has("neural_model") and AITraining._payload().has("neural_samples") and AITraining._payload().has("replay_samples") and AITraining.replay_samples.size() > 0
+	var neural_payload: Dictionary = AITraining._payload()
+	neural_ok = neural_ok and neural_payload.has("neural_model") and neural_payload.has("neural_samples") and neural_payload.has("replay_samples") and AITraining.replay_samples.size() > 0
+	neural_ok = neural_ok and int(neural_payload.get("version", 0)) == 2 and AITraining._validated_payload(neural_payload)
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
 	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
 	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
