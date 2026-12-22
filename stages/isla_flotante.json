@@ -14,8 +14,8 @@
     "moon": false
   },
   "bounds": {
-    "left": 70,
-    "right": 1210
+    "left": 160,
+    "right": 1120
   },
   "gravity": 1,
   "friction": 0.82,
