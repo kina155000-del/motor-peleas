@@ -131,6 +131,11 @@ func _ready() -> void:
 		music_candidates.append(music_2)
 	if not music_candidates.is_empty():
 		sfx.play_music(music_candidates[rng.randi_range(0, music_candidates.size() - 1)])
+	else:
+		# Respaldo global: solo se consulta si ninguno de los luchadores tiene música.
+		var fallback_music: AudioStream = CharDB.get_global_music()
+		if fallback_music != null:
+			sfx.play_music(fallback_music)
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
