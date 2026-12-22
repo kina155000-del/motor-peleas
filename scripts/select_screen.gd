@@ -344,9 +344,6 @@ func _build_player_bar(p: int) -> Control:
 	else:
 		load_btn = UI.make_small_button(".CHA", func(): _pick_file(p), Vector2(70, 38), 14)
 	actions.add_child(load_btn)
-	if p == 1:
-		var ctl := UI.make_small_button("CONTROLES", func(): _open_controls(), Vector2(110, 38), 13)
-		actions.add_child(ctl)
 	var ready_btn: Button = null
 	if not (p == 2 and cpu):
 		ready_btn = UI.primary(UI.make_small_button("LISTO", func(): _toggle_ready(p), Vector2(90, 38), 14))
