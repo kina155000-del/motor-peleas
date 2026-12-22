@@ -655,8 +655,8 @@ func add_status(t: String, dur: int, k: float) -> bool:
 			return false
 		var removed := 0
 		for n in status.keys():
-			var is_buff := BUFF_STATUS.has(n) and n != "ward"
-			var is_neg := NEGATIVE_STATUS.has(n)
+			var is_buff: bool = BUFF_STATUS.has(n) and n != "ward"
+			var is_neg: bool = NEGATIVE_STATUS.has(n)
 			if (k >= 2.0 and (is_buff or is_neg)) or (k >= 1.0 and k < 2.0 and is_neg) or (k < 1.0 and is_buff):
 				status.erase(n)
 				removed += 1
