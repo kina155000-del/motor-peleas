@@ -57,6 +57,21 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			return inp
 
 	jump_cd = maxi(0, jump_cd - 1)
+	# Detecta muros creados por el rival antes de chocar con ellos. La IA
+	# comprueba que el muro esté entre ambos luchadores y calcula si su salto
+	# puede superar la altura; no salta por estructuras propias ni ya rebasadas.
+	var obstacle := _barrier_to_cross(me, foe, dir)
+	if not obstacle.is_empty() and jump_cd == 0 and me.grounded():
+		var barrier_height := float(obstacle.get("h", 0.0))
+		var gravity_scale := float(me.fight.stage.get("gravity", 1.0)) if me.fight != null else 1.0
+		var jump_height := (float(me.data.jump) * float(me.data.jump)) / maxf(0.1, 1.5 * 0.75 * gravity_scale)
+		if me.data.jump > 0.0 and barrier_height <= jump_height * 1.65:
+			inp.jump = true
+			inp.move = dir
+			jump_cd = 42
+			plan = "approach"
+			plan_t = 5
+			return inp
 	# En escenarios con plataformas, busca la altura correcta y sabe descender.
 	if me.fight != null and not me.fight.stage.get("platforms", []).is_empty() and jump_cd == 0 and me.grounded():
 		if dy < -55.0 and me.data.jump > 0.0:
@@ -251,3 +266,29 @@ func _choose(me: Fighter, foe: Fighter, dist: float, dy: float) -> void:
 			plan = "wait"
 	else:
 		plan = "retreat" if threat_memory > 0.68 and rng.randf() < 0.42 else "pressure"
+
+
+## Devuelve la barrera enemiga más cercana que corta el camino hacia el rival.
+func _barrier_to_cross(me: Fighter, foe: Fighter, dir: float) -> Dictionary:
+	if me.fight == null or not me.fight.has_method("get"):
+		return {}
+	var chosen: Dictionary = {}
+	var nearest := INF
+	for entity in me.fight.entities:
+		if str(entity.get("kind", "")) != "barrier" or float(entity.get("hp", 0.0)) <= 0.0:
+			continue
+		if entity.get("owner") == me or entity.get("owner") != foe:
+			continue
+		var center_x := float(entity.get("pos", Vector2.ZERO).x)
+		var half_width := float(entity.get("w", 0.0)) * 0.5
+		var near_edge := center_x - dir * half_width
+		var gap := (near_edge - me.pos.x) * dir
+		var foe_beyond := (foe.pos.x - center_x) * dir > half_width * 0.35
+		if not foe_beyond or gap < -float(me.data.w) * 0.35 or gap > 190.0:
+			continue
+		if absf(me.pos.y - float(entity.get("pos", Vector2.ZERO).y)) > 28.0:
+			continue
+		if gap < nearest:
+			nearest = gap
+			chosen = entity
+	return chosen
