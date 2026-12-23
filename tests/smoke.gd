@@ -557,6 +557,7 @@ func _ready() -> void:
 	fails += await _attack_audio_tests()
 	fails += await _result_audio_tests()
 	fails += await _ai_music_lifecycle_tests()
+	fails += await _custom_ko_visual_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -1050,7 +1051,10 @@ func _entity_tests() -> int:
 	var lab = _new_fight()
 	var field := base.duplicate(true)
 	field.spawn = {"entity":"zone", "hex":true, "arm":0, "w":460, "x":0}
+	lab.f1.skin = lab.f1.skin.duplicate(true)
+	lab.f1.skin.entities["ataque_1"] = lab.f1.skin.anims.idle
 	lab.spawn_entity(lab.f1, _atk(field))
+	fails += _ok("Hex: conserva hoja personalizada y rectángulo físico", lab.entities.back().anim == lab.f1.skin.anims.idle and lab.entity_rect(lab.entities.back()).size == Vector2(460, 460))
 	lab.f2.pos = lab.f1.pos + Vector2(150, 0)
 	fails += _ok("Hex cuadrado enemigo", lab.entities.back().h == 460 and lab.hex_power(lab.f1) == 1.0 and lab.hex_power(lab.f2) == 0.7)
 	lab.f2.pos.x += 200
@@ -3518,4 +3522,36 @@ func _ai_music_lifecycle_tests() -> int:
 	Game.stage_id = old_stage
 	Game.match_seed = old_seed
 	Game.unlimited_time = old_unlimited
+	return fails
+
+func _custom_ko_visual_tests() -> int:
+	var fails := 0
+	var old_rounds := Game.rounds_to_win
+	Game.rounds_to_win = 1
+	var arena = _new_fight()
+	arena.set_physics_process(false)
+	arena.f1.sounds = {}
+	arena.f2.sounds = {}
+	arena.f2.skin = arena.f2.skin.duplicate(true)
+	arena.f2.skin["ko_result_animation"] = true
+	arena.f2.health = 0.0
+	arena._end_round()
+	var initial_pos: Vector2 = arena.f2.pos
+	var initial_frame: int = arena.f2.state_t
+	var winner_frame: int = arena.f1.anim_t
+	var initial_energy: float = arena.f2.energy
+	for i in range(15):
+		arena._physics_process(0.0)
+	fails += _ok("KO visual opcional: se anima solo la caída, sin simular movimiento", arena.f2.state_t > initial_frame and arena.f1.anim_t == winner_frame and arena.f2.pos == initial_pos and arena.f2.energy == initial_energy and arena.f2.health == 0.0 and arena.phase == "round_end")
+	for i in range(500):
+		arena.f2.advance_result_ko_visual()
+	var last_frame: int = arena.f2.state_t
+	arena.f2.advance_result_ko_visual()
+	fails += _ok("KO visual opcional: una sola reproducción y último cuadro fijo", arena.f2.state_t == last_frame and arena.f2._anim_frame(arena.f2.skin.anims.ko) == int(arena.f2.skin.anims.ko.frames) - 1)
+	arena.phase_t = 1
+	arena._physics_process(0.0)
+	fails += _ok("KO visual opcional: no añade espera al menú de resultado", arena.phase == "match_end" and arena.overlay != null)
+	arena.queue_free()
+	await get_tree().process_frame
+	Game.rounds_to_win = old_rounds
 	return fails

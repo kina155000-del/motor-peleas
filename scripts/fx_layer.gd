@@ -282,6 +282,15 @@ func _draw_entity(e: Dictionary) -> void:
 	if e.spec.get("hex", false):
 		var box: Rect2 = fight.entity_rect(e)
 		var fade_hex := minf(1.0, minf(e.t + 1, e.life) / 16.0)
+		# Los paquetes pueden ilustrar su propio Hex: la hoja ocupa exactamente
+		# el área mecánica del campo. Si no hay hoja, conservar el efecto previo.
+		var custom = e.get("anim", null)
+		if custom != null:
+			var count: int = maxi(1, int(custom.frames))
+			var index := int(float(e.t) * float(custom.fps) / 60.0)
+			index = index % count if custom.loop else mini(index, count - 1)
+			CharDB.draw_frame(self, custom, index, box, Color(1.0, 1.0, 1.0, fade_hex))
+			return
 		draw_rect(box, Color(0.94, 0, 0.14, 0.14 * fade_hex))
 		for i in range(1, int(box.size.y), 5):
 			var y := box.position.y + i

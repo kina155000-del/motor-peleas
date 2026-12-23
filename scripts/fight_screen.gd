@@ -681,7 +681,10 @@ func _physics_process(_delta: float) -> void:
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
-			# Congelar la simulación y los fotogramas de ambos luchadores.
+			# Congelar toda la lógica. Solo una skin que lo solicita puede
+			# mostrar su caída KO sin retrasar las voces, la ronda ni el menú.
+			f1.advance_result_ko_visual()
+			f2.advance_result_ko_visual()
 			# Las voces de combate previas terminan antes de la secuencia de resultado.
 			phase_t = maxi(0, phase_t - 1)
 			if sfx != null and sfx.has_active_combat_audio():

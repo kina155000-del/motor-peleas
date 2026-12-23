@@ -769,6 +769,21 @@ func _tick_guard(inp: Dictionary) -> void:
 		guard_frames = 0
 
 
+## Opt-in visual de una skin: avanzar una única caída, sin movimiento, daño,
+## regeneración, enfriamientos ni espera extra para los audios/menú.
+func advance_result_ko_visual() -> void:
+	if state != S.KO or not bool(skin.get("ko_result_animation", false)):
+		return
+	var a: Dictionary = skin.get("anims", {}).get("ko", {})
+	if a.is_empty() or bool(a.get("loop", true)):
+		return
+	var last_tick := ceili(float(maxi(0, int(a.frames) - 1)) * 60.0 / maxf(1.0, float(a.fps)))
+	if state_t < last_tick:
+		state_t += 1
+		anim_t += 1
+		queue_redraw()
+
+
 func _tick_ko() -> void:
 	if grounded():
 		vel.x *= 0.8
