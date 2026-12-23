@@ -28,6 +28,7 @@ var status_label: Label
 var code_editor: TextEdit
 var rig_editor: TextEdit
 var parts_editor: TextEdit
+var advanced_attack_editor: TextEdit
 var permission_checks := {}
 var file_dialog: FileDialog
 var pending_import := ""
@@ -270,6 +271,15 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 	_section(box,"Hitbox cuerpo a cuerpo")
 	for item in [["X","x",20],["Y","y",-100],["Ancho","w",80],["Alto","h",50]]:
 		attack_fields["hb_"+item[1]] = _number_field(box,item[0],"atk_hb_"+item[1],float(item[2]),-400 if item[1] in ["x","y"] else 4,400,1)
+	_section(box,"Opciones avanzadas de ataque · JSON")
+	var adv_help := Label.new()
+	adv_help.text = "Permite configurar proyectiles, invocaciones, efectos, autoefectos, timestop, fases, beam, lunge y rehit. Para tipo projectile incluye el objeto projectile; para spawn incluye spawn."
+	adv_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(adv_help)
+	advanced_attack_editor = TextEdit.new()
+	advanced_attack_editor.custom_minimum_size = Vector2(0,220)
+	advanced_attack_editor.text = JSON.stringify({"projectile":{"speed":10,"lifetime":80,"w":30,"h":30,"spawn_x":50,"spawn_y":-80,"vy":0,"color":"#ffffff"},"spawn":{"entity":"zone","duration":300,"x":120,"w":60,"h":80,"hp":150,"interval":40,"arm":20,"range":500,"speed":3,"max_alive":1,"count":1,"spread":80,"color":"#ffffff"},"effects":[],"self_effects":[],"beam":false,"timestop":0,"phase":"","lunge":0,"rehit":8}, "\\t")
+	box.add_child(advanced_attack_editor)
 	_section(box,"Defensa / escudo")
 	for item in [["Nombre","name","Defensa"],["ID","id","escudo"],["Color","color","#75bfff"]]:
 		fields["guard_"+item[1]] = _text_field(box,item[0], "guard_"+item[1],item[2])
@@ -355,6 +365,10 @@ func _save_attack_fields() -> void:
 	a["damage"] = [{"type":"physical","amount":float((attack_fields["damage_amount"] as SpinBox).value)}]
 	a["hitbox"] = {"x":attack_fields["hb_x"].value,"y":attack_fields["hb_y"].value,"w":attack_fields["hb_w"].value,"h":attack_fields["hb_h"].value}
 	a["knockback"] = a.get("knockback",{"x":4,"y":-3})
+	var advanced = JSON.parse_string(advanced_attack_editor.text)
+	if typeof(advanced) == TYPE_DICTIONARY:
+		for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
+			if advanced.has(key): a[key] = advanced[key]
 	attacks[selected_slot] = a
 
 func _load_attack_fields() -> void:
@@ -367,6 +381,10 @@ func _load_attack_fields() -> void:
 	(attack_fields["damage_amount"] as SpinBox).value = float(a.get("damage",[{"amount":40}])[0].get("amount",40))
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
+	var advanced := {}
+	for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
+		if a.has(key): advanced[key] = a[key]
+	advanced_attack_editor.text = JSON.stringify(advanced,"\\t")
 	if fields.has("attack_slot"): (fields["attack_slot"] as OptionButton).select(SLOTS.find(selected_slot))
 
 func _collect_profile() -> void:
