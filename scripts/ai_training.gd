@@ -515,7 +515,6 @@ func import_file(path: String, merge: bool = true) -> bool:
 			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
 			var combined_replay: Array = replay_samples.duplicate(true)
 			var known: Dictionary = {}
-			var added_replay := 0
 			for sample in combined_replay:
 				known[JSON.stringify(sample)] = true
 			for sample in incoming_replay:
@@ -523,15 +522,13 @@ func import_file(path: String, merge: bool = true) -> bool:
 				if not known.has(signature):
 					known[signature] = true
 					combined_replay.append(sample.duplicate(true))
-					added_replay += 1
 			if combined_replay.size() > MAX_REPLAY_SAMPLES:
 				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES, combined_replay.size())
 			replay_samples = combined_replay
-			# Consolida observaciones sobre todas las redes preservadas.
-			if added_replay > 0 or model_set_changed:
-				for sample in replay_samples:
-					_train_neural_features(sample.x, float(sample.y), false, false)
-			neural_samples = mini(MAX_NEURAL_SAMPLES, maxi(maxi(neural_samples, incoming_samples), replay_samples.size()))
+			# Los pesos ya representan el entrenamiento histórico. No se vuelve a
+			# entrenar todo el buffer en cada importación: evita sesgar las redes y
+			# multiplicar el tiempo de arranque al cargar varias memorias grandes.
+			neural_samples = mini(MAX_NEURAL_SAMPLES, neural_samples + incoming_samples)
 
 	else:
 		weights = incoming.duplicate(true)
