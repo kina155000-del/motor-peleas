@@ -978,7 +978,7 @@ func _entity_tests() -> int:
 	fight = _new_fight()
 	var zone := base.duplicate(true)
 	zone["id"] = "charco"
-	zone["spawn"] = {"entity": "zone", "x": fight.f2.pos.x, "w": 160, "h": 100, "interval": 20, "arm": 0, "duration": 120}
+	zone["spawn"] = {"entity": "zone", "x": (fight.f2.pos.x - fight.f1.pos.x) * fight.f1.facing, "w": 160, "h": 100, "interval": 20, "arm": 0, "duration": 120}
 	fight.spawn_entity(fight.f1, _atk(zone))
 	_run(fight, 100, {}, {})
 	var dmg_zone: float = fight.f2.max_health - fight.f2.health
