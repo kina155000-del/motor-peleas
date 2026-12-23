@@ -1137,6 +1137,51 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 	return out
 
 
+## Piezas visuales modulares: cada pieza puede usar una hoja animada y unirse a un hueso.
+## bone=-1 usa x/y locales desde los pies; bone>=0 sigue el extremo/porcentaje del hueso indicado.
+func _norm_body_parts(raw, pack, label: String, warnings: Array) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		warnings.append("%s.body_parts debe ser una lista" % label)
+		return out
+	var ids := {}
+	for i in range(mini(raw.size(), 16)):
+		var part = raw[i]
+		if typeof(part) != TYPE_DICTIONARY:
+			warnings.append("%s.body_parts[%d] debe ser un objeto" % [label, i])
+			continue
+		var pid := str(part.get("id", "part_%d" % i)).to_lower()
+		if pid.length() > 24 or not pid.is_valid_identifier() or ids.has(pid):
+			warnings.append("%s.body_parts[%d]: id inválido o repetido" % [label, i])
+			continue
+		var bone := int(part.get("bone", -1))
+		if bone < -1 or bone >= 24:
+			warnings.append("%s.body_parts.%s: bone debe estar entre -1 y 23" % [label, pid])
+			bone = -1
+		var plabel := "%s.body_parts.%s" % [label, pid]
+		var item := {
+			"id": pid,
+			"bone": bone,
+			"attach": _num(part, "attach", 0.0, 1.0, 1.0, plabel, warnings, true),
+			"x": _num(part, "x", -300.0, 300.0, 0.0, plabel, warnings, true),
+			"y": _num(part, "y", -300.0, 80.0, -60.0, plabel, warnings, true),
+			"w": _num(part, "w", 2.0, 300.0, 24.0, plabel, warnings, true),
+			"h": _num(part, "h", 2.0, 300.0, 24.0, plabel, warnings, true),
+			"pivot_x": _num(part, "pivot_x", -300.0, 300.0, 0.0, plabel, warnings, true),
+			"pivot_y": _num(part, "pivot_y", -300.0, 300.0, 0.0, plabel, warnings, true),
+			"rotation": deg_to_rad(_num(part, "rotation", -180.0, 180.0, 0.0, plabel, warnings, true)),
+			"scale": _num(part, "scale", 0.1, 4.0, 1.0, plabel, warnings, true),
+			"z_index": int(_num(part, "z_index", -20.0, 20.0, 0.0, plabel, warnings, true)),
+			"color": _color(part.get("color", ""), Color.WHITE),
+			"anims": _norm_anim_map(pack, part.get("sprites", {}), ANIM_STATES + ATTACK_SLOTS + ["attack"], plabel + " sprites", false, warnings),
+		}
+		ids[pid] = true
+		out.append(item)
+	if raw.size() > 16:
+		warnings.append("%s.body_parts: máximo 16 piezas; se ignoran las restantes" % label)
+	return out
+
+
 func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, warnings: Array) -> Array:
 	var out: Array = []
 	var rx := RegEx.new()
@@ -1165,7 +1210,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
-				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
+				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
 			var bid := str(s.get("base", ""))
@@ -1184,6 +1229,8 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.effects = o.effects.duplicate()
 						skin.props = o.props.duplicate()
 						skin.rig = o.rig.duplicate(true)
+						skin.body_parts = o.body_parts.duplicate(true)
+						skin.body_parts_hide_base = o.body_parts_hide_base
 						skin.hurtboxes = o.hurtboxes.duplicate(true)
 						skin.hurtboxes_custom = o.hurtboxes_custom
 				if not found:
@@ -1206,13 +1253,16 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
 			if s.has("rig"):
 				skin.rig = _norm_rig(s.rig, lb, warnings)
+			if s.has("body_parts"):
+				skin.body_parts = _norm_body_parts(s.body_parts, pack, lb, warnings)
+				skin.body_parts_hide_base = bool(s.get("body_parts_hide_base", false))
 			if s.has("hurtboxes"):
 				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, ch.w, ch.h, lb, warnings)
 				skin.hurtboxes_custom = true
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
-			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
 	return out
 
 
@@ -1367,7 +1417,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		return _skin_cache[key]
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
-		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true),
+		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],
 		"hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
 		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
@@ -1380,12 +1430,23 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 				var a = _load_anim(pack, spec[group][k], loaded, budget, "%s %s.%s" % [char_id, group, k], res.warnings)
 				if a != null:
 					res[group][k] = a
+		for part_spec in spec.get("body_parts", []):
+			var loaded_part := part_spec.duplicate(true)
+			loaded_part["anims"] = {}
+			for state_key in part_spec.get("anims", {}).keys():
+				var part_anim = _load_anim(pack, part_spec.anims[state_key], loaded, budget, "%s body_parts.%s.%s" % [char_id, part_spec.id, state_key], res.warnings)
+				if part_anim != null:
+					loaded_part.anims[state_key] = part_anim
+			res.body_parts.append(loaded_part)
 		pack.close()
 	else:
 		res.warnings.append("No se pudo abrir el paquete de recursos; se usarán las formas de respaldo")
 	for w in res.warnings:
 		push_warning("Skin %s: %s" % [key, w])
-	res["has_sprites"] = not (res.anims.is_empty() and res.attacks.is_empty() and res.effects.is_empty())
+	var has_part_sprites := false
+	for body_part in res.body_parts:
+		has_part_sprites = has_part_sprites or not body_part.get("anims", {}).is_empty()
+	res["has_sprites"] = not (res.anims.is_empty() and res.attacks.is_empty() and res.effects.is_empty() and not has_part_sprites)
 	_skin_cache[key] = res
 	return res
 
