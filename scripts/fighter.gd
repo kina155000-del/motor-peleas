@@ -887,7 +887,7 @@ func ko(dir: int) -> void:
 	_carry = 0
 	_heat_frame = -1
 	if state != S.KO:
-		_snd("ko")
+		# La voz de derrota se despacha en el intermedio, después de la victoria.
 		fight.fire(self, "ko", {})
 	state = S.KO
 	attack = null

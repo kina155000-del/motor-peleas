@@ -49,6 +49,10 @@ func show_screen(screen: String) -> void:
 
 func _swap_screen(screen: String) -> void:
 	if current != null:
+		if current_name == "fight":
+			# Revancha/torneo conserva el tema y su posición; el menú lo libera.
+			current.keep_music_on_exit = screen == "fight"
+			remove_child(current)
 		current.queue_free()
 		current = null
 	current_name = screen

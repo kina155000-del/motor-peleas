@@ -87,6 +87,14 @@ var _intro_audio_ticks := 0
 var _intro_clock_only := false
 var _intro_audio_length := 0.0
 var tournament_next: Dictionary = {}
+var keep_music_on_exit := false
+var _result_audio_queue: Array[AudioStream] = []
+var _result_audio_player: AudioStreamPlayer
+var _result_audio_started := false
+var _result_audio_clock_only := false
+var _result_audio_ticks := 0
+var _result_audio_elapsed := 0
+var _result_audio_length := 0.0
 
 
 ## Si el combate no puede empezar, vuelve al menú en vez de dejar una pantalla vacía.
@@ -100,12 +108,14 @@ func _abort_to_menu() -> void:
 
 func _exit_tree() -> void:
 	_stop_intro_audio()
+	_stop_result_audio()
 	if is_instance_valid(AITraining):
 		AITraining.flush_learning()
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
 	# liberar música y voces evita que queden sonidos del combate en los menús.
 	if AudioManager != null:
-		AudioManager.stop_music()
+		if not keep_music_on_exit:
+			AudioManager.stop_music()
 		AudioManager.stop_all_custom_audio()
 	Engine.time_scale = 1.0
 	Game.STAGE_LEFT = Game.DEFAULT_STAGE_LEFT
@@ -256,6 +266,11 @@ func _ready() -> void:
 
 func _start_round() -> void:
 	_stop_intro_audio()
+	_stop_result_audio()
+	if ai_lab_panel != null:
+		ai_lab_panel.visible = true
+	if pause_btn != null:
+		pause_btn.visible = true
 	_clear_versus_overlay()
 	_presentation_pending = round_no == 1
 	_presentation_index = 0
@@ -656,18 +671,15 @@ func _physics_process(_delta: float) -> void:
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
-			# La pausa entre rondas es solo presentación: no concede curación,
-			# energía, enfriamientos ni avance de estados al terminar el asalto.
-			phase_t -= 1
-			if phase_t <= 110 and Engine.time_scale < 1.0:
-				Engine.time_scale = 1.0
-			if phase_t <= 0:
-				if sfx != null and sfx.has_active_combat_audio():
-					# El KO no corta una ulti. Conserva el resultado visible hasta
-					# que termine la última voz antes de cambiar de ronda/partida.
-					phase_t = 0
-					msg_t = 2
-				elif Game.mode == "ai_tournament":
+			# Congelar la simulación y los fotogramas de ambos luchadores.
+			# Las voces de combate previas terminan antes de la secuencia de resultado.
+			phase_t = maxi(0, phase_t - 1)
+			if sfx != null and sfx.has_active_combat_audio():
+				msg_t = maxi(msg_t, 2)
+			elif not _tick_result_audio():
+				msg_t = maxi(msg_t, 2)
+			elif phase_t == 0:
+				if Game.mode == "ai_tournament":
 					_advance_tournament()
 				elif wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
 					_match_end()
@@ -2225,7 +2237,6 @@ func _end_round() -> void:
 		if Game.mode == "ai_tournament":
 			tournament_next = AITraining.record_tournament_round(f1, f2, w, CharDB.ids())
 
-	var ko := f1.health <= 0.0 or f2.health <= 0.0
 	for f in [f1, f2]:
 		if f.health <= 0.0 and f.state != Fighter.S.KO:
 			f.ko(-f.facing)
@@ -2235,6 +2246,7 @@ func _end_round() -> void:
 		f.vel = Vector2.ZERO
 		if f.state != Fighter.S.KO:
 			f.state = Fighter.S.IDLE
+		f.sync_node() # una pose fija, sin animaciones de victoria/derrota
 		if f.runner != null:
 			f.runner.reset()
 		if sfx != null:
@@ -2264,8 +2276,112 @@ func _end_round() -> void:
 		msg = "¡GANA %s!" % str(winner.data.get("name", "JUGADOR %d" % w)).to_upper()
 	msg_t = 75
 	phase = "round_end"
+	_prepare_result_audio(w)
+	if pause_btn != null:
+		pause_btn.visible = false
+	if ai_lab_panel != null:
+		ai_lab_panel.visible = false
 	# Intermedio corto y a velocidad normal: evita la pausa larga por cámara lenta de KO.
 	phase_t = 75
+
+
+## Las voces de resultado tienen una cola propia: victoria y, solo al
+## finalizar ese clip, derrota. No dependen de la animación ni de la reserva SFX.
+func _prepare_result_audio(winner: int) -> void:
+	_stop_result_audio()
+	_result_audio_clock_only = DisplayServer.get_name() == "headless" or Game.voice_volume <= 0.001
+	if sfx == null:
+		return
+	if winner != 0:
+		var victor: Fighter = f1 if winner == 1 else f2
+		var loser: Fighter = f2 if winner == 1 else f1
+		_enqueue_result_voice(victor, "win")
+		_enqueue_result_voice(loser, "ko")
+	elif f1.health <= 0.0 and f2.health <= 0.0:
+		# Empate por doble KO: no hay ganador, ambas derrotas son consecutivas.
+		_enqueue_result_voice(f1, "ko")
+		_enqueue_result_voice(f2, "ko")
+
+
+func _enqueue_result_voice(who: Fighter, event: String) -> void:
+	var stream: AudioStream = sfx.choose_event_audio(_event_sounds(who, event), event)
+	if stream != null:
+		_result_audio_queue.append(stream)
+
+
+func _start_next_result_voice() -> void:
+	_result_audio_elapsed = 0
+	_result_audio_length = 0.0
+	if _result_audio_queue.is_empty():
+		return
+	var stream: AudioStream = _result_audio_queue.pop_front()
+	_result_audio_length = stream.get_length()
+	if _result_audio_clock_only:
+		_result_audio_ticks = maxi(1, ceili(_result_audio_length * 60.0))
+	else:
+		_play_result_stream(stream)
+	if sfx != null and Game.voice_volume > 0.001:
+		sfx.played += 1
+
+
+func _play_result_stream(stream: AudioStream) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.pitch_scale = 1.0
+	player.volume_db = linear_to_db(maxf(0.001, Game.voice_volume))
+	player.bus = &"Master"
+	add_child(player)
+	_result_audio_player = player
+	player.finished.connect(_on_result_audio_finished.bind(player), CONNECT_ONE_SHOT)
+	player.play()
+
+
+func _on_result_audio_finished(player: AudioStreamPlayer) -> void:
+	if player != _result_audio_player:
+		return
+	_result_audio_player = null
+	if is_instance_valid(player):
+		player.queue_free()
+
+
+func _tick_result_audio() -> bool:
+	if not _result_audio_started:
+		_result_audio_started = true
+		_start_next_result_voice()
+		return _result_audio_player == null and _result_audio_ticks == 0 and _result_audio_queue.is_empty()
+	if _result_audio_ticks > 0:
+		_result_audio_ticks -= 1
+		if _result_audio_ticks > 0:
+			return false
+	if is_instance_valid(_result_audio_player):
+		_result_audio_elapsed += 1
+		if _result_audio_player.playing or _result_audio_elapsed <= 2:
+			return false
+		# Si un dispositivo no inicia el sonido, esperar lo que faltaba del clip.
+		# No hay límite artificial ni se recorta una voz que sigue en reproducción.
+		var old := _result_audio_player
+		_result_audio_player = null
+		old.queue_free()
+		_result_audio_ticks = maxi(0, ceili(_result_audio_length * 60.0) - _result_audio_elapsed)
+		if _result_audio_ticks > 0:
+			return false
+	_start_next_result_voice()
+	return _result_audio_player == null and _result_audio_ticks == 0 and _result_audio_queue.is_empty()
+
+
+func _stop_result_audio() -> void:
+	var old := _result_audio_player
+	_result_audio_player = null
+	if is_instance_valid(old):
+		old.stop()
+		old.queue_free()
+	_result_audio_queue.clear()
+	_result_audio_started = false
+	_result_audio_clock_only = false
+	_result_audio_ticks = 0
+	_result_audio_elapsed = 0
+	_result_audio_length = 0.0
+
 
 func _advance_tournament() -> void:
 	if tournament_next.is_empty():
@@ -2303,14 +2419,8 @@ func _match_end() -> void:
 	# también en IA vs IA y aunque la última ronda haya terminado por empate.
 	if AITraining != null and not AITraining.save_local():
 		push_warning(AITraining.last_error)
-	# La música aleatoria del personaje solo pertenece a la partida.
-	# Se detiene al mostrar el resultado; el sonido de victoria sigue reproduciéndose.
-	sfx.stop_music()
+	# La secuencia ya terminó. La música sigue durante el menú de resultado.
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
-	var victor: Fighter = f1 if wins[0] > wins[1] else f2
-	play_sound(victor, "win")
-	if not _event_sounds(victor, "win").has("win"):
-		get_tree().create_timer(0.8).timeout.connect(func(): announce("%s wins" % winner))
 	msg = "¡GANA %s!" % winner.to_upper()
 	msg_t = 100000
 	_show_menu("FIN DEL COMBATE", [
@@ -2372,6 +2482,8 @@ func _set_ai_speed(speed: int) -> void:
 
 
 func _toggle_ai_pause() -> void:
+	if phase in ["round_end", "match_end"]:
+		return
 	if get_tree().paused:
 		get_tree().paused = false
 		Engine.time_scale = float(ai_speed) if phase == "fight" else 1.0
@@ -2412,7 +2524,7 @@ func go_back() -> void:
 
 
 func _toggle_pause() -> void:
-	if phase == "match_end":
+	if phase in ["round_end", "match_end"]:
 		return
 	if get_tree().paused:
 		_resume()
@@ -2677,4 +2789,5 @@ func _draw() -> void:
 func _begin_battle_music(stream: AudioStream) -> void:
 	if not is_inside_tree() or stream == null or sfx == null:
 		return
-	sfx.play_music(stream)
+	if not sfx.has_battle_music():
+		sfx.play_music(stream)
