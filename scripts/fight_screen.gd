@@ -790,6 +790,13 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
 	if def.phase_protection > 0:
+		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h * 0.6), Color.WHITE, 0.7, "INMUNE")
+		if AITraining != null and att != null:
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
+		if from_body:
+			att.atk_connected = true
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
 		return "immune"
 	var guard: Dictionary = def.data.slots.escudo
 	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
@@ -938,7 +945,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 
 ## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
-	if def == null or def.state == Fighter.S.KO or def.phase_protection > 0:
+	if def == null or def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
 		return 0.0
 	var mult: float = att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
@@ -979,7 +986,7 @@ func play_sound(who: Fighter, event: String) -> void:
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
-	if def.phase_protection > 0:
+	if def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
 		return
 	var t := "physical"
 	if kind == "burn":

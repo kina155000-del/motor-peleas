@@ -61,6 +61,7 @@ var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
 var revive_used := false
+var revive_grace := 0
 var revive_at := -10000
 var phase_remaining := 0
 var phase_protection := 0
@@ -201,6 +202,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	phase_remaining = 0
 	phase_protection = 0
 	revive_used = false
+	revive_grace = 0
 	revive_at = -10000
 	flying = false
 	_lift_taps = 0
@@ -485,6 +487,8 @@ func tick(inp: Dictionary) -> void:
 		flash -= 1
 	if invuln > 0:
 		invuln -= 1
+	if revive_grace > 0:
+		revive_grace -= 1
 	if combo_t > 0:
 		combo_t -= 1
 	if phase_protection > 0:
@@ -804,7 +808,7 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
-	if phase_protection > 0:
+	if phase_protection > 0 or revive_grace > 0:
 		return
 	_carry = 0
 	counter_riposte = false
@@ -829,15 +833,25 @@ func ko(dir: int) -> void:
 		revive_used = true
 		if fight.rng.randf() < float(revive.chance):
 			health = max_health * float(revive.fraction)
-			invuln = maxi(invuln, int(revive.grace))
+			revive_grace = int(revive.grace)
+			invuln = maxi(invuln, revive_grace)
+			for effect in NEGATIVE_STATUS:
+				status.erase(effect)
+			attack = null
+			buffer.clear()
+			vel = Vector2.ZERO
+			_carry = 0
+			state = S.IDLE if grounded() else S.AIR
 			if pos.y > float(fight.stage.get("fall_y", 850.0)):
 				pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 				pos.y = fight.stage_spawn_y(pos.x)
 				vel = Vector2.ZERO
-				sync_node()
+				state = S.IDLE
+			sync_node()
 			revive_at = anim_t
 			_snd("revive")
-			fight.emit_particles(pos - Vector2(0, data.h * 0.55), Color("#70ff85"), 32, 44, 4.0, 0.055, 4.0, TAU)
+			if skin.get("effects", {}).get("revive", {}).is_empty():
+				fight.emit_particles(pos - Vector2(0, data.h * 0.55), Color("#70ff85"), 32, 44, 4.0, 0.055, 4.0, TAU)
 			return
 	flying = false
 	_carry = 0
@@ -960,7 +974,7 @@ func restore_visual() -> void:
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
 func add_status(t: String, dur: int, k: float) -> bool:
-	if phase_protection > 0 and (NEGATIVE_STATUS.has(t) or t == "dispel"):
+	if (phase_protection > 0 or revive_grace > 0) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
 		return false
 	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
 	if t == "cleanse":
@@ -1004,6 +1018,8 @@ func add_status(t: String, dur: int, k: float) -> bool:
 
 func _tick_status() -> void:
 	for t in status.keys():
+		if not status.has(t):
+			continue
 		var s = status[t]
 		s.t -= 1
 		s.n += 1

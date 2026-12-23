@@ -385,6 +385,11 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 		if absf(dy) > 105.0 and kind != "projectile":
 			score -= 28.0
 		score += minf(16.0, _damage_value(a) * 0.035)
+		# Explorar sólo ataques geométricamente viables; el historial de
+		# derrotas permite comparar alternativas nunca probadas sin elegir
+		# un golpe claramente fuera de alcance.
+		if score > 15.0:
+			score += AITraining.exploration_bonus(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")), slot)
 		# Los dos controladores consultan la misma memoria persistente y compartida.
 		score += AITraining.action_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")), slot)
 		score += AITraining.neural_score(me, foe, slot) * AITraining.neural_influence() * 9.0

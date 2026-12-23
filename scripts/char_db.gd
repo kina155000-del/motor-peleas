@@ -658,7 +658,11 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
 	var revival = cj.get("revive", {})
-	if typeof(revival) == TYPE_DICTIONARY and not revival.is_empty() and perms.has("heal"):
+	if typeof(revival) != TYPE_DICTIONARY:
+		errors.append("character.json: revive debe ser un objeto")
+	elif not revival.is_empty() and not perms.has("heal"):
+		errors.append("character.json: revive requiere el permiso 'heal'")
+	elif not revival.is_empty():
 		ch["revive"] = {
 			"chance": _num(revival, "chance", 0, 1, 0, "revive", errors, true),
 			"fraction": _num(revival, "fraction", 0.01, 1, 0.25, "revive", errors, true),
@@ -713,6 +717,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				var pst = ph.get("stats", {})
 				if typeof(pst) != TYPE_DICTIONARY:
 					pst = {}
+				if ph.get("flight", false) and not perms.has("movement"):
+					errors.append("fase %s: flight requiere el permiso 'movement'" % pid)
 				var phase_width := _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors)
 				var phase_height := _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors)
 				var pd := {
@@ -1627,11 +1633,18 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 	if ch.has("revive"):
 		needed_perms["heal"] = true
 	for form in ch.get("phases", {}).values():
+		needed_perms["phase"] = true
 		if form.get("flight", false):
 			needed_perms["movement"] = true
 		for move in form.slots.values():
 			if move.get("kind", "") == "spawn":
 				needed_perms["spawn"] = true
+			if move.has("arc_slam"):
+				needed_perms["movement"] = true
+			if int(move.get("timestop", 0)) > 0:
+				needed_perms["time"] = true
+			if str(move.get("phase", "")) != "":
+				needed_perms["phase"] = true
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]:
 		if not ch.slots.has(slot):
 			out.append({"level": "error", "text": "Falta la ranura %s" % slot})

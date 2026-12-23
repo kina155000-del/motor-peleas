@@ -1,0 +1,52 @@
+FIGHT CLASH - FUSIONADOR DE MEMORIAS IA
+======================================
+
+Extrae TODOS los archivos del ZIP en una misma carpeta antes de usarlos.
+
+WINDOWS
+Si hay Fusionador-Memorias-IA.exe, abre el ejecutable con doble clic.
+Tambien puedes abrir FUSIONAR_MEMORIAS_IA.bat; el lanzador usa el EXE
+si existe y, si no, busca Python 3.10 o posterior (incluyendo Tcl/Tk).
+No necesita instalar bibliotecas adicionales.
+
+LINUX
+Ejecuta: sh FUSIONAR_MEMORIAS_IA.sh
+Para la interfaz grafica instala Python 3.10+ y Tcl/Tk (python3-tk
+en Debian/Ubuntu). En entornos sin escritorio usa la terminal.
+
+USO DE LA VENTANA
+1. Selecciona dos o mas memorias JSON exportadas desde Ajustes del juego.
+   Tambien acepta paquetes .CHA que contengan exactamente una memoria IA.
+   Los .CHA que solo contienen personajes no aportan entrenamiento.
+2. Elige un destino .json distinto de los archivos originales.
+3. Importa el resultado por Ajustes > Importar memoria de IA en Fight Clash.
+   Conserva los originales como copia de seguridad.
+
+TERMINAL (tambien funciona con el EXE y ambos lanzadores)
+python merge_ai_memories.py --help
+python merge_ai_memories.py memoria1.json memoria2.CHA -o fusionada.json
+python merge_ai_memories.py "carpeta de memorias" -o fusionada.json
+python merge_ai_memories.py --self-test
+Las carpetas se exploran de forma recursiva; revisa el contenido antes.
+Se rechaza sobrescribir una salida existente sin --force.
+No se permite sobrescribir los archivos de origen.
+
+COMO FUNCIONA
+* Compatible con las versiones 1 y 2 de las memorias.
+* Conserva los pesos de los modelos neuronales independientes, sin volver
+  a entrenarlos sobre experiencias que ya han aprendido.
+* Mantiene hasta ocho redes (modelo principal + siete expertos) y 12.000
+  experiencias distintas, repartidas por todo el historial de TODOS
+  los archivos (antiguas, intermedias y recientes). Conserva además los
+  contadores históricos de resultados de cada acción contra cada rival
+  (golpes, bloqueos, paradas, inmunidad y fallos), si el juego los exportó.
+* Suma estadisticas y observaciones respetando los limites del juego.
+* Omite copias de contenido identico y registra la procedencia de las
+  memorias. Si varios agregados comparten entrenamiento de origen, usa
+  los maximos de sus contadores y pesos conservadores en lugar de
+  sumarlos dos veces. Conserva sus redes y experiencias distintas.
+  Las memorias de origen independiente si se suman. La salida indica
+  cuantos grupos compartidos encontro; los incrementos exclusivos no
+  se pueden atribuir con exactitud en el formato agregado v2.
+* No puede reconstruir entrenamiento que no se guardo ni separar los
+  componentes de un agregado antiguo que no conserve su procedencia.

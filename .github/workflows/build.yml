@@ -3,13 +3,23 @@ name: Compilar
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/ai_training.gd'
+      - 'scripts/npc_brain.gd'
+      - 'memorias ia/**'
+      - 'tools/*ai*'
+      - 'tools/*_IA.*'
+      - 'tests/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -19,6 +29,7 @@ env:
 jobs:
   android:
     name: APK Android
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
     timeout-minutes: 40   # un proceso atascado se cancela solo
     container:
@@ -31,13 +42,14 @@ jobs:
       - name: Generar assets faltantes de personajes
         run: |
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
           python3 tools/gen_characters.py
 
       - name: Verificar fusionador externo de memorias IA
         run: |
           python3 -m py_compile tools/merge_ai_memories.py
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
+          python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -62,6 +74,27 @@ jobs:
         run: |
           set -o pipefail
           timeout -k 15s 240s godot --headless --path . --import 2>&1 | tee import.log
+
+      - name: Regresión de aprendizaje y persistencia IA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fightclash-ai-runtime"
+          AI_RUNTIME_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/fightclash-ai-runtime" timeout -k 15s 240s godot --headless --path . res://tests/ai_training_runtime.tscn 2>&1 | tee ai-runtime.log
+          if grep -E "SCRIPT ERROR|Parse Error" ai-runtime.log; then exit 1; fi
+
+      - name: Verificar importación de memoria IA fusionada en Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/fuse_bundled_ai_memories.py --output "$RUNNER_TEMP/fightclash-merged.json" --test-matchup-output "$RUNNER_TEMP/fightclash-matchups.json"
+          mkdir -p "$RUNNER_TEMP/fightclash-merged-profile"
+          AI_MERGED_FILE="$RUNNER_TEMP/fightclash-merged.json" XDG_DATA_HOME="$RUNNER_TEMP/fightclash-merged-profile" timeout -k 15s 180s godot --headless --path . res://tests/merged_memory_import.tscn 2>&1 | tee ai-compat.log
+          grep -F "MERGED MEMORY IMPORT OK" ai-compat.log
+          mkdir -p "$RUNNER_TEMP/fightclash-matchups-profile"
+          AI_MERGED_FILE="$RUNNER_TEMP/fightclash-matchups.json" XDG_DATA_HOME="$RUNNER_TEMP/fightclash-matchups-profile" timeout -k 15s 180s godot --headless --path . res://tests/merged_memory_import.tscn 2>&1 | tee ai-matchups.log
+          grep -F "MERGED MEMORY IMPORT OK" ai-matchups.log
+          if grep -E "SCRIPT ERROR|Parse Error|MERGED MEMORY IMPORT FAIL" ai-compat.log ai-matchups.log; then exit 1; fi
 
       - name: Prueba de humo (combates simulados y pantallas)
         shell: bash
@@ -94,23 +127,45 @@ jobs:
           name: diagnostico-android-${{ github.run_number }}
           path: |
             smoke.log
+            ai-compat.log
+            ai-runtime.log
+            ai-matchups.log
             import.log
           if-no-files-found: ignore
 
-      - name: Configurar firma debug y SDK
+      - name: Configurar firma Android y SDK
+        id: android_signing
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          # Firma fija: con la misma clave, Android instala cada APK como actualización.
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d -i > ~/debug.keystore
-            keytool -list -keystore ~/debug.keystore -storepass android -alias androiddebugkey > /dev/null || { echo "::error::El secreto ANDROID_KEYSTORE_B64 está mal copiado"; exit 1; }
-            echo "Firmando con la clave fija"
-          else
-            echo "::warning::Falta el secreto ANDROID_KEYSTORE_B64: esta APK usa una clave temporal y no actualizará la instalada"
-            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Configura los secretos ANDROID_KEYSTORE_B64 y ANDROID_KEYSTORE_PASSWORD para firmar las APK con una clave persistente."
+            exit 1
           fi
+          umask 077
+          KEYSTORE_PATH="$HOME/fightclash-release.keystore"
+          if ! printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::ANDROID_KEYSTORE_B64 no contiene una keystore Base64 válida."
+            exit 1
+          fi
+          KEYSTORE_DETAILS=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias fightclash 2>/dev/null) || {
+            echo "::error::La keystore no se pudo abrir. Comprueba ANDROID_KEYSTORE_PASSWORD y el alias fightclash."
+            exit 1
+          }
+          if ! printf '%s\n' "$KEYSTORE_DETAILS" | grep -Fq "Entry type: PrivateKeyEntry"; then
+            echo "::error::El alias fightclash debe contener una clave privada para firmar las APK."
+            exit 1
+          fi
+          CERT_SHA256=$(printf '%s\n' "$KEYSTORE_DETAILS" | awk -F': ' '/SHA256:/{gsub(":", "", $2); print tolower($2); exit}')
+          if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::No se pudo obtener la huella SHA-256 del certificado de firma."
+            exit 1
+          fi
+          echo "certificate_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "Firma persistente validada (SHA-256: $CERT_SHA256)"
           # Cada compilación lleva un número de versión mayor que la anterior.
           sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
           JAVA_HOME_DETECT=$(dirname $(dirname $(readlink -f $(which javac))))
@@ -122,9 +177,6 @@ jobs:
           [resource]
           export/android/android_sdk_path = "$SDK"
           export/android/java_sdk_path = "$JAVA_HOME_DETECT"
-          export/android/debug_keystore = "$HOME/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
           export/android/force_system_user = false
           export/android/shutdown_adb_on_exit = true
           EOT
@@ -133,9 +185,9 @@ jobs:
 
       - name: Exportar APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/fightclash-release.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: fightclash
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -v -p build/android
           timeout -k 15s 600s godot --headless --path . --export-debug "Android" build/android/FightClash.apk
@@ -153,7 +205,13 @@ jobs:
             echo "::error::No se encontraron apksigner/aapt para validar el APK"
             exit 1
           fi
-          "$APKSIGNER" verify --verbose --print-certs build/android/FightClash.apk
+          SIGNATURE=$("$APKSIGNER" verify --verbose --print-certs build/android/FightClash.apk)
+          APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
+          if [ "$APK_CERT_SHA256" != "${{ steps.android_signing.outputs.certificate_sha256 }}" ]; then
+            echo "::error::La APK principal no está firmada con la keystore persistente configurada."
+            exit 1
+          fi
+          printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
@@ -171,9 +229,9 @@ jobs:
 
       - name: Exportar APK ligera para dispositivos de bajos recursos
         env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/fightclash-release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: fightclash
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p build/android
           timeout -k 15s 600s godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
@@ -187,7 +245,13 @@ jobs:
           SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
           APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)
           AAPT=$(find "$SDK/build-tools" -type f -name aapt -print | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose build/android/FightClash-LowEnd.apk
+          SIGNATURE=$("$APKSIGNER" verify --verbose --print-certs build/android/FightClash-LowEnd.apk)
+          APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
+          if [ "$APK_CERT_SHA256" != "${{ steps.android_signing.outputs.certificate_sha256 }}" ]; then
+            echo "::error::La APK Lite no está firmada con la misma keystore persistente que la APK principal."
+            exit 1
+          fi
+          printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash-LowEnd.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
@@ -197,6 +261,9 @@ jobs:
           MIN_SDK=$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9]*\\)'.*/\\1/p")
           test -n "$MIN_SDK" && test "$MIN_SDK" -le 30
           echo "APK ligera verificada; ABI: $NATIVE_CODE; Android mínimo API $MIN_SDK"
+
+      - name: Verificar todas las memorias IA dentro de ambas APK
+        run: python3 tools/verify_packaged_ai_memories.py build/android/FightClash.apk build/android/FightClash-LowEnd.apk
 
       - uses: actions/upload-artifact@v7
         with:
@@ -210,6 +277,7 @@ jobs:
 
   desktop:
     name: Windows y Linux
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
     timeout-minutes: 40   # un proceso atascado se cancela solo
     container:
@@ -222,13 +290,14 @@ jobs:
       - name: Generar assets faltantes de personajes
         run: |
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
           python3 tools/gen_characters.py
 
       - name: Verificar fusionador externo de memorias IA
         run: |
           python3 -m py_compile tools/merge_ai_memories.py
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
+          python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -242,7 +311,7 @@ jobs:
         run: |
           mkdir -v -p build/windows
           timeout -k 15s 600s godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
-          cd build/windows && zip -r ../FightClash-Windows.zip . && cd ../..
+          test -s build/windows/FightClash.exe
 
       - name: Compilar diseñador de personajes independiente para Windows
         shell: bash
@@ -262,9 +331,35 @@ jobs:
           timeout -k 15s 300s godot --headless --path tools/character_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/character-studio/CharacterStudio.exe"
           test -s build/character-studio/CharacterStudio.exe
           cp tools/character_studio/README.md build/character-studio/LEEME.md
+          test -s build/character-studio/CharacterStudio.exe
+          ls -lh build/character-studio/CharacterStudio.exe
+
+      - name: Firmar ejecutables Windows (opcional, requiere certificado Authenticode)
+        shell: bash
+        env:
+          WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${WINDOWS_SIGNING_CERTIFICATE_BASE64:-}" ] && [ -n "${WINDOWS_SIGNING_CERTIFICATE_PASSWORD:-}" ]; then
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y osslsigncode
+            printf '%s' "$WINDOWS_SIGNING_CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/fightclash-code-signing.p12"
+            for exe in build/windows/FightClash.exe build/character-studio/CharacterStudio.exe; do
+              test -s "$exe"
+              osslsigncode sign -pkcs12 "$RUNNER_TEMP/fightclash-code-signing.p12" -pass "$WINDOWS_SIGNING_CERTIFICATE_PASSWORD" -n "Fight Clash" -i "https://github.com/kina155000-del/motor-peleas" -ts "http://timestamp.digicert.com" -in "$exe" -out "$exe.signed"
+              mv "$exe.signed" "$exe"
+              osslsigncode verify -in "$exe"
+            done
+            rm -f "$RUNNER_TEMP/fightclash-code-signing.p12"
+            echo "Los dos ejecutables de Windows están firmados y verificados."
+          else
+            echo "::warning::No se configuró certificado Authenticode. Se publicarán ejecutables sin firma; SmartScreen puede seguir mostrando la advertencia de editor desconocido."
+          fi
+          (cd build/windows && zip -r ../FightClash-Windows.zip .)
           (cd build/character-studio && zip -r ../FightClash-Character-Studio-Windows.zip .)
+          test -s build/FightClash-Windows.zip
           test -s build/FightClash-Character-Studio-Windows.zip
-          ls -lh build/character-studio/CharacterStudio.exe build/FightClash-Character-Studio-Windows.zip
 
       - uses: actions/upload-artifact@v7
         with:
@@ -284,46 +379,128 @@ jobs:
             build/FightClash-Windows.zip
             build/FightClash-Linux.zip
 
-      - name: Empaquetar fusionador independiente de memorias IA
-        shell: bash
+  merger:
+    name: Fusionador IA Windows
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Pruebas del fusionador y de Tcl/Tk
+        shell: pwsh
         run: |
-          set -euo pipefail
-          mkdir -p build/fusionador-memorias-ia
-          cp tools/merge_ai_memories.py build/fusionador-memorias-ia/
-          cp tools/FUSIONAR_MEMORIAS_IA.bat build/fusionador-memorias-ia/
-          cat > build/fusionador-memorias-ia/LEEME.txt <<'EOF'
-          FIGHT CLASH - FUSIONADOR DE MEMORIAS IA
+          python -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/merge_ai_memories.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Windows:
-          1. Instala Python 3 (incluyendo Tcl/Tk).
-          2. Extrae esta carpeta del ZIP.
-          3. Haz doble clic en FUSIONAR_MEMORIAS_IA.bat.
-          4. En la ventana, selecciona al menos dos archivos JSON de memoria.
-          5. Elige dónde guardar el JSON fusionado.
+      - name: Compilar ejecutable Windows autónomo
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --no-input "pyinstaller==6.22.3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --console --name Fusionador-Memorias-IA tools/merge_ai_memories.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist/Fusionador-Memorias-IA.exe")) { throw "Falta el ejecutable del fusionador" }
 
-          El fusionador conserva los modelos neuronales como conjunto de expertos
-          (hasta ocho redes en total), combina las experiencias guardadas y une
-          estadísticas y observaciones compatibles. Acepta memorias version 1 y 2.
-          No puede reconstruir experiencias que nunca se guardaron.
-
-          También puede ejecutarse desde terminal:
-          python merge_ai_memories.py memoria1.json memoria2.json --output memoria_fusionada.json
-          EOF
-          python3 -m py_compile build/fusionador-memorias-ia/merge_ai_memories.py
-          (cd build && zip -r Fusionador-Memorias-IA.zip fusionador-memorias-ia)
-          test -s build/Fusionador-Memorias-IA.zip
+      - name: Empaquetar, extraer y probar el ejecutable con memorias reales
+        shell: pwsh
+        run: |
+          python tools/package_ai_merger.py --output build/Fusionador-Memorias-IA.zip --exe dist/Fusionador-Memorias-IA.exe --verify-exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/Fusionador-Memorias-IA.zip")) { throw "Falta el ZIP del fusionador" }
 
       - uses: actions/upload-artifact@v7
         with:
           name: Fusionador-Memorias-IA
           path: build/Fusionador-Memorias-IA.zip
+          if-no-files-found: error
+
+  ai_compat:
+    name: Compatibilidad IA (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Preparar recursos del motor
+        run: |
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
+          python3 tools/gen_characters.py
+
+      - name: Pruebas del fusionador y del ZIP portable
+        run: |
+          python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
+          python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
+          python3 tools/package_ai_merger.py --output "$RUNNER_TEMP/Fusionador-Memorias-IA-portable.zip"
+
+      - name: Importar recursos en Godot
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout -k 15s 240s godot --headless --path . --import 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+
+      - name: Regresión de aprendizaje y persistencia IA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fightclash-ai-runtime"
+          AI_RUNTIME_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/fightclash-ai-runtime" timeout -k 15s 240s godot --headless --path . res://tests/ai_training_runtime.tscn 2>&1 | tee ai-runtime.log
+          if grep -E "SCRIPT ERROR|Parse Error" ai-runtime.log; then exit 1; fi
+
+      - name: Prueba de compatibilidad de la memoria fusionada
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/fuse_bundled_ai_memories.py --output "$RUNNER_TEMP/fightclash-merged.json" --test-matchup-output "$RUNNER_TEMP/fightclash-matchups.json"
+          mkdir -p "$RUNNER_TEMP/fightclash-merged-profile"
+          AI_MERGED_FILE="$RUNNER_TEMP/fightclash-merged.json" XDG_DATA_HOME="$RUNNER_TEMP/fightclash-merged-profile" timeout -k 15s 180s godot --headless --path . res://tests/merged_memory_import.tscn 2>&1 | tee ai-compat.log
+          grep -F "MERGED MEMORY IMPORT OK" ai-compat.log
+          mkdir -p "$RUNNER_TEMP/fightclash-matchups-profile"
+          AI_MERGED_FILE="$RUNNER_TEMP/fightclash-matchups.json" XDG_DATA_HOME="$RUNNER_TEMP/fightclash-matchups-profile" timeout -k 15s 180s godot --headless --path . res://tests/merged_memory_import.tscn 2>&1 | tee ai-matchups.log
+          grep -F "MERGED MEMORY IMPORT OK" ai-matchups.log
+          if grep -E "SCRIPT ERROR|Parse Error|MERGED MEMORY IMPORT FAIL" ai-compat.log ai-matchups.log; then exit 1; fi
+
+      - name: Prueba de humo completa de Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout -k 15s 240s godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log
+          grep -F "SMOKE OK" smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then exit 1; fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: AI-Compatibility-Logs
+          path: |
+            import.log
+            ai-compat.log
+            ai-runtime.log
+            ai-matchups.log
+            smoke.log
+          if-no-files-found: ignore
 
   release:
     name: Publicar descargas
-    needs: [android, desktop]
+    needs: [android, desktop, merger]
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success'
+    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success' && needs.merger.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 20   # un proceso atascado se cancela solo
     steps:
@@ -347,7 +524,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}
-          body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio como aplicación independiente para Windows."
+          body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio y el fusionador de memorias IA como aplicaciones independientes para Windows."
           target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: paquetes/*

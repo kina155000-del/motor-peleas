@@ -7,6 +7,23 @@ func _ready() -> void:
 	Game.announcer = false
 	var fails := _android_pages_test()
 
+	# Las cuatro memorias incluidas deben estar fusionadas al arrancar el autoload.
+	# Totales calculados a partir de los cuatro JSON versionados en res://memorias ia.
+	var bundled_ai_ok: bool = AITraining.matches >= 635
+	bundled_ai_ok = bundled_ai_ok and AITraining.observations >= 89056
+	bundled_ai_ok = bundled_ai_ok and AITraining.neural_samples >= 54059
+	bundled_ai_ok = bundled_ai_ok and AITraining.neural_experts.size() >= 3
+	bundled_ai_ok = bundled_ai_ok and AITraining.replay_samples.size() <= AITraining.MAX_REPLAY_SAMPLES
+	bundled_ai_ok = bundled_ai_ok and FileAccess.file_exists("user://ai_training_seed_imports.json")
+	for source in AITraining.LEGACY_SEEDS:
+		var digest := FileAccess.get_sha256(source)
+		bundled_ai_ok = bundled_ai_ok and AITraining.imported_memories.has(digest)
+	var initial_counts := [AITraining.matches, AITraining.observations, AITraining.neural_samples]
+	AITraining._import_bundled_memories_once()
+	bundled_ai_ok = bundled_ai_ok and initial_counts == [AITraining.matches, AITraining.observations, AITraining.neural_samples]
+	print("memorias IA integradas: matches=", AITraining.matches, " observations=", AITraining.observations, " neural_samples=", AITraining.neural_samples, " experts=", AITraining.neural_experts.size(), " replay=", AITraining.replay_samples.size())
+	fails += _ok("memorias IA incluidas: las cuatro se cargan, fusionan y registran sin exceder límites", bundled_ai_ok)
+
 	var r := CharDB.import_cha("res://samples/sombra.cha")
 	print("import sombra: ", r.ok, " ", r.error)
 	if not r.ok:
@@ -151,6 +168,36 @@ func _ready() -> void:
 	neural_ok = neural_ok and neural_payload.has("neural_model") and neural_payload.has("neural_samples") and neural_payload.has("neural_experts") and neural_payload.has("replay_samples") and AITraining.replay_samples.size() > 0
 	neural_ok = neural_ok and int(neural_payload.get("version", 0)) == 2 and AITraining._validated_payload(neural_payload)
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
+	var capped_snapshot := _snapshot_ai_training()
+	AITraining.observations = AITraining.MAX_OBSERVATIONS
+	AITraining.neural_samples = AITraining.MAX_NEURAL_SAMPLES
+	AITraining.neural_model_samples = AITraining.MAX_NEURAL_SAMPLES
+	var adaptive_before := AITraining.neural_model.duplicate(true)
+	var experts_before := AITraining.neural_experts.duplicate(true)
+	var actions_before := AITraining.matchup_actions.duplicate(true)
+	AITraining.observe_attack(spectator_fight.f1, spectator_fight.f2, "ataque_1", 0.0, "miss")
+	var cap_ok: bool = AITraining.neural_model != adaptive_before and AITraining.neural_experts == experts_before and AITraining.matchup_actions != actions_before
+	cap_ok = cap_ok and AITraining.neural_samples == AITraining.MAX_NEURAL_SAMPLES and AITraining.observations == AITraining.MAX_OBSERVATIONS
+	_restore_ai_training(capped_snapshot)
+	fails += _ok("memoria IA: el tope de contadores no detiene aprendizaje adaptativo ni destruye expertos", cap_ok)
+	# Integral JSON numbers must round-trip without weakening validation.
+	var count_payload: Dictionary = neural_payload.duplicate(true)
+	count_payload["neural_experts"] = [{"model": neural_payload.neural_model.duplicate(true), "samples": 17}]
+	count_payload["neural_samples"] = 17
+	count_payload["neural_model_samples"] = 17
+	var count_roundtrip: Variant = JSON.parse_string(JSON.stringify(count_payload))
+	var count_ok: bool = AITraining._validated_payload(count_payload) and AITraining._validated_payload(count_roundtrip)
+	for invalid_count in [-1, 1.5, AITraining.MAX_NEURAL_SAMPLES + 1, "17", true, NAN, INF]:
+		var invalid_payload: Dictionary = count_payload.duplicate(true)
+		invalid_payload.neural_experts[0].samples = invalid_count
+		count_ok = count_ok and not AITraining._validated_payload(invalid_payload)
+		invalid_payload.neural_experts[0].samples = 17
+		invalid_payload.neural_samples = invalid_count
+		count_ok = count_ok and not AITraining._validated_payload(invalid_payload)
+		invalid_payload.neural_samples = 17
+		invalid_payload.neural_model_samples = invalid_count
+		count_ok = count_ok and not AITraining._validated_payload(invalid_payload)
+	fails += _ok("memoria IA: conteos enteros sobreviven JSON; rechaza fracciones, tipos no numéricos y fuera de rango", count_ok)
 	var fusion_snapshot := _snapshot_ai_training()
 	var fusion_payload: Dictionary = AITraining._payload().duplicate(true)
 	var fusion_features: Array = []
@@ -158,6 +205,9 @@ func _ready() -> void:
 		fusion_features.append(0.35 if feature_index % 2 == 0 else -0.2)
 	fusion_payload["neural_samples"] = mini(AITraining.MAX_NEURAL_SAMPLES, int(fusion_payload.neural_samples) + 1)
 	fusion_payload["neural_model"]["b2"] = clampf(float(fusion_payload.neural_model.b2) + 0.1, -2.5, 2.5)
+	# Mantener el límite del formato: las memorias iniciales ya pueden llenar el buffer.
+	if fusion_payload["replay_samples"].size() >= AITraining.MAX_REPLAY_SAMPLES:
+		fusion_payload["replay_samples"].pop_front()
 	fusion_payload["replay_samples"].append({"x": fusion_features, "y": -0.4})
 	fusion_payload["weights"]["__fusion_test__|filo|ataque_3"] = 2.0
 	var fusion_path := "user://ai_memory_fusion_smoke.json"
@@ -166,8 +216,42 @@ func _ready() -> void:
 	if fusion_written:
 		fusion_file.store_string(JSON.stringify(fusion_payload))
 		fusion_file.close()
+	var fusion_roundtrip: Variant = JSON.parse_string(JSON.stringify(fusion_payload))
+	print("fusión interna validación: payload=", AITraining._validated_payload(fusion_payload), " roundtrip=", AITraining._validated_payload(fusion_roundtrip), " replay=", fusion_payload["replay_samples"].size(), "/", AITraining.MAX_REPLAY_SAMPLES, " expertos=", fusion_payload["neural_experts"].size(), "/", AITraining.MAX_NEURAL_EXPERTS, " modelo=", AITraining._valid_neural_model(fusion_payload["neural_model"]))
+	if fusion_roundtrip is Dictionary:
+		var rt_experts: Array = fusion_roundtrip.get("neural_experts", [])
+		var rt_replay: Array = fusion_roundtrip.get("replay_samples", [])
+		var rt_bad_expert := ""
+		for expert_index in range(rt_experts.size()):
+			var rt_expert: Variant = rt_experts[expert_index]
+			if not rt_expert is Dictionary or not AITraining._valid_neural_model(rt_expert.get("model", {})) or not AITraining._valid_sample_count(rt_expert.get("samples", 0)):
+				rt_bad_expert = str(expert_index) + ":" + str(rt_expert)
+				break
+		var rt_bad_replay := ""
+		for replay_index in range(rt_replay.size()):
+			var rt_sample: Variant = rt_replay[replay_index]
+			if not rt_sample is Dictionary or not rt_sample.get("x", null) is Array or rt_sample.get("x", []).size() != AITraining.NN_INPUTS:
+				rt_bad_replay = str(replay_index) + ":" + str(rt_sample)
+				break
+			for rt_feature in rt_sample.x:
+				if not (rt_feature is int or rt_feature is float) or not is_finite(float(rt_feature)) or absf(float(rt_feature)) > 2.0:
+					rt_bad_replay = str(replay_index) + ":feature=" + str(rt_feature)
+				break
+			if not (rt_sample.get("y", null) is int or rt_sample.get("y", null) is float) or not is_finite(float(rt_sample.get("y", 0.0))) or absf(float(rt_sample.get("y", 0.0))) > 1.0:
+				rt_bad_replay = str(replay_index) + ":target=" + str(rt_sample.get("y", null))
+				break
+		print("fusión roundtrip diagnóstico: format=", fusion_roundtrip.get("format", ""), " version=", fusion_roundtrip.get("version", 0), " model=", AITraining._valid_neural_model(fusion_roundtrip.get("neural_model", {})), " experts=", rt_experts.size(), " bad_expert=", rt_bad_expert, " replay=", rt_replay.size(), " bad_replay=", rt_bad_replay, " weights_type=", typeof(fusion_roundtrip.get("weights", null)), " wins_type=", typeof(fusion_roundtrip.get("wins_by_character", null)), " observations=", fusion_roundtrip.get("observations", null), " matches=", fusion_roundtrip.get("matches", null))
 	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
-	var fusion_ok: bool = bool(fusion_imported) and AITraining.weights.has("__fusion_test__|filo|ataque_3") and AITraining.replay_samples.size() >= fusion_snapshot.replay_samples.size() + 1 and AITraining.neural_experts.size() >= 1
+	var imported_counts := [AITraining.matches, AITraining.observations, AITraining.neural_samples]
+	var duplicate_ok := fusion_imported and AITraining.import_file(fusion_path, true) and imported_counts == [AITraining.matches, AITraining.observations, AITraining.neural_samples]
+	fails += _ok("memoria IA: una importación exacta repetida conserva los contadores", duplicate_ok)
+	var fusion_replay_found := false
+	for imported_sample in AITraining.replay_samples:
+		if imported_sample is Dictionary and imported_sample.get("y", 0.0) == -0.4 and imported_sample.get("x", []) == fusion_features:
+			fusion_replay_found = true
+			break
+	var fusion_ok: bool = bool(fusion_imported) and AITraining.weights.has("__fusion_test__|filo|ataque_3") and fusion_replay_found and AITraining.neural_experts.size() >= 1
+	print("fusión interna diagnóstico: importado=", fusion_imported, " peso=", AITraining.weights.has("__fusion_test__|filo|ataque_3"), " replay_nuevo=", fusion_replay_found, " expertos=", AITraining.neural_experts.size(), " error=", AITraining.last_error)
 	_restore_ai_training(fusion_snapshot)
 	if FileAccess.file_exists(fusion_path):
 		DirAccess.remove_absolute(fusion_path)
@@ -175,9 +259,12 @@ func _ready() -> void:
 	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
 	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
 	var old_matchup_value: Variant = AITraining.weights.get(matchup_test_key, null)
+	var saved_matchup_actions := AITraining.matchup_actions.duplicate(true)
+	AITraining.matchup_actions.erase(matchup_test_key)
 	var other_keys := [AITraining._key("arcano", "filo", "ataque_2"), AITraining._key("*", "*", "ataque_2")]
 	var other_values: Dictionary = {}
 	for k in other_keys:
+		AITraining.matchup_actions.erase(k)
 		if AITraining.weights.has(k):
 			other_values[k] = AITraining.weights[k]
 			AITraining.weights.erase(k)
@@ -189,6 +276,7 @@ func _ready() -> void:
 	else:
 		AITraining.weights[matchup_test_key] = old_matchup_value
 	AITraining.weights.merge(other_values, true)
+	AITraining.matchup_actions = saved_matchup_actions
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
 	var defense_key := AITraining._key("arcano", "filo", "defense")
 	var defense_opponent_key := AITraining._key("*", "filo", "defense")
@@ -197,6 +285,7 @@ func _ready() -> void:
 	var old_defense_opponent: Variant = AITraining.weights.get(defense_opponent_key, null)
 	var old_defense_global: Variant = AITraining.weights.get(defense_global_key, null)
 	var old_defense_observations := AITraining.observations
+	var old_defense_actions := AITraining.matchup_actions.duplicate(true)
 	AITraining.observe_defense(spectator_fight.f1, spectator_fight.f2, "parry")
 	var defense_learning_ok := AITraining.defense_bias("arcano", "filo") > 0.0
 	if old_defense_value == null:
@@ -212,6 +301,7 @@ func _ready() -> void:
 	else:
 		AITraining.weights[defense_global_key] = old_defense_global
 	AITraining.observations = old_defense_observations
+	AITraining.matchup_actions = old_defense_actions
 	fails += _ok("memoria defensiva: aprende parries y conserva patrones por rival", defense_learning_ok)
 	var enemy_id := str(spectator_fight.f2.base_data.get("id", ""))
 	var defender_id := str(spectator_fight.f1.base_data.get("id", ""))
@@ -224,11 +314,23 @@ func _ready() -> void:
 	AITraining.weights[enemy_key] = 18.0
 	AITraining.weights[enemy_general_key] = 18.0
 	AITraining.weights[global_attack_key] = 18.0
+	var saved_attack_actions := AITraining.matchup_actions.duplicate(true)
+	for key in [enemy_key, enemy_general_key, global_attack_key]:
+		AITraining.matchup_actions.erase(key)
 	spectator_fight.f2.state = Fighter.S.ATTACK
 	spectator_fight.f2.slot_in_use = "ataque_1"
 	var adaptive_brain := NpcBrain.new(909)
 	adaptive_brain._update_read(spectator_fight.f1, spectator_fight.f2, 120.0)
 	var adaptive_defense_ok: bool = adaptive_brain.opponent_pressure > 0.8
+	# La misma decisión debe funcionar con historia nueva, no sólo pesos legado.
+	for key in [enemy_key, enemy_general_key, global_attack_key]:
+		AITraining.weights.erase(key)
+		for i in range(32):
+			AITraining._observe_action(key, "hit", 1.0)
+	var learned_brain := NpcBrain.new(909)
+	learned_brain._update_read(spectator_fight.f1, spectator_fight.f2, 120.0)
+	adaptive_defense_ok = adaptive_defense_ok and learned_brain.opponent_pressure > 0.8
+	AITraining.matchup_actions = saved_attack_actions
 	if old_enemy == null:
 		AITraining.weights.erase(enemy_key)
 	else:
@@ -738,8 +840,12 @@ func _snapshot_ai_training() -> Dictionary:
 		"tournament": AITraining.tournament.duplicate(true),
 		"neural_model": AITraining.neural_model.duplicate(true),
 		"neural_samples": AITraining.neural_samples,
+		"neural_model_samples": AITraining.neural_model_samples,
+		"imported_memories": AITraining.imported_memories.duplicate(true),
 		"neural_experts": AITraining.neural_experts.duplicate(true),
 		"replay_samples": AITraining.replay_samples.duplicate(true),
+		"replay_seen": AITraining.replay_seen,
+		"matchup_actions": AITraining.matchup_actions.duplicate(true),
 	}
 
 
@@ -751,8 +857,12 @@ func _restore_ai_training(snapshot: Dictionary) -> void:
 	AITraining.tournament = snapshot.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	AITraining.neural_model = snapshot.get("neural_model", {}).duplicate(true)
 	AITraining.neural_samples = int(snapshot.get("neural_samples", 0))
+	AITraining.neural_model_samples = int(snapshot.get("neural_model_samples", 0))
+	AITraining.imported_memories = snapshot.get("imported_memories", {}).duplicate(true)
 	AITraining.neural_experts = snapshot.get("neural_experts", []).duplicate(true)
 	AITraining.replay_samples = snapshot.get("replay_samples", []).duplicate(true)
+	AITraining.replay_seen = int(snapshot.get("replay_seen", 0))
+	AITraining.matchup_actions = snapshot.get("matchup_actions", {}).duplicate(true)
 	AITraining.save_local()
 
 
@@ -958,6 +1068,27 @@ func _entity_tests() -> int:
 	if not (rejects_entity and rejects_heavy and wall_ok):
 		fails += 1
 
+	# Prueba de importación .CHA independiente de personajes de terceros.
+	var phase_pack := _import_variant("t_phase_revive", func(files):
+		var manifest: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		manifest.permissions = ["phase", "movement", "heal", "spawn"]
+		files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
+		_edit_cj(files, func(cj):
+			cj["revive"] = {"chance": 0.35, "fraction": 0.4, "grace": 60}
+			cj["phases"] = [{"id":"trial", "duration":3600, "protection_ticks":360, "flight":true,
+				"slots":{"ataque_1":"attacks/persistent.json"}}]
+			cj.sounds["revive"] = cj.sounds.hurt
+			cj.skins[0]["effects"] = {"revive": cj.skins[0].sprites.hit})
+		files["attacks/persistent.json"] = JSON.stringify({"id":"test_wall", "name":"Muro",
+			"kind":"spawn", "damage":[], "spawn":{"entity":"barrier", "persistent":true, "duration":20}}).to_utf8_buffer())
+	fails += _ok("importación de fase temporal, tótem y barrera persistente", phase_pack.ok)
+	if phase_pack.ok:
+		var normalized: Dictionary = phase_pack.character
+		fails += _ok("campos y recursos revive normalizados", normalized.revive.chance == 0.35 and normalized.revive.grace == 60 and normalized.phases.trial.flight and normalized.phases.trial.duration == 3600 and normalized.phases.trial.protection_ticks == 360 and normalized.phases.trial.slots.ataque_1.spawn.persistent and CharDB.get_skin_res("t_phase_revive", "default").effects.has("revive") and CharDB.get_sounds("t_phase_revive").has("revive"))
+		var reports := CharDB.diagnose("t_phase_revive")
+		fails += _ok("diagnóstico reconoce revive, vuelo y spawn por fase", not reports.any(func(e): return e.level == "warn" or e.text.contains("'movement'") or e.text.contains("'spawn'") or e.text.contains("'heal'")))
+		CharDB.remove_user("t_phase_revive")
+
 	# Fase temporal, barreras sin caducidad y una segunda oportunidad por ronda.
 	var arena = _new_fight()
 	var hero = arena.f1
@@ -1004,6 +1135,13 @@ func _entity_tests() -> int:
 	hero.health = 1.0
 	arena.dot_damage(hero, 100.0, "burn")
 	fails += _ok("resurrección ante daño periódico", is_equal_approx(hero.health, hero.max_health * 0.4) and hero.invuln == 30)
+	var restored_hp: float = hero.health
+	arena.damage_direct(null, hero, [{"type": "blunt", "amount": 99999.0}], [], false)
+	arena.dot_damage(hero, 99999.0, "burn")
+	fails += _ok("gracia del tótem protege de daño directo y periódico", hero.health == restored_hp and not hero.add_status("poison", 60, 10.0))
+	for i in range(30):
+		hero.tick({})
+	fails += _ok("gracia del tótem expira", hero.revive_grace == 0)
 	hero.invuln = 0
 	arena.damage_direct(null, hero, [{"type": "blunt", "amount": 99999.0}], [], false)
 	fails += _ok("solo una resurrección por ronda", hero.state == Fighter.S.KO)
