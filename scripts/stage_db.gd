@@ -126,8 +126,28 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"decorations": [],
 		"background": str(d.get("background", "")),
 		"pit_edges": bool(d.get("pit_edges", false)),
+		"custom_ground": bool(d.get("custom_ground", false)),
+		"ground_segments": [],
 		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),
 	}
+	var raw_ground = d.get("ground_segments", [])
+	if typeof(raw_ground) != TYPE_ARRAY:
+		raw_ground = []
+	if raw_ground.size() > 64:
+		errors.append("%s: demasiados tramos de suelo (máximo 64)" % label)
+	for segment in raw_ground.slice(0, 64):
+		if typeof(segment) != TYPE_DICTIONARY:
+			errors.append("%s: tramo de suelo inválido" % label)
+			continue
+		var gx := CharDB._num(segment, "x", 0.0, 1280.0, 100.0, label + " suelo", errors, true)
+		var gy := CharDB._num(segment, "y", 80.0, 680.0, 560.0, label + " suelo", errors, true)
+		var gw := CharDB._num(segment, "w", 40.0, 1280.0, 220.0, label + " suelo", errors, true)
+		var gt := CharDB._num(segment, "thickness", 4.0, 48.0, 18.0, label + " suelo", errors, true)
+		out.ground_segments.append({"x": gx, "y": gy, "w": minf(gw, 1280.0 - gx), "thickness": gt, "color": _color(segment.get("color", ""), colors.ground), "top_color": _color(segment.get("top_color", ""), colors.line)})
+	if out.custom_ground:
+		if out.ground_segments.is_empty():
+			errors.append("%s: custom_ground requiere al menos un ground_segment" % label)
+		out.pit_edges = true
 	var raw_platforms = d.get("platforms", [])
 	if typeof(raw_platforms) != TYPE_ARRAY:
 		raw_platforms = []
