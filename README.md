@@ -55,6 +55,10 @@ En Windows PowerShell, convierte el archivo con:
 
 Las APK anteriores se generaron con claves temporales distintas; Android no las puede actualizar con la nueva firma. Desinstala la versión anterior una vez e instala la nueva APK. Desde entonces, ambas variantes de APK se firman con la misma keystore persistente y CI verifica la firma, la huella SHA-256 del certificado, el identificador de paquete y el número de versión.
 
+## Fight Clash Audio Studio (Windows)
+
+Descarga `FightClash-Audio-Studio-Windows.zip`, extrae el ZIP completo y ejecuta `FightClash-Audio-Studio.exe`. Es una aplicación independiente: no necesita Python, un navegador ni instalar el motor. Abre los editores de audio HTML generados para Fight Clash como **datos**, sin ejecutar sus scripts; también acepta paquetes .CHA/ZIP. Permite escuchar sonidos, reemplazarlos, añadir variantes, modificar música y voces de fases, guardar un proyecto editable y exportar otro .CHA. El archivo original se conserva. No es necesario desactivar la seguridad de Windows para utilizar los editores HTML. Como otros ejecutables del proyecto, si no se ha configurado un certificado Authenticode, Windows puede advertir que el editor es de origen desconocido.
+
 ## Audio personalizado de personajes
 
 Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada voz de ataque queda asociada al luchador que la lanzó y se reproduce completa aunque acabe la animación, reciba daño o termine el asalto. Solo un nuevo ataque de ese mismo luchador sustituye las voces de su ataque anterior; los sonidos de carga, liberación e impacto de una misma habilidad no se cortan entre sí. El fin automático de ronda espera las voces que aún suenan, sin recortar ataques ni KO. Al salir o reiniciar deliberadamente el combate se limpian los reproductores.

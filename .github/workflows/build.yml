@@ -11,6 +11,7 @@ on:
       - 'memorias ia/**'
       - 'tools/*ai*'
       - 'tools/*_IA.*'
+      - 'tools/audio_studio/**'
       - 'tests/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
@@ -495,24 +496,143 @@ jobs:
             smoke.log
           if-no-files-found: ignore
 
+
+  audio_studio:
+    name: Editor de audio (compilación Windows)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Importar y probar editor de audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/audio-studio
+          timeout -k 15s 120s godot --headless --path tools/audio_studio --import 2>&1 | tee build/audio-studio-import.log
+          if grep -E "SCRIPT ERROR|Parse Error" build/audio-studio-import.log; then exit 1; fi
+          AUDIO_STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/audio-studio-smoke.CHA" timeout -k 15s 120s godot --headless --path tools/audio_studio -- --audio-studio-smoke 2>&1 | tee build/audio-studio-smoke.log
+          grep -F "AUDIO STUDIO SMOKE OK" build/audio-studio-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|AUDIO STUDIO SMOKE FAIL" build/audio-studio-smoke.log; then exit 1; fi
+          test -s build/audio-studio-smoke.CHA
+          unzip -tq build/audio-studio-smoke.CHA
+
+      - name: Exportar Fight Clash Audio Studio autónomo
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.local/share/godot/export_templates
+          cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
+          timeout -k 15s 300s godot --headless --path tools/audio_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/audio-studio/FightClash-Audio-Studio.exe"
+          test -s build/audio-studio/FightClash-Audio-Studio.exe
+          cp tools/audio_studio/README.md build/audio-studio/LEEME.md
+
+      - name: Firma Authenticode opcional del editor de audio
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${WINDOWS_SIGNING_CERTIFICATE_BASE64:-}" ] && [ -n "${WINDOWS_SIGNING_CERTIFICATE_PASSWORD:-}" ]; then
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y osslsigncode
+            cert="$RUNNER_TEMP/audio-studio-signing.p12"
+            trap 'rm -f "$cert"' EXIT
+            printf '%s' "$WINDOWS_SIGNING_CERTIFICATE_BASE64" | base64 -d > "$cert"
+            exe=build/audio-studio/FightClash-Audio-Studio.exe
+            osslsigncode sign -pkcs12 "$cert" -pass "$WINDOWS_SIGNING_CERTIFICATE_PASSWORD" -n "Fight Clash Audio Studio" -i "https://github.com/kina155000-del/motor-peleas" -ts "http://timestamp.digicert.com" -in "$exe" -out "$exe.signed"
+            mv "$exe.signed" "$exe"
+            osslsigncode verify -in "$exe"
+          else
+            echo "::warning::No se configuró certificado Authenticode para Windows; el editor de audio se publicará sin firma."
+          fi
+
+      - name: Empaquetar el editor de audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd build/audio-studio && zip -r ../FightClash-Audio-Studio-Windows.zip .)
+          unzip -tq build/FightClash-Audio-Studio-Windows.zip
+          test -s build/FightClash-Audio-Studio-Windows.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FightClash-Audio-Studio-Windows
+          path: build/FightClash-Audio-Studio-Windows.zip
+          if-no-files-found: error
+
+  audio_studio_windows:
+    name: Editor de audio (prueba nativa Windows)
+    needs: [audio_studio]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: FightClash-Audio-Studio-Windows
+          path: dist
+
+      - name: Probar el ejecutable extraído en Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath 'dist/FightClash-Audio-Studio-Windows.zip' -DestinationPath 'studio'
+          $exe = (Resolve-Path 'studio/FightClash-Audio-Studio.exe').Path
+          $log = Join-Path $env:RUNNER_TEMP 'audio-studio-windows.log'
+          $env:AUDIO_STUDIO_SMOKE_OUTPUT = Join-Path $env:RUNNER_TEMP 'audio-studio-windows.CHA'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--headless', '--log-file', ('"{0}"' -f $log), '--', '--audio-studio-smoke') -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'El editor de audio no terminó la prueba en dos minutos'
+          }
+          $p.Refresh()
+          if (Test-Path $log) { Get-Content $log }
+          if ($p.ExitCode -ne 0) { throw "Editor de audio finalizó con código $($p.ExitCode)" }
+          if (-not (Test-Path $log)) { throw 'El ejecutable no escribió el registro de prueba' }
+          if (-not (Select-String -Path $log -SimpleMatch 'AUDIO STUDIO SMOKE OK' -Quiet)) { throw 'Prueba nativa del editor de audio incompleta' }
+          if (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|AUDIO STUDIO SMOKE FAIL' -Quiet) { throw 'El editor produjo errores' }
+          if (-not (Test-Path $env:AUDIO_STUDIO_SMOKE_OUTPUT)) { throw 'El editor nativo no exportó el paquete de prueba' }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($env:AUDIO_STUDIO_SMOKE_OUTPUT)
+          try {
+            $entries = @($archive.Entries | ForEach-Object FullName)
+            if (-not ('manifest.json' -in $entries) -or -not ('character.json' -in $entries)) { throw 'El paquete exportado en Windows no contiene sus dos manifiestos' }
+          } finally {
+            $archive.Dispose()
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Audio-Studio-Windows-Logs
+          path: |
+            ${{ runner.temp }}/audio-studio-windows.log
+            ${{ runner.temp }}/audio-studio-windows.CHA
+          if-no-files-found: ignore
+
   release:
     name: Publicar descargas
-    needs: [android, desktop, merger]
+    needs: [android, desktop, merger, audio_studio, audio_studio_windows]
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success' && needs.merger.result == 'success'
+    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success' && needs.merger.result == 'success' && needs.audio_studio.result == 'success' && needs.audio_studio_windows.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 20   # un proceso atascado se cancela solo
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: dist
-      - name: Verificar los seis archivos de esta compilación
+      - name: Verificar los siete archivos de esta compilación
         shell: bash
         run: |
           set -euo pipefail
           mkdir paquetes
-          for archivo in dist/FightClash-Android/FightClash.apk dist/FightClash-Android-LowEnd/FightClash-LowEnd.apk dist/FightClash-PC/FightClash-{Windows,Linux}.zip dist/FightClash-Character-Studio-Windows/FightClash-Character-Studio-Windows.zip dist/Fusionador-Memorias-IA/Fusionador-Memorias-IA.zip; do
+          for archivo in dist/FightClash-Android/FightClash.apk dist/FightClash-Android-LowEnd/FightClash-LowEnd.apk dist/FightClash-PC/FightClash-{Windows,Linux}.zip dist/FightClash-Character-Studio-Windows/FightClash-Character-Studio-Windows.zip dist/Fusionador-Memorias-IA/Fusionador-Memorias-IA.zip dist/FightClash-Audio-Studio-Windows/FightClash-Audio-Studio-Windows.zip; do
             test -s "$archivo"
             unzip -tq "$archivo"
             cp "$archivo" paquetes/
@@ -524,7 +644,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}
-          body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio y el fusionador de memorias IA como aplicaciones independientes para Windows."
+          body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows."
           target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: paquetes/*
