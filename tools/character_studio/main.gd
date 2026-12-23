@@ -532,7 +532,7 @@ func _collect_character() -> Dictionary:
 		character["code_visual"] = cv
 	var advanced_character = _parse_json(advanced_character_editor.text,"Capacidades avanzadas")
 	if typeof(advanced_character) != TYPE_DICTIONARY: return {}
-	for key in ["resistances","immunities","hurtboxes","phases","scripts"]:
+	for key in ["resistances","immunities","hurtboxes","phases","scripts","skins","stage_defs","portrait"]:
 		if advanced_character.has(key): character[key] = advanced_character[key]
 	if audio.has("music"): character["music"] = audio.music
 	return character
@@ -781,6 +781,7 @@ func _zip_directory(packer: ZIPPacker, directory: String, prefix: String) -> voi
 	files_list.sort()
 	for file_name in files_list:
 		var full := directory.path_join(file_name)
+		if prefix.is_empty() and file_name == "studio_project.json": continue
 		var rel := prefix.path_join(file_name)
 		packer.start_file(rel)
 		packer.write_file(FileAccess.get_file_as_bytes(full))
