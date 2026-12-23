@@ -235,6 +235,8 @@ func is_active() -> bool:
 func hurtbox_parts() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var specs: Array = data.get("hurtboxes", [])
+	if bool(skin.get("hurtboxes_custom", false)):
+		specs = skin.get("hurtboxes", specs)
 	if specs.is_empty():
 		out.append({"part": "body", "rect": Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)})
 		return out
