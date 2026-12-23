@@ -541,7 +541,9 @@ func _validate_package() -> bool:
 		var a: Dictionary = attacks.get(slot,{})
 		if str(a.get("kind","")) not in ["melee","projectile","spawn"]: errors.append(slot+": tipo inválido.")
 		if a.get("damage",[]).is_empty() and str(a.get("kind",""))!="spawn": errors.append(slot+": falta daño.")
-		if str(a.get("kind",""))=="melee":\n\t\t\tvar hitbox: Dictionary = a.get("hitbox",{})\n\t\t\tif float(hitbox.get("w",0))<4 or float(hitbox.get("h",0))<4: errors.append(slot+": hitbox demasiado pequeña.")
+		if str(a.get("kind",""))=="melee":
+	\t\tvar hitbox: Dictionary = a.get("hitbox",{})
+	\t\tif float(hitbox.get("w",0))<4 or float(hitbox.get("h",0))<4: errors.append(slot+": hitbox demasiado pequeña.")
 		if str(a.get("kind",""))=="projectile" and typeof(a.get("projectile",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar projectile en opciones avanzadas.")
 		if str(a.get("kind",""))=="spawn" and typeof(a.get("spawn",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar spawn en opciones avanzadas.")
 		if float(a.get("cost",0))>float(profile.energy_max): errors.append(slot+": el coste supera la energía máxima.")
@@ -560,7 +562,9 @@ func _validate_package() -> bool:
 		var rig: Dictionary = character.skins[0].get("rig",{})
 		var parts: Array = character.skins[0].get("body_parts",[])
 		if rig.get("bones",[]).size()>24: errors.append("El rig admite máximo 24 huesos.")
-		if parts.size()>16: errors.append("El rig admite máximo 16 piezas.")\n\t\tif typeof(rig.get("bones",[]))!=TYPE_ARRAY: errors.append("Rig: bones debe ser una lista.")\n\t\tif typeof(parts)!=TYPE_ARRAY: errors.append("Rig: body_parts debe ser una lista.")
+		if parts.size()>16: errors.append("El rig admite máximo 16 piezas.")
+	\tif typeof(rig.get("bones",[]))!=TYPE_ARRAY: errors.append("Rig: bones debe ser una lista.")
+	\tif typeof(parts)!=TYPE_ARRAY: errors.append("Rig: body_parts debe ser una lista.")
 		if parts.is_empty(): errors.append("Añade al menos una pieza corporal.")
 		for i in range(rig.get("bones",[]).size()):
 			var parent := int(rig.bones[i].get("parent",-1))
