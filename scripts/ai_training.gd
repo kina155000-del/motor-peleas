@@ -71,7 +71,7 @@ func _import_bundled_memories_once() -> void:
 		if marker_file == null:
 			push_warning("No se pudo registrar la importación de memorias iniciales.")
 			return
-		marker_file.store_string(JSON.stringify(imported, "\\t"))
+		marker_file.store_string(JSON.stringify(imported, "\t"))
 		marker_file.close()
 
 func _ensure_neural_model() -> void:
