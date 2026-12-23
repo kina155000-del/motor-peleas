@@ -879,7 +879,7 @@ func _entity_tests() -> int:
 	var passed: bool = fight.f2.pos.x < fight.f1.pos.x + 200.0
 	var shot := {"id": "bala", "kind": "projectile", "startup": 5, "active": 2, "recovery": 10,
 		"damage": [{"type": "physical", "amount": 30}], "projectile": {"speed": 12, "lifetime": 90, "w": 20, "h": 20}}
-	var hp_before: float = fight.entities[0].hp
+	var hp_before: float = float(fight.entities[0].hp) if not fight.entities.is_empty() else 0.0
 	var f1_hp: float = fight.f1.health
 	fight.f2.facing = -1
 	fight.f2.attack_aim = Vector2(1.0, -1.0).normalized()
