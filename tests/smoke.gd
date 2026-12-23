@@ -1969,6 +1969,8 @@ func _stage_tests() -> int:
 	var expected_platform_delta: Vector2 = pfight.platform_position(moving_platform, 11) - platform_previous
 	pfight._carry_stage_platform(platform_fighter)
 	fails += _ok("plataformas móviles: transportan al luchador apoyado", platform_fighter.pos.distance_to(Vector2(platform_previous.x + 100.0, platform_previous.y) + expected_platform_delta) < 0.01)
+	pfight.stage = bridge_stage
+	fails += _ok("puente aéreo: puntos de aparición respetan la altura de cada tramo", pfight.stage_spawn_y(430.0) == 570.0 and pfight.stage_spawn_y(640.0) == 535.0 and pfight.stage_spawn_y(850.0) == 570.0)
 	pfight.stage = segmented
 	platform_fighter.drop_through_t = 0
 	platform_fighter.pos = Vector2(300.0, 530.0)
