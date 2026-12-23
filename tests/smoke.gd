@@ -1841,8 +1841,12 @@ func _stage_tests() -> int:
 	print("--- escenarios")
 	StageDB.rebuild()
 	var sids := StageDB.ids()
-	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer", "plataformas", "laboratorio_cinetico", "puente_aereo"]:
+	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer", "plataformas", "laboratorio_cinetico", "puente_aereo", "isla_flotante", "distrito_plataformas", "estacion_espacial", "fabrica_lava", "templo_ruinas", "trampa_mortal"]:
 		fails += _ok("escenario integrado '%s' cargado" % need, sids.has(need))
+	var island_stage: Dictionary = StageDB.get_stage("isla_flotante")
+	var bridge_stage: Dictionary = StageDB.get_stage("puente_aereo")
+	fails += _ok("isla flotante: escenario real usa suelo propio y vacío", bool(island_stage.get("custom_ground", false)) and island_stage.ground_segments.size() == 1 and island_stage.pit_edges)
+	fails += _ok("puente aéreo: varios tramos de suelo separados", bool(bridge_stage.get("custom_ground", false)) and bridge_stage.ground_segments.size() == 3 and bridge_stage.pit_edges)
 	var errs: Array = []
 	fails += _ok("escenario con id inválido se rechaza", StageDB.normalize({"id": "Mal Id!"}, "t", errs).is_empty())
 	errs = []
