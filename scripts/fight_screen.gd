@@ -699,7 +699,47 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_end_round()
 
 
+const NPC_RADIUS := 300.0
+const SWITCH_MARGIN := 24.0
+
+
+## Distancia entre centros. Nunca sustituir opp (victoria, scripts y agarres).
+func update_focus(actor: Fighter) -> void:
+	if actor != f1 and actor != f2:
+		return
+	var previous: int = actor.npc_focus.get("seq", -1)
+	actor.npc_focus = {}
+	if entities.is_empty() or actor.opp == null or actor.state == Fighter.S.KO:
+		return
+	var origin := actor.pos - Vector2(0, actor.data.h * 0.5)
+	var opponent: Fighter = actor.opp
+	var best := origin.distance_to(opponent.pos - Vector2(0, opponent.data.h * 0.5))
+	if previous == -1:
+		best -= SWITCH_MARGIN
+	for e in entities:
+		if e.owner != opponent or e.kind not in ["summon", "clone"] or e.hp <= 0 or e.life <= 0:
+			continue
+		var distance := origin.distance_to(entity_rect(e).get_center())
+		if distance > NPC_RADIUS:
+			continue
+		if e.seq == previous:
+			distance -= SWITCH_MARGIN
+		if distance < best:
+			best = distance
+			actor.npc_focus = e
+
+
+func hit_npcs_with_ray(actor: Fighter, start: Vector2, end: Vector2, atk: Dictionary) -> void:
+	for e in entities:
+		if e.owner == actor.opp and e.kind in ["summon", "clone"] and e.hp > 0:
+			var bounds := entity_rect(e).grow(4.0)
+			if bounds.has_point(start) or _sweep_point(start, end - start, bounds).x != INF:
+				_damage_entity(e, _damage_sum(atk))
+
+
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
+	update_focus(f1)
+	update_focus(f2)
 	if hitstop > 0:
 		hitstop -= 1
 		return
@@ -1038,6 +1078,13 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 	var p: Dictionary = atk.projectile
 	var count := int(p.get("burst_count", 1))
 	var spread := deg_to_rad(float(p.get("spread_degrees", 0.0)))
+	var spawn_x: float = p.spawn_x
+	if not who.npc_focus.is_empty() and who.attack_aim.length() <= 0.2:
+		var dx: float = who.npc_focus.pos.x - who.pos.x
+		if absf(dx) > 1.0:
+			who.facing = int(signf(dx))
+		# A corta distancia, no crear el disparo al otro lado del objetivo.
+		spawn_x = minf(spawn_x, maxf(0, absf(dx) - p.speed))
 	var base_vel := _projectile_velocity(who, p)
 	var tracking := int(p.get("homing_ticks", 0))
 	var life := tracking if tracking > 0 else int(p.lifetime)
@@ -1050,7 +1097,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 		_append_projectile({
 			"homing": tracking > 0, "align_velocity": p.get("align_velocity", false),
 			"owner": who, "atk": atk,
-			"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y + dy),
+			"pos": Vector2(who.pos.x + who.facing * spawn_x, who.pos.y + p.spawn_y + dy),
 			"vel": velocity, "speed": velocity.length(),
 			"life": life, "w": p.w, "h": p.h, "dir": direction,
 			"color": p.color, "pierce": p.pierce,
@@ -1066,6 +1113,13 @@ func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
 	var speed := float(spec.speed)
 	if who.attack_aim.length() > 0.2:
 		return who.attack_aim.normalized() * speed
+	if not who.npc_focus.is_empty():
+		var dx: float = absf(who.npc_focus.pos.x - who.pos.x)
+		var offset := minf(spec.spawn_x, maxf(0, dx - speed))
+		var origin := who.pos + Vector2(who.facing * offset, spec.spawn_y)
+		var delta := entity_rect(who.npc_focus).get_center() - origin
+		if delta.length_squared() > 0.01:
+			return delta.normalized() * speed
 	return Vector2(who.facing * speed, float(spec.vy))
 
 
@@ -1082,6 +1136,8 @@ func _tick_projectiles() -> void:
 		var homing := bool(p.get("homing", false))
 		if homing and p.owner.opp != null:
 			var target: Vector2 = p.owner.opp.hurtbox().get_center()
+			if not p.owner.npc_focus.is_empty():
+				target = entity_rect(p.owner.npc_focus).get_center()
 			var delta_v: Vector2 = target - p.pos
 			var velocity: Vector2 = p.vel
 			if delta_v.length_squared() > 0.01:
@@ -1508,6 +1564,9 @@ func _tick_entities() -> void:
 				e.pilot.queue_free()
 			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
 	entities.resize(write_index)
+	for actor in [f1, f2]:
+		if not actor.npc_focus.is_empty() and (actor.npc_focus.hp <= 0 or actor.npc_focus.life <= 0):
+			update_focus(actor)
 
 
 func _dir_to(e: Dictionary, def: Fighter) -> int:
@@ -1582,6 +1641,9 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 
 
 func _clear_entities() -> void:
+	for actor in [f1, f2]:
+		if actor != null:
+			actor.npc_focus = {}
 	for e in entities:
 		if e.has("pilot"):
 			e.pilot.queue_free()

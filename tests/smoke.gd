@@ -1035,6 +1035,49 @@ func _entity_tests() -> int:
 	var base := {"kind": "spawn", "startup": 5, "active": 2, "recovery": 10, "damage": [{"type": "physical", "amount": 40}],
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
+	# Ambos lados pueden apuntar al aliado enemigo sin cambiar al rival de ronda.
+	var focus_lab = _new_fight()
+	var pet := base.duplicate(true)
+	pet["spawn"] = {"entity":"summon", "w":70, "h":100, "hp":200, "max_alive":2, "speed":1}
+	var summon := _atk(pet)
+	for actor in [focus_lab.f1, focus_lab.f2]:
+		focus_lab._start_round()
+		focus_lab.phase = "fight"
+		var rival: Fighter = actor.opp
+		var side := 1 if actor == focus_lab.f1 else -1
+		actor.pos = Vector2(640, Game.GROUND_Y)
+		rival.pos = actor.pos + Vector2(side * 440, 0)
+		focus_lab.spawn_entity(actor, summon)
+		focus_lab.entities.back().pos = actor.pos + Vector2(30, 0)
+		focus_lab.spawn_entity(rival, summon)
+		var npc: Dictionary = focus_lab.entities.back()
+		npc.pos = actor.pos - Vector2(side * 160, 0)
+		focus_lab._fight_tick({}, {})
+		fails += _ok("foco J%d: solo NPC rival" % actor.index, actor.facing == -side and actor.npc_focus.get("seq") == npc.seq and actor.opp == rival)
+		var shot := _atk({"kind":"projectile", "damage":base.damage, "projectile":{"speed":15, "spawn_y":-130, "spawn_x":40}})
+		actor.attack_aim = Vector2(side, 0)
+		fails += _ok("stick manual prevalece", focus_lab._projectile_velocity(actor, shot.projectile).x * side > 0)
+		actor.attack_aim = Vector2.ZERO
+		focus_lab.spawn_projectile(actor, shot)
+		for i in range(14):
+			focus_lab._tick_projectiles()
+		fails += _ok("disparo sigue altura del NPC", npc.hp < 200)
+		npc.pos = actor.pos - Vector2(side * 320, 0)
+		focus_lab._fight_tick({}, {})
+		fails += _ok("salir del radio devuelve el foco al jugador", actor.npc_focus.is_empty() and actor.facing == side)
+		npc.pos = actor.pos - Vector2(side * 170, 0)
+		rival.pos = actor.pos + Vector2(side * 90, 0)
+		focus_lab.update_focus(actor)
+		fails += _ok("rival más próximo conserva prioridad", actor.npc_focus.is_empty())
+		rival.pos = actor.pos + Vector2(side * 440, 0)
+		var cpu := NpcBrain.new(20)
+		cpu.think(actor, rival)
+		fails += _ok("CPU adquiere NPC", cpu.focus_seq == npc.seq)
+		npc.hp = 0
+		focus_lab._fight_tick({}, {})
+		fails += _ok("sin foco sobre NPC derrotado", actor.npc_focus.is_empty())
+	focus_lab.free()
+
 	var team = _new_fight()
 	var ally := base.duplicate(true)
 	ally["spawn"] = {"entity": "summon", "fighter_ai": true, "persistent": true,

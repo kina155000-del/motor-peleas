@@ -49,6 +49,13 @@ func _draw() -> void:
 		draw_arc(portal.pos, radius * 0.68, 0.0, TAU, 32, Color.WHITE, 1.5)
 	for e in fight.entities:
 		_draw_entity(e)
+		if fight.phase == "fight" and e.kind in ["summon", "clone"]:
+			var viewer: Fighter = e.owner.opp
+			if viewer != null and viewer.npc_focus.get("seq", -1) == e.seq and not viewer.aim_guide:
+				var marker: Vector2 = e.pos - Vector2(0, e.h + 10)
+				var tint := Color("#65d9ff") if viewer == fight.f1 else Color("#ff8078")
+				draw_line(marker + Vector2(-7, -6), marker, tint, 3.0)
+				draw_line(marker + Vector2(7, -6), marker, tint, 3.0)
 	for p in fight.projectiles:
 		if p.anim != null:
 			var align := bool(p.get("align_velocity", false))
