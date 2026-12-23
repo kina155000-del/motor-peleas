@@ -208,6 +208,19 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         line(d, a, b, width + 3, ink)
         line(d, a, b, width, col)
 
+    if char == "cronos":
+        ph = pose.get("t", 0.0) * math.tau
+        hc = (sho[0] - 3, sho[1] - 6)
+        d.ellipse(((hc[0] - 34) * S, (hc[1] - 34) * S, (hc[0] + 34) * S, (hc[1] + 34) * S), fill=(120, 124, 150, 90), outline=light, width=2 * S)
+        d.ellipse(((hc[0] - 28) * S, (hc[1] - 28) * S, (hc[0] + 28) * S, (hc[1] + 28) * S), outline=accent, width=S)
+        for k in range(12):
+            a = k / 12 * math.tau - math.pi / 2
+            r0 = 24 if k % 3 == 0 else 27
+            d.line(P((hc[0] + math.cos(a) * r0, hc[1] + math.sin(a) * r0), (hc[0] + math.cos(a) * 31, hc[1] + math.sin(a) * 31)), fill=shine, width=(2 if k % 3 == 0 else 1) * S)
+        d.line(P(hc, (hc[0] + math.cos(ph) * 24, hc[1] + math.sin(ph) * 24)), fill=shine, width=2 * S)
+        d.line(P(hc, (hc[0] + math.cos(ph * 0.083 - 1) * 15, hc[1] + math.sin(ph * 0.083 - 1) * 15)), fill=light, width=3 * S)
+        d.ellipse(((hc[0] - 3) * S, (hc[1] - 3) * S, (hc[0] + 3) * S, (hc[1] + 3) * S), fill=shine, outline=ink, width=S)
+
     # Botas y piernas, con rodilleras y pequeñas placas.
     for x, lift_y, knee_shift in ((px + fl, lift[0], -3), (px + fr, lift[1], 3)):
         knee = (px + (x - px) * 0.42, py - 25 - lift_y * 0.45)
@@ -361,7 +374,18 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         limb((hip[0] - 12, hip[1] - 4), (hip[0] - 40, hip[1] + 14), 5, shadow)
         d.ellipse(((hip[0] - 15) * S, (hip[1] - 7) * S, (hip[0] - 7) * S, (hip[1] + 1) * S), fill=light, outline=ink, width=S)
     elif char == "cronos":
+        ph = pose.get("t", 0.0) * math.tau
+        wv = math.sin(ph) * 4
+        fly = -lean * 0.7
+        # faldón central y dos colas de capa que ondean hacia atrás
         poly([(sho[0]-13, sho[1]+10), (sho[0]+13, sho[1]+10), (hip[0]+24, py-2), (hip[0]-24, py-2)], ink)
+        poly([(sho[0]-10, sho[1]+8), (sho[0]-14, sho[1]+14), (hip[0]-34-fly+wv, py-12), (hip[0]-48-fly+wv*1.4, py-2), (hip[0]-26, py-2)], shadow, ink, 2)
+        poly([(sho[0]-8, sho[1]+8), (sho[0]-12, sho[1]+16), (hip[0]-24-fly+wv*0.6, py-30), (hip[0]-40-fly+wv, py-20)], mid, ink, 2)
+        d.line(P((hip[0]-48-fly+wv*1.4, py-2), (hip[0]-26, py-2)), fill=accent, width=2*S)
+        # reloj de arena en la cintura
+        hx, hy = hip[0] + 12, hip[1] + 1
+        poly([(hx-5, hy-8), (hx+5, hy-8), (hx, hy), (hx+5, hy+8), (hx-5, hy+8), (hx, hy)], light, ink, 2)
+        d.line(P((hx-2, hy-5), (hx+2, hy-5)), fill=shine, width=S)
     elif char == "titan":
         panel((px-24, py-27, px-11, py-4), shadow, ink, 3)
         panel((px+11, py-27, px+24, py-4), shadow, ink, 3)
@@ -406,6 +430,20 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         fx = fx.filter(ImageFilter.GaussianBlur(0.6 * S))
         img = Image.alpha_composite(img, fx)
         d = ImageDraw.Draw(img)
+    if char == "cronos" and pose.get("ripple"):
+        fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        fd = ImageDraw.Draw(fx)
+        wx, wy = right_wrist
+        for k in range(4):
+            r = pose["ripple"] * (0.35 + k * 0.28)
+            fd.ellipse(((wx - r) * S, (wy - r) * S, (wx + r) * S, (wy + r) * S), outline=(255, 255, 255, int(230 - k * 55)), width=int((3 - k * 0.5) * S))
+        for k in range(12):
+            a = k / 12 * math.tau
+            r = pose["ripple"] * 0.35
+            fd.line(P((wx + math.cos(a) * r, wy + math.sin(a) * r), (wx + math.cos(a) * r * 1.5, wy + math.sin(a) * r * 1.5)), fill=(255, 255, 255, 200), width=S)
+        fx = fx.filter(ImageFilter.GaussianBlur(0.5 * S))
+        img = Image.alpha_composite(img, fx)
+        d = ImageDraw.Draw(img)
     if char == "filo" and pose.get("slash"):
         fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
         fd = ImageDraw.Draw(fx)
@@ -422,7 +460,18 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         radius = pose["slash"]
         d.arc([(px+8)*S, (py-132)*S, (px+8+radius*2)*S, (py-132+radius*2+35)*S],
               280, 80, fill=shine, width=6*S)
-    return img.resize((w, h), Image.LANCZOS)
+    out = img.resize((w, h), Image.LANCZOS)
+    if char == "cronos" and pose.get("echo"):
+        # ecos: copias desfasadas hacia atrás, cada vez más tenues
+        comp = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        for k in (2, 1):
+            e = draw_figure(char, w, h, dict(pose, echo=0, ripple=0), pivot)
+            a = e.getchannel("A").point(lambda v, f=0.22 * (3 - k): int(v * f))
+            e.putalpha(a)
+            comp.alpha_composite(e, (-14 * k, 0))
+        comp.alpha_composite(out)
+        out = comp
+    return out
 
 
 def sheet(frames):
@@ -485,8 +534,11 @@ def make_sprites(base, char):
                             "ulti": [(10, -92, 240, 60), (10, -70, 300, 120)]}[slot]
                     pose["slash"] = {"ataque_1": 40, "ataque_2": 44, "ataque_3": 46, "ulti": 50}[slot]
                     pose["slash_arcs"] = arcs
-            if char in ("filo", "ingeniero"):
+            if char in ("filo", "ingeniero", "cronos"):
                 pose["t"] = f / n
+            if char == "cronos" and t >= 0.4:
+                pose["echo"] = 1
+                pose["ripple"] = {"ataque_1": 16, "ataque_2": 20, "ataque_3": 24, "ulti": 34}[slot]
             if char == "ingeniero" and t >= 0.4:
                 pose["spark"] = {"ataque_1": 6, "ataque_2": 8, "ataque_3": 10, "ulti": 14}[slot]
             frames.append(fig(pose))
