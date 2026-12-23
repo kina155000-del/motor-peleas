@@ -547,6 +547,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 		print("pantalla ", s, " ok")
 
+	fails += await _folder_import_test()
+
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
 
@@ -2790,4 +2792,101 @@ func _android_pages_test() -> int:
 	var fails := _ok("Android: 18 cuadros completos y última página parcial", ok)
 	var tiles := CharDB._sheet_pages(Image.create(22, 9, false, Image.FORMAT_RGBA8), 11, 8)
 	fails += _ok("Android: cuadros mayores que la página conservan sus bordes", tiles.get("pages", []).size() == 8 and tiles.pages[7].get_size() == Vector2(3, 1))
+	return fails
+
+
+# Entrada real del gestor de mods: selección recursiva, validación y confirmación conjunta.
+func _folder_import_test() -> int:
+	var fails := 0
+	var root := "user://folder_import_smoke"
+	var inner := root.path_join("a/b")
+	DirAccess.make_dir_recursive_absolute(inner)
+	var first := root.path_join("first.CHA")
+	var newer := inner.path_join("newer.zip")
+	var second := inner.path_join("other.ZIP")
+	var third := inner.path_join("permission.CHA")
+	var bad := inner.path_join("corrupt.cha")
+	var bad_zip := root.path_join("not_character.zip")
+	var malformed := inner.path_join("malformed.cha")
+	var ignored := inner.path_join("notes.txt")
+	_make_cha(first, "test_folder_a", func(files):
+		var man: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		man.version = "1.1"
+		files["manifest.json"] = JSON.stringify(man).to_utf8_buffer())
+	_make_cha(newer, "test_folder_a", func(files):
+		var man: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		man.version = "1.10"
+		files["manifest.json"] = JSON.stringify(man).to_utf8_buffer())
+	_make_cha(second, "test_folder_b", func(files):
+		var moved := {}
+		for key in files:
+			moved["personaje/" + str(key)] = files[key]
+		files.clear()
+		files.merge(moved))
+	_make_cha(third, "test_folder_c", func(files):
+		var man: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		man.permissions = ["heal"]
+		files["manifest.json"] = JSON.stringify(man).to_utf8_buffer())
+	_make_cha(malformed, "test_folder_bad", func(files):
+		_edit_cj(files, func(cj): cj.stats = []))
+	_zip_dict(bad_zip, {"README.txt":"no es un personaje".to_utf8_buffer()})
+	for path in [bad, ignored]:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string("no es un personaje")
+		f.close()
+	var scan := CharDB.scan_character_folder(root)
+	fails += _ok("carpeta: encuentra CHA/ZIP y mayúsculas recursivamente, ignora otros archivos", scan.paths.size() == 7 and scan.paths.has(second) and scan.paths.has(newer) and not scan.paths.has(ignored) and scan.unreadable.is_empty())
+	fails += _ok("carpeta: prevalidación acepta ZIP con carpeta contenedora", CharDB.inspect_cha(second).ok)
+	fails += _ok("carpeta: archivos corruptos/incompatibles son rechazados sin instalar", not CharDB.inspect_cha(bad).ok and not CharDB.inspect_cha(bad_zip).ok and not CharDB.inspect_cha(malformed).ok and CharDB.get_character("test_folder_a") == null)
+	fails += _ok("carpeta: rechaza permisos o ID que cambian tras comprobación", not CharDB.import_cha(third, true, false, "test_folder_c", []).ok and not CharDB.import_cha(first, true, false, "otro", []).ok)
+	var screen = load("res://scripts/mods_screen.gd").new()
+	add_child(screen)
+	fails += _ok("gestor: botón importar carpeta disponible", screen.folder_btn.text == "Importar carpeta")
+	screen._import_folder(root)
+	for i in range(120):
+		await get_tree().process_frame
+		if is_instance_valid(screen._batch_confirm) or not screen._batch_active:
+			break
+	var showed: bool = is_instance_valid(screen._batch_confirm)
+	fails += _ok("carpeta: una confirmación de permisos tras inspección", showed and screen._batch_active)
+	if showed:
+		screen._batch_confirm.confirmed.emit()
+	for i in range(120):
+		await get_tree().process_frame
+		if not screen._batch_active:
+			break
+	var ca = CharDB.get_character("test_folder_a")
+	var cb = CharDB.get_character("test_folder_b")
+	var cc = CharDB.get_character("test_folder_c")
+	fails += _ok("carpeta: instala tres personajes; conserva la versión más reciente por ID", ca != null and ca.version == "1.10" and cb != null and cc != null and screen._batch_ok == 3)
+	fails += _ok("carpeta: lista todos los incompatibles y duplicados sin detener el lote", screen._batch_failed.size() == 4 and screen._batch_failed.any(func(t): return t.contains("corrupt.cha: archivo no compatible")) and screen._batch_failed.any(func(t): return t.contains("not_character.zip: archivo no compatible")) and screen._batch_failed.any(func(t): return t.contains("malformed.cha: archivo no compatible")) and is_instance_valid(screen._batch_report))
+	fails += _ok("carpeta: controles recuperan disponibilidad", not screen.import_btn.disabled and not screen.folder_btn.disabled and not screen._batch_active)
+	if is_instance_valid(screen._batch_report):
+		screen.go_back()
+	# Otra selección: omitir los paquetes que piden permiso, sin detener los libres.
+	CharDB.remove_user("test_folder_b")
+	CharDB.remove_user("test_folder_c")
+	screen._import_folder(root)
+	for i in range(120):
+		await get_tree().process_frame
+		if is_instance_valid(screen._batch_confirm) or not screen._batch_active:
+			break
+	if is_instance_valid(screen._batch_confirm):
+		screen._batch_confirm.canceled.emit()
+	for i in range(120):
+		await get_tree().process_frame
+		if not screen._batch_active:
+			break
+	fails += _ok("carpeta: al denegar permisos instala los demás y no baja de versión", CharDB.get_character("test_folder_b") != null and CharDB.get_character("test_folder_c") == null and CharDB.get_character("test_folder_a").version == "1.10" and not screen._batch_active)
+	if is_instance_valid(screen._batch_report):
+		screen.go_back()
+	screen.queue_free()
+	await get_tree().process_frame
+	for id in ["test_folder_a", "test_folder_b", "test_folder_c"]:
+		CharDB.remove_user(id)
+	for path in [first, newer, second, third, bad, bad_zip, malformed, ignored]:
+		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(inner)
+	DirAccess.remove_absolute(root.path_join("a"))
+	DirAccess.remove_absolute(root)
 	return fails

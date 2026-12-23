@@ -8,11 +8,15 @@ var list_box: VBoxContainer
 var page := 0
 var page_lbl: Label
 var import_btn: Button
+var folder_btn: Button
 var status_lbl: Label
 var confirm_box: Control = null
-var _batch_paths: Array[String] = []
+var _batch_active := false
+var _batch_root := ""
 var _batch_ok := 0
 var _batch_failed: Array[String] = []
+var _batch_confirm: ConfirmationDialog
+var _batch_report: Control
 
 
 func _ready() -> void:
@@ -39,12 +43,14 @@ func _ready() -> void:
 
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 24)
+	bar.add_theme_constant_override("separation", 12)
 	outer.add_child(bar)
 	bar.add_child(UI.back_button(func(): go_back(), "◄ Volver", Vector2(220, 60)))
-	var imp := UI.make_button("Importar .CHA (varios)", func(): UI.pick_files(self, _import_many), Vector2(290, 60))
+	var imp := UI.make_button("Importar .CHA / ZIP", func(): UI.pick_files(self, _import_many), Vector2(245, 60))
 	bar.add_child(imp)
 	import_btn = imp
+	folder_btn = UI.make_button("Importar carpeta", func(): UI.pick_character_folder(self, _import_folder), Vector2(230, 60))
+	bar.add_child(folder_btn)
 	bar.add_child(UI.make_button("◀", func(): _turn(-1), Vector2(80, 60)))
 	page_lbl = UI.make_label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	bar.add_child(page_lbl)
@@ -54,6 +60,13 @@ func _ready() -> void:
 
 
 func go_back() -> void:
+	if is_instance_valid(_batch_report):
+		_batch_report.queue_free()
+		_batch_report = null
+		_refocus()
+		return
+	if _batch_active:
+		return
 	if confirm_box != null:
 		_close_confirm()
 		return
@@ -77,6 +90,8 @@ func _pages() -> int:
 
 
 func _turn(d: int) -> void:
+	if _batch_active:
+		return
 	page = posmod(page + d, _pages())
 	_rebuild()
 
@@ -151,6 +166,8 @@ func _row(ch: Dictionary) -> Control:
 # ---------------------------------------------------------------- acciones
 
 func _show_diag(ch: Dictionary) -> void:
+	if _batch_active:
+		return
 	var report := CharDB.diagnose(ch.id)
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.6)
@@ -196,43 +213,195 @@ func _import(path: String) -> void:
 	ModImport.begin(self, path, _on_import_done)
 
 
-func _import_many(paths: PackedStringArray) -> void:
-	_batch_paths.clear()
-	for path in paths:
-		if not path.is_empty() and not _batch_paths.has(path):
-			_batch_paths.append(path)
-	_batch_ok = 0
-	_batch_failed.clear()
-	if _batch_paths.is_empty():
-		_say("No se seleccionaron archivos.", Color("#ffd166"))
+func _import_folder(path: String) -> void:
+	if _batch_active:
 		return
-	_say("Preparando %d paquetes…" % _batch_paths.size())
-	_import_next_batch()
-
-
-func _import_next_batch() -> void:
-	if _batch_paths.is_empty():
-		var summary := "Importación terminada: %d instalados, %d con error." % [_batch_ok, _batch_failed.size()]
+	_batch_root = path.simplify_path().trim_suffix("/")
+	_set_batch_active(true)
+	_batch_failed.clear()
+	_batch_ok = 0
+	_say("Buscando personajes en la carpeta y sus subcarpetas…")
+	await get_tree().process_frame
+	var scan := CharDB.scan_character_folder(path)
+	for folder in scan.unreadable:
+		_batch_failed.append("%s: no se pudo leer la carpeta" % _batch_label(folder))
+	if scan.truncated:
+		_batch_failed.append("Se alcanzó el límite de seguridad de la búsqueda.")
+	if scan.paths.is_empty():
+		_set_batch_active(false)
+		_say("No se encontraron archivos .CHA o ZIP accesibles." + (" Si deberían aparecer, habilita el acceso a archivos en Ajustes de Android." if OS.get_name() == "Android" else ""), Color("#ffd166"))
 		if not _batch_failed.is_empty():
-			summary += " " + str(_batch_failed.slice(0, 3))
-		_say(summary, Color("#46d17a") if _batch_failed.is_empty() else Color("#ffd166"))
-		_rebuild()
+			_show_batch_report()
 		_refocus()
 		return
-	var path: String = _batch_paths.pop_front()
-	_say("Importando %s… (%d restantes)" % [path.get_file(), _batch_paths.size()])
-	ModImport.begin(self, path, _on_batch_import_done)
+	await _inspect_batch(scan.paths)
 
 
-func _on_batch_import_done(r: Dictionary) -> void:
-	if r.get("cancel", false):
-		_batch_failed.append("cancelado")
-	elif r.get("ok", false):
-		_batch_ok += 1
-	else:
-		_batch_failed.append("%s: %s" % [str(r.get("character", {}).get("name", "paquete")), str(r.get("error", "error desconocido"))])
+func _import_many(paths: PackedStringArray) -> void:
+	if _batch_active:
+		return
+	_batch_root = ""
+	_batch_failed.clear()
+	_batch_ok = 0
+	if paths.is_empty():
+		_say("No se seleccionaron archivos.", Color("#ffd166"))
+		return
+	if paths.size() == 1:
+		_import(paths[0])
+		return
+	_set_batch_active(true)
+	await _inspect_batch(paths)
+
+
+func _set_batch_active(active: bool) -> void:
+	_batch_active = active
+	if is_instance_valid(import_btn):
+		import_btn.disabled = active
+	if is_instance_valid(folder_btn):
+		folder_btn.disabled = active
+
+
+func _batch_label(path: String) -> String:
+	if _batch_root != "" and path.begins_with(_batch_root + "/"):
+		return path.trim_prefix(_batch_root + "/")
+	return path.get_file() if path.get_file() != "" else path
+
+
+## Inspecciona todos los paquetes primero y conserva solo una versión de cada ID.
+## La confirmación conjunta recoge exactamente los permisos solicitados por los válidos.
+func _inspect_batch(paths: PackedStringArray) -> void:
+	var by_id := {}
+	var seen_paths := {}
+	var current := 0
+	for path in paths:
+		current += 1
+		if path.is_empty() or seen_paths.has(path):
+			continue
+		seen_paths[path] = true
+		_say("Comprobando %d/%d · %s" % [current, paths.size(), path.get_file()])
+		await get_tree().process_frame
+		var preview := CharDB.inspect_cha(path)
+		if not preview.ok:
+			_batch_failed.append("%s: archivo no compatible" % _batch_label(path))
+			continue
+		var ch: Dictionary = preview.character
+		var id: String = ch.id
+		var version: String = ch.version
+		var existing = CharDB.get_character(id)
+		if existing != null and str(existing.version).naturalnocasecmp_to(version) > 0:
+			_batch_failed.append("%s: versión anterior a la instalada" % _batch_label(path))
+			continue
+		var entry := {"path": path, "id": id, "version": version, "permissions": ch.permissions.duplicate()}
+		if by_id.has(id):
+			var other: Dictionary = by_id[id]
+			if str(other.version).naturalnocasecmp_to(version) >= 0:
+				_batch_failed.append("%s: personaje duplicado" % _batch_label(path))
+				continue
+			_batch_failed.append("%s: personaje duplicado (se eligió versión más reciente)" % _batch_label(other.path))
+		by_id[id] = entry
+	var entries: Array = by_id.values()
+	var all_permissions: Array[String] = []
+	var permission_count := 0
+	for entry in entries:
+		if not entry.permissions.is_empty():
+			permission_count += 1
+			for permission in entry.permissions:
+				if not all_permissions.has(permission):
+					all_permissions.append(permission)
+	if permission_count == 0:
+		await _install_batch(entries, true)
+		return
+	var dialog := ConfirmationDialog.new()
+	_batch_confirm = dialog
+	dialog.title = "Permisos de los personajes"
+	dialog.dialog_autowrap = true
+	var lines := PackedStringArray(["%d de %d personajes compatibles piden permisos. Puedes aprobarlos todos de una vez o importar solo los que no los necesitan." % [permission_count, entries.size()], ""])
+	all_permissions.sort()
+	for permission in all_permissions:
+		lines.append("• " + str(CharDB.PERMISSIONS.get(permission, permission)))
+	dialog.dialog_text = "
+".join(lines)
+	dialog.ok_button_text = "Permitir e instalar"
+	dialog.cancel_button_text = "Omitir con permisos"
+	dialog.confirmed.connect(func():
+		_batch_confirm = null
+		dialog.queue_free()
+		_install_batch.call_deferred(entries, true))
+	dialog.canceled.connect(func():
+		_batch_confirm = null
+		dialog.queue_free()
+		_install_batch.call_deferred(entries, false))
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(700, int(get_viewport_rect().size.x) - 32), 0))
+	dialog.get_cancel_button().grab_focus.call_deferred()
+
+
+func _install_batch(entries: Array, allow_permissions: bool) -> void:
+	var current := 0
+	for entry in entries:
+		current += 1
+		var path: String = entry.path
+		if not allow_permissions and not entry.permissions.is_empty():
+			_batch_failed.append("%s: permisos no autorizados" % _batch_label(path))
+			continue
+		_say("Importando %d/%d · %s" % [current, entries.size(), path.get_file()])
+		await get_tree().process_frame
+		var result := CharDB.import_cha(path, true, false, entry.id, entry.permissions, entry.version)
+		if result.ok:
+			_batch_ok += 1
+		else:
+			_batch_failed.append("%s: archivo no compatible" % _batch_label(path))
+	# Evita reconstruir el catálogo y todas las texturas por cada archivo del lote.
+	if _batch_ok > 0:
+		CharDB.reload()
+	_set_batch_active(false)
+	var summary := "Importación terminada: %d instalados · %d omitidos." % [_batch_ok, _batch_failed.size()]
+	_say(summary, Color("#46d17a") if _batch_failed.is_empty() else Color("#ffd166"))
 	_rebuild()
-	_import_next_batch()
+	if not _batch_failed.is_empty():
+		_show_batch_report()
+	else:
+		_refocus()
+
+
+func _show_batch_report() -> void:
+	if is_instance_valid(_batch_report):
+		_batch_report.queue_free()
+	var shade := ColorRect.new()
+	_batch_report = shade
+	shade.color = Color(0, 0, 0, 0.72)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var panel := PanelContainer.new()
+	var size := get_viewport_rect().size
+	panel.custom_minimum_size = Vector2(minf(820, size.x - 32), minf(510, size.y - 32))
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	panel.add_child(margin)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	margin.add_child(vb)
+	vb.add_child(UI.make_label("Resultado de importación", 28, UI.C_RED))
+	vb.add_child(UI.make_label("%d instalados · %d omitidos" % [_batch_ok, _batch_failed.size()], 21, Color.WHITE))
+	var results := TextEdit.new()
+	results.editable = false
+	results.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	results.text = "
+".join(_batch_failed)
+	results.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(results)
+	var close := UI.make_button("CERRAR", func():
+		shade.queue_free()
+		_batch_report = null
+		_refocus(), Vector2(0, 50))
+	vb.add_child(close)
+	close.grab_focus()
 
 
 func _on_import_done(r: Dictionary) -> void:
@@ -250,6 +419,8 @@ func _on_import_done(r: Dictionary) -> void:
 
 
 func _ask_delete(ch: Dictionary) -> void:
+	if _batch_active:
+		return
 	_close_confirm()
 	confirm_box = Control.new()
 	confirm_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

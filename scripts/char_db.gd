@@ -270,7 +270,64 @@ func get_character(id: String):
 
 # ================================================================ importación
 
-func import_cha(path: String, confirmed: bool = true) -> Dictionary:
+## Busca archivos CHA/ZIP en toda la carpeta seleccionada, sin seguir accesos
+## directos ni enlaces simbólicos hacia carpetas externas o bucles.
+func scan_character_folder(root: String) -> Dictionary:
+	var paths := PackedStringArray()
+	var unreadable := PackedStringArray()
+	if root.is_empty():
+		return {"paths": paths, "unreadable": unreadable, "truncated": false}
+	var pending: Array[String] = [root.simplify_path()]
+	var visited := {}
+	var truncated := false
+	while not pending.is_empty():
+		var current: String = pending.pop_back()
+		if visited.has(current):
+			continue
+		visited[current] = true
+		if visited.size() > 100000 or paths.size() >= 50000:
+			truncated = true
+			break
+		var dir := DirAccess.open(current)
+		if dir == null:
+			unreadable.append(current)
+			continue
+		dir.include_hidden = true
+		dir.include_navigational = false
+		for name in dir.get_files():
+			if name.get_extension().to_lower() in ["cha", "zip"] and not dir.is_link(name):
+				paths.append(current.path_join(name))
+				if paths.size() >= 50000:
+					truncated = true
+					break
+		if truncated:
+			break
+		for name in dir.get_directories():
+			if not dir.is_link(name):
+				pending.append(current.path_join(name).simplify_path())
+	paths.sort()
+	unreadable.sort()
+	return {"paths": paths, "unreadable": unreadable, "truncated": truncated}
+
+
+## Prevalidar sin instalar ni copiar archivos. El importador vuelve a validar
+## el paquete antes de escribirlo, incluso si cambió desde la inspección.
+func inspect_cha(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return _err("No se pudo abrir el archivo")
+	var length := f.get_length()
+	var signature := f.get_buffer(4)
+	f.close()
+	if length <= 0 or length > MAX_CHA_BYTES or signature.size() != 4 or signature[0] != 0x50 or signature[1] != 0x4b:
+		return _err("El archivo no es un paquete compatible")
+	var r := load_cha_file(path, "user")
+	if r.ok and characters.has(r.character.id) and characters[r.character.id].source == "builtin":
+		return _err("No se puede reemplazar un personaje integrado")
+	return r
+
+
+func import_cha(path: String, confirmed: bool = true, reload_after: bool = true, expected_id: String = "", allowed_permissions = null, expected_version: String = "") -> Dictionary:
 	# La extensión no se exige: Android puede entregar rutas/nombres sin .cha.
 	# Copiar en bloques evita mantener el paquete completo en RAM (límite comprimido: 512 MB).
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -287,6 +344,9 @@ func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 	f.seek(0)
 
 	var tmp := USER_DIR.path_join("_importando.cha")
+	if ProjectSettings.globalize_path(path).simplify_path() == ProjectSettings.globalize_path(tmp).simplify_path():
+		f.close()
+		return _err("El archivo temporal interno no se puede importar")
 	var w := FileAccess.open(tmp, FileAccess.WRITE)
 	if w == null:
 		f.close()
@@ -310,6 +370,14 @@ func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 		DirAccess.remove_absolute(tmp)
 		return r
 	var id: String = r.character.id
+	if (expected_id != "" and id != expected_id) or (expected_version != "" and str(r.character.version) != expected_version):
+		DirAccess.remove_absolute(tmp)
+		return _err("El paquete cambió después de la comprobación")
+	if allowed_permissions != null:
+		for permission in r.character.permissions:
+			if not allowed_permissions.has(permission):
+				DirAccess.remove_absolute(tmp)
+				return _err("El paquete pide permisos que no se confirmaron")
 	if not confirmed and r.character.permissions.size() > 0:
 		DirAccess.remove_absolute(tmp)
 		return {"ok": false, "needs_permissions": true, "character": r.character, "warnings": r.warnings, "error": ""}
@@ -332,8 +400,12 @@ func import_cha(path: String, confirmed: bool = true) -> Dictionary:
 		return _err("No se pudo instalar el paquete; se restauró la versión anterior")
 	if FileAccess.file_exists(backup_path):
 		DirAccess.remove_absolute(backup_path)
-	reload()
-	return {"ok": true, "character": characters.get(id, r.character), "warnings": r.warnings, "error": ""}
+	if reload_after:
+		reload()
+	else:
+		# El lote recarga todas las definiciones una sola vez al terminar.
+		r.character.pack_ref["path"] = final_path
+	return {"ok": true, "character": characters.get(id, r.character) if reload_after else r.character, "warnings": r.warnings, "error": ""}
 
 
 ## Elimina un personaje importado por el usuario (nunca uno integrado).
@@ -389,7 +461,7 @@ func load_cha_file(path: String, source: String) -> Dictionary:
 		return _err("El paquete debe contener manifest.json en la raíz o dentro de una única carpeta principal")
 	var r := _build(ZipPack.new(z, names, sizes, root_prefix), source, {"kind": "zip", "path": path, "prefix": root_prefix})
 	z.close()
-	return r
+	return r if r.has("ok") else _err("Paquete incompatible")
 
 
 ## Detecta paquetes ZIP exportados dentro de una carpeta contenedora.
@@ -498,10 +570,24 @@ func _num(d: Dictionary, key: String, lo: float, hi: float, default_value: float
 		errors.append("%s: '%s' debe ser un número" % [label, key])
 		return default_value
 	var f := float(v)
+	if not is_finite(f):
+		errors.append("%s: '%s' debe ser un número finito" % [label, key])
+		return default_value
 	if f < lo or f > hi:
 		errors.append("%s: '%s' fuera de rango (%s a %s)" % [label, key, lo, hi])
 		return clampf(f, lo, hi)
 	return f
+
+
+## Convierte campos opcionales que antes se convertían directamente con float/int.
+## Un objeto, una lista o un valor no finito no deben interrumpir la importación.
+func _number_value(value, fallback: float, label: String, errors: Array) -> float:
+	if typeof(value) in [TYPE_INT, TYPE_FLOAT] or (typeof(value) == TYPE_STRING and value.is_valid_float()):
+		var n := float(value)
+		if is_finite(n):
+			return n
+	errors.append("%s: valor numérico inválido" % label)
+	return fallback
 
 
 func _color(v, fallback: Color) -> Color:
@@ -596,8 +682,12 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	for k in ["id", "name", "version", "api_version"]:
 		if not man.has(k):
 			return _err("manifest.json: falta el campo '%s'" % k)
-	if int(man.api_version) > Game.API_VERSION:
-		return _err("Requiere una versión más nueva del motor (API %d, tienes %d)" % [int(man.api_version), Game.API_VERSION])
+	var api_errors: Array = []
+	var api_number := _number_value(man.api_version, 0.0, "manifest.json: api_version", api_errors)
+	if not api_errors.is_empty() or api_number < 1.0 or api_number != floorf(api_number):
+		return _err("manifest.json: api_version inválida")
+	if api_number > Game.API_VERSION:
+		return _err("Requiere una versión más nueva del motor (API %d, tienes %d)" % [int(api_number), Game.API_VERSION])
 	var id := str(man.id)
 	var rx := RegEx.new()
 	rx.compile("^[a-z0-9_]{2,32}$")
@@ -620,7 +710,10 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		return _err("Falta character.json o es inválido")
 
 	var errors: Array = []
-	var stats: Dictionary = cj.get("stats", {})
+	var raw_stats = cj.get("stats", {})
+	if typeof(raw_stats) != TYPE_DICTIONARY:
+		return _err("character.json: stats debe ser un objeto")
+	var stats: Dictionary = raw_stats
 	var ch := {
 		"id": id,
 		"name": str(cj.get("name", man.name)).substr(0, 32),
@@ -645,7 +738,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"phases": {},
 		"source": source,
 		"pack_ref": ref,
-		"api_version": int(man.api_version),
+		"api_version": int(api_number),
 		"portrait_path": "",
 		"skins": [],
 		"flight": bool(cj.get("flight", false)) and perms.has("movement"),
@@ -674,7 +767,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
 		for k in res.keys():
-			ch.resist[str(k)] = clampf(float(res[k]), -1000.0, 1.0)
+			ch.resist[str(k)] = clampf(_number_value(res[k], 0.0, "resistencias", errors), -1000.0, 1.0)
 	var imm = cj.get("immunities", [])
 	if typeof(imm) == TYPE_ARRAY:
 		for k in imm:
@@ -1007,7 +1100,7 @@ func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
 	var raw = g.get("mitigation_by", {})
 	if typeof(raw) == TYPE_DICTIONARY:
 		for k in raw.keys():
-			by[str(k)] = clampf(float(raw[k]), 0.0, 1.0)
+			by[str(k)] = clampf(_number_value(raw[k], 0.0, slot + " mitigation_by", errors), 0.0, 1.0)
 	return {
 		"id": str(g.get("id", slot)),
 		"name": str(g.get("name", "Guardia")).substr(0, 32),
@@ -1151,7 +1244,7 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 		if typeof(bone) != TYPE_DICTIONARY:
 			warnings.append("%s.rig: hueso %d inválido" % [label, i])
 			continue
-		var parent := int(bone.get("parent", -1))
+		var parent := int(clampf(_number_value(bone.get("parent", -1), -1.0, label + ".rig parent", warnings), -1000000.0, 1000000.0))
 		if parent < -1 or parent >= i or (parent >= 0 and not valid_source_indices.has(parent)):
 			warnings.append("%s.rig: el padre del hueso %d debe ser una raíz o un hueso anterior válido" % [label, i])
 			continue
@@ -1159,10 +1252,10 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 		var item := {
 			"name": str(bone.get("name", "bone_%d" % i)).substr(0, 24),
 			"parent": normalized_parent,
-			"attach": clampf(float(bone.get("attach", 1.0)), 0.0, 1.0),
+			"attach": clampf(_number_value(bone.get("attach", 1.0), 1.0, label + ".rig attach", warnings), 0.0, 1.0),
 			"length": _num(bone, "length", 4.0, 240.0, 24.0, label + ".rig bone", warnings),
 			"width": _num(bone, "width", 1.0, 32.0, 6.0, label + ".rig bone", warnings),
-			"angle": deg_to_rad(clampf(float(bone.get("angle", 0.0)), -180.0, 180.0)),
+			"angle": deg_to_rad(clampf(_number_value(bone.get("angle", 0.0), 0.0, label + ".rig angle", warnings), -180.0, 180.0)),
 		}
 		valid_source_indices[i] = out.bones.size()
 		source_indices.append(i)
@@ -1183,7 +1276,7 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 				var fallback: float = rad_to_deg(float(out.bones[i].angle))
 				var degrees: float = fallback
 				if source_index < poses[state_name].size():
-					degrees = clampf(float(poses[state_name][source_index]), -180.0, 180.0)
+					degrees = clampf(_number_value(poses[state_name][source_index], fallback, label + ".rig pose", warnings), -180.0, 180.0)
 				angles.append(deg_to_rad(degrees))
 			out.poses[state_key] = angles
 	return out
@@ -1206,7 +1299,7 @@ func _norm_body_parts(raw, pack, label: String, warnings: Array) -> Array:
 		if pid.length() > 24 or not pid.is_valid_identifier() or ids.has(pid):
 			warnings.append("%s.body_parts[%d]: id inválido o repetido" % [label, i])
 			continue
-		var bone := int(part.get("bone", -1))
+		var bone := int(clampf(_number_value(part.get("bone", -1), -1.0, label + ".body_parts bone", warnings), -1000000.0, 1000000.0))
 		if bone < -1 or bone >= 24:
 			warnings.append("%s.body_parts.%s: bone debe estar entre -1 y 23" % [label, pid])
 			bone = -1
@@ -1297,7 +1390,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			warnings.append_array(tmp)
 			var anc = s.get("anchor", null)
 			if typeof(anc) == TYPE_ARRAY and anc.size() == 2:
-				skin.anchor = Vector2(clampf(float(anc[0]), -200.0, 200.0), clampf(float(anc[1]), -200.0, 200.0))
+				skin.anchor = Vector2(clampf(_number_value(anc[0], 0.0, lb + " anchor", warnings), -200.0, 200.0), clampf(_number_value(anc[1], 0.0, lb + " anchor", warnings), -200.0, 200.0))
 			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
@@ -1859,9 +1952,9 @@ func _norm_cond(c, errors: Array) -> Dictionary:
 	for k in c.keys():
 		match str(k):
 			"hp_lt", "hp_gt":
-				out[k] = clampf(float(c[k]), 0.0, 1.0)
+				out[k] = clampf(_number_value(c[k], 0.0, "script: condición " + str(k), errors), 0.0, 1.0)
 			"energy_gte", "combo_gte", "enemy_dist_lt", "enemy_dist_gt":
-				out[k] = float(c[k])
+				out[k] = _number_value(c[k], 0.0, "script: condición " + str(k), errors)
 			"airborne":
 				out[k] = bool(c[k])
 			"phase_is":
@@ -1871,7 +1964,7 @@ func _norm_cond(c, errors: Array) -> Dictionary:
 			"var_gte":
 				var arr = c[k]
 				if typeof(arr) == TYPE_ARRAY and arr.size() == 2:
-					out[k] = [str(arr[0]).substr(0, 16), float(arr[1])]
+					out[k] = [str(arr[0]).substr(0, 16), _number_value(arr[1], 0.0, "script: var_gte", errors)]
 				else:
 					errors.append("script: 'var_gte' debe ser [nombre, valor]")
 			_:

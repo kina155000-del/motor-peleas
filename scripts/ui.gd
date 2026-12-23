@@ -299,6 +299,50 @@ static func pick_files(parent: Node, cb: Callable) -> void:
 		fd.popup_centered()
 
 
+## Selecciona una carpeta accesible. En Godot 4.4 Android la conversión de
+## URI a ruta puede fallar; para enumerar archivos usa el selector local.
+static func pick_character_folder(parent: Node, cb: Callable) -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+	if OS.get_name() != "Android" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		var result := DisplayServer.file_dialog_show("Elegir carpeta de personajes", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, PackedStringArray(),
+			func(status: bool, paths: PackedStringArray, _i: int):
+				if not status or not is_instance_valid(parent):
+					return
+				if not paths.is_empty() and DirAccess.open(paths[0]) != null:
+					cb.call_deferred(paths[0])
+				else:
+					_pick_character_folder_internal(parent, cb))
+		if result == OK:
+			return
+	_pick_character_folder_internal(parent, cb)
+
+
+static func _pick_character_folder_internal(parent: Node, cb: Callable) -> void:
+	if not is_instance_valid(parent):
+		return
+	var fd := FileDialog.new()
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	fd.use_native_dialog = false
+	fd.title = "Elegir carpeta de personajes"
+	var viewport_size := parent.get_viewport().get_visible_rect().size
+	fd.size = Vector2i(maxi(280, mini(900, int(viewport_size.x) - 32)), maxi(240, mini(560, int(viewport_size.y) - 48)))
+	if OS.get_name() == "Android":
+		var downloads := "/storage/emulated/0/Download"
+		if DirAccess.open(downloads) != null:
+			fd.current_dir = downloads
+		else:
+			_notify(parent, "Para leer carpetas en Android, permite el acceso a archivos en Ajustes > Apps > Fight Clash > Permisos.")
+	fd.dir_selected.connect(func(path: String):
+		if is_instance_valid(parent):
+			cb.call_deferred(path)
+		fd.queue_free())
+	fd.canceled.connect(fd.queue_free)
+	parent.add_child(fd)
+	fd.popup_centered()
+
+
 ## Aviso sencillo en pantalla (para fallos que antes eran silenciosos).
 static func _notify(parent: Node, text: String) -> void:
 	if parent == null or not is_instance_valid(parent):
