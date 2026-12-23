@@ -291,7 +291,9 @@ func grounded() -> bool:
 	var on_main_ground := false if custom_ground else pos.y >= Game.GROUND_Y - 0.01
 	if fight != null and bool(fight.stage.get("pit_edges", false)) and not custom_ground:
 		on_main_ground = on_main_ground and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
-	var on_segment: bool = custom_ground and fight.is_on_ground_segment(self)
+	var on_segment: bool = false
+	if custom_ground:
+		on_segment = bool(fight.is_on_ground_segment(self))
 	return on_main_ground or on_segment or (fight != null and fight.is_on_platform(self))
 
 
