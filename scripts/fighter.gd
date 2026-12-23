@@ -1621,7 +1621,8 @@ func _krypton_input(inp: Dictionary) -> void:
 			_lift_taps = 0
 			_drop_taps = 0
 			vel = Vector2.ZERO
-			pos.y = minf(pos.y, Game.GROUND_Y - 64.0)
+			var takeoff_floor_y := fight.stage_spawn_y(pos.x) if fight != null else Game.GROUND_Y
+			pos.y = minf(pos.y, takeoff_floor_y - 64.0)
 			_snd("dash")
 	if flying:
 		jump_buf = 0
