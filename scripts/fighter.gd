@@ -1051,7 +1051,7 @@ func _draw_body_parts(w: float, h: float) -> void:
 				var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)
 				draw_texture_rect_region(anim.tex, dest, Rect2(frame * fw, 0.0, fw, fh), skin.get("tint", Color.WHITE) * visual_tint)
 			else:
-				draw_rect(Rect2(-part_w * 0.5 - pivot.x, -part_h * 0.5 - pivot.y, part_w, part_h), part.get("color", Color.WHITE))
+				draw_rect(Rect2(-pivot.x, -pivot.y, part_w, part_h), part.get("color", Color.WHITE))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1075,8 +1075,7 @@ func _draw() -> void:
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
 	if bool(skin.get("body_parts_hide_base", false)):
-		if visual_mode == "rig":
-			_draw_rig(w, h, col)
+		pass
 	elif visual_mode == "rig" and _draw_rig(w, h, col):
 		pass
 	elif visual_mode == "stickman":
