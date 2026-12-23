@@ -293,6 +293,7 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         d.line(P((head[0]-8, head[1]+2), (head[0]+8, head[1]+2)), fill=shine, width=2*S)
 
     # Brazos articulados. En guardia las manos cubren cara y torso: nunca se dibuja una esfera.
+    right_wrist = (px + 40, sho[1] + 22)
     arm_ang = pose.get("arm", 0.5)
     arm_len = pose.get("arm_len", 24)
     if guard:
@@ -304,6 +305,8 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         elbow = (shoulder[0] + math.cos(shoulder_angle) * arm_len, shoulder[1] + math.sin(shoulder_angle) * arm_len)
         wrist = (elbow[0] + math.cos(shoulder_angle + elbow_angle) * 17,
                  elbow[1] + math.sin(shoulder_angle + elbow_angle) * 17)
+        if side == 1:
+            right_wrist = (min(wrist[0] + 12, 108), wrist[1])
         limb(shoulder, elbow, 9, mid)
         limb(elbow, wrist, 7, light)
         d.ellipse(((wrist[0]-4)*S, (wrist[1]-4)*S, (wrist[0]+4)*S, (wrist[1]+4)*S), fill=shine, outline=ink, width=S)
@@ -363,8 +366,46 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         panel((px-24, py-27, px-11, py-4), shadow, ink, 3)
         panel((px+11, py-27, px+24, py-4), shadow, ink, 3)
     elif char == "ingeniero":
+        ph = pose.get("t", 0.0) * math.tau
         d.line(P((px-18, py-35), (px+18, py-35)), fill=shadow, width=3*S)
+        # antena de la mochila con baliza que parpadea
+        ax = hip[0] - 24
+        limb((ax, sho[1] + 6), (ax - 4, sho[1] - 20), 3, shadow)
+        r = 4 if math.sin(ph) > 0 else 2.5
+        d.ellipse(((ax - 4 - r) * S, (sho[1] - 20 - r) * S, (ax - 4 + r) * S, (sho[1] - 20 + r) * S), fill=shine, outline=ink, width=S)
+        # manguera de la mochila al cinturón
+        d.line(P((hip[0] - 22, sho[1] + 22), (hip[0] - 30, hip[1] - 2), (hip[0] - 14, hip[1] + 4)), fill=ink, width=5 * S, joint="curve")
+        d.line(P((hip[0] - 22, sho[1] + 22), (hip[0] - 30, hip[1] - 2), (hip[0] - 14, hip[1] + 4)), fill=mid, width=3 * S, joint="curve")
+        # bolsas del cinturón y llave inglesa enfundada
+        panel((hip[0] + 6, hip[1] - 2, hip[0] + 17, hip[1] + 9), shadow, ink, 2)
+        panel((hip[0] - 12, hip[1] - 2, hip[0] - 2, hip[1] + 9), mid, ink, 2)
+        limb((hip[0] + 14, hip[1] - 4), (hip[0] + 24, hip[1] + 16), 4, light)
+        d.ellipse(((hip[0] + 11) * S, (hip[1] - 8) * S, (hip[0] + 19) * S, (hip[1] - 1) * S), outline=ink, fill=light, width=S)
+        # emblema de engranaje en el pecho
+        gx, gy = sho[0], sho[1] + 24
+        for k in range(8):
+            a = k / 8 * math.tau + ph * 0.25
+            d.ellipse(((gx + math.cos(a) * 8 - 2) * S, (gy + math.sin(a) * 8 - 2) * S, (gx + math.cos(a) * 8 + 2) * S, (gy + math.sin(a) * 8 + 2) * S), fill=shadow)
+        d.ellipse(((gx - 6) * S, (gy - 6) * S, (gx + 6) * S, (gy + 6) * S), fill=light, outline=ink, width=S)
+        d.ellipse(((gx - 2) * S, (gy - 2) * S, (gx + 2) * S, (gy + 2) * S), fill=ink)
+        # linterna del hombro
+        lx, ly = sho[0] + 15, sho[1] + 1
+        panel((lx - 4, ly - 4, lx + 5, ly + 4), shadow, ink, 2)
+        d.ellipse(((lx + 3) * S, (ly - 2) * S, (lx + 8) * S, (ly + 3) * S), fill=shine)
 
+    if char == "ingeniero" and pose.get("spark"):
+        fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        fd = ImageDraw.Draw(fx)
+        wx, wy = pose.get("spark_at", right_wrist)
+        n = pose["spark"]
+        for k in range(n):
+            a = k / n * math.tau + pose.get("t", 0) * 2
+            ln = 12 + (k % 3) * 6
+            fd.line(P((wx + math.cos(a) * 5, wy + math.sin(a) * 5), (wx + math.cos(a) * (5 + ln), wy + math.sin(a) * (5 + ln))), fill=(255, 255, 255, 230), width=2 * S)
+        fd.ellipse(((wx - 7) * S, (wy - 7) * S, (wx + 7) * S, (wy + 7) * S), fill=(255, 255, 255, 120))
+        fx = fx.filter(ImageFilter.GaussianBlur(0.6 * S))
+        img = Image.alpha_composite(img, fx)
+        d = ImageDraw.Draw(img)
     if char == "filo" and pose.get("slash"):
         fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
         fd = ImageDraw.Draw(fx)
@@ -444,8 +485,10 @@ def make_sprites(base, char):
                             "ulti": [(10, -92, 240, 60), (10, -70, 300, 120)]}[slot]
                     pose["slash"] = {"ataque_1": 40, "ataque_2": 44, "ataque_3": 46, "ulti": 50}[slot]
                     pose["slash_arcs"] = arcs
-            if char == "filo":
+            if char in ("filo", "ingeniero"):
                 pose["t"] = f / n
+            if char == "ingeniero" and t >= 0.4:
+                pose["spark"] = {"ataque_1": 6, "ataque_2": 8, "ataque_3": 10, "ulti": 14}[slot]
             frames.append(fig(pose))
         sheet(frames).save(os.path.join(d, slot + ".png"))
         attacks[slot] = {"file": "assets/skins/base/%s.png" % slot, "frames": n, "fps": 12}
