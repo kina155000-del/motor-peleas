@@ -1972,6 +1972,11 @@ func _stage_tests() -> int:
 	fails += _ok("plataformas móviles: transportan al luchador apoyado", platform_fighter.pos.distance_to(Vector2(platform_previous.x + 100.0, platform_previous.y) + expected_platform_delta) < 0.01)
 	pfight.stage = bridge_stage
 	fails += _ok("puente aéreo: puntos de aparición respetan la altura de cada tramo", pfight.stage_spawn_y(430.0) == 570.0 and pfight.stage_spawn_y(640.0) == 535.0 and pfight.stage_spawn_y(850.0) == 570.0)
+	var terrain_brain := NpcBrain.new(77)
+	platform_fighter.pos = Vector2(430.0, 570.0)
+	fails += _ok("IA: detecta un hueco cercano que puede saltar", terrain_brain._stage_gap_ahead(platform_fighter, 1.0))
+	platform_fighter.pos = Vector2(300.0, 570.0)
+	fails += _ok("IA: no salta innecesariamente lejos del borde", not terrain_brain._stage_gap_ahead(platform_fighter, 1.0))
 	pfight.stage = segmented
 	platform_fighter.drop_through_t = 0
 	platform_fighter.pos = Vector2(300.0, 530.0)
