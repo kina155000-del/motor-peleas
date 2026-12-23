@@ -24,6 +24,37 @@ func _init(seed_value: int = 1337) -> void:
 	rng.seed = seed_value
 
 
+func _stage_gap_ahead(me: Fighter, direction: float) -> bool:
+	if me.fight == null or not bool(me.fight.stage.get("custom_ground", false)) or me.data.jump <= 0.0:
+		return false
+	var segments: Array = me.fight.stage.get("ground_segments", [])
+	for segment in segments:
+		var left := float(segment.x)
+		var right := left + float(segment.w)
+		if me.pos.x < left or me.pos.x > right:
+			continue
+		var edge := right if direction > 0.0 else left
+		var distance_to_edge := (edge - me.pos.x) * direction
+		if distance_to_edge < 0.0 or distance_to_edge > 105.0:
+			continue
+		var next_gap := INF
+		var next_y := float(segment.y)
+		for target in segments:
+			if target == segment:
+				continue
+			var target_edge := float(target.x) if direction > 0.0 else float(target.x) + float(target.w)
+			var gap := (target_edge - edge) * direction
+			if gap > 0.0 and gap < next_gap:
+				next_gap = gap
+				next_y = float(target.y)
+		if next_gap <= 0.0 or next_gap > 220.0:
+			return false
+		var gravity_scale := float(me.fight.stage_gravity)
+		var jump_height := (float(me.data.jump) * float(me.data.jump)) / maxf(0.1, 1.5 * 0.75 * gravity_scale)
+		return absf(next_y - float(segment.y)) <= jump_height * 0.8
+	return false
+
+
 func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var inp := {"move": 0.0, "vertical": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a2_hold": false, "a3": false, "ulti": false, "shield": false, "aim": Vector2.ZERO, "aim_stick": false}
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
@@ -113,6 +144,12 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			plan = "approach"
 			plan_t = 5
 			return inp
+	# Salta antes de los huecos cuando hay otro tramo alcanzable al otro lado.
+	if jump_cd == 0 and me.grounded() and _stage_gap_ahead(me, dir):
+		inp.jump = true
+		inp.move = dir
+		jump_cd = 48
+		return inp
 	# En escenarios con plataformas, busca la altura correcta y sabe descender.
 	if me.fight != null and (not me.fight.stage.get("platforms", []).is_empty() or bool(me.fight.stage.get("custom_ground", false))) and jump_cd == 0 and me.grounded():
 		if dy < -55.0 and me.data.jump > 0.0:
