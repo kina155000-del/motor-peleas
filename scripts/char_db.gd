@@ -1255,7 +1255,8 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.rig = _norm_rig(s.rig, lb, warnings)
 			if s.has("body_parts"):
 				skin.body_parts = _norm_body_parts(s.body_parts, pack, lb, warnings)
-				skin.body_parts_hide_base = bool(s.get("body_parts_hide_base", false))
+			if s.has("body_parts_hide_base"):
+				skin.body_parts_hide_base = bool(s.body_parts_hide_base)
 			if s.has("hurtboxes"):
 				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, ch.w, ch.h, lb, warnings)
 				skin.hurtboxes_custom = true
