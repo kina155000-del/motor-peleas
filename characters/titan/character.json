@@ -40,5 +40,102 @@
   ],
   "scripts": [
     "scripts/reglas.json"
-  ]
+  ],
+  "skins": [
+    {
+      "id": "default",
+      "name": "Clásica",
+      "tint": "#9fc5ff",
+      "color": "#7fb2ff",
+      "portrait": "assets/portraits/profile.png",
+      "scale": 1.0,
+      "anchor": [
+        0,
+        0
+      ],
+      "sprites": {
+        "idle": {
+          "file": "assets/skins/base/idle.png",
+          "frames": 4,
+          "fps": 6
+        },
+        "walk": {
+          "file": "assets/skins/base/walk.png",
+          "frames": 6,
+          "fps": 12
+        },
+        "air": {
+          "file": "assets/skins/base/air.png",
+          "frames": 2,
+          "fps": 4
+        },
+        "hit": {
+          "file": "assets/skins/base/hit.png",
+          "frames": 2,
+          "fps": 8
+        },
+        "guard": {
+          "file": "assets/skins/base/guard.png",
+          "frames": 2,
+          "fps": 6
+        },
+        "ko": {
+          "file": "assets/skins/base/ko.png",
+          "frames": 3,
+          "fps": 7
+        }
+      },
+      "attacks": {
+        "ataque_1": {
+          "file": "assets/skins/base/ataque_1.png",
+          "frames": 5,
+          "fps": 12
+        },
+        "ataque_2": {
+          "file": "assets/skins/base/ataque_2.png",
+          "frames": 5,
+          "fps": 12
+        },
+        "ataque_3": {
+          "file": "assets/skins/base/ataque_3.png",
+          "frames": 5,
+          "fps": 12
+        },
+        "ulti": {
+          "file": "assets/skins/base/ulti.png",
+          "frames": 5,
+          "fps": 12
+        }
+      },
+      "projectiles": {},
+      "entities": {}
+    },
+    {
+      "id": "obsidiana",
+      "name": "Obsidiana",
+      "base": "default",
+      "tint": "#8c9bb5",
+      "color": "#8c9bb5",
+      "portrait": "assets/skins/obsidiana/portrait.png"
+    }
+  ],
+  "sounds": {
+    "jump": "audio/jump.ogg",
+    "hurt": "audio/hurt.ogg",
+    "hit": [
+      "audio/hit.ogg",
+      "audio/hit2.ogg"
+    ],
+    "block": "audio/block.ogg",
+    "parry": "audio/parry.ogg",
+    "guard_break": "audio/guard_break.ogg",
+    "ko": "audio/ko.ogg",
+    "intro": "audio/intro.ogg",
+    "win": "audio/win.ogg",
+    "escudo": "audio/escudo.ogg",
+    "ataque_1": "audio/ataque_1.ogg",
+    "ataque_2": "audio/ataque_2.ogg",
+    "ataque_3": "audio/ataque_3.ogg",
+    "ulti": "audio/ulti.ogg"
+  }
 }

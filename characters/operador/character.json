@@ -37,5 +37,24 @@
         0
       ]
     }
-  ]
+  ],
+  "sounds": {
+    "jump": "audio/jump.ogg",
+    "hurt": "audio/hurt.ogg",
+    "hit": [
+      "audio/hit.ogg",
+      "audio/hit2.ogg"
+    ],
+    "block": "audio/block.ogg",
+    "parry": "audio/parry.ogg",
+    "guard_break": "audio/guard_break.ogg",
+    "ko": "audio/ko.ogg",
+    "intro": "audio/intro.ogg",
+    "win": "audio/win.ogg",
+    "escudo": "audio/escudo.ogg",
+    "ataque_1": "audio/ataque_1.ogg",
+    "ataque_2": "audio/ataque_2.ogg",
+    "ataque_3": "audio/ataque_3.ogg",
+    "ulti": "audio/ulti.ogg"
+  }
 }
