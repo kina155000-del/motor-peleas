@@ -180,6 +180,8 @@ func _ready() -> void:
 	if fusion_written:
 		fusion_file.store_string(JSON.stringify(fusion_payload))
 		fusion_file.close()
+	var fusion_roundtrip: Variant = JSON.parse_string(JSON.stringify(fusion_payload))
+	print("fusión interna validación: payload=", AITraining._validated_payload(fusion_payload), " roundtrip=", AITraining._validated_payload(fusion_roundtrip), " replay=", fusion_payload["replay_samples"].size(), "/", AITraining.MAX_REPLAY_SAMPLES, " expertos=", fusion_payload["neural_experts"].size(), "/", AITraining.MAX_NEURAL_EXPERTS, " modelo=", AITraining._valid_neural_model(fusion_payload["neural_model"]))
 	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
 	var fusion_replay_found := false
 	for imported_sample in AITraining.replay_samples:
