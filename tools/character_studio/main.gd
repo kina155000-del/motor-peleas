@@ -567,6 +567,11 @@ func _validate_package() -> bool:
 		if str(a.get("kind",""))=="spawn" and typeof(a.get("spawn",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar spawn en opciones avanzadas.")
 		if float(a.get("cost",0))>float(profile.energy_max): errors.append(slot+": el coste supera la energía máxima.")
 	if profile.flight and not profile.permissions.has("movement"): errors.append("El vuelo requiere permiso movement.")
+	for slot in SLOTS:
+		var attack_data: Dictionary = attacks.get(slot,{})
+		if str(attack_data.get("kind",""))=="spawn" and not profile.permissions.has("spawn"): errors.append(slot+": las invocaciones requieren permiso spawn.")
+		if int(attack_data.get("timestop",0))>0 and not profile.permissions.has("time"): errors.append(slot+": timestop requiere permiso time.")
+		if str(attack_data.get("phase",""))!="" and not profile.permissions.has("phase"): errors.append(slot+": cambio de fase requiere permiso phase.")
 	var advanced_check = JSON.parse_string(advanced_attack_editor.text)
 	if typeof(advanced_check)!=TYPE_DICTIONARY: errors.append("Opciones avanzadas del ataque: JSON inválido.")
 	var character_advanced_check = JSON.parse_string(advanced_character_editor.text)
@@ -580,16 +585,27 @@ func _validate_package() -> bool:
 			if str(sprite_fields[state].get("path",""))!="": count+=1
 		if count==0: errors.append("Modo assets/hybrid: importa al menos una hoja de sprites.")
 	if mode=="rig":
-		var rig: Dictionary = character.skins[0].get("rig",{})
-		var parts: Array = character.skins[0].get("body_parts",[])
-		if rig.get("bones",[]).size()>24: errors.append("El rig admite máximo 24 huesos.")
-		if parts.size()>16: errors.append("El rig admite máximo 16 piezas.")
-		if typeof(rig.get("bones",[]))!=TYPE_ARRAY: errors.append("Rig: bones debe ser una lista.")
-		if typeof(parts)!=TYPE_ARRAY: errors.append("Rig: body_parts debe ser una lista.")
-		if parts.is_empty(): errors.append("Añade al menos una pieza corporal.")
-		for i in range(rig.get("bones",[]).size()):
-			var parent := int(rig.bones[i].get("parent",-1))
-			if parent >= i or parent < -1: errors.append("Rig: el padre de cada hueso debe ser anterior.")
+		var rig_value = character.skins[0].get("rig",{})
+		var parts_value = character.skins[0].get("body_parts",[])
+		if typeof(rig_value) != TYPE_DICTIONARY:
+			errors.append("Rig: la configuración debe ser un objeto JSON.")
+		else:
+			var bones_value = rig_value.get("bones",[])
+			if typeof(bones_value) != TYPE_ARRAY:
+				errors.append("Rig: bones debe ser una lista.")
+			else:
+				if bones_value.size()>24: errors.append("El rig admite máximo 24 huesos.")
+				for i in range(bones_value.size()):
+					if typeof(bones_value[i]) != TYPE_DICTIONARY:
+						errors.append("Rig: hueso inválido en índice %d." % i)
+						continue
+					var parent := int(bones_value[i].get("parent",-1))
+					if parent >= i or parent < -1: errors.append("Rig: el padre de cada hueso debe ser anterior.")
+		if typeof(parts_value) != TYPE_ARRAY:
+			errors.append("Rig: body_parts debe ser una lista.")
+		else:
+			if parts_value.size()>16: errors.append("El rig admite máximo 16 piezas.")
+			if parts_value.is_empty(): errors.append("Añade al menos una pieza corporal.")
 	for rel in assets.keys():
 		if not FileAccess.file_exists(str(assets[rel])): errors.append("No se encuentra el recurso "+str(rel))
 	last_report = "VALIDACIÓN\n"+("Sin errores detectados." if errors.is_empty() else "\n".join(errors))
