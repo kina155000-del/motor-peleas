@@ -60,6 +60,16 @@ var guard_meter := 100.0
 var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
+var flying := false
+var _lift_taps := 0
+var _drop_taps := 0
+var _tap_left := 0
+var _down_prev := false
+var _drive := Vector2.ZERO
+var _heat_hold := false
+var _heat_frame := -1
+var _carry := 0
+var _lift_start := Vector2.ZERO
 var jump_buf := 0
 var drop_through_t := 0
 var air_jumps := 0          # saltos en el aire ya usados (máximo 1: doble salto)
@@ -156,6 +166,15 @@ func set_phase(id: String) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	flying = false
+	_lift_taps = 0
+	_drop_taps = 0
+	_tap_left = 0
+	_down_prev = false
+	_heat_hold = false
+	_heat_frame = -1
+	_carry = 0
+	_drive = Vector2.ZERO
 	restore_copied_skill()
 	data = base_data
 	skin = base_skin
@@ -276,6 +295,10 @@ func grounded() -> bool:
 
 func reach(slot: String) -> float:
 	var a = data.slots[slot]
+	if bool(a.get("beam", false)):
+		return 1400.0
+	if bool(a.get("beam", false)):
+		return 1400.0
 	if a.kind == "projectile":
 		return 700.0
 	if a.kind == "spawn":
@@ -425,6 +448,8 @@ func tick(inp: Dictionary) -> void:
 	if jump_buf > 0 and not inp.get("jump", false):
 		jump_buf -= 1
 
+	if data.id == "superman":
+		_krypton_input(inp)
 	match state:
 		S.KO:
 			_tick_ko()
@@ -510,6 +535,7 @@ func _try_attacks() -> bool:
 
 func start_attack(slot: String) -> void:
 	var a: Dictionary = data.slots[slot].duplicate(true)
+	_heat_frame = -1
 	if slot == "ataque_1":
 		attack1_is_kick = _attack1_next_kick
 		_attack1_next_kick = not _attack1_next_kick
@@ -539,6 +565,12 @@ func start_attack(slot: String) -> void:
 
 
 func _tick_attack() -> void:
+	if data.id == "superman" and slot_in_use == "ataque_2":
+		_tick_heat()
+		return
+	if _carry > 0:
+		atk_frame += 1
+		return
 	var a = attack
 	atk_frame += 1
 	if atk_frame == a.startup + 1:
@@ -578,6 +610,7 @@ func _tick_attack() -> void:
 
 
 func _end_attack() -> void:
+	_heat_frame = -1
 	if attack != null:
 		cooldowns[slot_in_use] = attack.cooldown
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
@@ -617,6 +650,17 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
+	if flying and state in [S.IDLE, S.AIR, S.WALK, S.ATTACK] and _carry == 0:
+		if state != S.ATTACK:
+			state = S.AIR
+			if opp != null:
+				facing = 1 if opp.pos.x >= pos.x else -1
+		vel = _drive * float(data.speed) * slow_mult()
+		pos += vel
+		pos.y = clampf(pos.y, 182.0, Game.GROUND_Y - 20.0)
+		pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		sync_node()
+		return
 	var previous_y := pos.y
 	vel.y += GRAVITY * (fight.stage_gravity if fight != null else 1.0)
 	pos += vel
@@ -647,6 +691,8 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
+	_carry = 0
+	_heat_frame = -1
 	if fight != null and fight.sfx != null:
 		fight.sfx.stop_owner(get_instance_id())
 	dash_t = 0
@@ -660,6 +706,9 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 
 
 func ko(dir: int) -> void:
+	flying = false
+	_carry = 0
+	_heat_frame = -1
 	if state != S.KO:
 		_snd("ko")
 		fight.fire(self, "ko", {})
@@ -1095,6 +1144,8 @@ func _draw() -> void:
 	else:
 		_draw_shape(col, w, h)
 	_draw_body_parts(w, h)
+	if _heat_frame >= 0 and _using_heat():
+		_draw_heat()
 	if visual_level > 0 or visual_style != "":
 		_draw_visual_overlay(w, h)
 
@@ -1537,3 +1588,138 @@ func _draw_shape(col: Color, w: float, h: float) -> void:
 		var glow: Color = attack.projectile.color if attack.kind == "projectile" else attack.color
 		draw_circle(front_hand, 9.0 + float(anim_t % 6), Color(glow, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+
+# Superman: pulsaciones triples para despegar/aterrizar y movimiento libre mientras vuela.
+func _krypton_input(inp: Dictionary) -> void:
+	var down := bool(inp.get("down", false))
+	var press := down and not _down_prev
+	_down_prev = down
+	_heat_hold = bool(inp.get("a2_hold", false))
+	_drive = Vector2(float(inp.get("move", 0.0)), float(inp.get("vertical", 1.0 if down else 0.0))).limit_length()
+	if _tap_left > 0:
+		_tap_left -= 1
+	else:
+		_lift_taps = 0
+		_drop_taps = 0
+	if state in [S.KO, S.HIT] or _carry > 0:
+		return
+	if not flying and bool(inp.get("jump", false)):
+		if _lift_taps == 0:
+			_tap_left = 45
+		_lift_taps += 1
+		if _lift_taps >= 3:
+			flying = true
+			_lift_taps = 0
+			_drop_taps = 0
+			vel = Vector2.ZERO
+			pos.y = minf(pos.y, Game.GROUND_Y - 64.0)
+			_snd("dash")
+	if flying:
+		jump_buf = 0
+		if press:
+			if _drop_taps == 0:
+				_tap_left = 45
+			_drop_taps += 1
+			if _drop_taps >= 3:
+				flying = false
+				_drop_taps = 0
+				_lift_taps = 0
+				vel.y = 4.0
+
+
+func _using_heat() -> bool:
+	return data.id == "superman" and state == S.ATTACK and attack != null and slot_in_use == "ataque_2"
+
+
+func _heat_world_direction() -> Vector2:
+	return aim_input if aim_input.length() > 0.08 else Vector2(facing, 0.0)
+
+
+func _tick_heat() -> void:
+	if attack == null:
+		_end_attack()
+		return
+	if _heat_frame < 0:
+		atk_frame += 1
+		if atk_frame <= attack.startup:
+			return
+		_heat_frame = 0
+	else:
+		if not _heat_hold or energy < 0.5:
+			_end_attack()
+			return
+		energy -= 0.5
+		_heat_frame += 1
+		atk_frame = attack.startup + 1 + (_heat_frame % 9)
+	if absf(aim_input.x) > 0.08:
+		facing = 1 if aim_input.x > 0.0 else -1
+
+
+func _draw_heat() -> void:
+	var world_dir := _heat_world_direction()
+	var local_dir := Vector2(world_dir.x * float(facing), world_dir.y).normalized()
+	if local_dir.length_squared() < 0.01:
+		local_dir = Vector2(1.0, 0.0)
+	var pulse := 0.82 + 0.18 * sin(float(anim_t) * 0.7)
+	var start := Vector2(2.0, -148.0)
+	var finish := start + local_dir * 1500.0
+	draw_line(start, finish, Color(1.0, 0.02, 0.05, 0.20 * pulse), 18.0, true)
+	draw_line(start, finish, Color("#ff1536"), 7.0, true)
+	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
+	for eye in [Vector2(2.0, -148.0), Vector2(11.0, -148.0)]:
+		draw_circle(eye, 5.0 + pulse, Color(1.0, 0.12, 0.06, 0.85))
+
+
+func begin_lift() -> void:
+	if _carry > 0 or opp == null:
+		return
+	_carry = 1
+	atk_hits = 1
+	atk_connected = true
+	_lift_start = pos
+	flying = false
+	vel = Vector2.ZERO
+	opp.start_hit(34, Vector2.ZERO)
+
+
+func resolve_krypton() -> void:
+	if fight == null or opp == null:
+		return
+	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:
+		var start := pos + Vector2(6.0 * facing, -148.0)
+		var end := start + _heat_world_direction() * 1500.0
+		for part in opp.hurtbox_parts():
+			var box: Rect2 = part.rect
+			var volume := AABB(Vector3(box.position.x, box.position.y, -1.0), Vector3(box.size.x, box.size.y, 2.0))
+			if volume.grow(4.0).intersects_segment(Vector3(start.x, start.y, 0.0), Vector3(end.x, end.y, 0.0)) != null:
+				var beam_dir := facing
+				if absf(_heat_world_direction().x) > 0.08:
+					beam_dir = 1 if _heat_world_direction().x > 0.0 else -1
+				fight._apply_hit(self, opp, attack, beam_dir, false)
+				break
+	if _carry == 0:
+		return
+	if attack == null or state != S.ATTACK or opp.state == S.KO:
+		_carry = 0
+		return
+	var t := float(_carry) / 32.0
+	var apex := maxf(182.0, _lift_start.y - 186.0)
+	if t <= 0.6:
+		pos.y = lerpf(_lift_start.y, apex, sin(minf(t / 0.6, 1.0) * PI / 2.0))
+	else:
+		pos.y = lerpf(apex, Game.GROUND_Y - 8.0, pow((t - 0.6) / 0.4, 2.0))
+	pos.x = clampf(_lift_start.x, Game.STAGE_LEFT + 60.0, Game.STAGE_RIGHT - 60.0)
+	opp.pos = pos + Vector2(56.0 * facing, -20.0 * sin(PI * t))
+	opp.vel = Vector2.ZERO
+	opp.stun = 4
+	vel = Vector2.ZERO
+	sync_node()
+	opp.sync_node()
+	_carry += 1
+	if _carry > 32:
+		_carry = 0
+		fight._apply_hit(self, opp, attack, facing, false)
+		fight.emit_shockwave(opp.pos, Color("#ffeab0"), 163.0, 20, 6)
+		fight.emit_particles(opp.pos, Color("#deae85"), 24, 25, 6.0, 0.35, 4.0)
