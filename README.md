@@ -76,6 +76,8 @@ Cada personaje recibe zonas de impacto independientes para cabeza, torso, brazos
 
 Formato, coordenadas y límites: [docs/ANATOMICAL_HURTBOXES.md](docs/ANATOMICAL_HURTBOXES.md).
 
+Las skins también admiten piezas corporales visuales independientes (`body_parts`), con sprites y animaciones propios, unión a huesos del rig, pivotes y capas. Consulta [docs/MODULAR_BODY_PARTS.md](docs/MODULAR_BODY_PARTS.md).
+
 ## Mecánicas implementadas
 
 - Simulación a **60 ticks fijos**, tiempos en **frames** (determinista, preparada para online).
