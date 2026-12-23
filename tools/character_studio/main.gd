@@ -224,7 +224,7 @@ func _build_profile_tab(tabs: TabContainer) -> void:
 	box.add_child(advanced_help)
 	advanced_character_editor = TextEdit.new()
 	advanced_character_editor.custom_minimum_size = Vector2(0,220)
-	advanced_character_editor.text = JSON.stringify({"resistances":{},"immunities":[],"hurtboxes":[],"phases":[],"scripts":[]}, "\\t")
+	advanced_character_editor.text = JSON.stringify({"resistances":{},"immunities":[],"hurtboxes":[],"phases":[],"scripts":[]}, "\t")
 	box.add_child(advanced_character_editor)
 
 func _build_visual_tab(tabs: TabContainer) -> void:
@@ -293,7 +293,7 @@ func _build_modular_tab(tabs: TabContainer) -> void:
 	box.add_child(part_help)
 	parts_editor = TextEdit.new()
 	parts_editor.custom_minimum_size = Vector2(0,180)
-	parts_editor.text = JSON.stringify([], "\\t")
+	parts_editor.text = JSON.stringify([], "\t")
 	box.add_child(parts_editor)
 	var add_part := Button.new()
 	add_part.text = "Añadir pieza corporal"
@@ -378,7 +378,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 	box.add_child(adv_help)
 	advanced_attack_editor = TextEdit.new()
 	advanced_attack_editor.custom_minimum_size = Vector2(0,220)
-	advanced_attack_editor.text = JSON.stringify({"projectile":{"speed":10,"lifetime":80,"w":30,"h":30,"spawn_x":50,"spawn_y":-80,"vy":0,"color":"#ffffff"},"spawn":{"entity":"zone","duration":300,"x":120,"w":60,"h":80,"hp":150,"interval":40,"arm":20,"range":500,"speed":3,"max_alive":1,"count":1,"spread":80,"color":"#ffffff"},"effects":[],"self_effects":[],"beam":false,"timestop":0,"phase":"","lunge":0,"rehit":8}, "\\t")
+	advanced_attack_editor.text = JSON.stringify({"projectile":{"speed":10,"lifetime":80,"w":30,"h":30,"spawn_x":50,"spawn_y":-80,"vy":0,"color":"#ffffff"},"spawn":{"entity":"zone","duration":300,"x":120,"w":60,"h":80,"hp":150,"interval":40,"arm":20,"range":500,"speed":3,"max_alive":1,"count":1,"spread":80,"color":"#ffffff"},"effects":[],"self_effects":[],"beam":false,"timestop":0,"phase":"","lunge":0,"rehit":8}, "\t")
 	box.add_child(advanced_attack_editor)
 	_section(box,"Defensa / escudo")
 	for item in [["Nombre","name","Defensa"],["ID","id","escudo"],["Color","color","#75bfff"]]:
@@ -486,7 +486,7 @@ func _load_attack_fields() -> void:
 	var advanced := {}
 	for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
 		if a.has(key): advanced[key] = a[key]
-	advanced_attack_editor.text = JSON.stringify(advanced,"\\t")
+	advanced_attack_editor.text = JSON.stringify(advanced,"\t")
 	if fields.has("attack_slot"): (fields["attack_slot"] as OptionButton).select(SLOTS.find(selected_slot))
 
 func _collect_profile() -> void:
