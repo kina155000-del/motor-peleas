@@ -16,6 +16,8 @@ var last_phase_seen := "base"
 var krypton_flight_taps := 0
 var krypton_flight_gap := 0
 var krypton_flight_cd := 0
+var krypton_land_taps := 0
+var krypton_land_gap := 0
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -37,6 +39,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	if me.data.id == "superman":
 		krypton_flight_cd = maxi(0, krypton_flight_cd - 1)
 		krypton_flight_gap = maxi(0, krypton_flight_gap - 1)
+		krypton_land_gap = maxi(0, krypton_land_gap - 1)
 		if me._using_heat():
 			inp["a2_hold"] = true
 			_set_direct_aim(inp, me, foe)
@@ -44,13 +47,24 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			krypton_flight_taps = 0
 			inp.move = dir if dist > 150.0 else 0.0
 			inp.vertical = clampf(dy / 180.0, -1.0, 1.0)
-		elif me.grounded() and dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0:
-			inp.jump = true
-			krypton_flight_taps += 1
-			krypton_flight_gap = 8
-			if krypton_flight_taps >= 3:
-				krypton_flight_taps = 0
-				krypton_flight_cd = 180
+			# La CPU aterriza al estar cerca y a una altura razonable.
+			# Los tres toques separados generan flancos de pulsación.
+			if dist < 170.0 and absf(dy) < 70.0:
+				if krypton_land_gap == 0 and krypton_land_taps < 3:
+					inp.down = true
+					krypton_land_taps += 1
+					krypton_land_gap = 8
+			else:
+				krypton_land_taps = 0
+		elif me.grounded():
+			krypton_land_taps = 0
+			if dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0:
+				inp.jump = true
+				krypton_flight_taps += 1
+				krypton_flight_gap = 8
+				if krypton_flight_taps >= 3:
+					krypton_flight_taps = 0
+					krypton_flight_cd = 180
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
@@ -266,7 +280,7 @@ func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
 
 func _foe_is_threatening(me: Fighter, foe: Fighter, dist: float) -> bool:
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
-		if bool(foe.attack.get("beam", false)):
+		if (foe.data.id == "superman" and foe._using_heat()) or bool(foe.attack.get("beam", false)):
 			return _heat_ray_threatens(me, foe)
 		var kind := str(foe.attack.kind)
 		if kind == "projectile":
