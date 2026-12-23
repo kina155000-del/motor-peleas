@@ -81,6 +81,7 @@ var dash_dir := 1
 var aim_input := Vector2.ZERO
 var aim_guide := false      # el jugador está apuntando con el stick derecho
 var attack_aim := Vector2.ZERO
+var attack_aimed := false    # el ataque se lanzó apuntando con el stick derecho
 var guard_break_t := 0
 var status := {}
 var combo_taken := 0
@@ -290,7 +291,7 @@ func grounded() -> bool:
 	var custom_ground := fight != null and bool(fight.stage.get("custom_ground", false))
 	var on_main_ground := false if custom_ground else pos.y >= Game.GROUND_Y - 0.01
 	if fight != null and bool(fight.stage.get("pit_edges", false)) and not custom_ground:
-		on_main_ground = on_main_ground and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
+		on_main_ground = on_main_ground and pos.y <= Game.GROUND_Y + 0.01 and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
 	var on_segment: bool = false
 	if custom_ground:
 		on_segment = bool(fight.is_on_ground_segment(self))
@@ -352,7 +353,7 @@ func record_input(inp: Dictionary) -> void:
 		jump_buf = 6
 	var next_aim: Vector2 = inp.get("aim", Vector2.ZERO)
 	# Al soltar el stick derecho se vuelve a disparar de frente.
-	aim_input = next_aim.normalized() if next_aim.length() > 0.08 else Vector2.ZERO
+	aim_input = next_aim.normalized() if next_aim.length() > Controls.AIM_DEADZONE else Vector2.ZERO
 	aim_guide = bool(inp.get("aim_stick", false)) and aim_input != Vector2.ZERO
 
 
@@ -550,6 +551,7 @@ func start_attack(slot: String) -> void:
 	attack = a
 	last_cast_slot = slot
 	attack_aim = aim_input
+	attack_aimed = aim_guide
 	slot_in_use = slot
 	atk_frame = 0
 	atk_hits = 0
@@ -681,7 +683,7 @@ func _integrate() -> void:
 		ko(-facing)
 		return
 	var inside_stage := pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
-	if pos.y >= Game.GROUND_Y and (not pit_edges or inside_stage) and not bool(fight.stage.get("custom_ground", false) if fight != null else false):
+	if pos.y >= Game.GROUND_Y and (not pit_edges or (inside_stage and previous_y <= Game.GROUND_Y + 0.01)) and not bool(fight.stage.get("custom_ground", false) if fight != null else false):
 		pos.y = Game.GROUND_Y
 		if vel.y > 0.0:
 			vel.y = 0.0
@@ -938,7 +940,7 @@ func _anim_frame(a: Dictionary) -> int:
 		return 0
 	if _attack_anim and attack != null:
 		# el ataque reparte sus cuadros a lo largo de startup + active + recovery
-		var total := float(attack.startup + attack.active + attack.recovery)
+		var total := maxf(1.0, float(attack.get("startup", 0) + attack.get("active", 0) + attack.get("recovery", 0)))
 		return clampi(int(float(atk_frame) / total * n), 0, n - 1)
 	var t := float(state_t) * float(a.fps) / 60.0
 	if a.loop:

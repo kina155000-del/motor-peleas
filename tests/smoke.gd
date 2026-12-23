@@ -140,6 +140,12 @@ func _ready() -> void:
 	var influence_ok: bool = AITraining.neural_influence() >= 0.0 and AITraining.neural_influence() <= 1.0
 	var matchup_test_key := AITraining._key("*", "filo", "ataque_2")
 	var old_matchup_value: Variant = AITraining.weights.get(matchup_test_key, null)
+	var other_keys := [AITraining._key("arcano", "filo", "ataque_2"), AITraining._key("*", "*", "ataque_2")]
+	var other_values: Dictionary = {}
+	for k in other_keys:
+		if AITraining.weights.has(k):
+			other_values[k] = AITraining.weights[k]
+			AITraining.weights.erase(k)
 	AITraining.weights[matchup_test_key] = 8.0
 	var matchup_bias: float = AITraining.action_bias("arcano", "filo", "ataque_2")
 	influence_ok = influence_ok and matchup_bias > 0.0
@@ -147,6 +153,7 @@ func _ready() -> void:
 		AITraining.weights.erase(matchup_test_key)
 	else:
 		AITraining.weights[matchup_test_key] = old_matchup_value
+	AITraining.weights.merge(other_values, true)
 	fails += _ok("IA combinada: la influencia neuronal está limitada y la memoria se adapta al rival", influence_ok)
 	var defense_key := AITraining._key("arcano", "filo", "defense")
 	var defense_opponent_key := AITraining._key("*", "filo", "defense")
@@ -583,6 +590,37 @@ func _two_pads_tests() -> int:
 	fails += _ok("apuntado: sin stick derecho o sin armas no hay línea", guide.points(gun.f1).is_empty() and guide.points(gun.f2).is_empty())
 	guide.queue_free()
 	gun.queue_free()
+	await get_tree().process_frame
+
+	# Blindajes: deriva del stick, invocaciones apuntables, abismo y cajas grandes.
+	var big_errors: Array = []
+	var big: Array = CharDB._norm_hurtboxes([{"part": "torso", "x": -300, "y": -600, "w": 600, "h": 600}], 60.0, 120.0, "gigante", big_errors)
+	fails += _ok("zonas de golpe: un personaje gigante cabe", big_errors.is_empty() and big.size() == 1 and big[0].w == 600.0)
+	Game.p1_id = "ingeniero"
+	Game.p2_id = "operador"
+	var lab = load("res://scripts/fight_screen.gd").new()
+	add_child(lab)
+	lab.phase = "fight"
+	lab.f1.record_input({"aim": Vector2(0.15, 0.0)})
+	fails += _ok("apuntado: la deriva del stick se ignora", lab.f1.aim_input == Vector2.ZERO)
+	var spawn_slot: Dictionary = {}
+	for slot in lab.f1.data.slots:
+		if str(lab.f1.data.slots[slot].get("kind", "")) == "spawn":
+			spawn_slot = lab.f1.data.slots[slot]
+	lab.f1.pos = Vector2(640, Game.GROUND_Y)
+	lab.f1.facing = 1
+	var front: float = lab.entity_spawn_x(lab.f1, spawn_slot.spawn, 0.0, Vector2.ZERO)
+	var back: float = lab.entity_spawn_x(lab.f1, spawn_slot.spawn, 0.0, Vector2.LEFT)
+	fails += _ok("apuntado: las invocaciones se colocan donde apunta el stick", front > 640.0 and back < 640.0)
+	var pit_stage: Dictionary = lab.stage.duplicate(true)
+	pit_stage["pit_edges"] = true
+	pit_stage["platforms"] = []
+	lab.stage = pit_stage
+	lab.f1.pos = Vector2(640, Game.GROUND_Y + 80.0)
+	lab.f1.vel = Vector2.ZERO
+	lab.f1._integrate()
+	fails += _ok("abismo: quien ya cayó no reaparece arriba", lab.f1.pos.y > Game.GROUND_Y + 79.0 and not lab.f1.grounded())
+	lab.queue_free()
 	await get_tree().process_frame
 
 	var jumper = fight.f1

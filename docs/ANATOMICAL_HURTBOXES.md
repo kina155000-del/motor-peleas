@@ -39,8 +39,7 @@ Las cifras son ilustrativas: ajústalas a `stats.width`, `stats.height` y a la s
 
 - Máximo 16 zonas por personaje o skin.
 - `part`: identificador único, hasta 20 caracteres (por ejemplo `head`, `torso`, `forearm_l`, `leg_r`).
-- `x`: -160 a 160; `y`: -260 a 40.
-- `w`: 2 a 180; `h`: 2 a 260.
+- `x`, `y`: cualquier posición; `w`, `h`: mínimo 2. Sin tope de tamaño (160×260 es lo recomendado).
 - Nombres repetidos, dimensiones no válidas o valores fuera de rango generan errores de validación del paquete.
 
 ## Herencia y variantes

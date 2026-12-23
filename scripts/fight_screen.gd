@@ -1059,6 +1059,9 @@ func alive_count(who: Fighter, atk_id: String) -> int:
 	return n
 
 
+const SPAWN_AIM_EXTRA := 260.0    # alcance adicional al colocar apuntando
+
+
 func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 	var n: int = atk.spawn.get("count", 1)
 	for i in range(n):
@@ -1100,7 +1103,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	if not _make_entity_room(who):
 		return
 	_entity_seq += 1
-	var x := clampf(who.pos.x + who.facing * (sp.x + dx), Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var x := entity_spawn_x(who, sp, dx, who.attack_aim if who.attack_aimed else Vector2.ZERO)
 	var kind: String = sp.entity
 	entities.append({
 		"seq": _entity_seq,
@@ -1123,6 +1126,15 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
 	})
 	add_spark(Vector2(x, Game.GROUND_Y - 10.0), sp.color, 0.7, "")
+
+
+## Sin apuntar, la invocación sale delante; apuntando, el stick elige lado y distancia.
+func entity_spawn_x(who: Fighter, sp: Dictionary, dx: float, aim: Vector2) -> float:
+	var x: float = who.pos.x + who.facing * (float(sp.x) + dx)
+	if aim != Vector2.ZERO:
+		var side := float(who.facing) if absf(aim.x) < 0.05 else signf(aim.x)
+		x = who.pos.x + aim.x * (float(sp.x) + SPAWN_AIM_EXTRA) + side * dx
+	return clampf(x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 
 
 func entity_rect(e: Dictionary) -> Rect2:

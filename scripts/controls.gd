@@ -12,6 +12,7 @@ const LABELS := {
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
 const DEVICE_ANY := -1
+const AIM_DEADZONE := 0.2        # radial: filtra la deriva de sticks gastados
 const DOUBLE_TAP_TICKS := 18      # 0,3 s para el segundo toque
 
 ## Android: Godot solo lee la cruceta si llega como "hat"; muchos mandos la envían como
@@ -245,9 +246,11 @@ func read(p: int) -> Dictionary:
 				)
 				if raw_aim.length() > aim.length():
 					aim = raw_aim
-	var aim_stick := aim.length() > 0.08     # zona muerta reducida: apunta con movimientos más pequeños
+	var aim_stick := aim.length() > AIM_DEADZONE
+	if not aim_stick:
+		aim = Vector2.ZERO
 	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
-	if aim.length() < 0.08 and absf(vertical) > 0.2:
+	if not aim_stick and absf(vertical) > 0.2:
 		aim = Vector2(move if absf(move) > 0.2 else 0.0, vertical)
 	if aim.length() > 1.0:
 		aim = aim.normalized()

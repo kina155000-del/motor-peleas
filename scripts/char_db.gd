@@ -1074,14 +1074,11 @@ func _norm_hurtboxes(raw, width: float, height: float, label: String, errors: Ar
 		var prefix := "%s.hurtboxes.%s" % [label, name]
 		var item := {
 			"part": name,
-			"x": _num(part, "x", -160.0, 160.0, -width * 0.5, prefix, errors, true),
-			"y": _num(part, "y", -260.0, 40.0, -height, prefix, errors, true),
-			"w": _num(part, "w", 2.0, 180.0, width, prefix, errors, true),
-			"h": _num(part, "h", 2.0, 260.0, height, prefix, errors, true),
+			"x": _num(part, "x", -160.0, 160.0, -width * 0.5, prefix, errors),
+			"y": _num(part, "y", -260.0, 40.0, -height, prefix, errors),
+			"w": _num(part, "w", 2.0, 180.0, width, prefix, errors),
+			"h": _num(part, "h", 2.0, 260.0, height, prefix, errors),
 		}
-		if item.x + item.w > 180.0 or item.x < -160.0 or item.y + item.h > 40.0 or item.y < -260.0:
-			errors.append("%s: la zona '%s' excede los límites del cuerpo" % [prefix, name])
-			continue
 		names[name] = true
 		out.append(item)
 	return out
