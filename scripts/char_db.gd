@@ -1368,6 +1368,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
 		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true),
+		"hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
 		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
 	var pack = _open_pack(ch)
