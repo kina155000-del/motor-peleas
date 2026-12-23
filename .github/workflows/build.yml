@@ -242,7 +242,7 @@ jobs:
         run: |
           mkdir -v -p build/windows
           timeout -k 15s 600s godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
-          cd build/windows && zip -r ../FightClash-Windows.zip . && cd ../..
+          test -s build/windows/FightClash.exe
 
       - name: Compilar diseñador de personajes independiente para Windows
         shell: bash
@@ -262,9 +262,35 @@ jobs:
           timeout -k 15s 300s godot --headless --path tools/character_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/character-studio/CharacterStudio.exe"
           test -s build/character-studio/CharacterStudio.exe
           cp tools/character_studio/README.md build/character-studio/LEEME.md
+          test -s build/character-studio/CharacterStudio.exe
+          ls -lh build/character-studio/CharacterStudio.exe
+
+      - name: Firmar ejecutables Windows (opcional, requiere certificado Authenticode)
+        shell: bash
+        env:
+          WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${WINDOWS_SIGNING_CERTIFICATE_BASE64:-}" ] && [ -n "${WINDOWS_SIGNING_CERTIFICATE_PASSWORD:-}" ]; then
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y osslsigncode
+            printf '%s' "$WINDOWS_SIGNING_CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/fightclash-code-signing.p12"
+            for exe in build/windows/FightClash.exe build/character-studio/CharacterStudio.exe; do
+              test -s "$exe"
+              osslsigncode sign -pkcs12 "$RUNNER_TEMP/fightclash-code-signing.p12" -pass "$WINDOWS_SIGNING_CERTIFICATE_PASSWORD" -n "Fight Clash" -i "https://github.com/kina155000-del/motor-peleas" -ts "http://timestamp.digicert.com" -in "$exe" -out "$exe.signed"
+              mv "$exe.signed" "$exe"
+              osslsigncode verify -in "$exe"
+            done
+            rm -f "$RUNNER_TEMP/fightclash-code-signing.p12"
+            echo "Los dos ejecutables de Windows están firmados y verificados."
+          else
+            echo "::warning::No se configuró certificado Authenticode. Se publicarán ejecutables sin firma; SmartScreen puede seguir mostrando la advertencia de editor desconocido."
+          fi
+          (cd build/windows && zip -r ../FightClash-Windows.zip .)
           (cd build/character-studio && zip -r ../FightClash-Character-Studio-Windows.zip .)
+          test -s build/FightClash-Windows.zip
           test -s build/FightClash-Character-Studio-Windows.zip
-          ls -lh build/character-studio/CharacterStudio.exe build/FightClash-Character-Studio-Windows.zip
 
       - uses: actions/upload-artifact@v7
         with:
