@@ -13,11 +13,11 @@ var threat_memory := 0.0
 var foe_attack_memory := 0.0
 var opponent_pressure := 0.0
 var last_phase_seen := "base"
-var krypton_flight_taps := 0
-var krypton_flight_gap := 0
-var krypton_flight_cd := 0
-var krypton_land_taps := 0
-var krypton_land_gap := 0
+var flight_taps := 0
+var flight_gap := 0
+var flight_cd := 0
+var land_taps := 0
+var land_gap := 0
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -67,37 +67,44 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
-	if me.data.id == "superman":
-		krypton_flight_cd = maxi(0, krypton_flight_cd - 1)
-		krypton_flight_gap = maxi(0, krypton_flight_gap - 1)
-		krypton_land_gap = maxi(0, krypton_land_gap - 1)
-		if me._using_heat():
+	var flight_capable := me.data.id == "superman" or bool(me.data.get("flight", false))
+	var aerial_control := flight_capable and me.flying
+	if flight_capable:
+		flight_cd = maxi(0, flight_cd - 1)
+		flight_gap = maxi(0, flight_gap - 1)
+		land_gap = maxi(0, land_gap - 1)
+		if me.data.id == "superman" and me._using_heat():
 			inp["a2_hold"] = true
 			_set_direct_aim(inp, me, foe)
 		if me.flying:
-			krypton_flight_taps = 0
-			inp.move = dir if dist > 150.0 else 0.0
-			inp.vertical = clampf(dy / 180.0, -1.0, 1.0)
-			# La CPU aterriza al estar cerca y a una altura razonable.
-			# Los tres toques separados generan flancos de pulsación.
-			if dist < 170.0 and absf(dy) < 70.0:
-				if krypton_land_gap == 0 and krypton_land_taps < 3:
+			flight_taps = 0
+			# Sigue al rival en dos ejes y frena al entrar en distancia de combate.
+			inp.move = dir if dist > 145.0 else 0.0
+			inp.vertical = 0.0 if absf(dy) < 24.0 else clampf(dy / 145.0, -1.0, 1.0)
+			var floor_y := Game.GROUND_Y
+			if me.fight != null:
+				floor_y = float(me.fight.stage_spawn_y(me.pos.x))
+			# Solo aterriza cerca del rival y del suelo, sin abandonar una persecución aérea.
+			if dist < 185.0 and absf(dy) < 55.0 and absf(floor_y - me.pos.y) < 78.0:
+				if land_gap == 0 and land_taps < 3:
 					inp.down = true
-					krypton_land_taps += 1
-					krypton_land_gap = 8
+					land_taps += 1
+					land_gap = 8
 			else:
-				krypton_land_taps = 0
+				land_taps = 0
 		else:
-			krypton_land_taps = 0
-			if dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0 and me.state not in [Fighter.S.KO, Fighter.S.HIT]:
-				# No exigir estar en el suelo: el segundo y tercer toque ocurren
-				# durante el salto normal antes de activar el vuelo.
+			land_taps = 0
+			var needs_air_route := foe.flying or dy < -95.0 or (dist > 330.0 and absf(dy) > 42.0)
+			if me.fight != null and me.grounded() and _stage_gap_ahead(me, dir):
+				needs_air_route = true
+			if needs_air_route and flight_cd == 0 and flight_gap == 0 and me.state not in [Fighter.S.KO, Fighter.S.HIT]:
+				# Tres pulsaciones activan el vuelo en cualquier luchador con flight=true.
 				inp.jump = true
-				krypton_flight_taps += 1
-				krypton_flight_gap = 8
-				if krypton_flight_taps >= 3:
-					krypton_flight_taps = 0
-					krypton_flight_cd = 180
+				flight_taps += 1
+				flight_gap = 8
+				if flight_taps >= 3:
+					flight_taps = 0
+					flight_cd = 90
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
@@ -202,6 +209,10 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 					recent_attack = slot
 				plan = "approach"
 				plan_t = rng.randi_range(4, 9)
+	# El control aéreo prevalece sobre el plan horizontal, sin impedir ataques.
+	if aerial_control and me.flying:
+		inp.move = dir if dist > 145.0 else 0.0
+		inp.vertical = 0.0 if absf(dy) < 24.0 else clampf(dy / 145.0, -1.0, 1.0)
 	return inp
 
 
