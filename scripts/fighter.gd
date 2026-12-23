@@ -31,6 +31,9 @@ func focus_side() -> int:
 	return 1 if x >= pos.x else -1
 
 var fight = null
+const LIFT_TIME := 38
+var lift_ticks := 0
+var lift_velocity := Vector2.ZERO
 var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
 var born_tick := 0
 var base_data: Dictionary = {}   # datos del personaje en su fase base
@@ -211,6 +214,7 @@ func set_phase(id: String) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	lift_ticks = 0
 	npc_focus = {}
 	phase_remaining = 0
 	phase_protection = 0
@@ -772,6 +776,17 @@ func _tick_ko() -> void:
 
 func _integrate() -> void:
 	var origin := pos
+	if lift_ticks > 0 and state == S.HIT:
+		lift_ticks -= 1
+		vel = Vector2.ZERO
+		var elapsed := LIFT_TIME - lift_ticks
+		if elapsed <= 20:
+			pos.y -= minf(maxf(0.0, pos.y - 182.0), 11.0 * sin(PI * elapsed / 21.0))
+		if fight != null:
+			fight.resolve_solid_motion(self, origin)
+		if lift_ticks == 0:
+			vel = lift_velocity
+		return
 	if state == S.ATTACK and attack != null and attack.has("arc_slam"):
 		if _carry > 0:
 			return
@@ -847,6 +862,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 		fight.sfx.stop_owner(get_instance_id())
 	dash_t = 0
 	state = S.HIT
+	lift_ticks = 0
 	stun = stun_frames
 	vel = v
 	attack = null
@@ -856,6 +872,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 
 
 func ko(dir: int) -> void:
+	lift_ticks = 0
 	# Un solo intento por ronda, antes de despachar el KO. Incluye daño directo y periódico.
 	var revive: Dictionary = base_data.get("revive", {})
 	if not revive_used and not revive.is_empty() and state != S.KO and health <= 0.0:
@@ -1216,6 +1233,11 @@ func _draw_sprite(a: Dictionary) -> void:
 	var fh: float = a.fh
 	# el punto de anclaje es el centro de los pies; 1 px del sprite = 1 px del juego (x escala)
 	var dest := Rect2(-fw * sc * 0.5 + skin.anchor.x, -fh * sc + skin.anchor.y, fw * sc, fh * sc)
+	if lift_ticks > 0 and lift_ticks <= 18:
+		var pinch := sin(PI * lift_ticks / 19.0)
+		var old_center := dest.get_center()
+		dest.size *= Vector2(1.0 - 0.28 * pinch, 1.0 - 0.16 * pinch)
+		dest.position = old_center - dest.size * 0.5
 	var tint: Color = skin.tint * visual_tint
 	if flash > 0:
 		tint = Color(2.2, 2.2, 2.2, tint.a)

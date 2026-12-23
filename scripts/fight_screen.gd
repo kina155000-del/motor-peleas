@@ -1035,7 +1035,7 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 
 
 ## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
-func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool) -> String:
+func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
 	if def.phase_protection > 0:
@@ -1047,6 +1047,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_hits += 1
 			att.atk_last_hit = att.atk_frame
 		return "immune"
+	var power := hex_power(source if source != null else att)
 	var guard: Dictionary = def.data.slots.escudo
 	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
 	# La penetración no anula invulnerabilidad ni resistencias.
@@ -1070,7 +1071,12 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			play_sound(def, "parry")
 			fire(def, "parry", {})
 			return "parry"
-		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true)
+		if inside_hex(def):
+			guard = guard.duplicate(true)
+			guard.mitigation *= 0.5
+			for key in guard.get("by", {}):
+				guard.by[key] *= 0.5
+		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true) * power
 		def.guard_meter -= dmg_b * 0.6 + 4.0
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg_b * 0.08, "block")
@@ -1144,7 +1150,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
-	var dmg := raw * combo_scale * att.out_mult() * def.in_mult()
+	var dmg := raw * combo_scale * power * att.out_mult() * def.in_mult()
 	if from_body and att.counter_riposte:
 		dmg *= att.counter_mult_active
 	if AITraining != null and att != null:
@@ -1153,6 +1159,12 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var kb: Vector2 = atk.knockback
 	var stun := maxi(8, int(atk.hitstun) - 2 * (def.combo_taken - 1))
 	def.start_hit(stun, Vector2(kb.x * dir, kb.y))
+	if atk.get("telekinesis", false) and def.health > 0 and def.state == Fighter.S.HIT:
+		def.lift_ticks = Fighter.LIFT_TIME
+		def.stun = maxi(def.stun, Fighter.LIFT_TIME + 14)
+		def.flying = false
+		def.lift_velocity = def.vel
+		def.vel = Vector2.ZERO
 	for e in atk.effects:
 		def.add_status(e.type, e.duration, e.strength)
 	def.energy = minf(def.energy_max, def.energy + dmg * 0.06)
@@ -1198,7 +1210,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
 	if def == null or def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
 		return 0.0
-	var mult: float = att.out_mult() if att != null else 1.0
+	var mult: float = hex_power(att) * att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
 	if dmg > 0.0:
 		def.health = maxf(0.0, def.health - dmg)
@@ -1679,7 +1691,7 @@ func _damage_entity(e: Dictionary, amount: float) -> void:
 		var pilot: Fighter = e.pilot
 		if pilot.state == Fighter.S.GUARD and pilot.guard_meter > 0:
 			pilot.guard_meter = maxf(0, pilot.guard_meter - amount)
-			amount *= 0.3
+			amount *= 0.65 if inside_hex(pilot) else 0.3
 		else:
 			pilot.start_hit(8, Vector2(-e.dir * 2, -1))
 	e.hp -= amount
@@ -1708,7 +1720,7 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 			first_solid = e
 	if not first_solid.is_empty():
 		p.ents[first_solid.seq] = true
-		_damage_entity(first_solid, _damage_sum(p.atk))
+		_damage_entity(first_solid, _damage_sum(p.atk) * hex_power(p.owner))
 		return true
 	for e in entities:
 		if bypass and e.kind == "barrier":
@@ -1719,7 +1731,7 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 			continue
 		if box.intersects(entity_rect(e)):
 			p.ents[e.seq] = true
-			_damage_entity(e, _damage_sum(p.atk))
+			_damage_entity(e, _damage_sum(p.atk) * hex_power(p.owner))
 			if not p.pierce:
 				return true
 	return false
@@ -1805,7 +1817,22 @@ func _tick_trap(e: Dictionary, def: Fighter) -> bool:
 	return true
 
 
+## El Hex se evalúa en el impacto. No acumula ni deja estados al salir.
+func inside_hex(actor: Fighter) -> bool:
+	for zone in entities:
+		if zone.spec.get("hex", false) and zone.life > 0 and zone.t >= zone.spec.arm and zone.owner.index != actor.index:
+			if entity_rect(zone).has_point(actor.pos - Vector2(0, actor.data.h * 0.5)):
+				return true
+	return false
+
+
+func hex_power(actor: Fighter) -> float:
+	return 0.7 if actor != null and inside_hex(actor) else 1.0
+
+
 func _tick_zone(e: Dictionary, def: Fighter) -> void:
+	if e.spec.get("hex", false):
+		return
 	e.cd -= 1
 	if e.t < e.spec.arm or e.cd > 0 or def.state == Fighter.S.KO:
 		return
@@ -1903,7 +1930,7 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 	if _melee_check(pilot, def) != null:
 		pilot.atk_hits += 1
 		pilot.atk_last_hit = pilot.atk_frame
-		_apply_hit(e.owner, def, e.atk, e.dir, false)
+		_apply_hit(e.owner, def, e.atk, e.dir, false, pilot)
 
 
 func _tick_summon(e: Dictionary, def: Fighter) -> void:
@@ -1935,7 +1962,7 @@ func _melee_vs_entity(e: Dictionary, def: Fighter) -> void:
 		return
 	var box := Combat.world_hitbox(def.pos, def.facing, def.attack.hitbox)
 	if box.intersects(entity_rect(e)):
-		_damage_entity(e, _damage_sum(def.attack))
+		_damage_entity(e, _damage_sum(def.attack) * hex_power(def))
 		e.melee_cd = 12
 
 

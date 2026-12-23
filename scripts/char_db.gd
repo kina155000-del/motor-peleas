@@ -966,6 +966,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"damage": dmg,
 		"ignore_guard": kind == "projectile" and a.get("ignore_guard") == true,
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
+		"telekinesis": kind == "melee" and a.get("telekinesis") == true,
 		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
 		"phase": str(a.get("phase", "")).substr(0, 24),
 		"counter": int(_num(a, "counter", 0, 60, 0, label, errors)),
@@ -1001,6 +1002,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		errors.append("%s usa 'phase' pero el manifiesto no declara el permiso 'phase'" % label)
 	if out.rewind > 0.0 and not _perms.has("heal"):
 		errors.append("%s usa 'rewind' pero el manifiesto no declara el permiso 'heal'" % label)
+	if out.telekinesis and not _perms.has("movement"):
+		errors.append("%s requiere movement para telequinesis" % label)
 	if out.timestop > 0 and not _perms.has("time"):
 		errors.append("%s usa 'timestop' pero el manifiesto no declara el permiso 'time'" % label)
 	var kb = a.get("knockback", {})
@@ -1063,6 +1066,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		ent = "zone"
 	var out := {
 		"entity": ent,
+		"hex": ent == "zone" and sp.get("hex") == true,
 		"solid": ent == "barrier" and bool(sp.get("solid", sp.get("persistent", false))),
 		"stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
 		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
@@ -1090,6 +1094,9 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		else:
 			out.projectile = _norm_projectile(pj, out.color, lb, errors)
 			out.projectile.pierce = false
+	if out.hex:
+		out.w = clampf(out.w, 60.0, 800.0)
+		out.h = out.w
 	out.stackable = out.stackable and out.solid
 	out.count = mini(out.count, out.max_alive)
 	return out
@@ -1806,7 +1813,7 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 		var a2: Dictionary = ch.slots[slot]
 		if str(a2.get("kind", "")) == "projectile" and skin.get("has_sprites", false) and not skin.projectiles.has(slot):
 			out.append({"level": "info", "text": "%s dispara proyectiles sin sprite propio (usa el dibujo de respaldo)" % slot})
-		if str(a2.get("kind", "")) == "spawn" and skin.get("has_sprites", false) and not skin.entities.has(slot):
+		if str(a2.get("kind", "")) == "spawn" and skin.get("has_sprites", false) and not skin.entities.has(slot) and not a2.get("spawn", {}).get("hex", false):
 			out.append({"level": "info", "text": "%s crea una entidad sin sprite propio (usa el dibujo de respaldo)" % slot})
 	# Audio
 	var snd: Dictionary = ch.sounds

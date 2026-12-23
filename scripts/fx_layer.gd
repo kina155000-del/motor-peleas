@@ -14,6 +14,16 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
+	for victim in [fight.f1, fight.f2]:
+		if victim != null and victim.lift_ticks > 0:
+			var center: Vector2 = victim.pos - Vector2(0, victim.data.h * 0.5)
+			var radius := float(victim.data.w) * (0.39 + 0.65 * smoothstep(1.0, 19.0, victim.lift_ticks))
+			for i in range(5):
+				var pulse := float(victim.lift_ticks) * 0.33 + i * 1.3
+				draw_set_transform(center + Vector2(0, (i - 2) * radius * 0.56), sin(pulse) * 0.35, Vector2(1, 0.36))
+				draw_arc(Vector2.ZERO, radius, pulse, pulse + 5.6, 36, Color("ff002e85"), 13, true)
+				draw_arc(Vector2.ZERO, radius, pulse, pulse + 4.6, 36, Color("ffc1cb"), 3, true)
+			draw_set_transform(Vector2.ZERO)
 	if fight.phase == "versus" and not is_instance_valid(fight.versus_overlay):
 		_draw_versus(font)
 	if fight.freeze_t > 0:
@@ -269,6 +279,20 @@ func _hp_bar(e: Dictionary) -> void:
 
 
 func _draw_entity(e: Dictionary) -> void:
+	if e.spec.get("hex", false):
+		var box: Rect2 = fight.entity_rect(e)
+		var fade_hex := minf(1.0, minf(e.t + 1, e.life) / 16.0)
+		draw_rect(box, Color(0.94, 0, 0.14, 0.14 * fade_hex))
+		for i in range(1, int(box.size.y), 5):
+			var y := box.position.y + i
+			var shift := fposmod(float(i * 91 + e.t * 5), box.size.x)
+			draw_line(Vector2(box.position.x, y), Vector2(box.end.x, y), Color(1, 0.15, 0.3, 0.12 * fade_hex))
+			if i % 3 == 0:
+				draw_line(Vector2(box.position.x + shift, y), Vector2(minf(box.end.x, box.position.x + shift + 45), y), Color(1, 0.5, 0.6, 0.42 * fade_hex), 2)
+		for width in [18, 9, 4]:
+			draw_rect(box, Color(1, 0, 0.13, fade_hex * 2.8 / width), false, width)
+		draw_rect(box, Color(1, 0.8, 0.87, fade_hex), false, 1.6)
+		return
 	var c: Color = e.color
 	if e.flash > 0:
 		c = c.lerp(Color.WHITE, 0.7)
