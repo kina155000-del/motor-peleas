@@ -3,11 +3,11 @@ extends Node
 ## El personaje solo conoce acciones lógicas (ataque_1, ataque_2, ataque_3,
 ## ulti, escudo...). Aquí se traducen teclado y mando a esas acciones, por jugador.
 
-const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash"]
+const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"]
 const LABELS := {
 	"left": "Izquierda", "right": "Derecha", "up": "Arriba", "down": "Abajo", "jump": "Saltar",
 	"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3",
-	"ulti": "ulti", "shield": "escudo", "dash": "dash",
+	"ulti": "ulti", "shield": "escudo", "dash": "dash", "pause": "Pausa",
 }
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
@@ -105,6 +105,7 @@ func reset_player(p: int) -> void:
 			"ulti": {"key": KEY_U, "joy": JOY_BUTTON_RIGHT_SHOULDER},
 			"shield": {"key": KEY_I, "joy": JOY_BUTTON_LEFT_SHOULDER},
 			"dash": {"key": KEY_SHIFT, "joy": JOY_BUTTON_LEFT_STICK},
+			"pause": {"key": KEY_ESCAPE, "joy": JOY_BUTTON_START},
 		}
 	else:
 		bindings[2] = {
@@ -119,6 +120,7 @@ func reset_player(p: int) -> void:
 			"ulti": {"key": KEY_SEMICOLON, "joy": JOY_BUTTON_RIGHT_SHOULDER},
 			"shield": {"key": KEY_APOSTROPHE, "joy": JOY_BUTTON_LEFT_SHOULDER},
 			"dash": {"key": KEY_KP_0, "joy": JOY_BUTTON_LEFT_STICK},
+			"pause": {"key": KEY_ESCAPE, "joy": JOY_BUTTON_START},
 		}
 	device[p] = DEVICE_AUTO
 
@@ -230,6 +232,19 @@ func read(p: int) -> Dictionary:
 		Input.get_axis(pre + "aim_left", pre + "aim_right"),
 		Input.get_axis(pre + "aim_up", pre + "aim_down")
 	)
+	# En Android algunos mandos informan el stick derecho mediante el sondeo del
+	# dispositivo aunque el evento equivalente del InputMap llegue tarde o no llegue.
+	# Leer el eje normalizado directamente evita perder el apuntado en esos mandos.
+	if OS.get_name() == "Android":
+		var dev := device_for(p)
+		for joy_id in Input.get_connected_joypads():
+			if dev == DEVICE_ANY or joy_id == dev:
+				var raw_aim := Vector2(
+					Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_X),
+					Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_Y)
+				)
+				if raw_aim.length() > aim.length():
+					aim = raw_aim
 	var aim_stick := aim.length() > 0.08     # zona muerta reducida: apunta con movimientos más pequeños
 	# Teclado: mantener arriba/abajo y combinar con izquierda/derecha para diagonales.
 	if aim.length() < 0.08 and absf(vertical) > 0.2:
