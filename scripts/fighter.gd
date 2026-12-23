@@ -1036,7 +1036,7 @@ func _draw_body_parts(w: float, h: float) -> void:
 			if bone_index >= 0 and bone_index < starts.size():
 				anchor += offset.rotated(angle)
 			var anims: Dictionary = part.get("anims", {})
-			var anim: Dictionary = anims.get(pose_key, anims.get("attack", {}) if pose_key in ATTACK_SLOTS else anims.get("idle", {}))
+			var anim: Dictionary = anims.get(pose_key, anims.get("attack", {}) if pose_key in ["ataque_1", "ataque_2", "ataque_3", "ulti"] else anims.get("idle", {}))
 			var scale_value := float(part.get("scale", 1.0))
 			var part_w := float(part.get("w", 24.0))
 			var part_h := float(part.get("h", 24.0))
