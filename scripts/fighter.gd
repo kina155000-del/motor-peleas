@@ -1442,6 +1442,57 @@ func _draw_sellador(w: float, h: float, col: Color) -> void:
 		draw_arc(right_hand,18,-1.2,1.2,16,Color(pale,pulse),3)
 	if state == S.GUARD:
 		draw_arc(Vector2(0,-h*0.58),w*0.34,-1.1,1.1,20,Color(gold,0.5*pulse),2)
+	_draw_sellador_extras(w, h, pulse, sway, violet, pale, gold)
+
+
+## Anillo de sello: círculo doble con rayos y puntos rúnicos (solo dibujo).
+func _seal_ring(center: Vector2, r: float, rot: float, col: Color, spokes: int, width: float) -> void:
+	draw_arc(center, r, 0.0, TAU, 44, col, width)
+	draw_arc(center, r * 0.76, 0.0, TAU, 36, Color(col, col.a * 0.6), 1.0)
+	for i in range(spokes):
+		var a: float = rot + float(i) * TAU / float(spokes)
+		var dir := Vector2(cos(a), sin(a))
+		draw_line(center + dir * r * 0.76, center + dir * r, col, width)
+		draw_circle(center + dir * r * 1.08, maxf(1.5, width * 0.9), col)
+
+
+func _draw_sellador_extras(w: float, h: float, pulse: float, sway: float, violet: Color, pale: Color, gold: Color) -> void:
+	var t: float = float(anim_t)
+	# Sello rúnico plano bajo los pies (elipse aplastada) que gira despacio.
+	draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.24))
+	_seal_ring(Vector2.ZERO, w * 0.95, t * 0.02, Color(violet, 0.28 + 0.12 * pulse), 6, 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Cintas de la estola que ondean tras la espalda.
+	for k in range(2):
+		var base := Vector2(-w * 0.16, -h * (0.7 - float(k) * 0.12))
+		var prev := base
+		for j in range(1, 5):
+			var u: float = float(j) / 4.0
+			var p := base + Vector2(-u * w * (0.55 + 0.1 * float(k)) + sway * u, u * h * 0.18 + sin(t * 0.09 + u * 3.0 + float(k)) * 3.5 * u)
+			draw_line(prev, p, Color(violet if k == 0 else pale, 0.85 - u * 0.4), maxf(1.5, 4.0 * (1.0 - u)))
+			prev = p
+	# Efectos de cada habilidad mientras está activa.
+	if state == S.ATTACK and is_active():
+		var hand := Vector2(w * 0.2 + 18.0, -h * 0.52)
+		match slot_in_use:
+			"ataque_1":   # Sello del silencio: sello pequeño frente a la mano
+				_seal_ring(hand + Vector2(14, 0), 15.0, t * 0.12, Color(pale, 0.9), 5, 2.0)
+			"ataque_2":   # Grillete: dos arcos que se cierran
+				draw_arc(hand + Vector2(10, 0), 17.0, 0.6, 2.5, 12, Color(0.78, 0.8, 0.88, 0.9), 3)
+				draw_arc(hand + Vector2(10, 0), 17.0, 3.8, 5.7, 12, Color(0.78, 0.8, 0.88, 0.9), 3)
+			"ataque_3":   # Disipar: onda de ruptura
+				for k in range(3):
+					draw_arc(hand + Vector2(8, 0), 12.0 + float(k) * 9.0, -1.0, 1.0, 12, Color(pale, 0.85 - float(k) * 0.25), 2.5)
+			"ulti":       # Juicio del vacío: gran sello alrededor del cuerpo
+				_seal_ring(Vector2(0, -h * 0.55), h * 0.62, t * 0.05, Color(gold, 0.85), 8, 3.0)
+				_seal_ring(Vector2(0, -h * 0.55), h * 0.44, -t * 0.07, Color(pale, 0.7), 6, 2.0)
+	# Estados de protección propios: ward (anillo pálido) e immune (anillo dorado).
+	if status.has("ward"):
+		draw_arc(Vector2(0, -h * 0.55), h * 0.58, 0.0, TAU, 40, Color(pale, 0.35 + 0.3 * pulse), 2.5)
+	if status.has("immune"):
+		for i in range(12):
+			var a: float = float(i) * TAU / 12.0 + t * 0.03
+			draw_arc(Vector2(0, -h * 0.55), h * 0.66, a, a + 0.28, 4, Color(gold, 0.7), 2.5)
 
 
 func _draw_code_visual() -> bool:
