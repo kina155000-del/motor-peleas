@@ -161,6 +161,40 @@ jobs:
           echo "Android mínimo declarado: API $MIN_SDK"
           echo "APK firmado y metadatos verificados correctamente"
 
+      - name: Exportar APK ligera para dispositivos de bajos recursos
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
+          test -s build/android/FightClash-LowEnd.apk
+          ls -lh build/android/FightClash-LowEnd.apk
+
+      - name: Verificar APK ligera
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
+          APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)
+          AAPT=$(find "$SDK/build-tools" -type f -name aapt -print | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose build/android/FightClash-LowEnd.apk
+          BADGING=$("$AAPT" dump badging build/android/FightClash-LowEnd.apk)
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite'"
+          echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
+          echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null
+          echo "$NATIVE_CODE" | grep -F "arm64-v8a" >/dev/null
+          MIN_SDK=$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9]*\\)'.*/\\1/p")
+          test -n "$MIN_SDK" && test "$MIN_SDK" -le 30
+          echo "APK ligera verificada; ABI: $NATIVE_CODE; Android mínimo API $MIN_SDK"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FightClash-Android-LowEnd
+          path: build/android/FightClash-LowEnd.apk
+
       - uses: actions/upload-artifact@v7
         with:
           name: FightClash-Android
