@@ -870,7 +870,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		c = Color("#ffd166")
 	add_spark(hit_pos, c, 0.9 + dmg / 250.0, "%d" % int(round(dmg)))
 	var hit_ev := str(atk.get("slot", "")) + "_hit"
-	play_sound(att, hit_ev if att.sounds.has(hit_ev) else "hit")
+	play_sound(att, hit_ev if _event_sounds(att, hit_ev).has(hit_ev) else "hit")
 	play_sound(def, "hurt")
 	fire(att, "hit", {"combo": def.combo_taken})
 	fire(def, "hurt", {"combo": def.combo_taken})
@@ -919,9 +919,19 @@ func state_hash() -> int:
 
 
 ## Reproduce un evento de sonido del personaje (solo presentación; no afecta a la simulación).
+# Conserva el nombre del evento para respetar los canales de voz y efectos.
+func _event_sounds(who: Fighter, event: String) -> Dictionary:
+	var key := who.phase_id + "/" + event
+	if who.sounds.has(key):
+		var override := {}
+		override[event] = who.sounds[key]
+		return override
+	return who.sounds
+
+
 func play_sound(who: Fighter, event: String) -> void:
 	if sfx != null and who != null:
-		sfx.play(who.sounds, event, 1.0, who.get_instance_id())
+		sfx.play(_event_sounds(who, event), event, 1.0, who.get_instance_id())
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
@@ -1667,8 +1677,10 @@ func _match_end() -> void:
 	# Se detiene al mostrar el resultado; el sonido de victoria sigue reproduciéndose.
 	sfx.stop_music()
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
-	play_sound(f1 if wins[0] > wins[1] else f2, "win")
-	get_tree().create_timer(0.8).timeout.connect(func(): announce("%s wins" % winner))
+	var victor: Fighter = f1 if wins[0] > wins[1] else f2
+	play_sound(victor, "win")
+	if not _event_sounds(victor, "win").has("win"):
+		get_tree().create_timer(0.8).timeout.connect(func(): announce("%s wins" % winner))
 	msg = "¡GANA %s!" % winner.to_upper()
 	msg_t = 100000
 	_show_menu("FIN DEL COMBATE", [
