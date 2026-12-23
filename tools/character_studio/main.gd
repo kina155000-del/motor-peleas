@@ -48,6 +48,34 @@ func _ready() -> void:
 	_build_ui()
 	_load_attack_fields()
 	_refresh_status()
+	if OS.get_cmdline_user_args().has("--studio-smoke"):
+		call_deferred("_run_smoke_test")
+
+
+func _run_smoke_test() -> void:
+	profile.id = "studio_smoke"
+	profile.name = "Studio Smoke"
+	profile.visual_mode = "code"
+	var output := OS.get_user_data_dir().path_join("character-studio-smoke")
+	DirAccess.make_dir_recursive_absolute(output)
+	var destination := output.path_join("studio_smoke.CHA")
+	if not _validate_package():
+		push_error("STUDIO SMOKE FAIL: "+last_report)
+		get_tree().quit(1)
+		return
+	_export_cha(destination)
+	if not FileAccess.file_exists(destination) or FileAccess.get_file_as_bytes(destination).size() < 100:
+		push_error("STUDIO SMOKE FAIL: no se creó el paquete CHA")
+		get_tree().quit(1)
+		return
+	var reader := ZIPReader.new()
+	if reader.open(destination) != OK or not reader.get_files().has("manifest.json") or not reader.get_files().has("character.json"):
+		push_error("STUDIO SMOKE FAIL: paquete ZIP incompleto")
+		get_tree().quit(1)
+		return
+	reader.close()
+	print("STUDIO SMOKE OK")
+	get_tree().quit(0)
 
 func _default_profile() -> Dictionary:
 	return {"id":"nuevo_personaje","name":"Nuevo personaje","author":"Creador","version":"1.0.0","description":"","color":"#58a6ff","health":1000,"speed":5.0,"jump":15.0,"energy_max":100,"width":58,"height":120,"visual_mode":"code","flight":false,"customizable_color":false,"permissions":[]}
