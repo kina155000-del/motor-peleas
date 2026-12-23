@@ -683,6 +683,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 			ch.slots[s] = _norm_guard(data, s, errors)
 		else:
 			ch.slots[s] = _norm_attack(data, s, errors)
+	var sound_budget := [MAX_SOUND_FILES]
+	ch.sounds = _norm_sounds(cj.get("sounds", {}), pack, warnings, sound_budget)
 	var raw_ph = cj.get("phases", [])
 	if typeof(raw_ph) == TYPE_ARRAY and raw_ph.size() > 0:
 		if not perms.has("phase"):
@@ -732,6 +734,10 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 							continue
 						pd.slots[str(sk)] = _norm_guard(pdata, str(sk), errors) if str(sk) == "escudo" else _norm_attack(pdata, str(sk), errors)
 				ch.phases[pid] = pd
+				# Claves internas separadas para compartir el caché de audio por ruta.
+				var overrides := _norm_sounds(ph.get("sounds", {}), pack, warnings, sound_budget)
+				for event in overrides:
+					ch.sounds[pid + "/" + event] = overrides[event]
 			# los ataques solo pueden cambiar a fases que existen
 			var all_slots: Array = ch.slots.values()
 			for pd2 in ch.phases.values():
@@ -789,7 +795,6 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		warnings.append("Sin retrato; se usará uno genérico")
 	ch.portrait_path = ppath if ch.portrait != null else ""
 	ch.skins = _norm_skins(cj, pack, ch.portrait_path, ch, warnings)
-	ch.sounds = _norm_sounds(cj.get("sounds", {}), pack, warnings)
 	var mus := str(cj.get("music", ""))
 	if mus != "" and _asset_ok(pack, mus, AUDIO_EXTS, MAX_MUSIC_BYTES, "música", warnings):
 		ch.music = mus
@@ -1277,11 +1282,10 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 	return out
 
 
-func _norm_sounds(raw, pack, warnings: Array) -> Dictionary:
+func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 	var out := {}
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
-	var files := 0
 	for k in raw.keys():
 		var ev := str(k)
 		if not SOUND_EVENTS.has(ev):
@@ -1291,12 +1295,12 @@ func _norm_sounds(raw, pack, warnings: Array) -> Dictionary:
 		var paths: Array = v if typeof(v) == TYPE_ARRAY else [v]
 		var list: Array = []
 		for p in paths.slice(0, 8):     # hasta 8 variantes por evento (se elige una al azar)
-			if files >= MAX_SOUND_FILES:
+			if budget[0] <= 0:
 				warnings.append("sounds: máximo %d archivos de sonido" % MAX_SOUND_FILES)
 				break
 			if _asset_ok(pack, str(p), AUDIO_EXTS, MAX_AUDIO_BYTES, "sonido " + ev, warnings):
 				list.append(str(p))
-				files += 1
+				budget[0] -= 1
 		if not list.is_empty():
 			out[ev] = list
 	return out
