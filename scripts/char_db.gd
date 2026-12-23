@@ -702,14 +702,16 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				var pst = ph.get("stats", {})
 				if typeof(pst) != TYPE_DICTIONARY:
 					pst = {}
+				var phase_width := _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors)
+				var phase_height := _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors)
 				var pd := {
 					"name": str(ph.get("name", pid)).substr(0, 24),
 					"color": _color(ph.get("color", ""), ch.color),
 					"speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
 					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
-					"w": _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors),
-					"h": _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors),
-					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors), _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors), id + " fase " + pid, errors),
+					"w": phase_width,
+					"h": phase_height,
+					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), phase_width, phase_height, id + " fase " + pid, errors),
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
