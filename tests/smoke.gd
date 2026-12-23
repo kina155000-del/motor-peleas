@@ -2028,6 +2028,29 @@ func _mod_tests() -> int:
 	var fails := 0
 	print("--- permisos, scripts y determinismo")
 
+	# El cerebro reconoce la visión de calor de Superman aunque el ataque
+	# use el tipo projectile y no declare beam=true en el archivo de habilidad.
+	var krypton_fight = _mk_fight("arcano", "filo", 741)
+	krypton_fight.f1.pos = Vector2(450.0, 500.0)
+	krypton_fight.f2.pos = Vector2(600.0, 500.0)
+	krypton_fight.f2.data = krypton_fight.f2.data.duplicate(true)
+	krypton_fight.f2.data["id"] = "superman"
+	krypton_fight.f2.state = Fighter.S.ATTACK
+	krypton_fight.f2.slot_in_use = "ataque_2"
+	krypton_fight.f2.attack = {"kind":"projectile"}
+	krypton_fight.f2.aim_input = Vector2(-1.0, 0.0)
+	var krypton_brain := NpcBrain.new(742)
+	var heat_ray_detected: bool = krypton_brain._foe_is_threatening(krypton_fight.f1, krypton_fight.f2, 150.0)
+	fails += _ok("IA: identifica y considera amenaza el rayo de visión calorífica de Superman", heat_ray_detected)
+	krypton_fight.f2.flying = true
+	krypton_fight.f2.pos = Vector2(500.0, 500.0)
+	krypton_fight.f1.pos = Vector2(600.0, 500.0)
+	krypton_brain.krypton_land_gap = 0
+	var krypton_land_input: Dictionary = krypton_brain.think(krypton_fight.f2, krypton_fight.f1)
+	fails += _ok("IA: inicia la secuencia de tres pulsaciones para aterrizar cerca del rival", bool(krypton_land_input.get("down", false)) and krypton_brain.krypton_land_taps == 1)
+	krypton_fight.queue_free()
+	await get_tree().process_frame
+
 	# Determinismo: misma semilla, entradas y memoria inicial de IA => mismo estado.
 	# AITraining aprende durante el combate; cada repetición debe partir del mismo snapshot.
 	var hashes: Array = []
