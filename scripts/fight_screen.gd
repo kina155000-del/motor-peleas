@@ -684,7 +684,7 @@ func _melee_check(att: Fighter, def: Fighter):
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return null
 	var box := Combat.world_hitbox(att.pos, att.facing, a.hitbox)
-	if box.intersects(def.hurtbox()):
+	if def.hurtbox_intersects(box):
 		return a
 	return null
 
@@ -939,7 +939,7 @@ func _tick_projectiles() -> void:
 			alive = not _projectile_vs_entities(p)
 		if alive and not p.hit and phase == "fight":
 			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
-			if box.intersects(def.hurtbox()):
+			if def.hurtbox_intersects(box):
 				var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
 				if r != "skip":
 					if p.pierce:
@@ -1111,7 +1111,7 @@ func _tick_barrier(e: Dictionary, def: Fighter) -> void:
 	if def.state == Fighter.S.KO:
 		return
 	var box := entity_rect(e)
-	if not box.intersects(def.hurtbox()) or def.pos.y <= box.position.y + 6.0:
+	if not def.hurtbox_intersects(box) or def.pos.y <= box.position.y + 6.0:
 		return
 	var side := float(_dir_to(e, def))
 	var gap: float = e.w * 0.5 + def.data.w * 0.5
@@ -1128,7 +1128,7 @@ func _tick_barrier(e: Dictionary, def: Fighter) -> void:
 func _tick_trap(e: Dictionary, def: Fighter) -> bool:
 	if e.t < e.spec.arm or def.state == Fighter.S.KO or def.invuln > 0:
 		return true
-	if entity_rect(e).intersects(def.hurtbox()):
+	if def.hurtbox_intersects(entity_rect(e)):
 		var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
 		if r != "skip":
 			return false
@@ -1139,7 +1139,7 @@ func _tick_zone(e: Dictionary, def: Fighter) -> void:
 	e.cd -= 1
 	if e.t < e.spec.arm or e.cd > 0 or def.state == Fighter.S.KO:
 		return
-	if entity_rect(e).intersects(def.hurtbox()):
+	if def.hurtbox_intersects(entity_rect(e)):
 		var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
 		if r != "skip":
 			e.cd = e.spec.interval
@@ -1183,7 +1183,7 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 		e.pos.x = clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	if e.cd > 0:
 		return
-	if entity_rect(e).grow(14.0).intersects(def.hurtbox()):
+	if def.hurtbox_intersects(entity_rect(e).grow(14.0)):
 		var r := _apply_hit(e.owner, def, e.atk, e.dir, false)
 		if r != "skip":
 			e.cd = e.spec.interval
