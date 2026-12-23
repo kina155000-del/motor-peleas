@@ -21,7 +21,6 @@ Extrae y ejecuta CharacterStudio.exe. La aplicación se distribuye separada del 
     <id>/
       manifest.json
       character.json
-      studio_project.json
       attacks/ (ataque_1, ataque_2, ataque_3, ulti)
       defenses/escudo.json
       assets/ (sprites, parts, resources)
@@ -38,7 +37,7 @@ El paquete conserva el contrato que consume CharDB: cinco ranuras obligatorias (
 - Piezas: máximo 16; se pueden vincular a un hueso o usar coordenadas fijas.
 - Animaciones de hoja: hasta 1024 cuadros, FPS de 1 a 60.
 - El diseñador genera el paquete y valida sus datos de autoría. La validación definitiva del motor se realiza al importar el .CHA dentro de Fight Clash; los permisos solicitados se confirman desde el juego.
-- El proyecto se guarda en la carpeta elegida, incluyendo los recursos copiados. Se puede reabrir seleccionando studio_project.json.
+- El proyecto se guarda en la carpeta elegida, incluyendo los recursos copiados y el archivo local studio_project.json para reabrirlo. Ese archivo local no se incluye dentro del .CHA exportado.
 
 ## Nota
 
