@@ -498,7 +498,7 @@ func _tick_free(inp: Dictionary) -> void:
 		vel.x = 0.0
 		_snd("escudo")
 		return
-	if on_ground and jump_buf > 0 and bool(inp.get("down", false)) and fight != null and fight.is_on_platform(self):
+	if on_ground and jump_buf > 0 and bool(inp.get("down", false)) and fight != null and (fight.is_on_platform(self) or (bool(fight.stage.get("custom_ground", false)) and fight.is_on_ground_segment(self))):
 		drop_through_t = 14
 		pos.y += 2.0
 		vel.y = 2.0
