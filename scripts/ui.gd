@@ -160,6 +160,56 @@ static func make_bg(color: Color) -> Control:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
+
+## Construye un grafo explícito de foco para que el mando pueda recorrer también
+## formularios, listas y controles que el cálculo automático de Godot suele saltarse.
+static func wire_focus_navigation(root: Control) -> void:
+	var controls: Array[Control] = []
+	_collect_focusable(root, controls)
+	if controls.size() < 2:
+		return
+	for control in controls:
+		var rect := control.get_global_rect()
+		var center := rect.get_center()
+		control.focus_neighbor_left = _focus_neighbor_path(control, controls, center, Vector2.LEFT)
+		control.focus_neighbor_right = _focus_neighbor_path(control, controls, center, Vector2.RIGHT)
+		control.focus_neighbor_top = _focus_neighbor_path(control, controls, center, Vector2.UP)
+		control.focus_neighbor_bottom = _focus_neighbor_path(control, controls, center, Vector2.DOWN)
+
+
+static func _collect_focusable(node: Node, out: Array[Control]) -> void:
+	if node is Control:
+		var c := node as Control
+		var enabled := not (c is BaseButton and (c as BaseButton).disabled)
+		if c.is_visible_in_tree() and c.focus_mode != Control.FOCUS_NONE and enabled:
+			out.append(c)
+	for child in node.get_children():
+		_collect_focusable(child, out)
+
+
+static func _focus_neighbor_path(source: Control, controls: Array[Control], origin: Vector2, direction: Vector2) -> NodePath:
+	var best: Control = null
+	var best_score := INF
+	var wrap: Control = null
+	var wrap_score := INF
+	for candidate in controls:
+		if candidate == source:
+			continue
+		var delta := candidate.get_global_rect().get_center() - origin
+		var primary := delta.dot(direction)
+		var perpendicular := absf(delta.x) if direction.y != 0.0 else absf(delta.y)
+		var score := primary + perpendicular * 1.35
+		if primary > 2.0 and score < best_score:
+			best = candidate
+			best_score = score
+		var edge := -delta.dot(direction)
+		var wrap_candidate_score := edge + perpendicular * 1.35
+		if wrap_candidate_score < wrap_score:
+			wrap = candidate
+			wrap_score = wrap_candidate_score
+	var target := best if best != null else wrap
+	return source.get_path_to(target) if target != null else NodePath()
+
 ## Márgenes de zona segura (muescas, barras del sistema) en unidades del viewport 1280x720.
 static func safe_insets() -> Dictionary:
 	var out := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
