@@ -499,3 +499,5 @@ Al terminar el combate, una voz dice "<nombre> wins" usando la síntesis de voz 
 `visual_mode: "stickman"` dibuja al luchador como un palito totalmente por código (sin sprites): cinemática por ángulos, ciclo de caminata, salto, golpe recibido, guardia, caída al K.O. y una animación propia para cada ranura (puño, patada, combo patada-puño-patada y lluvia de puños con estelas y aura). Ver `characters/palito`.
 
 `"customizable_color": true` en `character.json` muestra, bajo la tarjeta del jugador, una paleta de colores y un selector libre; el color elegido se aplica solo a ese jugador. Afecta a los luchadores dibujados por código (stickman y formas); los que usan sprites no cambian. Bajo la tarjeta también aparecen las skins del personaje.
+
+Las skins pueden declarar `ko_result_animation: true` para avanzar una caída KO visual de una sola reproducción durante la espera de resultados, sin cambiar la simulación ni retrasar el menú. Las zonas Hex que traen hoja `skins[].entities.ulti` se dibujan ajustadas al rectángulo real del campo; los Hex anteriores conservan su efecto predeterminado.

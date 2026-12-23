@@ -1362,6 +1362,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
+				"ko_result_animation": false,
 				"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
@@ -1374,6 +1375,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.portrait = o.portrait
 						skin.scale = o.scale
 						skin.anchor = o.anchor
+						skin.ko_result_animation = bool(o.get("ko_result_animation", false))
 						skin.anims = o.anims.duplicate()
 						skin.attacks = o.attacks.duplicate()
 						skin.air_attacks = o.air_attacks.duplicate()
@@ -1389,6 +1391,8 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				if not found:
 					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
 			var lb := "skin " + sid
+			if s.has("ko_result_animation"):
+				skin.ko_result_animation = s.get("ko_result_animation") == true
 			var pr := str(s.get("portrait", ""))
 			if pr != "" and _asset_ok(pack, pr, IMAGE_EXTS, MAX_IMAGE_BYTES, lb + " retrato", warnings):
 				skin.portrait = pr
@@ -1639,7 +1643,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		return _skin_cache[key]
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
-		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],
+		"scale": spec.scale, "anchor": spec.anchor, "ko_result_animation": bool(spec.get("ko_result_animation", false)), "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],
 		"hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
 		"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
