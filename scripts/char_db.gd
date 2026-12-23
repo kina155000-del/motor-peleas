@@ -53,7 +53,8 @@ var MAX_TEXTURE_BYTES := 1024 * 1024 * 1024     # memoria de texturas decodifica
 const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg", "svg"]
 const AUDIO_EXTS := ["ogg", "wav", "mp3"]
 const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "timestop"]
-const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop"]
+const FLIGHT_SPRITE_STATES := ["fly", "fly_move"]
+const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop", "fly", "fly_move"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
@@ -968,6 +969,8 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		ent = "zone"
 	var out := {
 		"entity": ent,
+		"solid": ent == "barrier" and bool(sp.get("solid", sp.get("persistent", false))),
+		"stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
 		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
 		"fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
 		"animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
@@ -993,6 +996,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		else:
 			out.projectile = _norm_projectile(pj, out.color, lb, errors)
 			out.projectile.pierce = false
+	out.stackable = out.stackable and out.solid
 	out.count = mini(out.count, out.max_alive)
 	return out
 
@@ -1293,7 +1297,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			var anc = s.get("anchor", null)
 			if typeof(anc) == TYPE_ARRAY and anc.size() == 2:
 				skin.anchor = Vector2(clampf(float(anc[0]), -200.0, 200.0), clampf(float(anc[1]), -200.0, 200.0))
-			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES, lb + " sprites", false, warnings), true)
+			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)

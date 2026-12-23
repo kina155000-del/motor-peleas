@@ -1052,6 +1052,16 @@ func _entity_tests() -> int:
 		fails += _ok("retirar piloto derrotado", team.entities.size() == 1 and unit != null and unit.is_queued_for_deletion())
 	team._start_round()
 	fails += _ok("ronda limpia de aliados", team.entities.is_empty())
+	team.f1.pos = Vector2(320, Game.GROUND_Y)
+	team.f2.pos = Vector2(920, Game.GROUND_Y)
+	team.f1.facing = 1
+	var obstacle := _atk({"id": "stone", "kind": "spawn", "damage": base.damage,
+		"spawn": {"entity": "barrier", "persistent": true, "max_alive": 3, "w": 80, "h": 80, "x": 120}})
+	team.spawn_entity(team.f1, obstacle)
+	team.spawn_entity(team.f1, call_ally)
+	fails += _ok("el aliado aparece encima del bloque sólido", team.entities.size() == 2 and team.entities[1].pos.y == Game.GROUND_Y - 80)
+	team.spawn_entity(team.f1, obstacle)
+	fails += _ok("no se construye dentro de un aliado", team.entities.size() == 2)
 	team.free()
 
 	# Sin topes de balance: el daño repetido solo se rechaza si es absurdo (>1e7).
@@ -1107,6 +1117,93 @@ func _entity_tests() -> int:
 		var reports := CharDB.diagnose("t_phase_revive")
 		fails += _ok("diagnóstico reconoce revive, vuelo y spawn por fase", not reports.any(func(e): return e.level == "warn" or e.text.contains("'movement'") or e.text.contains("'spawn'") or e.text.contains("'heal'")))
 		CharDB.remove_user("t_phase_revive")
+
+	# Construcción sólida para ambos jugadores: tres bloques sobre el mismo punto.
+	var build = _new_fight()
+	var builder: Fighter = build.f1
+	var target: Fighter = build.f2
+	builder.pos = Vector2(350, Game.GROUND_Y)
+	target.pos = Vector2(950, Game.GROUND_Y)
+	builder.facing = 1
+	var construction := wall.duplicate(true)
+	construction["id"] = "blocks"
+	construction["spawn"] = {"entity":"barrier", "persistent":true, "solid":true, "stackable":true,
+		"w":80, "h":80, "x":160, "hp":300, "duration":20, "max_alive":4}
+	var block_attack := _atk(construction)
+	for i in range(3):
+		build.spawn_entity(builder, block_attack)
+	fails += _ok("construcción: apila tres bloques sin superposición", build.entities.size() == 3 and build.entities[0].pos == Vector2(510, Game.GROUND_Y) and build.entities[1].pos == Vector2(510, Game.GROUND_Y - 80) and build.entities[2].pos == Vector2(510, Game.GROUND_Y - 160))
+	if build.entities.size() == 3:
+		var left := 470.0
+		var right := 550.0
+		var top := Game.GROUND_Y - 240.0
+		var begin := builder.pos
+		builder.pos.x = 750
+		build.resolve_solid_motion(builder, begin)
+		fails += _ok("bloques detienen al dueño incluso con desplazamiento rápido", is_equal_approx(builder.pos.x + builder.data.w * 0.5, left))
+		begin = target.pos
+		target.pos.x = 350
+		build.resolve_solid_motion(target, begin)
+		fails += _ok("bloques detienen al rival incluso con desplazamiento rápido", is_equal_approx(target.pos.x - target.data.w * 0.5, right))
+		builder.pos = Vector2(350, Game.GROUND_Y)
+		build.portal_teleport(builder, builder, "offset", 450.0)
+		fails += _ok("portal no coloca luchador dentro ni al otro lado del muro", is_equal_approx(builder.pos.x + builder.data.w * 0.5, left))
+		builder.pos = Vector2(350, Game.GROUND_Y)
+		var blocker_script := ScriptRunner.new(build, builder, [], "test")
+		blocker_script._do({"act":"teleport","mode":"offset","x":450,"target":"self"})
+		fails += _ok("teletransporte de script respeta también los bloques", is_equal_approx(builder.pos.x + builder.data.w * 0.5, left))
+		target.pos = Vector2(510, top - 60)
+		target.state = Fighter.S.AIR
+		target.vel = Vector2(0, 100)
+		target._integrate()
+		fails += _ok("bloque superior sirve de plataforma sólida", is_equal_approx(target.pos.y, top) and target.grounded() and target.vel.y == 0)
+		target.state = Fighter.S.AIR
+		target.vel = Vector2(0, -14)
+		target._integrate()
+		fails += _ok("se puede saltar desde el bloque", target.pos.y < top)
+		builder.pos = Vector2(350, top + 120)
+		builder.flying = true
+		builder.state = Fighter.S.AIR
+		builder._drive = Vector2(1, 0)
+		var passes := true
+		for i in range(100):
+			builder._integrate()
+			passes = passes and builder.pos.x + builder.data.w * 0.5 <= left + 0.01
+		fails += _ok("bloques detienen el vuelo del propio constructor", passes)
+		# Al destruir el inferior, los bloques superiores permanecen y bloquean la subida.
+		build._damage_entity(build.entities[0], 999)
+		build._tick_entities()
+		builder.flying = false
+		builder.pos = Vector2(510, Game.GROUND_Y + builder.data.h)
+		begin = builder.pos
+		builder.pos.y = top - 100
+		build.resolve_solid_motion(builder, begin)
+		fails += _ok("bloques restantes flotan y no se atraviesan por debajo", build.entities.size() == 2 and is_equal_approx(builder.pos.y - builder.data.h, Game.GROUND_Y - 80))
+		build.entities.clear()
+		begin = builder.pos
+		builder.pos.x += 300
+		build.resolve_solid_motion(builder, begin)
+		fails += _ok("al destruir bloques se libera el paso", is_equal_approx(builder.pos.x, begin.x + 300))
+	build.queue_free()
+	await get_tree().process_frame
+
+	# Las poses de vuelo son opcionales y no ocultan animaciones de daño ni ataques.
+	var fly_lab = _new_fight()
+	var flyer: Fighter = fly_lab.f1
+	flyer.skin = flyer.skin.duplicate(true)
+	flyer.skin.anims["fly"] = flyer.skin.anims.idle
+	flyer.skin.anims["fly_move"] = flyer.skin.anims.walk
+	flyer.state = Fighter.S.AIR
+	fails += _ok("salto mantiene animación anterior", flyer._current_anim() == flyer.skin.anims.air)
+	flyer.flying = true
+	flyer.vel = Vector2.ZERO
+	fails += _ok("vuelo suspendido usa pose independiente", flyer._current_anim() == flyer.skin.anims.fly)
+	flyer.vel = Vector2(5, 0)
+	fails += _ok("vuelo en movimiento usa pose independiente", flyer._current_anim() == flyer.skin.anims.fly_move)
+	flyer.state = Fighter.S.HIT
+	fails += _ok("recibir daño conserva animación propia en vuelo", flyer._current_anim() == flyer.skin.anims.hit)
+	fly_lab.queue_free()
+	await get_tree().process_frame
 
 	# Fase temporal, barreras sin caducidad y una segunda oportunidad por ronda.
 	var arena = _new_fight()

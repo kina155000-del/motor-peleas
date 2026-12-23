@@ -281,7 +281,7 @@ La ranura sigue siendo la misma (`ataque_1`…`ulti`); lo que cambia es lo que h
 
 Comunes: `duration` (frames, 20–900), `x` (distancia delante del luchador), `w`, `h`, `max_alive` (1–50), `count` (1–20) y `color`.
 El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque (`damage`, `knockback`, `hitstun`, `effects`).
-Una barrera con `spawn.persistent: true` dura hasta ser destruida o terminar la ronda; no se reemplaza al llegar a los límites de entidades.
+Una barrera con `spawn.persistent: true` dura hasta ser destruida o terminar la ronda; no se reemplaza al llegar a los límites de entidades. Por defecto es sólida para ambos luchadores (también el dueño) y apilable: `spawn.solid` y `spawn.stackable` permiten configurar ese comportamiento. Cada nueva colocación sobre una columna se alinea con la anterior; los bloques pueden servir de plataformas. Un muro no persistente conserva su comportamiento anterior salvo que declare `solid: true`.
 El daño de las entidades repetitivas no tiene tope de balance (solo se rechazan valores absurdos, mayores de 10 millones).
 
 ## Configuración de partida y reglas de recuperación
@@ -383,7 +383,7 @@ Acciones disponibles en `do`:
 - `cinematic`: presenta barras cinematográficas y un rótulo durante un máximo de 240 frames.
 - `phase`: reutiliza el sistema de fases ya existente para cambiar estadísticas y ranuras; puede combinarse con `visual_form`.
 
-Una fase puede declarar `duration` (ticks, 0 = sin vencimiento), `flight` (requiere permiso `movement`) y `protection_ticks` (hasta 3600 ticks de inmunidad al daño y estados negativos desde su entrada). Una fase temporal restaura la base al vencer.
+Una fase puede declarar `duration` (ticks, 0 = sin vencimiento), `flight` (requiere permiso `movement`) y `protection_ticks` (hasta 3600 ticks de inmunidad al daño y estados negativos desde su entrada). Una fase temporal restaura la base al vencer. Las skins pueden declarar sprites opcionales `fly` (suspendido) y `fly_move` (desplazamiento): no reemplazan las animaciones de salto, ataque o daño. Sin esos sprites se conserva la animación aérea anterior.
 
 Con el permiso `heal`, `character.json` admite `"revive": {"chance": 0.35, "fraction": 0.4, "grace": 60}`: un intento por ronda al recibir daño letal, vida restaurada como fracción del máximo y gracia en ticks. Las skins pueden incluir `effects.revive` y el personaje `sounds.revive`.
 
