@@ -479,6 +479,24 @@ func _two_pads_tests() -> int:
 		await get_tree().process_frame
 		fails += _ok("pelea: Start del mando J%d pausa y continúa" % p, paused and not get_tree().paused)
 
+	# La pausa debe seguir la reasignación y no conservar Start como atajo oculto.
+	Controls.bindings[1].pause.joy = JOY_BUTTON_BACK
+	Controls.rebuild()
+	_pad_button(3, JOY_BUTTON_START, true)
+	_pad_button(3, JOY_BUTTON_START, false)
+	await get_tree().process_frame
+	var start_ignored_after_remap := not get_tree().paused
+	_pad_button(3, JOY_BUTTON_BACK, true)
+	_pad_button(3, JOY_BUTTON_BACK, false)
+	await get_tree().process_frame
+	var remapped_pause_works := get_tree().paused
+	_pad_button(3, JOY_BUTTON_BACK, true)
+	_pad_button(3, JOY_BUTTON_BACK, false)
+	await get_tree().process_frame
+	Controls.reset_player(1)
+	Controls.rebuild()
+	fails += _ok("pelea: pausa reasignada; Start deja de pausar y el nuevo botón funciona", start_ignored_after_remap and remapped_pause_works and not get_tree().paused)
+
 	# Reasignar mandos con el stick inclinado no debe dejar a nadie caminando solo.
 	Controls.slot = {1: -1, 2: -1}
 	Controls.rebuild()
