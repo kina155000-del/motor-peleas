@@ -968,7 +968,9 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		ent = "zone"
 	var out := {
 		"entity": ent,
-		"persistent": ent == "barrier" and bool(sp.get("persistent", false)),
+		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
+		"fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
+		"animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
 		"duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
 		"x": _num(sp, "x", -100.0, 600.0, 120.0, lb, errors),
 		"w": _num(sp, "w", 10.0, 400.0, 60.0, lb, errors),

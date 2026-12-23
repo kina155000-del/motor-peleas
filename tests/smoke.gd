@@ -1035,6 +1035,25 @@ func _entity_tests() -> int:
 	var base := {"kind": "spawn", "startup": 5, "active": 2, "recovery": 10, "damage": [{"type": "physical", "amount": 40}],
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
+	var team = _new_fight()
+	var ally := base.duplicate(true)
+	ally["spawn"] = {"entity": "summon", "fighter_ai": true, "persistent": true,
+		"max_alive": 4, "duration": 20, "speed": 5, "hp": 200, "w": 68, "h": 120}
+	var call_ally := _atk(ally)
+	for i in range(3):
+		team.spawn_entity(team.f1, call_ally)
+	var target_hp: float = team.f2.health
+	_run(team, 300, {}, {})
+	fails += _ok("dos aliados persistentes con NpcBrain atacan", team.entities.size() == 2 and team.entities[0].get("brain") is NpcBrain and team.f2.health < target_hp)
+	if not team.entities.is_empty():
+		var unit = team.entities[0].get("pilot")
+		team._damage_entity(team.entities[0], 1000)
+		team._tick_entities()
+		fails += _ok("retirar piloto derrotado", team.entities.size() == 1 and unit != null and unit.is_queued_for_deletion())
+	team._start_round()
+	fails += _ok("ronda limpia de aliados", team.entities.is_empty())
+	team.free()
+
 	# Sin topes de balance: el daño repetido solo se rechaza si es absurdo (>1e7).
 	CharDB._perms = ["spawn"]
 	var repeat_ok_errors: Array = []

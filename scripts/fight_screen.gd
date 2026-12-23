@@ -267,7 +267,7 @@ func _start_round() -> void:
 		f1.energy = clampf(saved_energy_1, 0.0, f1.energy_max)
 		f2.energy = clampf(saved_energy_2, 0.0, f2.energy_max)
 	projectiles.clear()
-	entities.clear()
+	_clear_entities()
 	sparks.clear()
 	particles.clear()
 	auras.clear()
@@ -1157,6 +1157,13 @@ func _make_entity_room(who: Fighter) -> bool:
 
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
+	if sp.get("fighter_ai", false):
+		var allies := 0
+		for other in entities:
+			if other.owner == who and other.has("pilot"):
+				allies += 1
+		if allies >= 2:
+			return
 	# Nunca reemplazar un muro persistente al alcanzar el límite.
 	var mine: Array = []
 	for e in entities:
@@ -1192,6 +1199,8 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"color": sp.color,
 		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
 	})
+	if sp.get("fighter_ai", false):
+		_setup_ally(entities.back())
 	add_spark(ground_point(x, who.pos.y) - Vector2(0, 10.0), sp.color, 0.7, "")
 
 
@@ -1237,6 +1246,13 @@ func _damage_sum(atk: Dictionary) -> float:
 
 
 func _damage_entity(e: Dictionary, amount: float) -> void:
+	if e.has("pilot"):
+		var pilot: Fighter = e.pilot
+		if pilot.state == Fighter.S.GUARD and pilot.guard_meter > 0:
+			pilot.guard_meter = maxf(0, pilot.guard_meter - amount)
+			amount *= 0.3
+		else:
+			pilot.start_hit(8, Vector2(-e.dir * 2, -1))
 	e.hp -= amount
 	e.flash = 4
 	add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.6), Color("#cccccc"), 0.5, "%d" % int(round(amount)))
@@ -1294,6 +1310,8 @@ func _tick_entities() -> void:
 			entities[write_index] = e
 			write_index += 1
 		else:
+			if e.has("pilot"):
+				e.pilot.queue_free()
 			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
 	entities.resize(write_index)
 
@@ -1369,7 +1387,70 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 	e.cd = e.spec.interval
 
 
+func _clear_entities() -> void:
+	for e in entities:
+		if e.has("pilot"):
+			e.pilot.queue_free()
+	entities.clear()
+
+
+## El piloto usa los controles normales de Fighter. Solo dispone del golpe
+## y la guardia, sin heredar scripts, fases ni invocaciones recursivas.
+func _setup_ally(e: Dictionary) -> void:
+	var pilot := Fighter.new()
+	var d: Dictionary = e.owner.base_data.duplicate(false)
+	var swing := CharDB._norm_attack({
+		"kind": "melee", "damage": e.atk.damage, "startup": 10, "active": 6,
+		"recovery": 16, "cooldown": e.spec.interval, "gain": 0,
+		"hitbox": {"x": 0, "y": -e.h * 0.85, "w": e.w * 0.5 + 53, "h": e.h * 0.7}
+	}, "ataque_1", [])
+	d.merge({"id": "ally_" + str(d.id), "health": e.hp, "speed": e.spec.speed,
+		"jump": 14.0, "w": e.w, "h": e.h, "flight": false, "phases": {},
+		"hurtboxes": [], "slots": {"ataque_1": swing, "escudo": d.slots.escudo}}, true)
+	d.erase("revive")
+	pilot.setup(d, e.owner.index)
+	pilot.fight = self
+	pilot.opp = e.owner.opp
+	pilot.reset_round(e.pos, e.dir)
+	pilot.visible = false
+	add_child(pilot)
+	e["pilot"] = pilot
+	e["brain"] = NpcBrain.new(7919 + e.seq)
+
+
+func _tick_ally(e: Dictionary, def: Fighter) -> void:
+	if def.state == Fighter.S.KO:
+		return
+	if not e.get("armed", false):
+		if e.t < e.spec.arm:
+			return
+		e["armed"] = true
+	var pilot: Fighter = e.pilot
+	pilot.health = e.hp
+	var input: Dictionary = e.brain.think(pilot, def)
+	pilot.record_input(input)
+	pilot.tick(input)
+	e.pos = pilot.pos
+	e.dir = pilot.facing
+	if pilot.state == Fighter.S.KO:
+		e.hp = 0
+		return
+	var action: String = {Fighter.S.ATTACK: "attack", Fighter.S.WALK: "walk", Fighter.S.GUARD: "guard"}.get(pilot.state, "idle")
+	var key: String = str(e.spec.animations.get(action, e.atk.slot))
+	var art: Dictionary = e.owner.skin.get("entities", {})
+	e.anim = art.get(key, art.get(e.atk.slot))
+	if pilot.state == Fighter.S.ATTACK:
+		e.t = pilot.atk_frame
+	if _melee_check(pilot, def) != null:
+		pilot.atk_hits += 1
+		pilot.atk_last_hit = pilot.atk_frame
+		_apply_hit(e.owner, def, e.atk, e.dir, false)
+
+
 func _tick_summon(e: Dictionary, def: Fighter) -> void:
+	if e.has("pilot"):
+		_tick_ally(e, def)
+		return
 	e.cd -= 1
 	e.dir = _dir_to(e, def)
 	if def.state == Fighter.S.KO:
@@ -1711,7 +1792,7 @@ func _end_round() -> void:
 
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()
-	entities.clear()
+	_clear_entities()
 	_stop_timestop()
 	sparks.clear()
 	particles.clear()
