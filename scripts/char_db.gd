@@ -1031,6 +1031,23 @@ func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, w
 func _norm_hurtboxes(raw, width: float, height: float, label: String, errors: Array) -> Array:
 	var out: Array = []
 	if raw == null:
+		# Geometría anatómica automática para personajes antiguos, de sprites,
+		# rig, stickman y code_visual. Mantiene medidas proporcionales al stats.width/height.
+		var w := width
+		var h := height
+		var defaults := [
+			{"part":"head", "x":-0.19*w, "y":-h, "w":0.38*w, "h":0.23*h},
+			{"part":"neck", "x":-0.10*w, "y":-0.79*h, "w":0.20*w, "h":0.09*h},
+			{"part":"torso", "x":-0.30*w, "y":-0.72*h, "w":0.60*w, "h":0.37*h},
+			{"part":"arm_l", "x":-0.49*w, "y":-0.72*h, "w":0.22*w, "h":0.43*h},
+			{"part":"arm_r", "x":0.27*w, "y":-0.72*h, "w":0.22*w, "h":0.43*h},
+			{"part":"leg_l", "x":-0.25*w, "y":-0.37*h, "w":0.23*w, "h":0.30*h},
+			{"part":"leg_r", "x":0.02*w, "y":-0.37*h, "w":0.23*w, "h":0.30*h},
+			{"part":"foot_l", "x":-0.30*w, "y":-0.08*h, "w":0.28*w, "h":0.08*h},
+			{"part":"foot_r", "x":0.02*w, "y":-0.08*h, "w":0.28*w, "h":0.08*h}
+		]
+		for part in defaults:
+			out.append(part)
 		return out
 	if typeof(raw) != TYPE_ARRAY:
 		errors.append("%s.hurtboxes debe ser una lista" % label)
