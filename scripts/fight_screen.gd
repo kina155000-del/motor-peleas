@@ -246,8 +246,10 @@ func _start_round() -> void:
 	# La ulti es un recurso de la serie completa: se conserva entre rondas.
 	var saved_energy_1: float = f1.energy if round_no > 1 else 0.0
 	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
-	f1.reset_round(Vector2(clampf(430.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), 1)
-	f2.reset_round(Vector2(clampf(850.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0), Game.GROUND_Y), -1)
+	var spawn_x1 := clampf(430.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+	var spawn_x2 := clampf(850.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+	f1.reset_round(Vector2(spawn_x1, stage_spawn_y(spawn_x1)), 1)
+	f2.reset_round(Vector2(spawn_x2, stage_spawn_y(spawn_x2)), -1)
 	# La fase inicial elegida en selección se aplica después de cada reset de ronda.
 	var initial_phase_1 := str(Game.p1_phase)
 	var initial_phase_2 := str(Game.p2_phase)
@@ -398,8 +400,8 @@ func _vs_step(t: int) -> void:
 func _end_versus() -> void:
 	if pause_btn != null:
 		pause_btn.visible = true
-	f1.reset_round(Vector2(vs_x1, Game.GROUND_Y), 1)
-	f2.reset_round(Vector2(vs_x2, Game.GROUND_Y), -1)
+	f1.reset_round(Vector2(vs_x1, stage_spawn_y(vs_x1)), 1)
+	f2.reset_round(Vector2(vs_x2, stage_spawn_y(vs_x2)), -1)
 	phase = "intro"
 	phase_t = 100
 	msg = "ROUND %d" % round_no
@@ -537,6 +539,23 @@ func _carry_stage_platform(f: Fighter) -> void:
 		if absf(f.pos.y - previous.y) <= 2.0 and f.pos.x >= previous.x - f.data.w * 0.5 and f.pos.x <= previous.x + float(p.w) + f.data.w * 0.5:
 			f.pos += current - previous
 			return
+
+
+func stage_spawn_y(x: float) -> float:
+	if not bool(stage.get("custom_ground", false)):
+		return Game.GROUND_Y
+	var nearest_y := Game.GROUND_Y
+	var nearest_distance := INF
+	for segment in stage.get("ground_segments", []):
+		var left := float(segment.x)
+		var right := left + float(segment.w)
+		if x >= left and x <= right:
+			return float(segment.y)
+		var distance := minf(absf(x - left), absf(x - right))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_y = float(segment.y)
+	return nearest_y
 
 
 func is_on_ground_segment(f: Fighter) -> bool:
