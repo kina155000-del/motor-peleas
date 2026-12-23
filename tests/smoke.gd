@@ -2148,9 +2148,9 @@ func _mod_tests() -> int:
 	krypton_fight.f2.flying = true
 	krypton_fight.f2.pos = Vector2(500.0, 500.0)
 	krypton_fight.f1.pos = Vector2(600.0, 500.0)
-	krypton_brain.krypton_land_gap = 0
+	krypton_brain.land_gap = 0
 	var krypton_land_input: Dictionary = krypton_brain.think(krypton_fight.f2, krypton_fight.f1)
-	fails += _ok("IA: inicia la secuencia de tres pulsaciones para aterrizar cerca del rival", bool(krypton_land_input.get("down", false)) and krypton_brain.krypton_land_taps == 1)
+	fails += _ok("IA: inicia la secuencia de tres pulsaciones para aterrizar cerca del rival", bool(krypton_land_input.get("down", false)) and krypton_brain.land_taps == 1)
 	krypton_fight.queue_free()
 	await get_tree().process_frame
 
