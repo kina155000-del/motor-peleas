@@ -13,7 +13,7 @@ Los escenarios integrados viven en `res://stages/*.json`. Los paquetes `.CHA` pu
 - `background`: textura de fondo del proyecto.
 - `pit_edges`, `fall_y`: vacío y altura de KO por caída.
 - `custom_ground: true` activa terreno discontinuo: el personaje solo aterriza en los tramos declarados y cae por los huecos. Requiere `ground_segments` y activa automáticamente `pit_edges`.
-- `ground_segments`: hasta 64 superficies de suelo estáticas con `x`, `y`, `w`, `thickness`, `color` y `top_color`. Cada tramo tiene colisión superior y puede situarse a una altura distinta; los huecos entre tramos son vacíos reales.
+- `ground_segments`: hasta 64 superficies de suelo estáticas con `x`, `y`, `w`, `thickness`, `color` y `top_color`. Cada tramo tiene colisión superior de una sola dirección, puede situarse a una altura distinta y permite atravesarlo con abajo + salto; los huecos entre tramos son vacíos reales. La aparición inicial y los peligros de suelo respetan la altura de cada tramo. La IA también puede saltar entre alturas y descender.
 
 ## Plataformas
 
