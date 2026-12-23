@@ -2,6 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import zipfile
 import unittest
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "merge_ai_memories.py"
@@ -131,6 +132,42 @@ class MergeMemoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MERGER.merge_memories([path, valid])
 
+
+    def test_trims_large_replay_instead_of_rejecting_memory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = self.memory(1, 1, 1.0, 1)
+            data.update({
+                "version": 2,
+                "neural_samples": MERGER.MAX_NEURAL_SAMPLES + 500,
+                "neural_model": self.neural_model(),
+                "replay_samples": [
+                    {"x": [0.0] * MERGER.NN_INPUTS, "y": 0.1}
+                    for _ in range(MERGER.MAX_REPLAY_SAMPLES + 5)
+                ],
+            })
+            path = Path(folder) / "large.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            loaded = MERGER.load_memory(path)
+            self.assertEqual(len(loaded["replay_samples"]), MERGER.MAX_REPLAY_SAMPLES)
+            self.assertEqual(loaded["neural_samples"], MERGER.MAX_NEURAL_SAMPLES)
+
+    def test_reads_ai_memory_embedded_in_cha_archive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            payload = self.memory(7, 3, 2.0, 2)
+            cha = Path(folder) / "memory.CHA"
+            with zipfile.ZipFile(cha, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("character/character.json", json.dumps({"id": "fighter"}))
+                archive.writestr("ai/fight_clash_ai_training.json", json.dumps(payload))
+            loaded = MERGER.load_memory(cha)
+            self.assertEqual(loaded["matches"], 3)
+
+    def test_reports_character_cha_without_ai_memory_clearly(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cha = Path(folder) / "fighter.CHA"
+            with zipfile.ZipFile(cha, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("character.json", json.dumps({"id": "fighter"}))
+            with self.assertRaisesRegex(ValueError, "no contiene una memoria de IA"):
+                MERGER.load_memory(cha)
 
 if __name__ == "__main__":
     unittest.main()
