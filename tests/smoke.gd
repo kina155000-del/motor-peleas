@@ -182,6 +182,29 @@ func _ready() -> void:
 		fusion_file.close()
 	var fusion_roundtrip: Variant = JSON.parse_string(JSON.stringify(fusion_payload))
 	print("fusión interna validación: payload=", AITraining._validated_payload(fusion_payload), " roundtrip=", AITraining._validated_payload(fusion_roundtrip), " replay=", fusion_payload["replay_samples"].size(), "/", AITraining.MAX_REPLAY_SAMPLES, " expertos=", fusion_payload["neural_experts"].size(), "/", AITraining.MAX_NEURAL_EXPERTS, " modelo=", AITraining._valid_neural_model(fusion_payload["neural_model"]))
+	if fusion_roundtrip is Dictionary:
+		var rt_experts: Array = fusion_roundtrip.get("neural_experts", [])
+		var rt_replay: Array = fusion_roundtrip.get("replay_samples", [])
+		var rt_bad_expert := ""
+		for expert_index in range(rt_experts.size()):
+			var rt_expert: Variant = rt_experts[expert_index]
+			if not rt_expert is Dictionary or not AITraining._valid_neural_model(rt_expert.get("model", {})) or not (rt_expert.get("samples", 0) is int):
+				rt_bad_expert = str(expert_index) + ":" + str(rt_expert)
+				break
+		var rt_bad_replay := ""
+		for replay_index in range(rt_replay.size()):
+			var rt_sample: Variant = rt_replay[replay_index]
+			if not rt_sample is Dictionary or not rt_sample.get("x", null) is Array or rt_sample.get("x", []).size() != AITraining.NN_INPUTS:
+				rt_bad_replay = str(replay_index) + ":" + str(rt_sample)
+				break
+			for rt_feature in rt_sample.x:
+				if not (rt_feature is int or rt_feature is float) or not is_finite(float(rt_feature)) or absf(float(rt_feature)) > 2.0:
+					rt_bad_replay = str(replay_index) + ":feature=" + str(rt_feature)
+				break
+			if not (rt_sample.get("y", null) is int or rt_sample.get("y", null) is float) or not is_finite(float(rt_sample.get("y", 0.0))) or absf(float(rt_sample.get("y", 0.0))) > 1.0:
+				rt_bad_replay = str(replay_index) + ":target=" + str(rt_sample.get("y", null))
+				break
+		print("fusión roundtrip diagnóstico: format=", fusion_roundtrip.get("format", ""), " version=", fusion_roundtrip.get("version", 0), " model=", AITraining._valid_neural_model(fusion_roundtrip.get("neural_model", {})), " experts=", rt_experts.size(), " bad_expert=", rt_bad_expert, " replay=", rt_replay.size(), " bad_replay=", rt_bad_replay, " weights_type=", typeof(fusion_roundtrip.get("weights", null)), " wins_type=", typeof(fusion_roundtrip.get("wins_by_character", null)), " observations=", fusion_roundtrip.get("observations", null), " matches=", fusion_roundtrip.get("matches", null))
 	var fusion_imported := fusion_written and AITraining.import_file(fusion_path, true)
 	var fusion_replay_found := false
 	for imported_sample in AITraining.replay_samples:
