@@ -239,7 +239,7 @@ jobs:
           godot --headless --path tools/character_studio --editor --quit
           mkdir -p build
           STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path tools/character_studio -- --studio-smoke
-          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path . --script res://tests/character_studio_import_smoke.gd
+          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path . res://tests/character_studio_import_smoke.tscn
           mkdir -p build/character-studio
           godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
           test -s build/character-studio/CharacterStudio.exe
