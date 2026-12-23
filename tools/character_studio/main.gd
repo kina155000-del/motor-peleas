@@ -56,9 +56,9 @@ func _run_smoke_test() -> void:
 	profile.id = "studio_smoke"
 	profile.name = "Studio Smoke"
 	profile.visual_mode = "code"
-	var output := OS.get_user_data_dir().path_join("character-studio-smoke")
-	DirAccess.make_dir_recursive_absolute(output)
-	var destination := output.path_join("studio_smoke.CHA")
+	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
+	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
+	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
 	if not _validate_package():
 		push_error("STUDIO SMOKE FAIL: "+last_report)
 		get_tree().quit(1)
@@ -511,7 +511,7 @@ func _collect_character() -> Dictionary:
 		skin["rig"] = rig_json
 		skin["body_parts"] = parts_json
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
-	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":audio.duplicate(true)}
+	var sound_data := audio.duplicate(true)\n\tsound_data.erase("music")\n\tvar character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
 	if mode in ["code","hybrid"]:
 		var cv := _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
