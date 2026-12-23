@@ -342,8 +342,10 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         elif char == "ingeniero" and side == 1:
             panel((wrist[0]-2, wrist[1]-6, wrist[0]+23, wrist[1]+6), shadow, ink, 3)
             d.line(P((wrist[0]+3, wrist[1]), (wrist[0]+18, wrist[1])), fill=shine, width=2*S)
-        elif char == "titan" and side == 1:
-            panel((wrist[0]-7, wrist[1]-8, wrist[0]+8, wrist[1]+8), shadow, ink, 4)
+        elif char == "titan":
+            panel((wrist[0]-8, wrist[1]-9, wrist[0]+9, wrist[1]+9), shadow, ink, 4)
+            d.line(P((wrist[0]-5, wrist[1]-4), (wrist[0]+5, wrist[1]-4)), fill=light, width=2*S)
+            d.line(P((wrist[0]-5, wrist[1]+1), (wrist[0]+5, wrist[1]+1)), fill=light, width=2*S)
 
     # Pañuelo, capa y faldones: acentos de movimiento para distinguir las siluetas.
     if char == "filo":
@@ -389,6 +391,24 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
     elif char == "titan":
         panel((px-24, py-27, px-11, py-4), shadow, ink, 3)
         panel((px+11, py-27, px+24, py-4), shadow, ink, 3)
+        ph = pose.get("t", 0.0) * math.tau
+        pulse = 1.0 + 0.5 * math.sin(ph)
+        # taparrabos de placas colgando del cinturón
+        poly([(hip[0]-16, hip[1]+2), (hip[0]+16, hip[1]+2), (hip[0]+11, py-34), (hip[0], py-28), (hip[0]-11, py-34)], mid, ink, 3)
+        d.line(P((hip[0]-12, hip[1]+9), (hip[0]+12, hip[1]+9)), fill=shadow, width=2*S)
+        # pinchos de las hombreras
+        for sd in (-1, 1):
+            bx = sho[0] + sd * 27
+            poly([(bx - 6, sho[1] - 2), (bx + sd * 4, sho[1] - 20), (bx + 6, sho[1] - 2)], light, ink, 2)
+            poly([(bx + sd * 8, sho[1] + 2), (bx + sd * 22, sho[1] - 6), (bx + sd * 10, sho[1] + 10)], mid, ink, 2)
+        # núcleo de energía que late
+        cx, cy = sho[0], sho[1] + 26
+        d.ellipse(((cx - 9 * pulse) * S, (cy - 9 * pulse) * S, (cx + 9 * pulse) * S, (cy + 9 * pulse) * S), fill=(255, 255, 255, 70))
+        d.ellipse(((cx - 6) * S, (cy - 6) * S, (cx + 6) * S, (cy + 6) * S), fill=shine, outline=ink, width=S)
+        d.ellipse(((cx - 2.5) * S, (cy - 2.5) * S, (cx + 2.5) * S, (cy + 2.5) * S), fill=light)
+        # cinta de remaches en el torso
+        for k in (-1, 0, 1):
+            d.ellipse(((px + k * 9 - 1.5) * S, (sho[1] + 14) * S, (px + k * 9 + 1.5) * S, (sho[1] + 17) * S), fill=shine)
     elif char == "ingeniero":
         ph = pose.get("t", 0.0) * math.tau
         d.line(P((px-18, py-35), (px+18, py-35)), fill=shadow, width=3*S)
@@ -427,6 +447,25 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
             ln = 12 + (k % 3) * 6
             fd.line(P((wx + math.cos(a) * 5, wy + math.sin(a) * 5), (wx + math.cos(a) * (5 + ln), wy + math.sin(a) * (5 + ln))), fill=(255, 255, 255, 230), width=2 * S)
         fd.ellipse(((wx - 7) * S, (wy - 7) * S, (wx + 7) * S, (wy + 7) * S), fill=(255, 255, 255, 120))
+        fx = fx.filter(ImageFilter.GaussianBlur(0.6 * S))
+        img = Image.alpha_composite(img, fx)
+        d = ImageDraw.Draw(img)
+    if char == "titan" and pose.get("quake"):
+        fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        fd = ImageDraw.Draw(fx)
+        q = pose["quake"]
+        gx = px + 26 + q * 0.4
+        for k in range(4):
+            rx, ry = q * (0.5 + k * 0.32), 5 + k * 3
+            fd.ellipse(((gx - rx) * S, (py - ry) * S, (gx + rx) * S, (py + ry) * S), outline=(255, 255, 255, int(235 - k * 55)), width=int((3.5 - k * 0.7) * S))
+        for k, ang in enumerate((-0.35, -0.12, 0.1, 0.3)):
+            x0 = gx - 8 + k * 6
+            fd.line(P((x0, py), (x0 + 24 + k * 5, py - 6 - k * 5), (x0 + 36 + k * 6, py - 4 - k * 6)), fill=(255, 255, 255, 220), width=2 * S)
+        wx, wy = right_wrist
+        fd.ellipse(((wx - 12) * S, (wy - 12) * S, (wx + 12) * S, (wy + 12) * S), fill=(255, 255, 255, 110))
+        for k in range(8):
+            a = k / 8 * math.tau
+            fd.line(P((wx + math.cos(a) * 9, wy + math.sin(a) * 9), (wx + math.cos(a) * 17, wy + math.sin(a) * 17)), fill=(255, 255, 255, 220), width=2 * S)
         fx = fx.filter(ImageFilter.GaussianBlur(0.6 * S))
         img = Image.alpha_composite(img, fx)
         d = ImageDraw.Draw(img)
@@ -534,8 +573,10 @@ def make_sprites(base, char):
                             "ulti": [(10, -92, 240, 60), (10, -70, 300, 120)]}[slot]
                     pose["slash"] = {"ataque_1": 40, "ataque_2": 44, "ataque_3": 46, "ulti": 50}[slot]
                     pose["slash_arcs"] = arcs
-            if char in ("filo", "ingeniero", "cronos"):
+            if char in ("filo", "ingeniero", "cronos", "titan"):
                 pose["t"] = f / n
+            if char == "titan" and t >= 0.4:
+                pose["quake"] = {"ataque_1": 22, "ataque_2": 30, "ataque_3": 38, "ulti": 56}[slot]
             if char == "cronos" and t >= 0.4:
                 pose["echo"] = 1
                 pose["ripple"] = {"ataque_1": 16, "ataque_2": 20, "ataque_3": 24, "ulti": 34}[slot]
