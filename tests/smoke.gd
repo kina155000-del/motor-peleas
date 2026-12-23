@@ -697,6 +697,7 @@ func _atk(d: Dictionary) -> Dictionary:
 
 func _new_fight():
 	Game.mode = "versus"
+	Game.stage_id = "arena" # el torneo IA deja "random"; estas pruebas no deben depender del mapa
 	Game.p1_id = "arcano"
 	Game.p2_id = "filo"
 	var fight = load("res://scripts/fight_screen.gd").new()
