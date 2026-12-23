@@ -995,6 +995,66 @@ func _draw_effect_anim(a: Dictionary, dest: Rect2, tint: Color = Color.WHITE) ->
 	var fh := float(a.get("fh", a.tex.get_height()))
 	draw_texture_rect_region(a.tex, dest, Rect2(frame * fw, 0.0, fw, fh), tint)
 
+## Renderiza piezas visuales independientes. En rigs, bone/attach coloca cada pieza
+## sobre un punto interpolado del hueso; sin rig usa coordenadas locales desde los pies.
+func _draw_body_parts(w: float, h: float) -> void:
+	var parts: Array = skin.get("body_parts", [])
+	if parts.is_empty():
+		return
+	var rig: Dictionary = skin.get("rig", {})
+	var bones: Array = rig.get("bones", [])
+	var starts: Array[Vector2] = []
+	var ends: Array[Vector2] = []
+	var directions: Array[float] = []
+	for i in range(bones.size()):
+		var bone: Dictionary = bones[i]
+		var parent := int(bone.get("parent", -1))
+		var start := Vector2(0.0, -h * 0.55) if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
+		var angle := (float(_rig_angles[i]) if i < _rig_angles.size() else float(bone.get("angle", 0.0))) + (directions[parent] if parent >= 0 else 0.0)
+		starts.append(start)
+		ends.append(start + Vector2.DOWN.rotated(angle) * float(bone.get("length", 24.0)))
+		directions.append(angle)
+	var pose_key := "idle"
+	match state:
+		S.WALK: pose_key = "walk"
+		S.AIR: pose_key = "air"
+		S.ATTACK: pose_key = slot_in_use if slot_in_use != "" else "attack"
+		S.HIT: pose_key = "hit"
+		S.GUARD: pose_key = "guard"
+		S.KO: pose_key = "ko"
+	for z in range(-20, 21):
+		for part in parts:
+			if int(part.get("z_index", 0)) != z:
+				continue
+			var anchor := Vector2(float(part.get("x", 0.0)), float(part.get("y", -60.0)))
+			var angle := 0.0
+			var bone_index := int(part.get("bone", -1))
+			if bone_index >= 0 and bone_index < starts.size():
+				anchor = starts[bone_index].lerp(ends[bone_index], float(part.get("attach", 1.0)))
+				angle = directions[bone_index]
+			var offset := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0)))
+			if bone_index >= 0 and bone_index < starts.size():
+				anchor += offset.rotated(angle)
+			var anims: Dictionary = part.get("anims", {})
+			var anim: Dictionary = anims.get(pose_key, anims.get("attack", {}) if pose_key in ATTACK_SLOTS else anims.get("idle", {}))
+			var scale_value := float(part.get("scale", 1.0))
+			var part_w := float(part.get("w", 24.0))
+			var part_h := float(part.get("h", 24.0))
+			var pivot := Vector2(float(part.get("pivot_x", 0.0)), float(part.get("pivot_y", 0.0)))
+			draw_set_transform(anchor, angle + float(part.get("rotation", 0.0)), Vector2(scale_value, scale_value))
+			if not anim.is_empty() and anim.get("tex") != null:
+				var frame_count := maxi(1, int(anim.get("frames", 1)))
+				var frame := int(float(anim_t) * float(anim.get("fps", 8.0)) / 60.0)
+				frame = frame % frame_count if bool(anim.get("loop", true)) else mini(frame, frame_count - 1)
+				var fw := float(anim.get("fw", anim.tex.get_width() / frame_count))
+				var fh := float(anim.get("fh", anim.tex.get_height()))
+				var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)
+				draw_texture_rect_region(anim.tex, dest, Rect2(frame * fw, 0.0, fw, fh), skin.get("tint", Color.WHITE) * visual_tint)
+			else:
+				draw_rect(Rect2(-part_w * 0.5 - pivot.x, -part_h * 0.5 - pivot.y, part_w, part_h), part.get("color", Color.WHITE))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw() -> void:
 	if data.is_empty():
 		return
@@ -1014,7 +1074,10 @@ func _draw() -> void:
 
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
-	if visual_mode == "rig" and _draw_rig(w, h, col):
+	if bool(skin.get("body_parts_hide_base", false)):
+		if visual_mode == "rig":
+			_draw_rig(w, h, col)
+	elif visual_mode == "rig" and _draw_rig(w, h, col):
 		pass
 	elif visual_mode == "stickman":
 		_draw_stickman(w, h, col)
@@ -1032,6 +1095,7 @@ func _draw() -> void:
 		pass
 	else:
 		_draw_shape(col, w, h)
+	_draw_body_parts(w, h)
 	if visual_level > 0 or visual_style != "":
 		_draw_visual_overlay(w, h)
 
