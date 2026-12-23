@@ -1886,7 +1886,8 @@ func _stage_tests() -> int:
 		],
 		"hazards": [{"kind": "damage", "x": 250, "w": 100, "height": 50, "every": 1, "amount": 5}]
 	}, "terreno segmentado", errs)
-	fails += _ok("mapas: terreno segmentado valida alturas y activa caída por huecos", errs.is_empty() and segmented.custom_ground and segmented.pit_edges and segmented.ground_segments.size() == 2 and segmented.ground_segments[1].y == 480.0)
+	print("terreno segmentado normalizado: errores=", errs, " custom=", segmented.get("custom_ground", false), " pit=", segmented.get("pit_edges", false), " tramos=", segmented.get("ground_segments", []))
+	fails += _ok("mapas: terreno segmentado valida alturas y activa caída por huecos", errs.is_empty() and bool(segmented.get("custom_ground", false)) and bool(segmented.get("pit_edges", false)) and segmented.get("ground_segments", []).size() == 2 and is_equal_approx(float(segmented.ground_segments[1].get("y", -1.0)), 480.0))
 	errs = []
 	StageDB.normalize({"id": "terreno_vacio", "custom_ground": true}, "terreno vacío", errs)
 	fails += _ok("mapas: terreno segmentado sin superficies se rechaza", errs.size() > 0)
@@ -1987,6 +1988,7 @@ func _stage_tests() -> int:
 	platform_fighter.pos = Vector2(300.0, 540.0)
 	platform_fighter.vel = Vector2.ZERO
 	platform_fighter.state = Fighter.S.IDLE
+	platform_fighter.invuln = 0
 	pfight.tick_count = 1
 	var segmented_hp := platform_fighter.health
 	pfight._tick_hazards()
