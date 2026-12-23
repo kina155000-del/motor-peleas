@@ -298,16 +298,17 @@ jobs:
           1. Instala Python 3 (incluyendo Tcl/Tk).
           2. Extrae esta carpeta del ZIP.
           3. Haz doble clic en FUSIONAR_MEMORIAS_IA.bat.
-          4. En la ventana, selecciona al menos dos archivos JSON de memoria.
+          4. En la ventana, selecciona al menos dos memorias JSON o paquetes .CHA que contengan una memoria FIGHT_CLASH_AI.
           5. Elige dónde guardar el JSON fusionado.
 
           El fusionador conserva los modelos neuronales como conjunto de expertos
           (hasta ocho redes en total), combina las experiencias guardadas y une
-          estadísticas y observaciones compatibles. Acepta memorias version 1 y 2.
+          estadísticas y observaciones compatibles. Acepta memorias version 1 y 2. Reduce automáticamente historiales y redes expertas que superen los límites de salida.
+          Los .CHA de personajes sin datos de entrenamiento se identifican con un mensaje claro.
           No puede reconstruir experiencias que nunca se guardaron.
 
           También puede ejecutarse desde terminal:
-          python merge_ai_memories.py memoria1.json memoria2.json --output memoria_fusionada.json
+          python merge_ai_memories.py memoria1.json memoria2.CHA --output memoria_fusionada.json
           EOF
           python3 -m py_compile build/fusionador-memorias-ia/merge_ai_memories.py
           (cd build && zip -r Fusionador-Memorias-IA.zip fusionador-memorias-ia)
