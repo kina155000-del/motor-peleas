@@ -98,6 +98,8 @@ func _build_ui() -> void:
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.use_native_dialog = true
 	file_dialog.file_selected.connect(_on_file_selected)
+	file_dialog.dir_selected.connect(_on_directory_selected)
+	file_dialog.files_selected.connect(_on_files_selected)
 	add_child(file_dialog)
 
 func _tab(tabs: TabContainer, label: String) -> VBoxContainer:
@@ -465,11 +467,14 @@ func _collect_character() -> Dictionary:
 	var skin := {"id":"default","name":"Clásica","color":profile.color,"tint":"#ffffff","scale":1.0}
 	if mode in ["assets","hybrid"]:
 		skin["sprites"] = {}
-		for state in STATES:
+		skin["attacks"] = {}
+		for state in SPRITE_KEYS:
 			var data: Dictionary = sprite_fields[state]
 			var path := str(data.get("path",""))
 			if path != "":
-				skin.sprites[state] = {"file":path,"frames":int(data.frames.value),"fps":int(data.fps.value)}
+				var anim := {"file":path,"frames":int(data.frames.value),"fps":int(data.fps.value)}
+				if SLOTS.has(state): skin.attacks[state] = anim
+				else: skin.sprites[state] = anim
 	if mode == "rig":
 		var rig_json := _parse_json(rig_editor.text,"Rig")
 		var parts_json: Variant = _modular_parts_from_ui() if not modular_rows.is_empty() else _parse_json(parts_editor.text,"Piezas")
@@ -583,6 +588,7 @@ func _collect_sprite_data() -> Dictionary:
 	return out
 
 func _choose_project_folder() -> void:
+	pending_target = "save_project"
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	file_dialog.title = "Elige la carpeta donde guardar el proyecto"
 	file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
@@ -608,8 +614,8 @@ func _choose_cha_export() -> void:
 
 func _choose_asset(target: String) -> void:
 	pending_target = target
-	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	file_dialog.title = "Selecciona un recurso"
+	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES if target=="extra" else FileDialog.FILE_MODE_OPEN_FILE
+	file_dialog.title = "Selecciona recursos" if target=="extra" else "Selecciona un recurso"
 	file_dialog.clear_filters()
 	if target.begins_with("sprite:") or target.begins_with("part:"): file_dialog.add_filter("*.png, *.webp, *.jpg, *.jpeg, *.svg","Sprites e imágenes")
 	elif target=="audio" or target=="music": file_dialog.add_filter("*.ogg, *.wav, *.mp3","Audio")
@@ -620,11 +626,32 @@ func _on_file_selected(path: String) -> void:
 	match pending_target:
 		"open_project": _load_project(path)
 		"export_cha": _export_cha(path)
+		"save_project": _save_project_to(path)
 		"audio","music": _register_asset(path,pending_target)
 		"extra": _register_asset(path,"extra")
 		_: 
-			if pending_target.begins_with("sprite:"): _register_asset(path,pending_target)
+			if pending_target.begins_with("sprite:") or pending_target.begins_with("part:"): _register_asset(path,pending_target)
 			else: _set_status("Acción de archivo desconocida.",true)
+
+func _on_directory_selected(path: String) -> void:
+	if pending_target == "save_project":
+		_save_project_to(path)
+
+
+func _on_files_selected(paths: PackedStringArray) -> void:
+	for path in paths:
+		_register_asset(path,"extra")
+
+
+func _save_project_to(folder: String) -> void:
+	_collect_profile()
+	_save_attack_fields()
+	if not _validate_package(): return
+	if _build_package_tree(folder):
+		_set_status("Proyecto guardado en: "+project_root)
+	else:
+		_set_status("No se pudo guardar el proyecto.",true)
+
 
 func _register_asset(source: String, target: String) -> void:
 	var ext := source.get_extension().to_lower()
