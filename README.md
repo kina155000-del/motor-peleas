@@ -4,6 +4,23 @@
 
 El proyecto conserva una simulación de combate a 60 ticks fijos y una arquitectura modular en GDScript. Esta documentación describe cómo jugar, configurar partidas, crear personajes y ejecutar las pruebas.
 
+## Firma de aplicaciones Windows (SmartScreen)
+
+El workflow firma automáticamente `FightClash.exe` y `CharacterStudio.exe` con Authenticode **si** se configuran estos dos secretos del repositorio:
+
+- `WINDOWS_SIGNING_CERTIFICATE_BASE64`: certificado de firma de código en formato PFX/P12 codificado en Base64.
+- `WINDOWS_SIGNING_CERTIFICATE_PASSWORD`: contraseña del archivo PFX/P12.
+
+El certificado debe ser de **Code Signing** y proceder de una autoridad de certificación reconocida por Windows. Un certificado autofirmado no elimina de forma fiable la advertencia de SmartScreen. La firma tampoco garantiza que SmartScreen deje de advertir inmediatamente: la reputación del archivo/editor puede tardar en establecerse.
+
+Para preparar el secreto Base64 en PowerShell, después de obtener el certificado PFX de tu proveedor:
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("certificado-codesign.pfx")) | Set-Clipboard
+```
+Pega ese contenido como `WINDOWS_SIGNING_CERTIFICATE_BASE64` y guarda la contraseña como `WINDOWS_SIGNING_CERTIFICATE_PASSWORD` en **GitHub → Settings → Secrets and variables → Actions**. Nunca subas el PFX ni su contraseña al repositorio.
+
+Si no existen ambos secretos, la compilación continúa y publica los ejecutables sin firma (GitHub Actions lo advierte en el registro). El workflow verifica la firma cuando está configurada y empaqueta los ZIP después de firmar. El fusionador de memorias distribuido como script Python/BAT no es un ejecutable PE y no se firma con este paso.
+
 ## Descargar el APK
 
 Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Release* con:
