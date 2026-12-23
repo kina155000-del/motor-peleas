@@ -5,11 +5,16 @@ extends Node
 
 const VOICES := 10
 const MAX_PROTECTED_VOICES := 64
+const MAX_ATTACK_VOICES := 64 # reserva independiente: los impactos no saturan las voces de ataques
 const MIN_GAP_MS := 40
+const ATTACK_CAST_EVENTS := ["ataque_1", "ataque_2", "ataque_3", "ulti", "attack_charge",
+	"attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn"]
+const ATTACK_HIT_EVENTS := ["ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "hit"]
 
 var _players: Array[AudioStreamPlayer] = []
 var _protected_voices: Array[AudioStreamPlayer] = []
 var _voice_owners: Dictionary = {} # instance_id -> fighter owner_id
+var _attack_voices: Dictionary = {} # instance_id -> fighter owner_id; grupo del ataque vigente
 var _music: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
 var _last_ms := {}
@@ -44,46 +49,111 @@ func prepare_one_shot(audio: AudioStream) -> AudioStream:
 		stream.loop = false
 	return stream
 
-## Cada sonido tiene su propio reproductor. Nunca roba ni corta una voz activa.
-func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0, mix_volume: float = -1.0) -> void:
+## Cada sonido tiene su propio reproductor. Solo un nuevo ataque del mismo dueño
+## sustituye las voces de su ataque anterior, nunca un impacto o la animación.
+func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0, mix_volume: float = -1.0, attack_audio: bool = false) -> void:
 	var channel_volume := Game.sfx_volume if mix_volume < 0.0 else mix_volume
 	if audio == null or channel_volume <= 0.001:
 		return
-	# Las pruebas headless no reproducen audio: no crear reproductores que nunca
-	# reciben la señal finished del dispositivo de sonido.
+	# En pruebas a ticks sin dispositivo, no crear voces que dependen del reloj real.
 	if DisplayServer.get_name() == "headless":
-		# Mantener el contador observable para las pruebas sin abrir un dispositivo de audio.
 		played += 1
 		return
-	# Límite defensivo silencioso: los efectos nuevos no deben inundar el registro.
-	if _protected_voices.size() >= MAX_PROTECTED_VOICES:
-		return
+	_create_custom_voice(audio, volume_db, pitch, owner_id, channel_volume, attack_audio)
+
+
+func _create_custom_voice(audio: AudioStream, volume_db: float, pitch: float, owner_id: int, channel_volume: float, attack_audio: bool) -> AudioStreamPlayer:
+	if audio == null or channel_volume <= 0.001:
+		return null
+	# Reservas separadas, sin cortar otros sonidos cuando se alcanza el límite.
+	if attack_audio and _attack_voices.size() >= MAX_ATTACK_VOICES:
+		return null
+	if not attack_audio and _protected_voices.size() - _attack_voices.size() >= MAX_PROTECTED_VOICES:
+		return null
+	var stream := prepare_one_shot(audio)
+	if stream == null:
+		return null
 	var voice := AudioStreamPlayer.new()
-	voice.stream = prepare_one_shot(audio)
-	if voice.stream == null:
-		voice.queue_free()
-		return
+	voice.stream = stream
 	voice.volume_db = volume_db + linear_to_db(channel_volume)
 	voice.pitch_scale = pitch
 	voice.bus = &"Master"
 	voice.max_polyphony = 1
 	add_child(voice)
 	_protected_voices.append(voice)
-	_voice_owners[voice.get_instance_id()] = owner_id
+	var voice_id := voice.get_instance_id()
+	_voice_owners[voice_id] = owner_id
+	if attack_audio:
+		_attack_voices[voice_id] = owner_id
 	voice.finished.connect(_on_custom_audio_finished.bind(voice), CONNECT_ONE_SHOT)
 	voice.play()
 	played += 1
+	return voice
+
+
+func _forget_voice(voice: AudioStreamPlayer) -> void:
+	if is_instance_valid(voice):
+		var voice_id := voice.get_instance_id()
+		_voice_owners.erase(voice_id)
+		_attack_voices.erase(voice_id)
+		voice.queue_free()
+	_protected_voices.erase(voice)
+
 
 func _on_custom_audio_finished(voice: AudioStreamPlayer) -> void:
-	if is_instance_valid(voice):
-		_voice_owners.erase(voice.get_instance_id())
-	_protected_voices.erase(voice)
-	if is_instance_valid(voice):
-		voice.queue_free()
+	_forget_voice(voice)
 
-## Detiene únicamente las voces pertenecientes al luchador indicado.
-## Solo debe usarse al cerrar un asalto; el fin de un ataque, el daño o una transformación
-## NO cortan voces (por eso `stop_owner` sigue siendo una función sin efecto).
+
+## Se invoca exclusivamente al lanzar otra habilidad. Los sonidos del rival,
+## daño recibido y demás eventos independientes no se detienen.
+func begin_attack_audio(owner_id: int) -> void:
+	if owner_id == 0:
+		return
+	for voice in _protected_voices.duplicate():
+		if not is_instance_valid(voice):
+			continue
+		if int(_attack_voices.get(voice.get_instance_id(), 0)) == owner_id:
+			voice.stop()
+			_forget_voice(voice)
+
+
+func active_attack_voice_count(owner_id: int = 0) -> int:
+	var count := 0
+	for value in _attack_voices.values():
+		if owner_id == 0 or int(value) == owner_id:
+			count += 1
+	return count
+
+
+## Un final automático de ronda o torneo espera solamente a las voces de
+## ataques todavía reproduciéndose. No impone ningún máximo de duración.
+func has_active_attack_audio() -> bool:
+	for voice in _protected_voices:
+		if is_instance_valid(voice) and _attack_voices.has(voice.get_instance_id()) and voice.playing:
+			return true
+	return false
+
+
+## La ronda termina su lógica inmediatamente, pero deja que todas las voces
+## que ya estaban sonando (incluidos daño y KO) terminen por sí solas.
+func has_active_combat_audio() -> bool:
+	for voice in _protected_voices:
+		if is_instance_valid(voice) and voice.playing:
+			return true
+	return false
+
+
+func finish_round_voices(owner_id: int) -> void:
+	for voice in _protected_voices.duplicate():
+		if not is_instance_valid(voice):
+			_protected_voices.erase(voice)
+			continue
+		if int(_voice_owners.get(voice.get_instance_id(), 0)) == owner_id and not voice.playing:
+			_forget_voice(voice)
+	_last_ms.erase(owner_id)
+
+
+## Limpieza explícita de propietario, por ejemplo al destruir el combate.
 func stop_owner_voices(owner_id: int) -> void:
 	if owner_id == 0:
 		return
@@ -91,14 +161,13 @@ func stop_owner_voices(owner_id: int) -> void:
 		if not is_instance_valid(voice):
 			_protected_voices.erase(voice)
 			continue
-		if int(_voice_owners.get(voice.get_instance_id(), 0)) != owner_id:
-			continue
-		voice.stop()
-		_voice_owners.erase(voice.get_instance_id())
-		_protected_voices.erase(voice)
-		voice.queue_free()
+		if int(_voice_owners.get(voice.get_instance_id(), 0)) == owner_id:
+			voice.stop()
+			_forget_voice(voice)
+	_last_ms.erase(owner_id)
 
-## Libera todos los efectos al abandonar un combate o reiniciar el motor.
+
+## Libera todos los efectos únicamente al abandonar/reiniciar el combate.
 func stop_all_custom_audio() -> void:
 	for voice in _protected_voices.duplicate():
 		if is_instance_valid(voice):
@@ -106,9 +175,13 @@ func stop_all_custom_audio() -> void:
 			voice.queue_free()
 	_protected_voices.clear()
 	_voice_owners.clear()
+	_attack_voices.clear()
+	_last_ms.clear()
+
 
 func active_custom_voice_count() -> int:
 	return _protected_voices.size()
+
 
 ## Elegir una sola variante de presentación, sin el enfriamiento compartido de
 ## efectos. La pantalla de combate controla su reproducción hasta finished.
@@ -127,19 +200,25 @@ func choose_intro_audio(sounds: Dictionary) -> AudioStream:
 	return prepare_one_shot(candidates[_rng.randi() % candidates.size()])
 
 
-## Reproduce sonidos asociados al dueño para permitir limpieza al cancelar acciones o rondas.
-func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
+## Los eventos de un mismo lanzamiento comparten grupo, sin cortarse entre
+## sí (carga, liberación, proyectil, golpe...). Distintos dueños tienen debounce aislado.
+func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0, cast_related: bool = false) -> void:
 	var list = sounds.get(event, null)
 	var voice_events := ["intro", "win", "taunt", "hurt", "ko", "guard_break"]
 	var channel_volume := Game.voice_volume if voice_events.has(event) else Game.sfx_volume
 	if list == null or list.is_empty() or channel_volume <= 0.001:
 		return
-	var now := Time.get_ticks_msec()
-	if now - int(_last_ms.get(event, -1000)) < MIN_GAP_MS:
-		return
-	_last_ms[event] = now
+	var cast_event := ATTACK_CAST_EVENTS.has(event)
+	if not cast_event:
+		var now := Time.get_ticks_msec()
+		var owner_events: Dictionary = _last_ms.get(owner_id, {})
+		if now - int(owner_events.get(event, -1000)) < MIN_GAP_MS:
+			return
+		owner_events[event] = now
+		_last_ms[owner_id] = owner_events
 	var audio: AudioStream = list[_rng.randi() % list.size()]
-	play_custom_audio(audio, 0.0, pitch, owner_id, channel_volume)
+	var attack_audio := cast_event or ATTACK_HIT_EVENTS.has(event) or cast_related
+	play_custom_audio(audio, 0.0, pitch, owner_id, channel_volume, attack_audio)
 
 ## Compatibilidad: fin de ataque, daño o transformación no detienen voces.
 func stop_owner(_owner_id: int) -> void:

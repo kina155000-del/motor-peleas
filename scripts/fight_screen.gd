@@ -662,7 +662,12 @@ func _physics_process(_delta: float) -> void:
 			if phase_t <= 110 and Engine.time_scale < 1.0:
 				Engine.time_scale = 1.0
 			if phase_t <= 0:
-				if Game.mode == "ai_tournament":
+				if sfx != null and sfx.has_active_combat_audio():
+					# El KO no corta una ulti. Conserva el resultado visible hasta
+					# que termine la última voz antes de cambiar de ronda/partida.
+					phase_t = 0
+					msg_t = 2
+				elif Game.mode == "ai_tournament":
 					_advance_tournament()
 				elif wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
 					_match_end()
@@ -1216,7 +1221,7 @@ func _event_sounds(who: Fighter, event: String) -> Dictionary:
 
 func play_sound(who: Fighter, event: String) -> void:
 	if sfx != null and who != null:
-		sfx.play(_event_sounds(who, event), event, 1.0, who.get_instance_id())
+		sfx.play(_event_sounds(who, event), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
@@ -2233,7 +2238,7 @@ func _end_round() -> void:
 		if f.runner != null:
 			f.runner.reset()
 		if sfx != null:
-			sfx.stop_owner_voices(f.get_instance_id())
+			sfx.finish_round_voices(f.get_instance_id())
 
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()

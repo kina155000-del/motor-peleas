@@ -554,6 +554,7 @@ func _ready() -> void:
 	fails += await _folder_import_test()
 	fails += await _permission_prompt_tests()
 	fails += await _intro_sequence_tests()
+	fails += await _attack_audio_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -1724,7 +1725,7 @@ func _phase1_regression_tests() -> int:
 	fight.f1.buffer["ataque_2"] = true
 	fight.spawn_projectile(fight.f1, projectile_attack)
 	# Inyecta dos voces de prueba asociadas a cada luchador para verificar que
-	# stop_owner realmente las elimina al cerrar el asalto (sin depender del hardware).
+	# las voces inactivas se limpian al cerrar el asalto (sin depender del hardware).
 	AudioManager.stop_all_custom_audio()
 	var voice_1 := AudioStreamPlayer.new()
 	var voice_2 := AudioStreamPlayer.new()
@@ -1745,7 +1746,7 @@ func _phase1_regression_tests() -> int:
 	round_end_ok = round_end_ok and AudioManager.active_custom_voice_count() == 0
 	fight._end_round()
 	round_end_ok = round_end_ok and fight.wins[0] == 1
-	fails += _ok("fin de ronda: limpia acciones, voces, anuncia ganador y no cuenta dos veces", round_end_ok)
+	fails += _ok("fin de ronda: limpia acciones y voces inactivas, anuncia ganador y no cuenta dos veces", round_end_ok)
 	fight.queue_free()
 	await get_tree().process_frame
 	fails += _ok("salir del combate no deja voces de audio huérfanas", AudioManager.active_custom_voice_count() == 0)
@@ -3114,4 +3115,85 @@ func _intro_sequence_tests() -> int:
 	Game.show_vs_intro = saved_intro
 	Game.p1_phase = saved_p1_phase
 	Game.mode = saved_mode
+	return fails
+
+func _attack_audio_tests() -> int:
+	var fails := 0
+	var old_mode := Game.mode
+	var old_intro := Game.show_vs_intro
+	var old_rounds := Game.rounds_to_win
+	var old_sfx := Game.sfx_volume
+	var old_voice := Game.voice_volume
+	Game.show_vs_intro = false
+	Game.sfx_volume = 0.8
+	Game.voice_volume = 0.8
+	Game.rounds_to_win = 2
+	Game.stage_id = "arena"
+	AudioManager.stop_all_custom_audio()
+	var arena = _mk_fight("arcano", "filo", 241)
+	arena.set_physics_process(false)
+	var owner1: int = arena.f1.get_instance_id()
+	var owner2: int = arena.f2.get_instance_id()
+	var clip := _intro_wav(8.0, true)
+	# Reproductores reales con el backend headless Dummy. La simulación no
+	# necesita esperar ocho segundos para comprobar propiedad y sustitución.
+	arena.f1.energy = 100.0
+	arena.f1.start_attack("ulti")
+	var ulti := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
+	var charge := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
+	var hurt := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, false)
+	var rival := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner2, 0.1, true)
+	fails += _ok("audio de ataques: ulti, carga, daño y rival tienen reproductores propios", AudioManager.active_attack_voice_count(owner1) == 2 and AudioManager.active_attack_voice_count(owner2) == 1 and AudioManager.active_custom_voice_count() == 4 and ulti.playing and charge.playing and rival.playing and hurt.playing)
+	var played_stream := ulti.stream as AudioStreamWAV
+	fails += _ok("audio de ataques: usa toda la duración y no repite el bucle", played_stream != clip and played_stream.loop_mode == AudioStreamWAV.LOOP_DISABLED and is_equal_approx(played_stream.get_length(), 8.0) and ulti.pitch_scale == 1.0)
+	arena.f1._end_attack()
+	fails += _ok("audio de ataques: acabar la animación de la ulti no corta los clips", ulti.playing and charge.playing and AudioManager.active_attack_voice_count(owner1) == 2)
+	arena.f1.start_hit(20, Vector2(3, -1))
+	fails += _ok("audio de ataques: recibir un golpe no corta el sonido del ataque", ulti.playing and charge.playing and rival.playing and hurt.playing)
+	# Otro proceso/otro dueño no detiene los dos sonidos del primero.
+	arena.f2.start_attack("ataque_1")
+	fails += _ok("audio de ataques: el ataque del rival no interrumpe los propios", ulti.playing and charge.playing and AudioManager.active_attack_voice_count(owner1) == 2 and AudioManager.active_attack_voice_count(owner2) == 0)
+	rival = AudioManager._create_custom_voice(clip, 0.0, 1.0, owner2, 0.1, true)
+	arena.f1.sounds = {}
+	arena.f1.start_attack("ataque_2")
+	fails += _ok("audio de ataques: lanzar otro ataque sustituye solo los clips del mismo luchador", not ulti.playing and not charge.playing and rival.playing and hurt.playing and AudioManager.active_attack_voice_count(owner1) == 0 and AudioManager.active_attack_voice_count(owner2) == 1)
+	var next := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
+	var next_release := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
+	fails += _ok("audio de ataques: carga y liberación del nuevo ataque no se cortan entre sí", next.playing and next_release.playing and AudioManager.active_attack_voice_count(owner1) == 2)
+	# Señal natural de fin: libera exclusivamente el reproductor que termina.
+	next_release.finished.emit()
+	fails += _ok("audio de ataques: señal de fin libera solo su propia voz", AudioManager.active_attack_voice_count(owner1) == 1 and next.playing and rival.playing)
+	AudioManager._last_ms.clear()
+	var count := AudioManager.played
+	var effects := {"ataque_1":[clip], "hurt":[clip]}
+	AudioManager.play(effects, "ataque_1", 1.0, owner1)
+	AudioManager.play(effects, "ataque_1", 1.0, owner2)
+	AudioManager.play(effects, "ataque_1", 1.0, owner1)
+	fails += _ok("audio de ataques: no suprime un lanzamiento rápido ni el del otro jugador", AudioManager.played == count + 3)
+	count = AudioManager.played
+	AudioManager.play(effects, "hurt", 1.0, owner1)
+	AudioManager.play(effects, "hurt", 1.0, owner2)
+	fails += _ok("audio de ataques: enfriamiento de efectos es independiente por luchador", AudioManager.played == count + 2)
+	# El final de ronda conserva la voz activa (y no bloquea las mecánicas de KO).
+	arena.f2.health = 0.0
+	arena._end_round()
+	fails += _ok("audio de ataques: KO deja sonar la última habilidad y los efectos", arena.phase == "round_end" and arena.f2.state == Fighter.S.KO and next.playing and rival.playing and hurt.playing and AudioManager.has_active_combat_audio())
+	arena.phase_t = 1
+	arena._physics_process(0.0)
+	fails += _ok("audio de ataques: el fin automático de ronda espera el audio real", arena.phase == "round_end" and arena.phase_t == 0 and arena.round_no == 1)
+	next.finished.emit()
+	rival.finished.emit()
+	hurt.finished.emit()
+	arena._physics_process(0.0)
+	fails += _ok("audio de ataques: siguiente ronda comienza cuando finalizan las voces", arena.round_no == 2 and arena.phase == "intro" and not AudioManager.has_active_combat_audio())
+	# Un cambio explícito de escena sí limpia todo; no se arrastran voces.
+	AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
+	arena.queue_free()
+	await get_tree().process_frame
+	fails += _ok("audio de ataques: al salir del combate se limpian todos los reproductores", AudioManager.active_custom_voice_count() == 0 and AudioManager.active_attack_voice_count() == 0)
+	Game.mode = old_mode
+	Game.show_vs_intro = old_intro
+	Game.rounds_to_win = old_rounds
+	Game.sfx_volume = old_sfx
+	Game.voice_volume = old_voice
 	return fails
