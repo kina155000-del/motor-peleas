@@ -25,7 +25,11 @@ var round_no := 1
 var wins := [0, 0]
 var phase := "intro"
 var phase_t := 0
-const VS_FRAMES := 210
+const VS_WALK_FRAMES := 35
+const VS_CHARACTER_FRAMES := 90
+const VS_END_FRAMES := 24
+const VS_FRAMES := VS_CHARACTER_FRAMES * 2 + VS_END_FRAMES + 3 # mínimo visual, no límite de audio
+const ROUND_INTRO_FRAMES := 100
 var vs_x1 := 0.0
 var vs_x2 := 0.0
 var timer_frames := ROUND_FRAMES
@@ -70,7 +74,18 @@ var ai_damage := [0.0, 0.0]
 var ai_hits := [0, 0]
 var ai_skills := [0, 0]
 var versus_overlay: Control
-var versus_tween: Tween
+var versus_cards: Array[ColorRect] = []
+var versus_badge: Label
+var versus_subtitle: Label
+var _presentation_pending := false
+var _presentation_index := 0
+var _presentation_frame := 0
+var _presentation_total_ticks := 0
+var _intro_audio_player: AudioStreamPlayer
+var _intro_audio_done := true
+var _intro_audio_ticks := 0
+var _intro_clock_only := false
+var _intro_audio_length := 0.0
 var tournament_next: Dictionary = {}
 
 
@@ -84,6 +99,7 @@ func _abort_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	_stop_intro_audio()
 	if is_instance_valid(AITraining):
 		AITraining.flush_learning()
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
@@ -239,7 +255,17 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
-	Engine.time_scale = float(ai_speed) if Game.mode in ["ai_vs_ai", "ai_tournament"] else 1.0
+	_stop_intro_audio()
+	_clear_versus_overlay()
+	_presentation_pending = round_no == 1
+	_presentation_index = 0
+	_presentation_frame = 0
+	_presentation_total_ticks = 0
+	# La velocidad de entrenamiento solo se aplica a la pelea real. La presentación
+	# y la cuenta previa transcurren a velocidad normal, como los clips de audio.
+	Engine.time_scale = 1.0
+	f1.visible = true
+	f2.visible = true
 	shake = 0.0
 	if Game.mode != "ai_vs_ai":
 		stage_theme = str(stage.preset)
@@ -280,9 +306,9 @@ func _start_round() -> void:
 	_last_impact_tick = -IMPACT_GAP
 	timer_frames = ROUND_FRAMES
 	phase = "intro"
-	phase_t = 100
+	phase_t = ROUND_INTRO_FRAMES
 	msg = "ROUND %d" % round_no
-	msg_t = 100
+	msg_t = ROUND_INTRO_FRAMES
 	if round_no == 1 and Game.show_vs_intro and Game.mode != "training":
 		vs_x1 = f1.pos.x
 		vs_x2 = f2.pos.x
@@ -298,12 +324,16 @@ func _start_round() -> void:
 
 
 func _show_versus_intro() -> void:
-	if versus_overlay != null and is_instance_valid(versus_overlay):
-		versus_overlay.queue_free()
+	_clear_versus_overlay()
 	versus_overlay = Control.new()
 	versus_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	versus_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(versus_overlay)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.03, 0.04, 0.08, 0.42)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	versus_overlay.add_child(backdrop)
 	var left := ColorRect.new()
 	left.color = Color("#101d36", 0.94)
 	left.position = Vector2(-650, 0)
@@ -314,6 +344,9 @@ func _show_versus_intro() -> void:
 	right.position = Vector2(1280, 0)
 	right.size = Vector2(650, 720)
 	versus_overlay.add_child(right)
+	versus_cards.assign([left, right])
+	left.hide()
+	right.hide()
 	var left_edge := ColorRect.new()
 	left_edge.color = Color("#55d6ff", 0.95)
 	left_edge.position = Vector2(642, 0)
@@ -354,68 +387,224 @@ func _show_versus_intro() -> void:
 	tag2.size = Vector2(570, 30)
 	right.add_child(tag2)
 	var vs := UI.make_label("VS", 96, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
-	vs.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	vs.position = Vector2(-105, -64)
+	vs.position = Vector2(535, 296)
 	vs.size = Vector2(210, 128)
-	vs.scale = Vector2(0.35, 0.35)
+	vs.scale = Vector2.ONE
+	vs.hide()
+	versus_badge = vs
 	versus_overlay.add_child(vs)
-	var sub := UI.make_label("PREPÁRATE PARA LUCHAR", 15, Color("#d6dced"), HORIZONTAL_ALIGNMENT_CENTER)
-	sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	sub.position = Vector2(-190, 55)
+	var sub := UI.make_label("", 20, Color("#d6dced"), HORIZONTAL_ALIGNMENT_CENTER)
+	sub.position = Vector2(450, 650)
 	sub.size = Vector2(380, 32)
 	versus_overlay.add_child(sub)
-	versus_tween = create_tween().set_parallel(true)
-	versus_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	versus_tween.tween_property(left, "position:x", 0.0, 0.72)
-	versus_tween.tween_property(right, "position:x", 630.0, 0.72)
-	versus_tween.tween_property(vs, "scale", Vector2.ONE, 0.55).set_delay(0.42)
-	versus_tween.tween_property(vs, "modulate:a", 1.0, 0.25).set_delay(0.42)
-	versus_tween.chain().tween_interval(1.55)
-	versus_tween.tween_property(versus_overlay, "modulate:a", 0.0, 0.45)
-	versus_tween.tween_callback(func():
-		if is_instance_valid(versus_overlay):
-			versus_overlay.queue_free()
-		versus_overlay = null
-	)
+	versus_subtitle = sub
+	# El segundo luchador no aparece hasta terminar la entrada del primero.
+	f1.visible = false
+	f2.visible = false
+
+
+func _clear_versus_overlay() -> void:
+	if is_instance_valid(versus_overlay):
+		versus_overlay.queue_free()
+	versus_overlay = null
+	versus_cards.clear()
+	versus_badge = null
+	versus_subtitle = null
+
+
+## El reproductor pertenece a este combate, no a la reserva de efectos.
+## finished señala el final natural del clip (sin un tiempo máximo ni cambio de pitch).
+func _start_intro_audio(who: Fighter) -> void:
+	_stop_intro_audio()
+	var stream: AudioStream = sfx.choose_intro_audio(_event_sounds(who, "intro")) if sfx != null else null
+	if stream == null:
+		return
+	_intro_audio_length = stream.get_length()
+	_intro_audio_done = false
+	_intro_clock_only = DisplayServer.get_name() == "headless" or Game.voice_volume <= 0.001
+	if _intro_clock_only:
+		# En pruebas sin dispositivo y en silencio se conserva la duración exacta
+		# en ticks a 60 Hz, para no bloquearse esperando una señal inaudible.
+		_intro_audio_ticks = maxi(1, ceili(_intro_audio_length * 60.0))
+		if sfx != null and Game.voice_volume > 0.001:
+			sfx.played += 1
+		return
+	_play_intro_stream(stream)
+
+
+func _play_intro_stream(stream: AudioStream) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.pitch_scale = 1.0
+	player.volume_db = linear_to_db(Game.voice_volume)
+	player.bus = &"Master"
+	add_child(player)
+	_intro_audio_player = player
+	player.finished.connect(_on_intro_audio_finished.bind(player), CONNECT_ONE_SHOT)
+	player.play()
+	if sfx != null:
+		sfx.played += 1
+
+
+func _on_intro_audio_finished(player: AudioStreamPlayer) -> void:
+	# Ignorar cualquier señal anterior después de salir, reiniciar o cambiar de ronda.
+	if player != _intro_audio_player:
+		return
+	_intro_audio_done = true
+	_intro_audio_player = null
+	if is_instance_valid(player):
+		player.queue_free()
+
+
+func _stop_intro_audio() -> void:
+	var old := _intro_audio_player
+	_intro_audio_player = null
+	if is_instance_valid(old):
+		old.stop()
+		old.queue_free()
+	_intro_audio_done = true
+	_intro_audio_ticks = 0
+	_intro_clock_only = false
+	_intro_audio_length = 0.0
+
+
+func _tick_intro_audio() -> void:
+	if _intro_audio_done:
+		return
+	if _intro_clock_only:
+		_intro_audio_ticks = maxi(0, _intro_audio_ticks - 1)
+		if _intro_audio_ticks == 0:
+			_intro_audio_done = true
+	elif not is_instance_valid(_intro_audio_player):
+		_intro_audio_done = true
+	elif not _intro_audio_player.playing:
+		# Si el sistema no llegó a iniciar la reproducción, no deja el juego
+		# bloqueado; espera el tiempo que habría durado el clip.
+		# Si finished ya ocurrió, la señal habrá marcado _intro_audio_done.
+		if _presentation_frame > 2:
+			var remaining: float = maxf(0.0, _intro_audio_length - float(_presentation_frame) / 60.0)
+			var old := _intro_audio_player
+			_intro_audio_player = null
+			old.queue_free()
+			_intro_clock_only = true
+			_intro_audio_ticks = ceili(remaining * 60.0)
+			_intro_audio_done = _intro_audio_ticks == 0
+
+
+func _begin_intro_character(index: int, visual: bool) -> void:
+	_presentation_index = index
+	_presentation_frame = 0
+	var who: Fighter = f1 if index == 1 else f2
+	if visual:
+		who.visible = true
+		who.pos.x = (vs_x1 - 330.0) if index == 1 else (vs_x2 + 330.0)
+		who.demo_step("walk", 0)
+		versus_cards[index - 1].show()
+		if index == 2:
+			versus_cards[0].modulate.a = 0.65
+		if is_instance_valid(versus_subtitle):
+			versus_subtitle.text = "PRESENTACIÓN · J%d" % index
+	else:
+		msg = str(who.data.name).to_upper()
+		msg_t = 2
+	_start_intro_audio(who)
 
 
 func _vs_step(t: int) -> void:
-	var walk_t := 70
-	for i in range(2):
-		var f: Fighter = f1 if i == 0 else f2
-		var start_x: float = vs_x1 if i == 0 else vs_x2
-		var dir := -1.0 if i == 0 else 1.0
-		var atk_at := 100 if i == 0 else 140
-		var a = f.data.slots.get("ataque_1")
-		var total := 30
-		if a != null:
-			total = int(a.startup + a.active + a.recovery)
-		if t < walk_t:
-			var k := 1.0 - float(t) / float(walk_t)
-			f.pos.x = start_x + dir * k * 330.0
-			f.demo_step("walk", 0)
-		elif t >= atk_at and t < atk_at + total:
-			f.pos.x = start_x
-			f.demo_step("attack", t - atk_at)
+	var who: Fighter = f1 if _presentation_index == 1 else f2
+	var base_x: float = vs_x1 if _presentation_index == 1 else vs_x2
+	var side: float = -1.0 if _presentation_index == 1 else 1.0
+	var attack_data = who.data.slots.get("ataque_1")
+	var attack_frames := 0
+	if attack_data != null:
+		attack_frames = mini(VS_CHARACTER_FRAMES - VS_WALK_FRAMES, int(attack_data.startup + attack_data.active + attack_data.recovery))
+	if t < VS_WALK_FRAMES:
+		var k := 1.0 - float(t) / float(VS_WALK_FRAMES)
+		who.pos.x = base_x + side * k * 330.0
+		who.demo_step("walk", 0)
+	elif t < VS_WALK_FRAMES + attack_frames:
+		who.pos.x = base_x
+		who.demo_step("attack", t - VS_WALK_FRAMES)
+	else:
+		who.pos.x = base_x
+		who.demo_step("idle", 0)
+	var k := 1.0 - pow(1.0 - clampf(float(t) / 24.0, 0.0, 1.0), 3.0)
+	versus_cards[_presentation_index - 1].position.x = lerpf(-650.0, 0.0, k) if _presentation_index == 1 else lerpf(1280.0, 630.0, k)
+
+
+## Una entrada no puede empezar antes de que termine el audio y la animación de
+## la anterior. La duración del audio no está limitada por VS_FRAMES.
+func _step_presentation(visual: bool) -> void:
+	if not _presentation_pending:
+		return
+	_presentation_total_ticks += 1
+	if visual:
+		phase_t = maxi(0, VS_FRAMES - _presentation_total_ticks)
+	if _presentation_index == 0:
+		_begin_intro_character(1, visual)
+		return
+	_presentation_frame += 1
+	if _presentation_index <= 2:
+		_tick_intro_audio()
+		if visual:
+			_vs_step(_presentation_frame)
 		else:
-			f.pos.x = start_x
-			f.demo_step("idle", 0)
+			msg_t = 2
+		if not _intro_audio_done or (visual and _presentation_frame < VS_CHARACTER_FRAMES):
+			return
+		if _presentation_index == 1:
+			if visual:
+				f1.pos.x = vs_x1
+				f1.demo_step("idle", 0)
+			_begin_intro_character(2, visual)
+			return
+		if visual:
+			f2.pos.x = vs_x2
+			f2.demo_step("idle", 0)
+			versus_cards[0].modulate.a = 1.0
+			versus_badge.show()
+			versus_subtitle.text = "PREPÁRATE PARA LUCHAR"
+			_presentation_index = 3
+			_presentation_frame = 0
+			return
+		_finish_presentation(false)
+		return
+	if _presentation_frame >= VS_END_FRAMES:
+		_finish_presentation(visual)
+
+
+func _finish_presentation(visual: bool) -> void:
+	_presentation_pending = false
+	_stop_intro_audio()
+	if visual:
+		_end_versus()
+	else:
+		phase = "intro"
+		phase_t = ROUND_INTRO_FRAMES
+		msg = "ROUND %d" % round_no
+		msg_t = ROUND_INTRO_FRAMES
 
 
 func _end_versus() -> void:
 	if pause_btn != null:
 		pause_btn.visible = true
-	f1.reset_round(Vector2(vs_x1, stage_spawn_y(vs_x1)), 1)
-	f2.reset_round(Vector2(vs_x2, stage_spawn_y(vs_x2)), -1)
+	# demo_step solo cambia la pose. No reiniciar estadísticas ni la fase inicial
+	# que ya se aplicó antes de reproducir la presentación.
+	for i in range(2):
+		var who: Fighter = f1 if i == 0 else f2
+		var x: float = vs_x1 if i == 0 else vs_x2
+		who.visible = true
+		who.pos = Vector2(x, stage_spawn_y(x))
+		who.demo_step("idle", 0)
+		who.atk_frame = 0
+		who.slot_in_use = ""
 	phase = "intro"
-	phase_t = 100
+	phase_t = ROUND_INTRO_FRAMES
 	msg = "ROUND %d" % round_no
-	msg_t = 100
+	msg_t = ROUND_INTRO_FRAMES
 	if hud != null:
 		hud.visible = true
-	if versus_overlay != null and is_instance_valid(versus_overlay):
-		versus_overlay.queue_free()
-	versus_overlay = null
+	_clear_versus_overlay()
 
 
 ## Voz del anunciador con la síntesis de voz del sistema (Android/escritorio). Sin voz disponible no hace nada.
@@ -450,23 +639,20 @@ func _physics_process(_delta: float) -> void:
 	var hp_before := [f1.health, f2.health] if f1 != null and f2 != null else [0.0, 0.0]
 	match phase:
 		"versus":
-			phase_t -= 1
-			_vs_step(VS_FRAMES - phase_t)
-			if phase_t <= 0:
-				_end_versus()
+			_step_presentation(true)
 		"intro":
-			phase_t -= 1
-			if round_no == 1:
-				if phase_t == 90:
-					play_sound(f1, "intro")
-				elif phase_t == 50:
-					play_sound(f2, "intro")
-			if phase_t <= 0:
-				phase = "fight"
-				msg = "¡LUCHA!"
-				msg_t = 50
-				fire(f1, "round_start", {})
-				fire(f2, "round_start", {})
+			if _presentation_pending:
+				_step_presentation(false)
+			else:
+				phase_t -= 1
+				if phase_t <= 0:
+					phase = "fight"
+					Engine.time_scale = float(ai_speed) if Game.mode in ["ai_vs_ai", "ai_tournament"] else 1.0
+					msg = "¡LUCHA!"
+					msg_t = 50
+					fire(f1, "round_start", {})
+					fire(f2, "round_start", {})
+
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
@@ -2177,13 +2363,13 @@ func _ai_lab_stats_text() -> String:
 
 func _set_ai_speed(speed: int) -> void:
 	ai_speed = clampi(speed, 1, 4)
-	Engine.time_scale = float(ai_speed)
+	Engine.time_scale = float(ai_speed) if phase == "fight" else 1.0
 
 
 func _toggle_ai_pause() -> void:
 	if get_tree().paused:
 		get_tree().paused = false
-		Engine.time_scale = float(ai_speed)
+		Engine.time_scale = float(ai_speed) if phase == "fight" else 1.0
 		if ai_pause_button != null:
 			ai_pause_button.text = "PAUSAR"
 	else:
@@ -2202,12 +2388,8 @@ func _cycle_ai_stage() -> void:
 # ================================================================ menús superpuestos
 
 func _unhandled_input(event: InputEvent) -> void:
-	if phase == "versus" and VS_FRAMES - phase_t > 30:
-		var tap: bool = (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed)
-		if tap:
-			phase_t = 1
-			get_viewport().set_input_as_handled()
-			return
+	# No se saltan audios ni se inicia el combate por una pulsación durante
+	# la presentación. El menú de pausa conserva su listener independiente.
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F3:
 			debug = not debug

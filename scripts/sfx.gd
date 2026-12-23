@@ -110,6 +110,23 @@ func stop_all_custom_audio() -> void:
 func active_custom_voice_count() -> int:
 	return _protected_voices.size()
 
+## Elegir una sola variante de presentación, sin el enfriamiento compartido de
+## efectos. La pantalla de combate controla su reproducción hasta finished.
+func choose_intro_audio(sounds: Dictionary) -> AudioStream:
+	var candidates: Array[AudioStream] = []
+	var clips = sounds.get("intro", [])
+	if typeof(clips) != TYPE_ARRAY:
+		return null
+	for clip in clips:
+		if clip is AudioStream:
+			var length: float = clip.get_length()
+			if is_finite(length) and length > 0.0:
+				candidates.append(clip)
+	if candidates.is_empty():
+		return null
+	return prepare_one_shot(candidates[_rng.randi() % candidates.size()])
+
+
 ## Reproduce sonidos asociados al dueño para permitir limpieza al cancelar acciones o rondas.
 func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int = 0) -> void:
 	var list = sounds.get(event, null)

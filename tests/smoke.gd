@@ -376,8 +376,12 @@ func _ready() -> void:
 	var stage_before: String = spectator_fight.stage_theme
 	spectator_fight._cycle_ai_stage()
 	fails += _ok("laboratorio IA: selector de escenario cambia el fondo", spectator_fight.stage_theme != stage_before)
+	# La velocidad acelerada se aplica a la simulación, no a los audios de entrada.
+	spectator_fight._stop_intro_audio()
+	spectator_fight._presentation_pending = false
+	spectator_fight.phase = "fight"
 	spectator_fight._set_ai_speed(2)
-	fails += _ok("laboratorio IA: velocidad x2 aplicada", is_equal_approx(Engine.time_scale, 2.0))
+	fails += _ok("laboratorio IA: velocidad x2 aplicada durante combate", is_equal_approx(Engine.time_scale, 2.0))
 	spectator_fight._toggle_ai_pause()
 	var paused_ok: bool = get_tree().paused
 	spectator_fight._toggle_ai_pause()
@@ -549,6 +553,7 @@ func _ready() -> void:
 
 	fails += await _folder_import_test()
 	fails += await _permission_prompt_tests()
+	fails += await _intro_sequence_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -2588,7 +2593,9 @@ func _stage_tests() -> int:
 	var x1_0: float = sx0.vs_x1
 	fails += _ok("el combate empieza con la presentación VS", sx0.phase == "versus")
 	var shown_attack := false
-	for i in range(sx0.VS_FRAMES):
+	for i in range(1200):
+		if sx0.phase != "versus":
+			break
 		sx0._physics_process(0.0)
 		if sx0.f1.state == Fighter.S.ATTACK or sx0.f2.state == Fighter.S.ATTACK:
 			shown_attack = true
@@ -2608,7 +2615,9 @@ func _stage_tests() -> int:
 	ai_intro_fight._start_round()
 	fails += _ok("CPU vs CPU: comienza con la presentación VS", ai_intro_fight.phase == "versus" and ai_intro_fight.versus_overlay != null)
 	var ai_intro_attack := false
-	for i in range(ai_intro_fight.VS_FRAMES):
+	for i in range(1200):
+		if ai_intro_fight.phase != "versus":
+			break
 		ai_intro_fight._physics_process(0.0)
 		if ai_intro_fight.f1.state == Fighter.S.ATTACK or ai_intro_fight.f2.state == Fighter.S.ATTACK:
 			ai_intro_attack = true
@@ -2981,4 +2990,128 @@ func _permission_prompt_tests() -> int:
 	DirAccess.remove_absolute(path)
 	host.queue_free()
 	await get_tree().process_frame
+	return fails
+
+func _intro_wav(seconds: float, looping: bool = false) -> AudioStreamWAV:
+	var audio := AudioStreamWAV.new()
+	audio.format = AudioStreamWAV.FORMAT_8_BITS
+	audio.mix_rate = 8000
+	var samples := PackedByteArray()
+	samples.resize(roundi(seconds * audio.mix_rate))
+	audio.data = samples
+	if looping:
+		audio.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		audio.loop_end = samples.size()
+	return audio
+
+
+func _intro_sequence_tests() -> int:
+	var fails := 0
+	var saved_volume := Game.voice_volume
+	var saved_intro := Game.show_vs_intro
+	var saved_p1_phase := Game.p1_phase
+	var saved_mode := Game.mode
+	Game.voice_volume = 0.85
+	Game.show_vs_intro = true
+	Game.p1_phase = "base"
+	Game.stage_id = "arena"
+	var arena = _mk_fight("arcano", "filo", 221)
+	arena.set_physics_process(false)
+	var first := _intro_wav(6.0, true)
+	var second := _intro_wav(4.0)
+	arena.f1.sounds = {"intro": [first]}
+	arena.f2.sounds = {"intro": [second]}
+	arena._start_round()
+	var initial_timer: int = arena.timer_frames
+	var initial_health: float = arena.f1.health
+	arena._physics_process(0.0)
+	fails += _ok("presentación: J1 empieza solo y conserva seis segundos de audio", arena._presentation_index == 1 and arena.f1.visible and not arena.f2.visible and arena.versus_cards[0].visible and not arena.versus_cards[1].visible and arena._intro_audio_ticks == 360 and is_equal_approx(arena._intro_audio_length, 6.0))
+	fails += _ok("presentación: los clips se reproducen una vez sin modificar el recurso original", first.loop_mode == AudioStreamWAV.LOOP_FORWARD and AudioManager.choose_intro_audio({"intro": [first]}).loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	for i in range(359):
+		arena._physics_process(0.0)
+	# Una pulsación no salta la voz ni la siguiente presentación.
+	var tap := InputEventKey.new()
+	tap.keycode = KEY_SPACE
+	tap.pressed = true
+	arena._unhandled_input(tap)
+	fails += _ok("presentación: el audio largo no se recorta ni se adelanta con una tecla", arena.phase == "versus" and arena._presentation_index == 1 and arena._intro_audio_ticks == 1 and not arena.f2.visible)
+	arena._physics_process(0.0)
+	fails += _ok("presentación: J2 inicia al completar el audio de J1, con sus cuatro segundos", arena._presentation_index == 2 and arena.f2.visible and arena.versus_cards[1].visible and arena._intro_audio_ticks == 240 and is_equal_approx(arena._intro_audio_length, 4.0))
+	for i in range(239):
+		arena._physics_process(0.0)
+	fails += _ok("presentación: no empieza combate mientras suena J2", arena._presentation_index == 2 and arena._intro_audio_ticks == 1 and arena.phase == "versus")
+	fails += _ok("presentación: combate, vida y tiempo siguen intactos", arena.tick_count == 0 and arena.timer_frames == initial_timer and arena.f1.health == initial_health)
+	arena._physics_process(0.0)
+	fails += _ok("presentación: muestra VS final solo tras ambos audios", arena._presentation_index == 3 and arena._intro_audio_done and arena.versus_badge.visible)
+	for i in range(arena.VS_END_FRAMES):
+		arena._physics_process(0.0)
+	fails += _ok("presentación: cuenta previa comienza sin audios pendientes", arena.phase == "intro" and not arena._presentation_pending and arena.phase_t == arena.ROUND_INTRO_FRAMES and arena.f1.attack == null and arena.f2.attack == null)
+	for i in range(arena.ROUND_INTRO_FRAMES - 1):
+		arena._physics_process(0.0)
+	fails += _ok("presentación: cuenta previa no ejecuta combate", arena.phase == "intro" and arena.tick_count == 0)
+	arena._physics_process(0.0)
+	fails += _ok("presentación: empieza la pelea después de los dos audios y la cuenta", arena.phase == "fight" and arena.timer_frames == initial_timer)
+	arena.round_no = 2
+	arena._start_round()
+	fails += _ok("presentación: no repite audios de entrada en la segunda ronda", arena.phase == "intro" and not arena._presentation_pending and arena._intro_audio_done)
+	arena.queue_free()
+	await get_tree().process_frame
+
+	# La opción sin pantalla VS conserva la voz y no bloquea por un personaje mudo.
+	Game.show_vs_intro = false
+	var no_vs = _mk_fight("arcano", "filo", 222)
+	no_vs.set_physics_process(false)
+	no_vs.f1.sounds = {}
+	no_vs.f2.sounds = {"intro": [_intro_wav(2.5)]}
+	no_vs._start_round()
+	no_vs._physics_process(0.0)
+	no_vs._physics_process(0.0)
+	fails += _ok("presentación sin VS: omite el audio ausente y reproduce el siguiente completo", no_vs.phase == "intro" and no_vs._presentation_index == 2 and no_vs._intro_audio_ticks == 150)
+	for i in range(149):
+		no_vs._physics_process(0.0)
+	fails += _ok("presentación sin VS: duración real del audio antes de cuenta previa", no_vs._presentation_pending and no_vs._intro_audio_ticks == 1 and no_vs.phase_t == no_vs.ROUND_INTRO_FRAMES)
+	no_vs._physics_process(0.0)
+	fails += _ok("presentación sin VS: termina al acabar la voz", not no_vs._presentation_pending and no_vs._intro_audio_done)
+	# Silencio no produce bloqueo ni sonido residual; mantiene la duración.
+	Game.voice_volume = 0.0
+	no_vs.f1.sounds = {"intro": [_intro_wav(1.0)]}
+	no_vs.f2.sounds = {}
+	no_vs._start_round()
+	no_vs._physics_process(0.0)
+	fails += _ok("presentación: modo silencio mantiene duración sin reproducir señal audible", no_vs._intro_clock_only and no_vs._intro_audio_ticks == 60 and no_vs._intro_audio_player == null)
+	for i in range(61):
+		no_vs._physics_process(0.0)
+	fails += _ok("presentación: modo silencio y audio ausente nunca bloquean pelea", not no_vs._presentation_pending and no_vs.phase == "intro")
+	no_vs.queue_free()
+	await get_tree().process_frame
+
+	# La velocidad de entrenamiento no puede acortar las voces, incluso al
+	# cambiar desde la interfaz durante la entrada de una fase inicial.
+	Game.show_vs_intro = true
+	Game.voice_volume = 0.85
+	Game.mode = "ai_vs_ai"
+	Game.p1_id = "metamorfo"
+	Game.p2_id = "filo"
+	Game.p1_phase = "ignicion"
+	var cpu = load("res://scripts/fight_screen.gd").new()
+	add_child(cpu)
+	cpu.set_physics_process(false)
+	cpu.f1.sounds = {"intro": [_intro_wav(1.0)], "ignicion/intro": [_intro_wav(3.0)]}
+	cpu.f2.sounds = {}
+	cpu._start_round()
+	cpu._physics_process(0.0)
+	cpu._set_ai_speed(4)
+	fails += _ok("presentación: respeta audio de la fase inicial y velocidad real", cpu.f1.phase_id == "ignicion" and cpu._intro_audio_ticks == 180 and Engine.time_scale == 1.0)
+	for i in range(400):
+		if cpu.phase == "fight":
+			break
+		cpu._physics_process(0.0)
+	fails += _ok("presentación: fase inicial se conserva y velocidad IA se aplica al iniciar pelea", cpu.phase == "fight" and cpu.f1.phase_id == "ignicion" and Engine.time_scale == 4.0 and cpu._intro_audio_player == null)
+	cpu.queue_free()
+	await get_tree().process_frame
+	Engine.time_scale = 1.0
+	Game.voice_volume = saved_volume
+	Game.show_vs_intro = saved_intro
+	Game.p1_phase = saved_p1_phase
+	Game.mode = saved_mode
 	return fails
