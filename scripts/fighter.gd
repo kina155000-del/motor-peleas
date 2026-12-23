@@ -70,6 +70,9 @@ var _heat_hold := false
 var _heat_frame := -1
 var _carry := 0
 var _lift_start := Vector2.ZERO
+var _arc_drive := Vector2.ZERO
+var _arc_end := Vector2.ZERO
+var _arc_victim_start := Vector2.ZERO
 var jump_buf := 0
 var drop_through_t := 0
 var air_jumps := 0          # saltos en el aire ya usados (máximo 1: doble salto)
@@ -624,6 +627,9 @@ func _tick_attack() -> void:
 		return
 	var a = attack
 	atk_frame += 1
+	if a.has("arc_slam") and (atk_hits > 0 or atk_frame > a.startup + a.active):
+		# Sin captura se omiten los cuadros del vuelo y el impacto.
+		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
 	if atk_frame == a.startup + 1:
 		_snd("attack_release")
 		if slot_in_use == "ulti":
@@ -705,6 +711,24 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
+	if state == S.ATTACK and attack != null and attack.has("arc_slam"):
+		if _carry > 0:
+			return
+		if is_active():
+			if atk_frame == attack.startup + 1:
+				var direction := Vector2(facing, 0)
+				if flying and opp != null:
+					# Fijar dirección al salir para que el objetivo pueda esquivar.
+					direction = Vector2(facing * maxf(1.0, absf(opp.pos.x - pos.x)), opp.pos.y - pos.y).normalized()
+				_arc_drive = direction * float(attack.arc_slam.speed)
+			vel.x = _arc_drive.x
+			if flying:
+				pos.x = clampf(pos.x + vel.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+				pos.y = clampf(pos.y + _arc_drive.y, 182.0, Game.GROUND_Y - 20.0)
+				sync_node()
+				return
+		elif atk_frame > attack.startup + attack.active:
+			vel.x = 0.0
 	if flying and state in [S.IDLE, S.AIR, S.WALK, S.ATTACK] and _carry == 0:
 		if state != S.ATTACK:
 			state = S.AIR
@@ -800,6 +824,8 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	if not CharDB.ATTACK_SLOTS.has(destination_slot):
 		return false
 	var source_attack: Dictionary = source.data.slots[source.last_cast_slot]
+	if source_attack.has("arc_slam") and not base_data.get("permissions", []).has("movement"):
+		return false
 	if source_attack.kind == "spawn" and not base_data.get("permissions", []).has("spawn"):
 		return false
 	if int(source_attack.get("timestop", 0)) > 0 and not base_data.get("permissions", []).has("time"):
@@ -1794,6 +1820,51 @@ func _draw_heat() -> void:
 	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
 	for eye in [Vector2(2.0, -148.0), Vector2(11.0, -148.0)]:
 		draw_circle(eye, 5.0 + pulse, Color(1.0, 0.12, 0.06, 0.85))
+
+
+## Agarre opcional de un ataque melee. El arco empieza solo si conecta.
+func carrying_arc() -> bool:
+	return _carry > 0 and attack != null and attack.has("arc_slam")
+
+
+func begin_arc_slam() -> void:
+	_carry = 1
+	atk_hits = 1
+	atk_connected = true
+	atk_frame = attack.startup + attack.active
+	_lift_start = pos
+	_arc_victim_start = opp.pos
+	var target_x: float = fight.stage_spawn_x(pos.x + facing * (attack.arc_slam.distance + 50.0))
+	_arc_end = Vector2(target_x, fight.stage_spawn_y(target_x))
+	flying = false
+	opp.flying = false
+	vel = Vector2.ZERO
+	opp.start_hit(4, Vector2.ZERO)
+
+
+func resolve_arc_slam() -> void:
+	if state != S.ATTACK or opp == null or opp.state == S.KO:
+		_carry = 0
+		return
+	var arc: Dictionary = attack.arc_slam
+	var t := float(_carry) / float(arc.frames)
+	var lift := minf(arc.height, maxf(0.0, minf(_lift_start.y, _arc_end.y) - 174.0))
+	var end_x := clampf(_arc_end.x - facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	pos = _lift_start.lerp(Vector2(end_x, _arc_end.y), t)
+	pos.y -= 4.0 * lift * t * (1.0 - t)
+	var grip := Vector2(clampf(pos.x + facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT), pos.y - 28.0 * sin(PI * t))
+	opp.pos = _arc_victim_start.lerp(grip, minf(1.0, t * 6.0))
+	opp.vel = Vector2.ZERO
+	opp.stun = 4
+	vel = Vector2.ZERO
+	sync_node()
+	opp.sync_node()
+	_carry += 1
+	if _carry > arc.frames:
+		_carry = 0
+		fight._apply_hit(self, opp, attack, facing, false)
+		fight.emit_shockwave(opp.pos, attack.color, 174.0, 20, 6)
+		fight.emit_particles(opp.pos, Color("#deae85"), 24, 25, 6.0, 0.35, 4.0)
 
 
 func begin_lift() -> void:

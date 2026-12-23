@@ -670,12 +670,16 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if freezer == f1:
 		f1.tick(in1)
 		f2.tick_frozen_visual()
+		if f1.carrying_arc():
+			f1.resolve_arc_slam()
 		var h1 = _melee_check(f1, f2)
 		if h1 != null:
 			_apply_hit(f1, f2, h1, f1.facing, true)
 	else:
 		f2.tick(in2)
 		f1.tick_frozen_visual()
+		if f2.carrying_arc():
+			f2.resolve_arc_slam()
 		var h2 = _melee_check(f2, f1)
 		if h2 != null:
 			_apply_hit(f2, f1, h2, f2.facing, true)
@@ -708,7 +712,9 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if Game.mode != "training":
 		_separate()
 	for actor in [f1, f2]:
-		if actor.data.id == "superman":
+		if actor.carrying_arc():
+			actor.resolve_arc_slam()
+		elif actor.data.id == "superman":
 			actor.resolve_krypton()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
@@ -851,6 +857,11 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_last_hit = att.atk_frame
 		return "immune"
 
+	if from_body and atk.has("arc_slam"):
+		if att.attack != atk or att.state != Fighter.S.ATTACK:
+			return "skip"
+		att.begin_arc_slam()
+		return "grab"
 	if from_body and att.data.id == "superman" and str(atk.get("id", "")) == "sky_slam":
 		att.begin_lift()
 		return "grab"
