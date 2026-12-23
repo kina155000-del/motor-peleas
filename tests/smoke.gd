@@ -2146,8 +2146,8 @@ func _mod_tests() -> int:
 	var heat_ray_detected: bool = krypton_brain._foe_is_threatening(krypton_fight.f1, krypton_fight.f2, 150.0)
 	fails += _ok("IA: identifica y considera amenaza el rayo de visión calorífica de Superman", heat_ray_detected)
 	krypton_fight.f2.flying = true
-	krypton_fight.f2.pos = Vector2(500.0, 500.0)
-	krypton_fight.f1.pos = Vector2(600.0, 500.0)
+	krypton_fight.f2.pos = Vector2(500.0, 560.0)
+	krypton_fight.f1.pos = Vector2(600.0, 560.0)
 	krypton_brain.land_gap = 0
 	var krypton_land_input: Dictionary = krypton_brain.think(krypton_fight.f2, krypton_fight.f1)
 	fails += _ok("IA: inicia la secuencia de tres pulsaciones para aterrizar cerca del rival", bool(krypton_land_input.get("down", false)) and krypton_brain.land_taps == 1)
