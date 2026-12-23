@@ -231,7 +231,7 @@ func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tin
 	var fh: float = a.fh
 	draw_set_transform(pos, rotation_rad, Vector2(float(dir), 1.0))
 	var dest := Rect2(-fw * 0.5, -fh if bottom else -fh * 0.5, fw, fh)
-	draw_texture_rect_region(a.tex, dest, Rect2(fr * fw, 0.0, fw, fh), tint)
+	CharDB.draw_frame(self, a, fr, dest, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

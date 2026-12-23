@@ -1111,7 +1111,6 @@ func _draw_sprite(a: Dictionary) -> void:
 	var sc: float = skin.scale
 	var fw: float = a.fw
 	var fh: float = a.fh
-	var src := Rect2(_anim_frame(a) * fw, 0.0, fw, fh)
 	# el punto de anclaje es el centro de los pies; 1 px del sprite = 1 px del juego (x escala)
 	var dest := Rect2(-fw * sc * 0.5 + skin.anchor.x, -fh * sc + skin.anchor.y, fw * sc, fh * sc)
 	var tint: Color = skin.tint * visual_tint
@@ -1123,7 +1122,7 @@ func _draw_sprite(a: Dictionary) -> void:
 	if state == S.KO and not skin.anims.has("ko"):
 		rot = -PI * 0.5
 	draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
-	draw_texture_rect_region(a.tex, dest, src, tint)
+	CharDB.draw_frame(self, a, _anim_frame(a), dest, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1133,9 +1132,7 @@ func _draw_effect_anim(a: Dictionary, dest: Rect2, tint: Color = Color.WHITE) ->
 		return
 	var n := maxi(1, int(a.get("frames", 1)))
 	var frame := int(float(anim_t) * float(a.get("fps", 8.0)) / 60.0) % n
-	var fw := float(a.get("fw", a.tex.get_width() / n))
-	var fh := float(a.get("fh", a.tex.get_height()))
-	draw_texture_rect_region(a.tex, dest, Rect2(frame * fw, 0.0, fw, fh), tint)
+	CharDB.draw_frame(self, a, frame, dest, tint)
 
 ## Renderiza piezas visuales independientes. En rigs, bone/attach coloca cada pieza
 ## sobre un punto interpolado del hueso; sin rig usa coordenadas locales desde los pies.
@@ -1191,7 +1188,7 @@ func _draw_body_parts(w: float, h: float) -> void:
 				var fw := float(anim.get("fw", anim.tex.get_width() / frame_count))
 				var fh := float(anim.get("fh", anim.tex.get_height()))
 				var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)
-				draw_texture_rect_region(anim.tex, dest, Rect2(frame * fw, 0.0, fw, fh), skin.get("tint", Color.WHITE) * visual_tint)
+				CharDB.draw_frame(self, anim, frame, dest, skin.get("tint", Color.WHITE) * visual_tint)
 			else:
 				draw_rect(Rect2(-pivot.x, -pivot.y, part_w, part_h), part.get("color", Color.WHITE))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

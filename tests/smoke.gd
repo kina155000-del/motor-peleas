@@ -5,7 +5,7 @@ extends Node
 func _ready() -> void:
 	Game.show_vs_intro = false
 	Game.announcer = false
-	var fails := 0
+	var fails := _android_pages_test()
 
 	var r := CharDB.import_cha("res://samples/sombra.cha")
 	print("import sombra: ", r.ok, " ", r.error)
@@ -2364,4 +2364,34 @@ func _mod_tests() -> int:
 	CharDB.remove_user("t_conperm")
 	for n in ["t_sinperm", "t_permmalo", "t_script", "t_conperm"]:
 		DirAccess.remove_absolute("user://%s.cha" % n)
+	return fails
+
+
+func _android_pages_test() -> int:
+	# Hoja de 18 cuadros de 554 px. La última página no se rellena.
+	var img := Image.create(9972, 286, false, Image.FORMAT_RGBA8)
+	var path := "user://test_android_pages.cha"
+	_zip_dict(path, {"wide.png": img.save_png_to_buffer()})
+	var reader := ZIPReader.new()
+	if reader.open(path) != OK:
+		return _ok("Android: apertura del paquete de prueba", false)
+	var pack := CharDB.ZipPack.new(reader, reader.get_files())
+	var spec := {"frames": 18, "file": "wide.png", "fps": 24, "loop": false}
+	var loaded := {}
+	var budget := [9972 * 286 * 4]
+	var pages = CharDB._load_anim(pack, spec, loaded, budget, "android", [], true)
+	var cached = CharDB._load_anim(pack, spec, loaded, budget, "android", [], true)
+	pack.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if pages == null or cached == null or cached.tex != pages.tex or budget[0] != 0:
+		return _ok("Android: carga y reutilización de páginas", false)
+	var ok: bool = pages.get("stride", 0) == 7 and pages.get("pages", []).size() == 3
+	if ok:
+		for i in range(18):
+			var tex: Texture2D = pages.pages[i / pages.stride]
+			ok = ok and tex.get_width() <= 4096 and tex.get_height() == 286 and (i % pages.stride + 1) * 554 <= tex.get_width()
+		ok = ok and pages.pages[2].get_width() == 2216
+	var fails := _ok("Android: 18 cuadros completos y última página parcial", ok)
+	var tiles := CharDB._sheet_pages(Image.create(22, 9, false, Image.FORMAT_RGBA8), 11, 8)
+	fails += _ok("Android: cuadros mayores que la página conservan sus bordes", tiles.get("pages", []).size() == 8 and tiles.pages[7].get_size() == Vector2(3, 1))
 	return fails

@@ -46,6 +46,7 @@ var MAX_MUSIC_BYTES := 256 * 1024 * 1024        # música de combate
 var MAX_SHEET_W := 16384
 var MAX_SHEET_H := 16384
 const MAX_FRAMES := 1024
+const ANDROID_PAGE := 4096
 var MAX_SKINS := 64
 var MAX_SOUND_FILES := 1000
 var MAX_TEXTURE_BYTES := 1024 * 1024 * 1024     # memoria de texturas decodificadas por skin
@@ -175,11 +176,11 @@ class ZipPack:
 		return img
 
 	## Hoja de sprites: se rechaza si supera las dimensiones máximas.
-	func sheet(p: String) -> Texture2D:
+	func sheet(p: String) -> Image:
 		var img := _decode(p)
 		if img == null or img.get_width() > CharDB.MAX_SHEET_W or img.get_height() > CharDB.MAX_SHEET_H:
 			return null
-		return ImageTexture.create_from_image(img)
+		return img
 
 	func audio(p: String) -> AudioStream:
 		var bytes := read(p)
@@ -1412,32 +1413,94 @@ func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
 	return tex
 
 
-func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array):
-	var tex = loaded.get(a.file, null)
-	if tex == null:
-		tex = pack.sheet(a.file)
-		if tex == null:
+## Separar ANTES de crear texturas. Cada página contiene cuadros enteros.
+## Un cuadro excepcionalmente grande se distribuye en varias teselas.
+func _sheet_pages(img: Image, fw: int, limit: int) -> Dictionary:
+	var stride := maxi(1, limit / fw)
+	var step_x := mini(limit, fw * stride)
+	var pages: Array[Texture2D] = []
+	var rows := ceili(float(img.get_height()) / limit)
+	var cols := ceili(float(fw) / limit)
+	for start in range(0, img.get_width(), fw * stride):
+		for y in range(0, img.get_height(), limit):
+			for col in range(cols):
+				var x := start + col * limit
+				var w := mini(step_x, mini(img.get_width() - x, fw * stride - col * limit))
+				var h := mini(limit, img.get_height() - y)
+				var part := img if img.get_size() == Vector2i(w, h) else img.get_region(Rect2i(x, y, w, h))
+				var tex := ImageTexture.create_from_image(part)
+				if tex == null:
+					return {}
+				pages.append(tex)
+	return {"tex": pages[0], "pages": pages, "stride": stride, "cols": cols, "rows": rows, "limit": limit}
+
+
+func draw_frame(canvas: CanvasItem, a: Dictionary, frame: int, dest: Rect2, tint: Color) -> void:
+	var fw: int = a.fw
+	var fh: int = a.fh
+	if not a.has("pages"):
+		canvas.draw_texture_rect_region(a.tex, dest, Rect2(frame * fw, 0, fw, fh), tint)
+		return
+	var stride: int = a.stride
+	var cols: int = a.cols
+	var rows: int = a.rows
+	var idx := (frame / stride) * rows * cols
+	if rows == 1 and cols == 1:
+		canvas.draw_texture_rect_region(a.pages[idx], dest, Rect2((frame % stride) * fw, 0, fw, fh), tint)
+		return
+	var scale_xy := dest.size / Vector2(fw, fh)
+	for row in range(rows):
+		for col in range(cols):
+			var page: Texture2D = a.pages[idx + row * cols + col]
+			var size := Vector2(mini(fw, page.get_width()), page.get_height())
+			var offset := Vector2(col, row) * float(a.limit)
+			canvas.draw_texture_rect_region(page, Rect2(dest.position + offset * scale_xy, size * scale_xy), Rect2((frame % stride) * fw, 0, size.x, size.y), tint)
+
+
+func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android")):
+	var frame_count := int(a.frames)
+	var mobile := android and pack is ZipPack
+	var key := str(a.file) + ("#%d" % frame_count if mobile else "")
+	if not loaded.has(key):
+		var sheet = pack.sheet(a.file)
+		if sheet == null:
 			warnings.append("%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
 			return null
-	if tex.get_width() > MAX_SHEET_W or tex.get_height() > MAX_SHEET_H:
-		warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
-		return null
-	if not loaded.has(a.file):
-		var cost: int = tex.get_width() * tex.get_height() * 4
+		var width: int = sheet.get_width()
+		var height: int = sheet.get_height()
+		if width > MAX_SHEET_W or height > MAX_SHEET_H:
+			warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+			return null
+		var cost := width * height * 4
 		if budget[0] < cost:
 			warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
 			return null
+		var data: Dictionary
+		if mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
+			if frame_count < 1 or width % frame_count != 0 or width / frame_count < 4 or height < 4:
+				warnings.append("%s: dimensiones de cuadros inválidas en %s" % [label, a.file])
+				return null
+			data = _sheet_pages(sheet, width / frame_count, ANDROID_PAGE)
+		else:
+			data = {"tex": ImageTexture.create_from_image(sheet) if sheet is Image else sheet}
+		if data.get("tex") == null:
+			warnings.append("%s: no se pudo crear la textura %s" % [label, a.file])
+			return null
+		data.width = width
+		data.fh = height
+		loaded[key] = data
 		budget[0] -= cost
-		loaded[a.file] = tex
-	var frame_count := int(a.frames)
-	if frame_count < 1 or tex.get_width() % frame_count != 0:
-		warnings.append("%s: el ancho de %s (%d px) no se divide exactamente entre %d cuadros" % [label, a.file, tex.get_width(), frame_count])
+	var anim: Dictionary = loaded[key].duplicate()
+	var full_width: int = anim.width
+	if frame_count < 1 or full_width % frame_count != 0:
+		warnings.append("%s: el ancho de %s (%d px) no se divide exactamente entre %d cuadros" % [label, a.file, full_width, frame_count])
 		return null
-	var fw: int = tex.get_width() / frame_count
-	if fw < 4 or tex.get_height() < 4:
+	var fw: int = full_width / frame_count
+	if fw < 4 or anim.fh < 4:
 		warnings.append("%s: %s tiene cuadros demasiado pequeños" % [label, a.file])
 		return null
-	return {"tex": tex, "frames": int(a.frames), "fps": float(a.fps), "loop": bool(a.loop), "fw": fw, "fh": tex.get_height()}
+	anim.merge({"frames": frame_count, "fps": float(a.fps), "loop": bool(a.loop), "fw": fw})
+	return anim
 
 
 ## Recursos visuales completos de una skin (se usan en combate). Siempre devuelve un diccionario;
