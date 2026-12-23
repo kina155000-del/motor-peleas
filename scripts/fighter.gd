@@ -63,6 +63,7 @@ var buffer := {}
 var revive_used := false
 var revive_at := -10000
 var phase_remaining := 0
+var phase_protection := 0
 var flying := false
 var _lift_taps := 0
 var _drop_taps := 0
@@ -170,7 +171,12 @@ func set_phase(id: String) -> bool:
 	if next_max != max_health:
 		health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * next_max
 		max_health = next_max
-	phase_remaining = int(base_data.get("phases", {}).get(id, {}).get("duration", 0))
+	var form: Dictionary = base_data.get("phases", {}).get(id, {})
+	phase_remaining = int(form.get("duration", 0))
+	phase_protection = int(form.get("protection_ticks", 0))
+	if phase_protection > 0:
+		for effect in NEGATIVE_STATUS:
+			status.erase(effect)
 	if not data.get("flight", false) and data.id != "superman":
 		flying = false
 		_lift_taps = 0
@@ -193,6 +199,7 @@ func set_phase(id: String) -> bool:
 
 func reset_round(start_pos: Vector2, face: int) -> void:
 	phase_remaining = 0
+	phase_protection = 0
 	revive_used = false
 	revive_at = -10000
 	flying = false
@@ -480,6 +487,8 @@ func tick(inp: Dictionary) -> void:
 		invuln -= 1
 	if combo_t > 0:
 		combo_t -= 1
+	if phase_protection > 0:
+		phase_protection -= 1
 	if phase_remaining > 0 and state != S.KO:
 		phase_remaining -= 1
 		if phase_remaining == 0:
@@ -795,6 +804,8 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
+	if phase_protection > 0:
+		return
 	_carry = 0
 	counter_riposte = false
 	counter_mult_active = 1.0
@@ -949,6 +960,8 @@ func restore_visual() -> void:
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
 func add_status(t: String, dur: int, k: float) -> bool:
+	if phase_protection > 0 and (NEGATIVE_STATUS.has(t) or t == "dispel"):
+		return false
 	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
 	if t == "cleanse":
 		for n in NEGATIVE_STATUS:

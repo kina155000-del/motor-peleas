@@ -982,6 +982,24 @@ func _entity_tests() -> int:
 	arena._damage_entity(arena.entities[0], 3000.0)
 	arena._tick_entities()
 	fails += _ok("barrera persistente destructible", arena.entities.is_empty())
+	hero.base_data.phases.trial["duration"] = 3600
+	hero.base_data.phases.trial["protection_ticks"] = 360
+	hero.add_status("poison", 500, 10.0)
+	hero.set_phase("trial")
+	var saved_hp: float = hero.health
+	var attack: Dictionary = arena.f2.data.slots.ataque_1
+	var safe: bool = not hero.status.has("poison")
+	for i in range(360):
+		safe = safe and arena._apply_hit(arena.f2, hero, attack, -1, true) == "immune"
+		arena.dot_damage(hero, 10.0, "burn")
+		arena.damage_direct(arena.f2, hero, [{"type": "blunt", "amount": 10.0}], [], false)
+		hero.start_hit(20, Vector2(8, -4))
+		safe = safe and not hero.add_status("poison", 60, 10.0) and hero.health == saved_hp and hero.state != Fighter.S.HIT
+		arena._fight_tick({}, {})
+	fails += _ok("protección de fase durante 360 ticks", safe)
+	arena._apply_hit(arena.f2, hero, attack, -1, true)
+	fails += _ok("al expirar se recibe daño sin perder vuelo", hero.health < saved_hp and hero.data.flight and hero.phase_remaining == 3240)
+	hero.set_phase("base")
 	hero.base_data["revive"] = {"chance": 1.0, "fraction": 0.4, "grace": 30}
 	hero.health = 1.0
 	arena.dot_damage(hero, 100.0, "burn")
