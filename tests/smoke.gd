@@ -555,6 +555,7 @@ func _ready() -> void:
 	fails += await _permission_prompt_tests()
 	fails += await _intro_sequence_tests()
 	fails += await _attack_audio_tests()
+	fails += await _result_audio_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -3175,6 +3176,8 @@ func _attack_audio_tests() -> int:
 	AudioManager.play(effects, "hurt", 1.0, owner2)
 	fails += _ok("audio de ataques: enfriamiento de efectos es independiente por luchador", AudioManager.played == count + 2)
 	# El final de ronda conserva la voz activa (y no bloquea las mecánicas de KO).
+	# Aquí no hay voces de resultado; su secuencia se prueba por separado.
+	arena.f2.sounds = {}
 	arena.f2.health = 0.0
 	arena._end_round()
 	fails += _ok("audio de ataques: KO deja sonar la última habilidad y los efectos", arena.phase == "round_end" and arena.f2.state == Fighter.S.KO and next.playing and rival.playing and hurt.playing and AudioManager.has_active_combat_audio())
@@ -3196,4 +3199,156 @@ func _attack_audio_tests() -> int:
 	Game.rounds_to_win = old_rounds
 	Game.sfx_volume = old_sfx
 	Game.voice_volume = old_voice
+	return fails
+
+func _result_audio_tests() -> int:
+	var fails := 0
+	var old_mode := Game.mode
+	var old_rounds := Game.rounds_to_win
+	var old_volume := Game.voice_volume
+	var old_music := Game.music_volume
+	var old_intro := Game.show_vs_intro
+	Game.show_vs_intro = false
+	Game.rounds_to_win = 1
+	Game.voice_volume = 0.8
+	Game.music_volume = 0.5
+	var arena = _mk_fight("arcano", "metamorfo", 243)
+	arena.set_physics_process(false)
+	await get_tree().process_frame
+	AudioManager.stop_all_custom_audio()
+	var win_clip := _intro_wav(3.0, true)
+	var ko_clip := _intro_wav(4.0, true)
+	arena.f1.sounds = {"win": [win_clip], "ko": [_intro_wav(1.0)]}
+	arena.f2.phase_id = "ignicion"
+	arena.f2.sounds = {"ko": [_intro_wav(1.0)], "ignicion/ko": [ko_clip]}
+	var music := _intro_wav(40.0)
+	AudioManager.play_music(music)
+	var music_stream: AudioStream = AudioManager._music.stream
+	fails += _ok("música: bucle completo sin modificar el recurso del personaje", music_stream != music and music_stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and music_stream.loop_end == music.data.size() and music.loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	var played_before: int = AudioManager.played
+	arena.f2.health = 0.0
+	arena.f2.revive_used = true
+	arena.f2.ko(-1)
+	fails += _ok("resultado: KO no reproduce antes de la voz ganadora", AudioManager.played == played_before and arena.f2.state == Fighter.S.KO)
+	var previous := AudioManager._create_custom_voice(_intro_wav(8.0), 0.0, 1.0, arena.f1.get_instance_id(), 0.1, true)
+	arena._end_round()
+	fails += _ok("resultado: el orden usa ganador y KO de la fase del perdedor, sin bucles", arena._result_audio_queue.size() == 2 and is_equal_approx(arena._result_audio_queue[0].get_length(), 3.0) and is_equal_approx(arena._result_audio_queue[1].get_length(), 4.0) and arena._result_audio_queue[0].loop_mode == AudioStreamWAV.LOOP_DISABLED and arena._result_audio_queue[1].loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	arena.phase_t = 1
+	arena._physics_process(0.0)
+	fails += _ok("resultado: espera que el ataque anterior termine antes de las voces", not arena._result_audio_started and arena.overlay == null and previous.playing)
+	previous.finished.emit()
+	arena._physics_process(0.0)
+	var frame_1: int = arena.f1.anim_t
+	var frame_2: int = arena.f2.anim_t
+	fails += _ok("resultado: comienza la voz ganadora, todavía sin menú", arena._result_audio_ticks == 180 and arena._result_audio_queue.size() == 1 and arena.overlay == null)
+	arena._toggle_pause()
+	arena.go_back()
+	fails += _ok("resultado: no permite abrir menú ni saltar audio con pausa/atrás", not get_tree().paused and arena.overlay == null)
+	for i in range(179):
+		arena._physics_process(0.0)
+	fails += _ok("resultado: durante toda la victoria el perdedor espera", arena._result_audio_ticks == 1 and arena._result_audio_queue.size() == 1 and arena.overlay == null)
+	arena._physics_process(0.0)
+	fails += _ok("resultado: exclusivamente al acabar victoria comienza derrota", arena._result_audio_ticks == 240 and arena._result_audio_queue.is_empty() and arena.overlay == null)
+	for i in range(239):
+		arena._physics_process(0.0)
+	fails += _ok("resultado: derrota completa sin avance de animaciones", arena._result_audio_ticks == 1 and arena.f1.anim_t == frame_1 and arena.f2.anim_t == frame_2 and arena.overlay == null and AudioManager._music.playing)
+	arena._physics_process(0.0)
+	fails += _ok("resultado: menú aparece solo después de ambos audios y música continúa", arena.phase == "match_end" and arena.overlay != null and AudioManager._music.playing and AudioManager._music.stream == music_stream and AudioManager.played == played_before + 3)
+	arena.queue_free()
+	await get_tree().process_frame
+	fails += _ok("resultado: salir de escena de combate libera la música", not AudioManager.has_battle_music())
+
+	# Segundo caso: temporizador, victoria de J2 y señales reales de un backend
+	# headless Dummy. Se fuerza el camino de reproducción en vez del reloj.
+	var actual = _mk_fight("arcano", "filo", 244)
+	actual.set_physics_process(false)
+	await get_tree().process_frame
+	actual.f1.sounds = {"ko": [_intro_wav(0.45)], "win": [_intro_wav(1.5)]}
+	actual.f2.sounds = {"win": [_intro_wav(0.35)], "ko": [_intro_wav(1.5)]}
+	actual.f1.health = actual.f1.max_health * 0.2
+	actual.f2.health = actual.f2.max_health * 0.8
+	actual.timer_frames = 0
+	actual._end_round()
+	actual._result_audio_clock_only = false
+	actual.phase_t = 0
+	actual._physics_process(0.0)
+	var first: AudioStreamPlayer = actual._result_audio_player
+	var first_id := first.get_instance_id()
+	var started := Time.get_ticks_msec()
+	var saw_second := false
+	var premature_menu := false
+	while actual.phase != "match_end" and Time.get_ticks_msec() - started < 3500:
+		await get_tree().create_timer(0.01).timeout
+		actual._physics_process(0.0)
+		if is_instance_valid(actual._result_audio_player) and actual._result_audio_player.get_instance_id() != first_id:
+			saw_second = true
+			premature_menu = premature_menu or actual.overlay != null
+	var elapsed := Time.get_ticks_msec() - started
+	fails += _ok("resultado: señales finished reales y derrota por tiempo de J1", actual.wins == [0, 1] and saw_second and not premature_menu and actual.phase == "match_end" and actual.overlay != null and elapsed >= 700)
+	actual.queue_free()
+	await get_tree().process_frame
+
+	# Clip inexistente: no hay bloqueo ni audio de derrota inventado.
+	var silent = _mk_fight("arcano", "filo", 245)
+	silent.set_physics_process(false)
+	silent.f1.sounds = {}
+	silent.f2.sounds = {"ko": [_intro_wav(1.0)]}
+	silent.f2.health = 0.0
+	silent._end_round()
+	silent.phase_t = 0
+	silent._physics_process(0.0)
+	fails += _ok("resultado: si falta victoria se reproduce solo la derrota", silent._result_audio_ticks == 60 and silent._result_audio_queue.is_empty() and silent.overlay == null)
+	for i in range(60):
+		silent._physics_process(0.0)
+	fails += _ok("resultado: un evento ausente no bloquea el menú", silent.phase == "match_end" and silent.overlay != null)
+	silent.queue_free()
+	await get_tree().process_frame
+
+	# Empate por doble KO: dos voces de derrota, sin ganador ni doble conteo.
+	Game.rounds_to_win = 2
+	var draw = _mk_fight("arcano", "filo", 246)
+	draw.set_physics_process(false)
+	await get_tree().process_frame
+	AudioManager.play_music(_intro_wav(30.0))
+	var draw_music: AudioStream = AudioManager._music.stream
+	draw.f1.sounds = {"ko": [_intro_wav(0.2)], "win": [_intro_wav(5.0)]}
+	draw.f2.sounds = {"ko": [_intro_wav(0.3)], "win": [_intro_wav(5.0)]}
+	draw.f1.health = 0.0
+	draw.f2.health = 0.0
+	draw._end_round()
+	draw.phase_t = 0
+	fails += _ok("resultado: doble KO en empate no reproduce victoria", draw.wins == [0, 0] and draw._result_audio_queue.size() == 2 and is_equal_approx(draw._result_audio_queue[0].get_length(), 0.2) and is_equal_approx(draw._result_audio_queue[1].get_length(), 0.3))
+	for i in range(31):
+		draw._physics_process(0.0)
+	fails += _ok("resultado: siguiente ronda conserva música y espera ambos KO", draw.phase == "intro" and draw.round_no == 2 and draw.wins == [0, 0] and AudioManager.has_battle_music() and AudioManager._music.stream == draw_music)
+	draw.queue_free()
+	await get_tree().process_frame
+	Game.rounds_to_win = 1
+
+	# Prueba de música en el gestor real de pantallas: pausa, revancha y menú.
+	var old_main = Game.main
+	var manager = load("res://scripts/main.gd").new()
+	add_child(manager)
+	manager._swap_screen("fight")
+	manager.current.set_physics_process(false)
+	await get_tree().process_frame
+	AudioManager.play_music(_intro_wav(30.0))
+	var track: AudioStream = AudioManager._music.stream
+	get_tree().paused = true
+	fails += _ok("música: permanece activa durante pausa", AudioManager.has_battle_music() and AudioManager._music.can_process())
+	get_tree().paused = false
+	manager._swap_screen("fight")
+	manager.current.set_physics_process(false)
+	await get_tree().process_frame
+	fails += _ok("música: revancha conserva el mismo reproductor y pista", AudioManager.has_battle_music() and AudioManager._music.stream == track)
+	manager._swap_screen("select")
+	fails += _ok("música: se detiene al regresar al menú de selección", not AudioManager.has_battle_music())
+	manager.queue_free()
+	await get_tree().process_frame
+	Game.main = old_main
+	Game.mode = old_mode
+	Game.rounds_to_win = old_rounds
+	Game.voice_volume = old_volume
+	Game.music_volume = old_music
+	Game.show_vs_intro = old_intro
 	return fails

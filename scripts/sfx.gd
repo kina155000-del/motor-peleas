@@ -30,6 +30,7 @@ func _ready() -> void:
 		add_child(p)
 		_players.append(p)
 	_music = AudioStreamPlayer.new()
+	_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
 
 ## Cada reproductor tiene su propio cursor. Solo duplicar para cambiar el bucle.
@@ -186,8 +187,12 @@ func active_custom_voice_count() -> int:
 ## Elegir una sola variante de presentación, sin el enfriamiento compartido de
 ## efectos. La pantalla de combate controla su reproducción hasta finished.
 func choose_intro_audio(sounds: Dictionary) -> AudioStream:
+	return choose_event_audio(sounds, "intro")
+
+
+func choose_event_audio(sounds: Dictionary, event: String) -> AudioStream:
 	var candidates: Array[AudioStream] = []
-	var clips = sounds.get("intro", [])
+	var clips = sounds.get(event, [])
 	if typeof(clips) != TYPE_ARRAY:
 		return null
 	for clip in clips:
@@ -235,6 +240,7 @@ func _ensure_music_player() -> void:
 	if not is_instance_valid(_music):
 		_music = AudioStreamPlayer.new()
 		_music.name = "BattleMusicPlayer"
+		_music.process_mode = Node.PROCESS_MODE_ALWAYS
 		_music.bus = &"Master"
 		add_child(_music)
 
@@ -242,9 +248,6 @@ func play_music(stream: AudioStream) -> void:
 	if stream == null:
 		return
 	_ensure_music_player()
-	if Game.music_volume <= 0.001:
-		_music.stop()
-		return
 	# No modificar el recurso compartido que mantiene CharDB en caché.
 	var playback_stream := stream.duplicate() as AudioStream
 	if playback_stream == null:
@@ -255,12 +258,17 @@ func play_music(stream: AudioStream) -> void:
 		playback_stream.loop = true
 	elif playback_stream is AudioStreamWAV:
 		playback_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		playback_stream.loop_end = playback_stream.data.size() / (4 if playback_stream.stereo else 2)
+		playback_stream.loop_begin = 0
+		playback_stream.loop_end = maxi(1, roundi(playback_stream.get_length() * playback_stream.mix_rate))
 	_music.stop()
 	_music.stream = playback_stream
 	_music.bus = &"Master"
-	_music.volume_db = linear_to_db(Game.music_volume)
+	apply_volumes()
 	_music.play()
+
+func has_battle_music() -> bool:
+	return is_instance_valid(_music) and _music.playing
+
 
 func stop_music() -> void:
 	if is_instance_valid(_music):
