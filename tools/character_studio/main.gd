@@ -29,6 +29,7 @@ var code_editor: TextEdit
 var rig_editor: TextEdit
 var parts_editor: TextEdit
 var advanced_attack_editor: TextEdit
+var advanced_character_editor: TextEdit
 var permission_checks := {}
 var modular_parts_box: VBoxContainer
 var modular_rows: Array[Dictionary] = []
@@ -216,6 +217,15 @@ func _build_profile_tab(tabs: TabContainer) -> void:
 		c.button_pressed = false
 		box.add_child(c)
 		permission_checks[perm] = c
+	_section(box,"Capacidades avanzadas del personaje · JSON")
+	var advanced_help := Label.new()
+	advanced_help.text = "Campos opcionales del formato CHA: resistances, immunities, hurtboxes, phases y scripts declarativos (eventos y acciones permitidas). No admite GDScript ejecutable."
+	advanced_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(advanced_help)
+	advanced_character_editor = TextEdit.new()
+	advanced_character_editor.custom_minimum_size = Vector2(0,220)
+	advanced_character_editor.text = JSON.stringify({"resistances":{},"immunities":[],"hurtboxes":[],"phases":[],"scripts":[]}, "\\t")
+	box.add_child(advanced_character_editor)
 
 func _build_visual_tab(tabs: TabContainer) -> void:
 	var box := _tab(tabs,"Visual y animaciones")
@@ -354,6 +364,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 	fields["attack_slot"] = pick
 	for item in [["Nombre","name"],["ID","id"],["Tipo (melee/projectile/spawn)","kind"],["Color (#hex)","color"]]:
 		attack_fields[item[1]] = _text_field(box,item[0],"atk_"+item[1],"melee" if item[1]=="kind" else ("#ffffff" if item[1]=="color" else item[1].capitalize()))
+	attack_fields["damage_type"] = _text_field(box,"Tipo de daño","atk_damage_type","physical")
 	for item in [["Preparación (frames)","startup",1,120,8],["Activo (frames)","active",1,60,3],["Recuperación (frames)","recovery",1,180,12],["Enfriamiento","cooldown",0,1800,0],["Coste de energía","cost",0,300,0],["Ganancia de energía","gain",0,100,7],["Daño","damage_amount",0,900,40],["Aturdimiento","hitstun",4,120,16],["Hitstop","hitstop",0,30,6],["Golpes máximos","max_hits",1,12,1]]:
 		var s := _number_field(box,item[0],"atk_"+item[1],float(item[4]),float(item[2]),float(item[3]),0.1 if item[1]=="cost" or item[1]=="gain" else 1)
 		attack_fields[item[1]] = s
@@ -451,7 +462,7 @@ func _save_attack_fields() -> void:
 		if attack_fields.has(key): a[key] = (attack_fields[key] as LineEdit).text
 	for key in ["startup","active","recovery","cooldown","cost","gain","hitstun","hitstop","max_hits"]:
 		if attack_fields.has(key): a[key] = (attack_fields[key] as SpinBox).value
-	a["damage"] = [{"type":"physical","amount":float((attack_fields["damage_amount"] as SpinBox).value)}]
+	a["damage"] = [{"type":(attack_fields["damage_type"] as LineEdit).text.strip_edges(),"amount":float((attack_fields["damage_amount"] as SpinBox).value)}]
 	a["hitbox"] = {"x":attack_fields["hb_x"].value,"y":attack_fields["hb_y"].value,"w":attack_fields["hb_w"].value,"h":attack_fields["hb_h"].value}
 	a["knockback"] = a.get("knockback",{"x":4,"y":-3})
 	var advanced = JSON.parse_string(advanced_attack_editor.text)
@@ -467,7 +478,7 @@ func _load_attack_fields() -> void:
 		(attack_fields[key] as LineEdit).text = str(a.get(key,""))
 	for key in ["startup","active","recovery","cooldown","cost","gain","hitstun","hitstop","max_hits"]:
 		(attack_fields[key] as SpinBox).value = float(a.get(key,8))
-	var damage_rows: Array = a.get("damage",[])
+	var damage_rows: Array = a.get("damage",[])\n\t(attack_fields["damage_type"] as LineEdit).text = str(damage_rows[0].get("type","physical")) if not damage_rows.is_empty() else "physical"
 		(attack_fields["damage_amount"] as SpinBox).value = float(damage_rows[0].get("amount",0)) if not damage_rows.is_empty() else 0.0
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
@@ -518,6 +529,10 @@ func _collect_character() -> Dictionary:
 		var cv := _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
 		character["code_visual"] = cv
+	var advanced_character = _parse_json(advanced_character_editor.text,"Capacidades avanzadas")
+	if typeof(advanced_character) != TYPE_DICTIONARY: return {}
+	for key in ["resistances","immunities","hurtboxes","phases","scripts"]:
+		if advanced_character.has(key): character[key] = advanced_character[key]
 	if audio.has("music"): character["music"] = audio.music
 	return character
 
@@ -553,6 +568,8 @@ func _validate_package() -> bool:
 	if profile.flight and not profile.permissions.has("movement"): errors.append("El vuelo requiere permiso movement.")
 	var advanced_check = JSON.parse_string(advanced_attack_editor.text)
 	if typeof(advanced_check)!=TYPE_DICTIONARY: errors.append("Opciones avanzadas del ataque: JSON inválido.")
+	var character_advanced_check = JSON.parse_string(advanced_character_editor.text)
+	if typeof(character_advanced_check)!=TYPE_DICTIONARY: errors.append("Capacidades avanzadas del personaje: JSON inválido.")
 	var character := _collect_character()
 	if character.is_empty(): errors.append("Hay JSON visual/modular inválido.")
 	var mode := str(profile.visual_mode)
@@ -608,7 +625,7 @@ func _build_package_tree(root_path: String) -> bool:
 		f.store_buffer(bytes); f.close()
 	var project_assets := {}
 	for rel in assets.keys(): project_assets[rel] = root.path_join(str(rel))
-	var project := {"profile":profile,"attacks":attacks,"guard":_collect_guard(),"audio":audio,"assets":project_assets,"sprites":_collect_sprite_data(),"visual_code":code_editor.text,"rig":rig_editor.text,"parts":parts_editor.text}
+	var project := {"profile":profile,"attacks":attacks,"guard":_collect_guard(),"audio":audio,"assets":project_assets,"sprites":_collect_sprite_data(),"visual_code":code_editor.text,"rig":rig_editor.text,"parts":parts_editor.text,"advanced_character":advanced_character_editor.text}
 	if not _write_json(root.path_join("studio_project.json"),project): return false
 	project_root = root
 	return true
@@ -789,6 +806,7 @@ func _load_project(path: String) -> void:
 	code_editor.text=str(parsed.get("visual_code",code_editor.text))
 	rig_editor.text=str(parsed.get("rig",rig_editor.text))
 	parts_editor.text=str(parsed.get("parts",parts_editor.text))
+	advanced_character_editor.text=str(parsed.get("advanced_character",advanced_character_editor.text))
 	var sprite_data: Dictionary = parsed.get("sprites",{})
 	for state in SPRITE_KEYS:
 		if sprite_data.has(state):
