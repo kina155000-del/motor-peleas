@@ -57,9 +57,9 @@ Las APK anteriores se generaron con claves temporales distintas; Android no las 
 
 ## Audio personalizado de personajes
 
-Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada voz queda asociada a su luchador: termina naturalmente o se detiene cuando se cancela/interrumpe su acción, al cerrar la ronda o al abandonar el combate. Así no quedan efectos reproduciéndose en menús ni entre partidas.
+Los efectos definidos en los paquetes de personajes se reproducen con voces independientes administradas por el Autoload global `AudioManager`. Cada voz de ataque queda asociada al luchador que la lanzó y se reproduce completa aunque acabe la animación, reciba daño o termine el asalto. Solo un nuevo ataque de ese mismo luchador sustituye las voces de su ataque anterior; los sonidos de carga, liberación e impacto de una misma habilidad no se cortan entre sí. El fin automático de ronda espera las voces que aún suenan, sin recortar ataques ni KO. Al salir o reiniciar deliberadamente el combate se limpian los reproductores.
 
-- Hasta 64 voces personalizadas simultáneas.
+- Hasta 64 voces de ataque y 64 efectos restantes, en reservas independientes.
 - Si se alcanza el límite, se rechaza el sonido nuevo; no se corta una voz de otro luchador.
 - Cada efecto se reproduce una sola vez (sin bucle accidental) y su reproductor se libera al terminar o al limpiarse su propietario.
 - Se conservan los eventos y variantes aleatorias de los paquetes `.CHA`.

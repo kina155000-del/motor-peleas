@@ -663,6 +663,10 @@ func start_attack(slot: String) -> void:
 	atk_connected = false
 	energy -= a.cost
 	state = S.ATTACK
+	# Único momento que interrumpe una voz de ataque anterior: otro lanzamiento
+	# real del mismo luchador (incluido un combo o una nueva definitiva).
+	if fight != null and fight.sfx != null:
+		fight.sfx.begin_attack_audio(get_instance_id())
 	_snd(slot)
 	_snd("attack_charge")
 	if slot == "ulti":
