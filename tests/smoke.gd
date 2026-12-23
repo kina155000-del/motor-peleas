@@ -169,6 +169,9 @@ func _ready() -> void:
 		fusion_features.append(0.35 if feature_index % 2 == 0 else -0.2)
 	fusion_payload["neural_samples"] = mini(AITraining.MAX_NEURAL_SAMPLES, int(fusion_payload.neural_samples) + 1)
 	fusion_payload["neural_model"]["b2"] = clampf(float(fusion_payload.neural_model.b2) + 0.1, -2.5, 2.5)
+	# Mantener el límite del formato: las memorias iniciales ya pueden llenar el buffer.
+	if fusion_payload["replay_samples"].size() >= AITraining.MAX_REPLAY_SAMPLES:
+		fusion_payload["replay_samples"].pop_front()
 	fusion_payload["replay_samples"].append({"x": fusion_features, "y": -0.4})
 	fusion_payload["weights"]["__fusion_test__|filo|ataque_3"] = 2.0
 	var fusion_path := "user://ai_memory_fusion_smoke.json"
@@ -184,7 +187,7 @@ func _ready() -> void:
 			fusion_replay_found = true
 			break
 	var fusion_ok: bool = bool(fusion_imported) and AITraining.weights.has("__fusion_test__|filo|ataque_3") and fusion_replay_found and AITraining.neural_experts.size() >= 1
-	print("fusión interna diagnóstico: importado=", fusion_imported, " peso=", AITraining.weights.has("__fusion_test__|filo|ataque_3"), " replay_nuevo=", fusion_replay_found, " expertos=", AITraining.neural_experts.size())
+	print("fusión interna diagnóstico: importado=", fusion_imported, " peso=", AITraining.weights.has("__fusion_test__|filo|ataque_3"), " replay_nuevo=", fusion_replay_found, " expertos=", AITraining.neural_experts.size(), " error=", AITraining.last_error)
 	_restore_ai_training(fusion_snapshot)
 	if FileAccess.file_exists(fusion_path):
 		DirAccess.remove_absolute(fusion_path)
