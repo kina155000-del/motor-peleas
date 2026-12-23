@@ -397,6 +397,21 @@ func _valid_neural_model(model: Variant) -> bool:
 	return true
 
 
+func _valid_sample_count(value: Variant) -> bool:
+	# Godot's JSON parser reads numbers as floats, even when exported as integers.
+	if not (value is int or value is float):
+		return false
+	var n := float(value)
+	return is_finite(n) and n >= 0.0 and n <= float(MAX_NEURAL_SAMPLES) and floorf(n) == n
+
+
+func _normalized_experts(experts: Array) -> Array:
+	var normalized := experts.duplicate(true)
+	for expert in normalized:
+		expert["samples"] = int(expert.get("samples", 0))
+	return normalized
+
+
 func _validated_payload(parsed: Variant) -> bool:
 	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
 		return false
@@ -413,9 +428,9 @@ func _validated_payload(parsed: Variant) -> bool:
 		if not expert is Dictionary or not expert.has("model") or not _valid_neural_model(expert.model):
 			return false
 		var expert_samples: Variant = expert.get("samples", 0)
-		if not (expert_samples is int) or expert_samples < 0 or expert_samples > MAX_NEURAL_SAMPLES:
+		if not _valid_sample_count(expert_samples):
 			return false
-	if int(parsed.get("neural_samples", 0)) < 0 or int(parsed.get("neural_samples", 0)) > MAX_NEURAL_SAMPLES:
+	if not _valid_sample_count(parsed.get("neural_samples", 0)):
 		return false
 	if parsed.has("replay_samples"):
 		var replay: Variant = parsed.replay_samples
@@ -537,7 +552,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 		neural_model = parsed.get("neural_model", {}).duplicate(true)
 		neural_samples = int(parsed.get("neural_samples", 0))
-		neural_experts = parsed.get("neural_experts", []).duplicate(true)
+		neural_experts = _normalized_experts(parsed.get("neural_experts", []))
 		replay_samples = parsed.get("replay_samples", []).duplicate(true)
 		_ensure_neural_model()
 	if not save_local():
@@ -575,7 +590,7 @@ func load_local() -> void:
 	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	neural_model = parsed.get("neural_model", {}).duplicate(true)
 	neural_samples = int(parsed.get("neural_samples", 0))
-	neural_experts = parsed.get("neural_experts", []).duplicate(true)
+	neural_experts = _normalized_experts(parsed.get("neural_experts", []))
 	replay_samples = parsed.get("replay_samples", []).duplicate(true)
 	_ensure_neural_model()
 	last_error = ""
