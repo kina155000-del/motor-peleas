@@ -13,27 +13,169 @@
     "mountains": true,
     "moon": false
   },
-  "bounds": { "left": 150, "right": 1130 },
+  "bounds": {
+    "left": 150,
+    "right": 1130
+  },
   "gravity": 1,
   "friction": 0.82,
   "pit_edges": true,
   "fall_y": 850,
   "decorations": [
-    { "shape": "circle", "x": 1020, "y": 115, "r": 58, "color": "#fff0bd" },
-    { "shape": "polygon", "points": [[0, 515], [150, 360], [270, 515]], "color": "#477c67" },
-    { "shape": "polygon", "points": [[970, 515], [1110, 330], [1280, 515]], "color": "#477c67" },
-    { "shape": "line", "x": 155, "y": 420, "x2": 1125, "y2": 420, "width": 8, "color": "#79583b" },
-    { "shape": "line", "x": 155, "y": 420, "x2": 260, "y2": 570, "width": 5, "color": "#b78b55" },
-    { "shape": "line", "x": 1125, "y": 420, "x2": 1020, "y2": 570, "width": 5, "color": "#b78b55" },
-    { "shape": "circle", "x": 300, "y": 205, "r": 5, "color": "#ffffff" },
-    { "shape": "circle", "x": 780, "y": 175, "r": 4, "color": "#ffffff" }
+    {
+      "shape": "circle",
+      "x": 1020,
+      "y": 115,
+      "r": 58,
+      "color": "#fff0bd"
+    },
+    {
+      "shape": "polygon",
+      "points": [
+        [
+          0,
+          515
+        ],
+        [
+          150,
+          360
+        ],
+        [
+          270,
+          515
+        ]
+      ],
+      "color": "#477c67"
+    },
+    {
+      "shape": "polygon",
+      "points": [
+        [
+          970,
+          515
+        ],
+        [
+          1110,
+          330
+        ],
+        [
+          1280,
+          515
+        ]
+      ],
+      "color": "#477c67"
+    },
+    {
+      "shape": "line",
+      "x": 155,
+      "y": 420,
+      "x2": 1125,
+      "y2": 420,
+      "width": 8,
+      "color": "#79583b"
+    },
+    {
+      "shape": "line",
+      "x": 155,
+      "y": 420,
+      "x2": 260,
+      "y2": 570,
+      "width": 5,
+      "color": "#b78b55"
+    },
+    {
+      "shape": "line",
+      "x": 1125,
+      "y": 420,
+      "x2": 1020,
+      "y2": 570,
+      "width": 5,
+      "color": "#b78b55"
+    },
+    {
+      "shape": "circle",
+      "x": 300,
+      "y": 205,
+      "r": 5,
+      "color": "#ffffff"
+    },
+    {
+      "shape": "circle",
+      "x": 780,
+      "y": 175,
+      "r": 4,
+      "color": "#ffffff"
+    }
   ],
   "platforms": [
-    { "x": 220, "y": 505, "w": 190, "thickness": 18, "color": "#68482f", "top_color": "#d9b477" },
-    { "x": 520, "y": 455, "w": 220, "motion_y": 32, "motion_speed": 0.022, "motion_phase": 0.8, "thickness": 18, "color": "#68482f", "top_color": "#e8c58a" },
-    { "x": 870, "y": 505, "w": 190, "thickness": 18, "color": "#68482f", "top_color": "#d9b477" }
+    {
+      "x": 220,
+      "y": 505,
+      "w": 190,
+      "thickness": 18,
+      "color": "#68482f",
+      "top_color": "#d9b477"
+    },
+    {
+      "x": 520,
+      "y": 455,
+      "w": 220,
+      "motion_y": 32,
+      "motion_speed": 0.022,
+      "motion_phase": 0.8,
+      "thickness": 18,
+      "color": "#68482f",
+      "top_color": "#e8c58a"
+    },
+    {
+      "x": 870,
+      "y": 505,
+      "w": 190,
+      "thickness": 18,
+      "color": "#68482f",
+      "top_color": "#d9b477"
+    }
   ],
   "hazards": [
-    { "kind": "damage", "x": 570, "y": 590, "w": 120, "height": 80, "every": 30, "amount": 3, "damage_type": "physical", "period": 150, "on": 45, "color": "#ffb45e" }
+    {
+      "kind": "damage",
+      "x": 570,
+      "y": 590,
+      "w": 120,
+      "height": 80,
+      "every": 30,
+      "amount": 3,
+      "damage_type": "physical",
+      "period": 150,
+      "on": 45,
+      "color": "#ffb45e"
+    }
+  ],
+  "custom_ground": true,
+  "ground_segments": [
+    {
+      "x": 150,
+      "y": 570,
+      "w": 300,
+      "thickness": 20,
+      "color": "#68482f",
+      "top_color": "#e9c78c"
+    },
+    {
+      "x": 490,
+      "y": 535,
+      "w": 300,
+      "thickness": 20,
+      "color": "#68482f",
+      "top_color": "#e9c78c"
+    },
+    {
+      "x": 830,
+      "y": 570,
+      "w": 300,
+      "thickness": 20,
+      "color": "#68482f",
+      "top_color": "#e9c78c"
+    }
   ]
 }
