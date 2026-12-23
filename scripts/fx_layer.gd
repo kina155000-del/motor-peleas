@@ -14,7 +14,7 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
-	if fight.phase == "versus":
+	if fight.phase == "versus" and not is_instance_valid(fight.versus_overlay):
 		_draw_versus(font)
 	if fight.freeze_t > 0:
 		# Mantiene la señal ambiental del tiempo detenido sin dibujar cajas ni etiquetas sobre los luchadores.

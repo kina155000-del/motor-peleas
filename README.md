@@ -486,7 +486,7 @@ Peligro: `kind` (damage, heal, status), `x`, `w`, `height`, `every` (frames entr
 
 ## Presentación VS y anunciador
 
-Antes de la primera ronda (modos 1 jugador y 2 jugadores) se muestra una presentación: los dos luchadores entran caminando y muestran su ataque 1 con sus propias animaciones, con bandas de color, nombres y "VS". Se salta tocando o pulsando una tecla tras medio segundo. Se desactiva con `Game.show_vs_intro = false`.
+Antes de la primera ronda, las presentaciones de los dos luchadores se muestran una después de otra: entra J1 y se reproduce por completo su audio `intro`, luego entra J2 y se reproduce por completo el suyo. El combate comienza tras ambas presentaciones y la cuenta previa. No se cortan las voces por pulsar una tecla ni por acelerar la IA; si un personaje no tiene audio, su entrada visual continúa normalmente. `Game.show_vs_intro = false` oculta la pantalla VS, pero conserva la reproducción consecutiva de los audios iniciales.
 
 Al terminar el combate, una voz dice "<nombre> wins" usando la síntesis de voz del sistema (`DisplayServer.tts_speak`, voz en inglés, tono grave). Si el dispositivo no tiene voz en inglés instalada, no suena. Se desactiva con `Game.announcer = false`.
 
