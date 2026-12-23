@@ -237,7 +237,9 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path tools/character_studio --editor --quit
-          godot --headless --path tools/character_studio -- --studio-smoke
+          mkdir -p build
+          STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path tools/character_studio -- --studio-smoke
+          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path . --script res://tests/character_studio_import_smoke.gd
           mkdir -p build/character-studio
           godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
           test -s build/character-studio/CharacterStudio.exe
