@@ -1,0 +1,30 @@
+{
+  "name": "Claudius",
+  "description": "Gladiador del Coliseo del Pensamiento. Lee al rival, hace la pregunta justa y responde con un contraataque. Escudo y gladius, calma bajo presión y una Revisión Final que deshace el daño reciente.",
+  "color": "#d97757",
+  "stats": {
+    "health": 1150,
+    "speed": 5.4,
+    "jump": 15.0,
+    "energy_max": 100,
+    "width": 64,
+    "height": 132
+  },
+  "resistances": {
+    "physical": 0.15,
+    "psychic": -0.25,
+    "dark": -0.1
+  },
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  },
+  "scripts": [
+    "scripts/reglas.json"
+  ],
+  "skins": [],
+  "sounds": {}
+}

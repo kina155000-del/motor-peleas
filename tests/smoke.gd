@@ -1925,21 +1925,29 @@ func _palito_tests() -> int:
 
 func _claudius_tests() -> int:
 	var fails := 0
-	print("--- claudius")
+	print("--- contraataque, revisión y reglas (paquete de prueba, no es un personaje integrado)")
+	var cfiles := {}
+	_read_json_dir("res://tests/fixtures/claudius", "", cfiles)
+	_zip_dict("user://t_claudius.cha", cfiles)
+	var cimp := CharDB.import_cha("user://t_claudius.cha")
+	fails += _ok("paquete gladiador con counter/rewind se importa sin errores", cimp.ok)
 	var cc = CharDB.get_character("claudius")
-	fails += _ok("Claudius cargado sin errores", cc != null)
 	if cc == null:
 		return fails
-	var visual := CharDB.get_skin_res("claudius", "default")
-	fails += _ok("claudius: sprites, retrato y sonidos", visual.has_sprites and visual.attacks.size() == 4 and CharDB.get_portrait("claudius", "default") != null and CharDB.get_sounds("claudius").has("parry"))
-	fails += _ok("claudius: 3 skins", cc.skins.size() == 3)
 	fails += _ok("contraataque y revisión normalizados", int(cc.slots.ataque_3.counter) == 30 and absf(float(cc.slots.ataque_3.counter_mult) - 2.4) < 0.01 and absf(float(cc.slots.ulti.rewind) - 4.0) < 0.01)
 	var diag := CharDB.diagnose("claudius", "default")
 	var diag_errors := 0
 	for dgn in diag:
 		if str(dgn.level) == "error":
 			diag_errors += 1
-	fails += _ok("claudius: diagnóstico sin errores", diag_errors == 0)
+	fails += _ok("paquete gladiador: diagnóstico sin errores", diag_errors == 0)
+	var nowrite := cfiles.duplicate()
+	var nman: Dictionary = JSON.parse_string(nowrite["manifest.json"].get_string_from_utf8())
+	nman["id"] = "t_sin_heal"
+	nman["permissions"] = ["status", "visual"]
+	nowrite["manifest.json"] = JSON.stringify(nman).to_utf8_buffer()
+	_zip_dict("user://t_sin_heal.cha", nowrite)
+	fails += _ok("'rewind' sin permiso 'heal' se rechaza", not CharDB.import_cha("user://t_sin_heal.cha").ok)
 
 	# Contraataque: el golpe recibido en la postura se anula y se responde con daño multiplicado.
 	var cf = _mk_fight("claudius", "palito", 41)
@@ -1997,6 +2005,7 @@ func _claudius_tests() -> int:
 	fails += _ok("cinco aciertos activan la Curiosidad (might)", c1.status.has("might"))
 	cf.queue_free()
 	await get_tree().process_frame
+	CharDB.remove_user("claudius")
 	return fails
 
 
