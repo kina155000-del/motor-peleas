@@ -5,6 +5,7 @@ extends RefCounted
 var rng := RandomNumberGenerator.new()
 var plan := "approach"
 var plan_t := 0
+var focus_seq := -1
 var guard_t := 0
 var jump_cd := 0
 var recent_attack := ""
@@ -62,8 +63,18 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		guard_t = 0
 		return inp
 
-	var dx := foe.pos.x - me.pos.x
-	var dy := foe.pos.y - me.pos.y
+	if me.fight != null and me.fight.has_method("update_focus"):
+		me.fight.update_focus(me)
+	var seq: int = me.npc_focus.get("seq", -1)
+	if seq != focus_seq:
+		plan_t = 0
+		guard_t = 0
+		focus_seq = seq
+	if me.npc_focus.has("pilot"):
+		foe = me.npc_focus.pilot
+	var destination: Vector2 = me.npc_focus.get("pos", foe.pos)
+	var dx := destination.x - me.pos.x
+	var dy := destination.y - me.pos.y
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
@@ -228,6 +239,9 @@ func _set_projectile_aim(inp: Dictionary, me: Fighter, foe: Fighter, attack_data
 	var lifetime := maxf(1.0, float(projectile.get("lifetime", 1.0)))
 	var origin := me.pos + Vector2(float(me.facing) * float(projectile.get("spawn_x", 0.0)), float(projectile.get("spawn_y", 0.0)))
 	var target := foe.pos + Vector2(0.0, -float(foe.data.get("h", 0.0)) * 0.5)
+	if not me.npc_focus.is_empty():
+		# Compartir la puntería automática del motor, incluso con invocaciones sin piloto.
+		return
 	var flight_time := clampf(origin.distance_to(target) / speed, 0.0, lifetime)
 	# Iterar permite corregir el tiempo de vuelo al considerar el movimiento del rival.
 	for i in range(3):
@@ -242,6 +256,8 @@ func _set_projectile_aim(inp: Dictionary, me: Fighter, foe: Fighter, attack_data
 
 
 func _set_direct_aim(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if not me.npc_focus.is_empty():
+		return
 	var origin := me.pos + Vector2(6.0 * me.facing, -148.0)
 	var target := foe.pos + Vector2(0.0, -float(foe.data.h) * 0.55)
 	var flight_time := clampf(origin.distance_to(target) / 18.0, 0.0, 50.0)

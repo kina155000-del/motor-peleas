@@ -20,6 +20,16 @@ const POWER_NEGATION := ["silence", "seal", "dispel"]   # los bloquea "ward" (y 
 var data: Dictionary = {}
 var index := 1
 var opp = null
+# El rival de la ronda no cambia. El foco solo afecta orientación y puntería.
+var npc_focus: Dictionary = {}
+
+
+func focus_side() -> int:
+	var x: float = opp.pos.x if npc_focus.is_empty() else npc_focus.pos.x
+	if absf(aim_input.x) > 0.2 and aim_guide and not npc_focus.is_empty():
+		return int(signf(aim_input.x))
+	return 1 if x >= pos.x else -1
+
 var fight = null
 var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
 var born_tick := 0
@@ -201,6 +211,7 @@ func set_phase(id: String) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	npc_focus = {}
 	phase_remaining = 0
 	phase_protection = 0
 	revive_used = false
@@ -575,8 +586,8 @@ func _tick_free(inp: Dictionary) -> void:
 		if dash_t <= 0:
 			vel.x *= 0.55
 		return
-	if on_ground and opp != null:
-		facing = 1 if opp.pos.x >= pos.x else -1
+	if opp != null and (on_ground or not npc_focus.is_empty()):
+		facing = focus_side()
 	if _try_attacks():
 		return
 	if bool(inp.get("dash", false)) and dash_cd <= 0:
@@ -659,8 +670,8 @@ func start_attack(slot: String) -> void:
 	fight.fire(self, "cast", {"slot": slot})
 	if grounded():
 		vel.x = 0.0
-		if opp != null:
-			facing = 1 if opp.pos.x >= pos.x else -1
+	if opp != null and (grounded() or not npc_focus.is_empty()):
+		facing = focus_side()
 
 
 func _tick_attack() -> void:
@@ -781,7 +792,7 @@ func _integrate() -> void:
 		if state != S.ATTACK:
 			state = S.AIR
 			if opp != null:
-				facing = 1 if opp.pos.x >= pos.x else -1
+				facing = focus_side()
 		vel = _drive * float(data.speed) * slow_mult()
 		pos += vel
 		pos.y = clampf(pos.y, 182.0, Game.GROUND_Y - 20.0)
@@ -1892,7 +1903,11 @@ func _using_heat() -> bool:
 
 
 func _heat_world_direction() -> Vector2:
-	return aim_input if aim_input.length() > 0.08 else Vector2(facing, 0.0)
+	if aim_input.length() > 0.08:
+		return aim_input
+	if not npc_focus.is_empty():
+		return (fight.entity_rect(npc_focus).get_center() - pos - Vector2(6.0 * facing, -148.0)).normalized()
+	return Vector2(facing, 0.0)
 
 
 func _tick_heat() -> void:
@@ -1997,6 +2012,7 @@ func resolve_krypton() -> void:
 	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:
 		var start := pos + Vector2(6.0 * facing, -148.0)
 		var end := start + _heat_world_direction() * 1500.0
+		fight.hit_npcs_with_ray(self, start, end, attack)
 		for part in opp.hurtbox_parts():
 			var box: Rect2 = part.rect
 			var volume := AABB(Vector3(box.position.x, box.position.y, -1.0), Vector3(box.size.x, box.size.y, 2.0))
