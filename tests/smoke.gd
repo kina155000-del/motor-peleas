@@ -753,6 +753,16 @@ func _visual_tests() -> int:
 		fight.f1._tick_rig_transition()
 	var rig_transition_ok: bool = fight.f1._rig_angles.size() == 2 and is_equal_approx(fight.f1._rig_angles[1], deg_to_rad(30.0))
 	fails += _ok("esqueleto 2D: validación, límites y transición interpolada de poses", rig_valid and bad_rig_rejected and rig_transition_ok)
+	var modular_part_errors: Array = []
+	var modular_parts: Array = CharDB._norm_body_parts([
+		{"id":"head","bone":0,"attach":0.8,"w":28,"h":28,"sprites":{}},
+		{"id":"arm_l","bone":1,"attach":0.9,"x":-4,"y":0,"w":18,"h":34,"z_index":-1,"sprites":{}},
+		{"id":"weapon","bone":1,"attach":1.0,"w":36,"h":8,"rotation":-15,"sprites":{}}
+	], null, "smoke", modular_part_errors)
+	var modular_part_ok: bool = modular_part_errors.is_empty() and modular_parts.size() == 3 and modular_parts[0].id == "head" and modular_parts[1].bone == 1 and modular_parts[2].z_index == 0
+	var invalid_modular_errors: Array = []
+	CharDB._norm_body_parts([{"id":"bad","bone":24,"w":12,"h":12}], null, "smoke_bad", invalid_modular_errors)
+	fails += _ok("piezas modulares: partes independientes, unión a huesos, capas y validación", modular_part_ok and not invalid_modular_errors.is_empty())
 	var shockwave_action_errors: Array = []
 	var shockwave_action: Dictionary = CharDB._norm_action({"act":"shockwave","radius":180,"duration":30,"thickness":10,"color":"#9fe8ff"}, ["visual"], shockwave_action_errors)
 	var shockwave_action_ok: bool = shockwave_action_errors.is_empty() and shockwave_action.radius == 180.0 and shockwave_action.duration == 30
