@@ -2618,10 +2618,18 @@ func _show_menu(title: String, items: Array) -> void:
 
 
 func _focus_menu_after_delay(button: Button) -> void:
+	# El temporizador vive con el botón: al salir no quedan esperas huérfanas.
 	# Evita que el botón de revancha reciba el A que terminó el combate.
-	await get_tree().create_timer(1.1, true).timeout
-	if is_instance_valid(button) and is_instance_valid(overlay):
-		button.grab_focus()
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.wait_time = 1.1
+	button.add_child(timer)
+	timer.timeout.connect(func():
+		if is_instance_valid(button) and button.is_inside_tree():
+			button.grab_focus()
+		timer.queue_free()
+	, CONNECT_ONE_SHOT)
+	timer.start()
 
 
 # ================================================================ dibujo del escenario
