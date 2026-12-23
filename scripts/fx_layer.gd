@@ -120,7 +120,10 @@ func _draw() -> void:
 			draw_string(font, Vector2(360, 360), fight.cinematic_label, HORIZONTAL_ALIGNMENT_CENTER, 560, 32, Color("#ffd166"))
 	if fight.debug:
 		for f in [fight.f1, fight.f2]:
-			draw_rect(f.hurtbox(), Color(0.2, 1, 0.4), false, 2.0)
+			for part in f.hurtbox_parts():
+				var part_rect: Rect2 = part.rect
+				draw_rect(part_rect, Color(0.2, 1, 0.4), false, 2.0)
+				draw_string(font, part_rect.position + Vector2(2, -3), str(part.part), HORIZONTAL_ALIGNMENT_LEFT, 100, 10, Color(0.65, 1.0, 0.72, 0.9))
 			if f.is_active() and f.attack.kind == "melee":
 				draw_rect(Combat.world_hitbox(f.pos, f.facing, f.attack.hitbox), Color(1, 0.2, 0.2), false, 3.0)
 		for p in fight.projectiles:
