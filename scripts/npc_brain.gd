@@ -56,9 +56,11 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 					krypton_land_gap = 8
 			else:
 				krypton_land_taps = 0
-		elif me.grounded():
+		else:
 			krypton_land_taps = 0
-			if dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0:
+			if dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0 and me.state not in [Fighter.S.KO, Fighter.S.HIT]:
+				# No exigir estar en el suelo: el segundo y tercer toque ocurren
+				# durante el salto normal antes de activar el vuelo.
 				inp.jump = true
 				krypton_flight_taps += 1
 				krypton_flight_gap = 8
