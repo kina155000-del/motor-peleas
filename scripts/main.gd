@@ -54,6 +54,31 @@ func _swap_screen(screen: String) -> void:
 	current_name = screen
 	current = SCREENS[screen].new()
 	add_child(current)
+	if screen not in ["select", "fight"]:
+		call_deferred("_focus_screen_entry", current)
+
+
+## Cada pantalla abre con un control alcanzable. El recorrido direccional lo resuelve
+## el sistema de foco de Godot usando las acciones ui_* alimentadas por el mando.
+func _focus_screen_entry(screen: Node) -> void:
+	if not is_instance_valid(screen) or screen != current:
+		return
+	var first := _first_focusable(screen)
+	if first != null:
+		first.grab_focus()
+
+
+func _first_focusable(node: Node) -> Control:
+	if node is Control:
+		var control := node as Control
+		if control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE:
+			if not (control is BaseButton and (control as BaseButton).disabled):
+				return control
+	for child in node.get_children():
+		var found := _first_focusable(child)
+		if found != null:
+			return found
+	return null
 
 
 func _notification(what: int) -> void:
