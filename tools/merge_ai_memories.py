@@ -11,6 +11,8 @@ from pathlib import Path
 import random
 import sys
 import tempfile
+import zipfile
+import io
 
 FORMAT = "FIGHT_CLASH_AI"
 VERSION = 2
@@ -18,8 +20,9 @@ LEGACY_VERSION = 1
 MAX_WEIGHT = 18.0
 MAX_OBSERVATIONS = 200_000
 MAX_NEURAL_SAMPLES = 2_000_000
-MAX_REPLAY_SAMPLES = 12_000
-MAX_NEURAL_EXPERTS = 7
+MAX_REPLAY_SAMPLES = 12_000  # límite de salida; las entradas mayores se reducen, no se rechazan.
+MAX_NEURAL_EXPERTS = 7  # se conservan los expertos con más experiencia.
+MAX_MEMORY_FILE_BYTES = 1024 * 1024 * 1024
 NN_INPUTS = 16
 NN_HIDDEN = 12
 NN_LEARNING_RATE = 0.012
@@ -51,11 +54,55 @@ def validate_model(model: object, path: Path) -> None:
         raise ValueError(f"{path}: sesgo neuronal inválido.")
 
 
-def load_memory(path: Path) -> dict:
+def _decode_memory(raw: bytes, source: str) -> dict | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{path}: no se pudo leer un JSON válido ({exc}).") from exc
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    if isinstance(data, dict) and data.get("format") == FORMAT:
+        return data
+    return None
+
+
+def _read_memory_payload(path: Path) -> dict:
+    try:
+        if path.stat().st_size > MAX_MEMORY_FILE_BYTES:
+            raise ValueError(f"{path}: supera el límite seguro de 1 GiB.")
+        if path.suffix.lower() != ".cha":
+            data = _decode_memory(path.read_bytes(), str(path))
+            if data is None:
+                raise ValueError(f"{path}: no contiene una memoria JSON FIGHT_CLASH_AI válida.")
+            return data
+        # .CHA es un contenedor ZIP. Buscamos dentro una memoria IA exportada;
+        # no confundimos los archivos de personajes del paquete con memorias.
+        with zipfile.ZipFile(path, "r") as archive:
+            candidates = []
+            total = 0
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                total += info.file_size
+                if total > MAX_MEMORY_FILE_BYTES:
+                    raise ValueError(f"{path}: el contenido descomprimido supera 1 GiB.")
+                if info.filename.lower().endswith(".json") and info.file_size <= MAX_MEMORY_FILE_BYTES:
+                    candidates.append(info)
+            for info in candidates:
+                data = _decode_memory(archive.read(info), f"{path}:{info.filename}")
+                if data is not None:
+                    return data
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"{path}: el .CHA no es un paquete ZIP válido.") from exc
+        raise ValueError(
+            f"{path}: es un paquete .CHA válido, pero no contiene una memoria de IA "
+            "FIGHT_CLASH_AI. Exporta la memoria IA desde Ajustes; los paquetes de personajes "
+            "no contienen entrenamiento."
+        )
+    except OSError as exc:
+        raise ValueError(f"{path}: no se pudo leer el archivo ({exc}).") from exc
+
+
+def load_memory(path: Path) -> dict:
+    data = _read_memory_payload(path)
     if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") not in (LEGACY_VERSION, VERSION):
         raise ValueError(f"{path}: formato o versión incompatible.")
     for field in ("observations", "matches"):
@@ -78,20 +125,21 @@ def load_memory(path: Path) -> dict:
                 raise ValueError(f"{path}: contador {field} inválido en {key!r}.")
 
     samples = data.get("neural_samples", 0)
-    if isinstance(samples, bool) or not isinstance(samples, int) or not 0 <= samples <= MAX_NEURAL_SAMPLES:
+    if isinstance(samples, bool) or not isinstance(samples, int) or samples < 0:
         raise ValueError(f"{path}: contador neuronal inválido.")
+    data["neural_samples"] = min(samples, MAX_NEURAL_SAMPLES)
     if "neural_model" in data:
         validate_model(data["neural_model"], path)
     experts = data.get("neural_experts", [])
-    if not isinstance(experts, list) or len(experts) > MAX_NEURAL_EXPERTS or (experts and "neural_model" not in data):
+    if not isinstance(experts, list) or (experts and "neural_model" not in data):
         raise ValueError(f"{path}: conjunto de redes expertas inválido.")
     for expert in experts:
         if not isinstance(expert, dict) or not isinstance(expert.get("samples", 0), int) or isinstance(expert.get("samples", 0), bool) or not 0 <= expert.get("samples", 0) <= MAX_NEURAL_SAMPLES:
             raise ValueError(f"{path}: contador de red experta inválido.")
         validate_model(expert.get("model"), path)
     replay = data.get("replay_samples", [])
-    if not isinstance(replay, list) or len(replay) > MAX_REPLAY_SAMPLES:
-        raise ValueError(f"{path}: memoria de experiencias inválida o demasiado grande.")
+    if not isinstance(replay, list):
+        raise ValueError(f"{path}: memoria de experiencias inválida.")
     for sample in replay:
         if not isinstance(sample, dict) or not isinstance(sample.get("x"), list) or len(sample["x"]) != NN_INPUTS:
             raise ValueError(f"{path}: observación neuronal incompatible.")
@@ -99,6 +147,10 @@ def load_memory(path: Path) -> dict:
             raise ValueError(f"{path}: característica neuronal inválida.")
         if not finite_number(sample.get("y")) or abs(sample["y"]) > 1.0:
             raise ValueError(f"{path}: objetivo neuronal inválido.")
+    # Los límites son de salida/procesamiento, no motivos para rechazar
+    # memorias legítimas más grandes: reducirlas preservando lo más reciente.
+    data["neural_experts"] = sorted(experts, key=lambda item: item.get("samples", 0), reverse=True)[:MAX_NEURAL_EXPERTS]
+    data["replay_samples"] = replay[-MAX_REPLAY_SAMPLES:]
     return data
 
 
@@ -221,7 +273,7 @@ def run_gui() -> int:
     sources = filedialog.askopenfilenames(
         parent=root,
         title="Selecciona dos o más memorias de IA",
-        filetypes=[("Memorias Fight Clash", "*.json"), ("Todos los archivos", "*.*")],
+        filetypes=[("Memorias IA y paquetes compatibles", "*.json *.CHA"), ("Memorias JSON", "*.json"), ("Paquetes CHA", "*.CHA"), ("Todos los archivos", "*.*")],
     )
     if not sources:
         root.destroy()
@@ -267,7 +319,7 @@ def run_gui() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Fusiona memorias JSON de aprendizaje de Fight Clash.")
+    parser = argparse.ArgumentParser(description="Fusiona memorias JSON o paquetes .CHA que contengan datos FIGHT_CLASH_AI.")
     parser.add_argument("files", nargs="*", help="Archivos JSON de memoria")
     parser.add_argument("-o", "--output", help="Archivo JSON de salida")
     args = parser.parse_args()
