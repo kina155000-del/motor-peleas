@@ -85,7 +85,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			if me.fight != null:
 				floor_y = float(me.fight.stage_spawn_y(me.pos.x))
 			# Solo aterriza cerca del rival y del suelo, sin abandonar una persecución aérea.
-			if dist < 185.0 and absf(dy) < 55.0 and absf(floor_y - me.pos.y) < 78.0:
+			if dist < 185.0 and absf(dy) < 55.0 and me.pos.y >= floor_y - 180.0 and me.pos.y <= floor_y + 24.0:
 				if land_gap == 0 and land_taps < 3:
 					inp.down = true
 					land_taps += 1
