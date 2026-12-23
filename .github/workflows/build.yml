@@ -149,6 +149,16 @@ jobs:
           BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
+          echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null || { echo "::error::Falta soporte ARM de 32 bits (armeabi-v7a)"; exit 1; }
+          echo "$NATIVE_CODE" | grep -F "arm64-v8a" >/dev/null || { echo "::error::Falta soporte ARM de 64 bits (arm64-v8a)"; exit 1; }
+          MIN_SDK=$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9]*\\)'.*/\\1/p")
+          if [ -z "$MIN_SDK" ] || [ "$MIN_SDK" -gt 30 ]; then
+            echo "::error::La APK no declara un Android mínimo compatible con Redmi 10A (Android 11 / API 30)"
+            exit 1
+          fi
+          echo "ABI incluidos: $NATIVE_CODE"
+          echo "Android mínimo declarado: API $MIN_SDK"
           echo "APK firmado y metadatos verificados correctamente"
 
       - uses: actions/upload-artifact@v7
