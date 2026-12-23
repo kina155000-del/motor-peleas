@@ -20,6 +20,7 @@ jobs:
   android:
     name: APK Android
     runs-on: ubuntu-22.04
+    timeout-minutes: 40   # un proceso atascado se cancela solo
     container:
       image: barichello/godot-ci:4.4.1
     steps:
@@ -207,6 +208,7 @@ jobs:
   desktop:
     name: Windows y Linux
     runs-on: ubuntu-22.04
+    timeout-minutes: 40   # un proceso atascado se cancela solo
     container:
       image: barichello/godot-ci:4.4.1
     steps:
@@ -315,6 +317,7 @@ jobs:
     needs: [android, desktop]
     if: always() && needs.android.result == 'success' && needs.desktop.result == 'success'
     runs-on: ubuntu-22.04
+    timeout-minutes: 20   # un proceso atascado se cancela solo
     steps:
       - uses: actions/download-artifact@v8
         with:
