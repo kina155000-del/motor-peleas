@@ -399,51 +399,68 @@ func _valid_neural_model(model: Variant) -> bool:
 
 func _validated_payload(parsed: Variant) -> bool:
 	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
+		print("AI payload validation rejected at check 1")
 		return false
 	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
+		print("AI payload validation rejected at check 2")
 		return false
 	if parsed.has("tournament") and not (parsed.tournament is Dictionary):
+		print("AI payload validation rejected at check 3")
 		return false
 	if parsed.has("neural_model") and not _valid_neural_model(parsed.neural_model):
+		print("AI payload validation rejected at check 4")
 		return false
 	var experts: Variant = parsed.get("neural_experts", [])
 	if not experts is Array or experts.size() > MAX_NEURAL_EXPERTS or (not experts.is_empty() and not parsed.has("neural_model")):
+		print("AI payload validation rejected at check 5")
 		return false
 	for expert in experts:
 		if not expert is Dictionary or not expert.has("model") or not _valid_neural_model(expert.model):
-			return false
+			print("AI payload validation rejected at check 6")
+		return false
 		var expert_samples: Variant = expert.get("samples", 0)
 		if not (expert_samples is int) or expert_samples < 0 or expert_samples > MAX_NEURAL_SAMPLES:
-			return false
+			print("AI payload validation rejected at check 7")
+		return false
 	if int(parsed.get("neural_samples", 0)) < 0 or int(parsed.get("neural_samples", 0)) > MAX_NEURAL_SAMPLES:
+		print("AI payload validation rejected at check 8")
 		return false
 	if parsed.has("replay_samples"):
 		var replay: Variant = parsed.replay_samples
 		if not replay is Array or replay.size() > MAX_REPLAY_SAMPLES:
-			return false
+			print("AI payload validation rejected at check 9")
+		return false
 		for sample in replay:
 			if not sample is Dictionary or not sample.has("x") or not sample.has("y"):
-				return false
+				print("AI payload validation rejected at check 10")
+		return false
 			if not sample.x is Array or sample.x.size() != NN_INPUTS:
-				return false
+				print("AI payload validation rejected at check 11")
+		return false
 			for feature in sample.x:
 				if not (feature is int or feature is float) or not is_finite(float(feature)) or absf(float(feature)) > 2.0:
-					return false
+					print("AI payload validation rejected at check 12")
+		return false
 			if not (sample.y is int or sample.y is float) or not is_finite(float(sample.y)) or absf(float(sample.y)) > 1.0:
-				return false
+				print("AI payload validation rejected at check 13")
+		return false
 	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
+		print("AI payload validation rejected at check 14")
 		return false
 	for key in parsed.get("weights", {}):
 		var value: Variant = parsed.weights[key]
 		if not (value is int or value is float) or not is_finite(float(value)):
-			return false
+			print("AI payload validation rejected at check 15")
+		return false
 	for key in parsed.get("wins_by_character", {}):
 		var record: Variant = parsed.wins_by_character[key]
 		if not record is Dictionary:
-			return false
+			print("AI payload validation rejected at check 16")
+		return false
 		for field in ["wins", "losses", "draws"]:
 			if int(record.get(field, -1)) < 0:
-				return false
+				print("AI payload validation rejected at check 17")
+		return false
 	return true
 
 func _merge_neural_ensemble(parsed: Dictionary) -> bool:
