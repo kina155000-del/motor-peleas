@@ -105,6 +105,8 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 				if flight_taps >= 3:
 					flight_taps = 0
 					flight_cd = 90
+			elif not needs_air_route:
+				flight_taps = 0
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
