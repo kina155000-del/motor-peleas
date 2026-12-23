@@ -34,5 +34,16 @@
       "w": 210
     }
   ],
-  "hazards": []
+  "hazards": [],
+  "custom_ground": true,
+  "ground_segments": [
+    {
+      "x": 160,
+      "y": 600,
+      "w": 960,
+      "thickness": 24,
+      "color": "#365a48",
+      "top_color": "#a8f0c0"
+    }
+  ]
 }
