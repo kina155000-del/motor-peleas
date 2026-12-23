@@ -12,6 +12,8 @@ Los escenarios integrados viven en `res://stages/*.json`. Los paquetes `.CHA` pu
 - `gravity`, `friction`: física global del escenario.
 - `background`: textura de fondo del proyecto.
 - `pit_edges`, `fall_y`: vacío y altura de KO por caída.
+- `custom_ground: true` activa terreno discontinuo: el personaje solo aterriza en los tramos declarados y cae por los huecos. Requiere `ground_segments` y activa automáticamente `pit_edges`.
+- `ground_segments`: hasta 64 superficies de suelo estáticas con `x`, `y`, `w`, `thickness`, `color` y `top_color`. Cada tramo tiene colisión superior y puede situarse a una altura distinta; los huecos entre tramos son vacíos reales.
 
 ## Plataformas
 
