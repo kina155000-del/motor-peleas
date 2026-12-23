@@ -539,6 +539,25 @@ func _carry_stage_platform(f: Fighter) -> void:
 			return
 
 
+func is_on_ground_segment(f: Fighter) -> bool:
+	for segment in stage.get("ground_segments", []):
+		if absf(f.pos.y - float(segment.y)) <= 1.5 and f.pos.x >= float(segment.x) - f.data.w * 0.5 and f.pos.x <= float(segment.x) + float(segment.w) + f.data.w * 0.5:
+			return true
+	return false
+
+
+func ground_segment_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
+	var landing := -1.0
+	for segment in stage.get("ground_segments", []):
+		var surface_y := float(segment.y)
+		var left := float(segment.x) - float(f.data.w) * 0.5
+		var right := float(segment.x) + float(segment.w) + float(f.data.w) * 0.5
+		if f.pos.x >= left and f.pos.x <= right and previous_y <= surface_y and next_y >= surface_y:
+			if landing < 0.0 or surface_y < landing:
+				landing = surface_y
+	return landing
+
+
 func is_on_platform(f: Fighter) -> bool:
 	for p in stage.get("platforms", []):
 		var at := platform_position(p)
@@ -555,6 +574,16 @@ func platform_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
 		if f.pos.x >= left and f.pos.x <= right and previous_y <= at.y and next_y >= at.y:
 			return at.y
 	return -1.0
+
+
+func stage_surface_landing_y(f: Fighter, previous_y: float, next_y: float) -> float:
+	var platform_y := platform_landing_y(f, previous_y, next_y)
+	var ground_y := ground_segment_landing_y(f, previous_y, next_y) if bool(stage.get("custom_ground", false)) else -1.0
+	if platform_y < 0.0:
+		return ground_y
+	if ground_y < 0.0:
+		return platform_y
+	return minf(platform_y, ground_y)
 
 
 ## Peligros del escenario: zonas que dañan, curan o aplican estados a quien las pisa.
@@ -1813,6 +1842,11 @@ func _draw() -> void:
 	var ridge: Color = pal.ridge
 	for i in range(12):
 		draw_rect(Rect2(0, i * 50, 1280, 51), top.lerp(horizon, i / 11.0))
+	var bg_path := str(stage.get("background", ""))
+	if not bg_path.is_empty() and ResourceLoader.exists(bg_path):
+		var bg_texture := load(bg_path) as Texture2D
+		if bg_texture != null:
+			draw_texture_rect(bg_texture, Rect2(0, 0, 1280, 720), false)
 	_draw_stage_decorations("back")
 	var moon: Dictionary = stage.moon
 	if not moon.is_empty():
@@ -1826,63 +1860,60 @@ func _draw() -> void:
 		pts.append(Vector2(1280, 600))
 		if pts.size() >= 3:
 			draw_colored_polygon(pts, ridge)
-	draw_rect(Rect2(0, 600, 1280, 120), ground)
+	if not bool(stage.get("custom_ground", false)):
+		draw_rect(Rect2(0, 600, 1280, 120), ground)
 	var line: Color = pal.line
 	var dark := ground.darkened(0.25)
-	match str(stage.floor):
-		"tiles":
-			for row in range(3):
-				for i in range(-1, 17):
-					if (i + row) % 2 == 0:
-						draw_rect(Rect2(i * 80 + row * 20, 606 + row * 38, 80, 38), dark)
-		"grid":
-			for i in range(0, 1281, 80):
-				draw_line(Vector2(i, 606), Vector2(i, 720), Color(line, 0.35), 2.0)
-			for j in range(3):
-				draw_line(Vector2(0, 640 + j * 36), Vector2(1280, 640 + j * 36), Color(line, 0.35), 2.0)
-		"ice":
-			draw_rect(Rect2(0, 606, 1280, 114), Color(line, 0.12))
-			for i in range(0, 1280, 140):
-				draw_line(Vector2(i + 20, 624), Vector2(i + 90, 618), Color(line, 0.5), 3.0)
-				draw_line(Vector2(i + 60, 664), Vector2(i + 130, 658), Color(line, 0.3), 2.0)
-		"hex":
-			for row in range(4):
-				for i in range(0, 1280, 72):
-					var cx := float(i) + (36.0 if row % 2 else 0.0)
-					draw_polyline(PackedVector2Array([Vector2(cx-18,610+row*28),Vector2(cx-9,594+row*28),Vector2(cx+9,594+row*28),Vector2(cx+18,610+row*28),Vector2(cx+9,626+row*28),Vector2(cx-9,626+row*28),Vector2(cx-18,610+row*28)]), Color(line,0.32),1.5)
-		"metal":
-			for y in range(616, 720, 26):
-				draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.28),2.0)
-			for x in range(24,1280,96):
-				for y in range(620,720,52):
-					draw_circle(Vector2(x,y),2.5,Color(line,0.5))
-		"wood":
-			for x in range(0,1280,160):
-				draw_rect(Rect2(x,606,156,114),Color(line,0.07))
-				draw_line(Vector2(x+156,606),Vector2(x+156,720),dark.lightened(0.1),3.0)
-			for y in [640,680]:
-				draw_line(Vector2(0,y),Vector2(1280,y),Color(dark,0.65),2.0)
-		"sand":
-			for i in range(160):
-				var sx := float((i * 83) % 1280)
-				var sy := 610.0 + float((i * 47) % 108)
-				draw_circle(Vector2(sx,sy),1.2,Color(line,0.25))
-		"neon":
-			for x in range(0,1280,80):
-				draw_line(Vector2(x,606),Vector2(x,720),Color(line,0.4),2.0)
-			for y in range(620,720,28):
-				draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.32),2.0)
-			for x in range(0,1280,160):
-				draw_circle(Vector2(x,606),4.0,line)
-		_:
-			for i in range(0, 1280, 80):
-				draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
+	if not bool(stage.get("custom_ground", false)):
+		match str(stage.floor):
+			"tiles":
+				for row in range(3):
+					for i in range(-1, 17):
+						if (i + row) % 2 == 0:
+							draw_rect(Rect2(i * 80 + row * 20, 606 + row * 38, 80, 38), dark)
+			"grid":
+				for i in range(0, 1281, 80):
+					draw_line(Vector2(i, 606), Vector2(i, 720), Color(line, 0.35), 2.0)
+				for j in range(3):
+					draw_line(Vector2(0, 640 + j * 36), Vector2(1280, 640 + j * 36), Color(line, 0.35), 2.0)
+			"ice":
+				draw_rect(Rect2(0, 606, 1280, 114), Color(line, 0.12))
+				for i in range(0, 1280, 140):
+					draw_line(Vector2(i + 20, 624), Vector2(i + 90, 618), Color(line, 0.5), 3.0)
+					draw_line(Vector2(i + 60, 664), Vector2(i + 130, 658), Color(line, 0.3), 2.0)
+			"hex":
+				for row in range(4):
+					for i in range(0, 1280, 72):
+						var cx := float(i) + (36.0 if row % 2 else 0.0)
+						draw_polyline(PackedVector2Array([Vector2(cx-18,610+row*28),Vector2(cx-9,594+row*28),Vector2(cx+9,594+row*28),Vector2(cx+18,610+row*28),Vector2(cx+9,626+row*28),Vector2(cx-9,626+row*28),Vector2(cx-18,610+row*28)]), Color(line,0.32),1.5)
+			"metal":
+				for y in range(616, 720, 26):
+					draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.28),2.0)
+				for x in range(24,1280,96):
+					for y in range(620,720,52):
+						draw_circle(Vector2(x,y),2.5,Color(line,0.5))
+			"wood":
+				for x in range(0,1280,160):
+					draw_rect(Rect2(x,606,156,114),Color(line,0.07))
+					draw_line(Vector2(x+156,606),Vector2(x+156,720),dark.lightened(0.1),3.0)
+				for y in [640,680]:
+					draw_line(Vector2(0,y),Vector2(1280,y),Color(dark,0.65),2.0)
+			"sand":
+				for i in range(160):
+					var sx := float((i * 83) % 1280)
+					var sy := 610.0 + float((i * 47) % 108)
+					draw_circle(Vector2(sx,sy),1.2,Color(line,0.25))
+			"neon":
+				for x in range(0,1280,80):
+					draw_line(Vector2(x,606),Vector2(x,720),Color(line,0.4),2.0)
+				for y in range(620,720,28):
+					draw_line(Vector2(0,y),Vector2(1280,y),Color(line,0.32),2.0)
+				for x in range(0,1280,160):
+					draw_circle(Vector2(x,606),4.0,line)
+			_:
+				for i in range(0, 1280, 80):
+					draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
 	draw_rect(Rect2(0, 600, 1280, 6), line)
-	var bg_path := str(stage.get("background", ""))
-	if not bg_path.is_empty() and ResourceLoader.exists(bg_path):
-		var bg_texture := load(bg_path) as Texture2D
-		if bg_texture != null:
-			draw_texture_rect(bg_texture, Rect2(0, 0, 1280, 720), false)
 	# Vacío visible en escenarios con caída lateral: el suelo termina en los
 	# límites reales y los cantos quedan iluminados para que el peligro se lea.
 	if bool(stage.get("pit_edges", false)):
@@ -1910,6 +1941,15 @@ func _draw() -> void:
 		draw_rect(platform_rect, platform_color.darkened(0.12))
 		draw_rect(Rect2(platform_rect.position.x, platform_rect.position.y, platform_rect.size.x, 4.0), top_color.lightened(0.12))
 		draw_line(Vector2(platform_rect.position.x, platform_rect.end.y), Vector2(platform_rect.end.x, platform_rect.end.y), top_color.darkened(0.35), 2.0)
+	if bool(stage.get("custom_ground", false)):
+		for segment in stage.get("ground_segments", []):
+			var segment_rect := Rect2(float(segment.x), float(segment.y), float(segment.w), float(segment.thickness))
+			var segment_color: Color = segment.get("color", ground)
+			var segment_top: Color = segment.get("top_color", line)
+			draw_rect(segment_rect.grow(4.0), Color(0.0, 0.0, 0.0, 0.48))
+			draw_rect(segment_rect, segment_color.darkened(0.12))
+			draw_rect(Rect2(segment_rect.position.x, segment_rect.position.y, segment_rect.size.x, 5.0), segment_top.lightened(0.14))
+			draw_line(Vector2(segment_rect.position.x, segment_rect.end.y), Vector2(segment_rect.end.x, segment_rect.end.y), segment_top.darkened(0.35), 2.0)
 	_draw_stage_decorations("front")
 	for hazard in stage.get("hazards", []):
 		var hy := float(hazard.y) if float(hazard.get("y", -1.0)) >= 0.0 else 600.0 - float(hazard.height)
