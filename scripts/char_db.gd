@@ -866,6 +866,19 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	if a.has("arc_slam"):
+		var arc = a.arc_slam
+		if typeof(arc) != TYPE_DICTIONARY or kind != "melee" or out.beam or out.max_hits != 1:
+			errors.append(label + ": arc_slam requiere un objeto y un golpe cuerpo a cuerpo único")
+		elif not _perms.has("movement"):
+			errors.append(label + ": arc_slam requiere el permiso movement")
+		else:
+			out["arc_slam"] = {
+				"frames": int(_num(arc, "frames", 12, 90, 36, label, errors, true)),
+				"height": _num(arc, "height", 30, 400, 220, label, errors, true),
+				"distance": _num(arc, "distance", 0, 600, 240, label, errors, true),
+				"speed": _num(arc, "speed", 0, 60, 32, label, errors, true),
+			}
 	if out.phase != "" and not _perms.has("phase"):
 		errors.append("%s usa 'phase' pero el manifiesto no declara el permiso 'phase'" % label)
 	if out.rewind > 0.0 and not _perms.has("heal"):
@@ -1548,6 +1561,8 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			out.append({"level": "warn", "text": "%s puede infligir %d de daño por uso; revisa el balance (recomendado hasta %d por golpe)" % [slot, int(total * maxf(1.0, float(a.get("max_hits", 1)))), int(rec)]})
 		if str(a.get("kind", "melee")) == "spawn":
 			needed_perms["spawn"] = true
+		if a.has("arc_slam"):
+			needed_perms["movement"] = true
 		if int(a.get("timestop", 0)) > 0:
 			needed_perms["time"] = true
 		if str(a.get("phase", "")) != "":
