@@ -60,7 +60,7 @@ const SOUND_EVENTS := [
 	"ataque_1", "ataque_2", "ataque_3", "ulti",
 	"ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit",
 	"phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release",
-	"projectile_spawn", "entity_spawn", "land", "taunt", "cancel",
+	"projectile_spawn", "entity_spawn", "land", "taunt", "cancel", "revive",
 ]
 const USER_DIR := "user://characters"
 
@@ -657,6 +657,17 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
 		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
+	var revival = cj.get("revive", {})
+	if typeof(revival) != TYPE_DICTIONARY:
+		errors.append("character.json: revive debe ser un objeto")
+	elif not revival.is_empty() and not perms.has("heal"):
+		errors.append("character.json: revive requiere el permiso 'heal'")
+	elif not revival.is_empty():
+		ch["revive"] = {
+			"chance": _num(revival, "chance", 0, 1, 0, "revive", errors, true),
+			"fraction": _num(revival, "fraction", 0.01, 1, 0.25, "revive", errors, true),
+			"grace": int(_num(revival, "grace", 0, 120, 45, "revive", errors, true)),
+		}
 	ch.hurtboxes = _norm_hurtboxes(cj.get("hurtboxes", null), ch.w, ch.h, id, errors)
 	ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
 	var res = cj.get("resistances", {})
@@ -706,6 +717,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				var pst = ph.get("stats", {})
 				if typeof(pst) != TYPE_DICTIONARY:
 					pst = {}
+				if ph.get("flight", false) and not perms.has("movement"):
+					errors.append("fase %s: flight requiere el permiso 'movement'" % pid)
 				var phase_width := _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors)
 				var phase_height := _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors)
 				var pd := {
@@ -717,6 +730,9 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"w": phase_width,
 					"h": phase_height,
 					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), phase_width, phase_height, id + " fase " + pid, errors),
+					"flight": bool(ph.get("flight", ch.flight)) and perms.has("movement"),
+					"protection_ticks": int(_num(ph, "protection_ticks", 0, 3600, 0, "fase " + pid, errors, true)),
+					"duration": int(_num(ph, "duration", 0, 36000, 0, "fase " + pid, errors, true)),
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
@@ -952,6 +968,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		ent = "zone"
 	var out := {
 		"entity": ent,
+		"persistent": ent == "barrier" and bool(sp.get("persistent", false)),
 		"duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
 		"x": _num(sp, "x", -100.0, 600.0, 120.0, lb, errors),
 		"w": _num(sp, "w", 10.0, 400.0, 60.0, lb, errors),
@@ -1279,7 +1296,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
-			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect"], lb + " effects", true, warnings), true)
+			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
 			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
 			if s.has("rig"):
 				skin.rig = _norm_rig(s.rig, lb, warnings)
@@ -1611,6 +1628,23 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 		out.append({"level": "warn", "text": str(w)})
 	# Ranuras obligatorias
 	var needed_perms := {}
+	if ch.get("flight", false):
+		needed_perms["movement"] = true
+	if ch.has("revive"):
+		needed_perms["heal"] = true
+	for form in ch.get("phases", {}).values():
+		needed_perms["phase"] = true
+		if form.get("flight", false):
+			needed_perms["movement"] = true
+		for move in form.slots.values():
+			if move.get("kind", "") == "spawn":
+				needed_perms["spawn"] = true
+			if move.has("arc_slam"):
+				needed_perms["movement"] = true
+			if int(move.get("timestop", 0)) > 0:
+				needed_perms["time"] = true
+			if str(move.get("phase", "")) != "":
+				needed_perms["phase"] = true
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]:
 		if not ch.slots.has(slot):
 			out.append({"level": "error", "text": "Falta la ranura %s" % slot})

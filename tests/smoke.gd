@@ -1068,6 +1068,88 @@ func _entity_tests() -> int:
 	if not (rejects_entity and rejects_heavy and wall_ok):
 		fails += 1
 
+	# Prueba de importación .CHA independiente de personajes de terceros.
+	var phase_pack := _import_variant("t_phase_revive", func(files):
+		var manifest: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		manifest.permissions = ["phase", "movement", "heal", "spawn"]
+		files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
+		_edit_cj(files, func(cj):
+			cj["revive"] = {"chance": 0.35, "fraction": 0.4, "grace": 60}
+			cj["phases"] = [{"id":"trial", "duration":3600, "protection_ticks":360, "flight":true,
+				"slots":{"ataque_1":"attacks/persistent.json"}}]
+			cj.sounds["revive"] = cj.sounds.hurt
+			cj.skins[0]["effects"] = {"revive": cj.skins[0].sprites.hit})
+		files["attacks/persistent.json"] = JSON.stringify({"id":"test_wall", "name":"Muro",
+			"kind":"spawn", "damage":[], "spawn":{"entity":"barrier", "persistent":true, "duration":20}}).to_utf8_buffer())
+	fails += _ok("importación de fase temporal, tótem y barrera persistente", phase_pack.ok)
+	if phase_pack.ok:
+		var normalized: Dictionary = phase_pack.character
+		fails += _ok("campos y recursos revive normalizados", normalized.revive.chance == 0.35 and normalized.revive.grace == 60 and normalized.phases.trial.flight and normalized.phases.trial.duration == 3600 and normalized.phases.trial.protection_ticks == 360 and normalized.phases.trial.slots.ataque_1.spawn.persistent and CharDB.get_skin_res("t_phase_revive", "default").effects.has("revive") and CharDB.get_sounds("t_phase_revive").has("revive"))
+		var reports := CharDB.diagnose("t_phase_revive")
+		fails += _ok("diagnóstico reconoce revive, vuelo y spawn por fase", not reports.any(func(e): return e.level == "warn" or e.text.contains("'movement'") or e.text.contains("'spawn'") or e.text.contains("'heal'")))
+		CharDB.remove_user("t_phase_revive")
+
+	# Fase temporal, barreras sin caducidad y una segunda oportunidad por ronda.
+	var arena = _new_fight()
+	var hero = arena.f1
+	hero.base_data = hero.base_data.duplicate(true)
+	hero.base_data["flight"] = false
+	hero.base_data.phases["trial"] = {"name": "Trial", "speed": 5.0, "jump": 16.0,
+		"w": hero.data.w, "h": hero.data.h, "color": Color.WHITE, "slots": {}, "duration": 60, "flight": true}
+	hero.set_phase("trial")
+	for i in range(6):
+		arena._fight_tick({"jump": i % 2 == 0}, {})
+	fails += _ok("vuelo en fase temporal", hero.flying and hero.phase_remaining == 54)
+	var permanent := wall.duplicate(true)
+	permanent["id"] = "permanent"
+	permanent.spawn = {"entity": "barrier", "persistent": true, "duration": 20, "max_alive": 1, "x": 160}
+	arena.spawn_entity(hero, _atk(permanent))
+	var first: int = arena.entities[0].seq
+	for i in range(54):
+		arena._fight_tick({}, {})
+	arena.spawn_entity(hero, _atk(permanent))
+	fails += _ok("fin de fase desactiva vuelo", not hero.flying and hero.phase_id == "base")
+	fails += _ok("barrera persiste al terminar fase y al llegar al límite", arena.entities.size() == 1 and arena.entities[0].seq == first)
+	arena._damage_entity(arena.entities[0], 3000.0)
+	arena._tick_entities()
+	fails += _ok("barrera persistente destructible", arena.entities.is_empty())
+	hero.base_data.phases.trial["duration"] = 3600
+	hero.base_data.phases.trial["protection_ticks"] = 360
+	hero.add_status("poison", 500, 10.0)
+	hero.set_phase("trial")
+	var saved_hp: float = hero.health
+	var attack: Dictionary = arena.f2.data.slots.ataque_1
+	var safe: bool = not hero.status.has("poison")
+	for i in range(360):
+		safe = safe and arena._apply_hit(arena.f2, hero, attack, -1, true) == "immune"
+		arena.dot_damage(hero, 10.0, "burn")
+		arena.damage_direct(arena.f2, hero, [{"type": "blunt", "amount": 10.0}], [], false)
+		hero.start_hit(20, Vector2(8, -4))
+		safe = safe and not hero.add_status("poison", 60, 10.0) and hero.health == saved_hp and hero.state != Fighter.S.HIT
+		arena._fight_tick({}, {})
+	fails += _ok("protección de fase durante 360 ticks", safe)
+	arena._apply_hit(arena.f2, hero, attack, -1, true)
+	fails += _ok("al expirar se recibe daño sin perder vuelo", hero.health < saved_hp and hero.data.flight and hero.phase_remaining == 3240)
+	hero.set_phase("base")
+	hero.base_data["revive"] = {"chance": 1.0, "fraction": 0.4, "grace": 30}
+	hero.health = 1.0
+	arena.dot_damage(hero, 100.0, "burn")
+	fails += _ok("resurrección ante daño periódico", is_equal_approx(hero.health, hero.max_health * 0.4) and hero.invuln == 30)
+	var restored_hp: float = hero.health
+	arena.damage_direct(null, hero, [{"type": "blunt", "amount": 99999.0}], [], false)
+	arena.dot_damage(hero, 99999.0, "burn")
+	fails += _ok("gracia del tótem protege de daño directo y periódico", hero.health == restored_hp and not hero.add_status("poison", 60, 10.0))
+	for i in range(30):
+		hero.tick({})
+	fails += _ok("gracia del tótem expira", hero.revive_grace == 0)
+	hero.invuln = 0
+	arena.damage_direct(null, hero, [{"type": "blunt", "amount": 99999.0}], [], false)
+	fails += _ok("solo una resurrección por ronda", hero.state == Fighter.S.KO)
+	hero.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("al reiniciar se recupera el intento", not hero.revive_used)
+	arena.queue_free()
+	await get_tree().process_frame
+
 	# --- Muro: bloquea al rival y absorbe proyectiles
 	var fight = _new_fight()
 	var barrier := base.duplicate(true)

@@ -789,6 +789,15 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
+	if def.phase_protection > 0:
+		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h * 0.6), Color.WHITE, 0.7, "INMUNE")
+		if AITraining != null and att != null:
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
+		if from_body:
+			att.atk_connected = true
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
+		return "immune"
 	var guard: Dictionary = def.data.slots.escudo
 	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
 	var blocking := def.state == Fighter.S.GUARD and def.facing == -dir
@@ -936,7 +945,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 
 ## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
-	if def == null or def.state == Fighter.S.KO:
+	if def == null or def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
 		return 0.0
 	var mult: float = att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
@@ -977,6 +986,8 @@ func play_sound(who: Fighter, event: String) -> void:
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
+	if def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
+		return
 	var t := "physical"
 	if kind == "burn":
 		t = "fire"
@@ -1125,34 +1136,34 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 
 func _make_entity_room(who: Fighter) -> bool:
 	var owned := 0
-	var oldest_owned_index := -1
-	for i in range(entities.size()):
-		if entities[i].owner == who:
+	for e in entities:
+		if e.owner == who:
 			owned += 1
-			if oldest_owned_index < 0:
-				oldest_owned_index = i
 	while owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES:
-		var victim_index := oldest_owned_index if owned >= MAX_PER_OWNER else (0 if not entities.is_empty() else -1)
-		if victim_index < 0:
-			return false
-		if entities[victim_index].owner == who:
-			owned -= 1
-		entities.remove_at(victim_index)
-		oldest_owned_index = -1
+		var victim := -1
 		for i in range(entities.size()):
-			if entities[i].owner == who:
-				oldest_owned_index = i
-				break
+			var e: Dictionary = entities[i]
+			if e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
+				continue
+			victim = i
+			break
+		if victim < 0:
+			return false
+		if entities[victim].owner == who:
+			owned -= 1
+		entities.remove_at(victim)
 	return entities.size() < MAX_ENTITIES and owned < MAX_PER_OWNER
 
 
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
-	# Límite por habilidad: la más antigua desaparece al superar max_alive.
+	# Nunca reemplazar un muro persistente al alcanzar el límite.
 	var mine: Array = []
 	for e in entities:
-		if e.owner == who and e.atk_id == atk.id:
+		if e.owner == who and e.atk_id == atk.id and e.get("persistent", false) == sp.get("persistent", false):
 			mine.append(e)
+	if sp.get("persistent", false) and mine.size() >= sp.max_alive:
+		return
 	while mine.size() >= sp.max_alive:
 		entities.erase(mine.pop_front())
 	if not _make_entity_room(who):
@@ -1170,6 +1181,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"pos": ground_point(x, who.pos.y),
 		"w": sp.w,
 		"h": sp.h,
+		"persistent": sp.get("persistent", false),
 		"life": sp.duration,
 		"hp": sp.hp,
 		"t": 0,
@@ -1255,7 +1267,8 @@ func _tick_entities() -> void:
 			write_index += 1
 			continue
 		e.t += 1
-		e.life -= 1
+		if not e.get("persistent", false):
+			e.life -= 1
 		if e.flash > 0:
 			e.flash -= 1
 		if e.melee_cd > 0:
