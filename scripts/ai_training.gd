@@ -8,6 +8,20 @@ const MAX_NEURAL_SAMPLES := 2000000
 const MAX_REPLAY_SAMPLES := 12000
 const MAX_NEURAL_EXPERTS := 7
 const MAX_WEIGHT := 18.0
+const MAX_MEMORY_BYTES := 64 * 1024 * 1024
+const MAX_IMPORT_HASHES := 4096
+const MAX_MATCHUP_ACTIONS := 32768
+const OUTCOME_FIELDS := ["hits", "blocks", "parries", "immune", "misses"]
+const TACTIC_PRIOR_COUNT := 8.0
+const MAX_HISTORY_COUNT := 9007199254740991
+const SEED_PATHS := ["res://memorias ia", "res://entrenamiento IA", "res://entrenamiento IAM"]
+const LEGACY_SEEDS := {
+	"res://memorias ia/Ia1.json": "121f9ead98f002bcd46be3058ab25b920c886366abba8dd3687a531cc1145cff",
+	"res://memorias ia/Ia2.json": "d1448c31a891efdba137d0e5b9322c8a3caa7c6242d9fbbacc7b237334f9e19b",
+	"res://memorias ia/Ia3.json": "74c7c3c6309cd828ff677892e59110f9e5a3719010389b1809fe964a67c1234b",
+	"res://memorias ia/fight_clash_ai_training.json": "3ad153b8b589e82ec82465cbd6db0d8c025d16778459f38524d0e946b57bfe34",
+}
+const LEGACY_MARKER := "user://ai_training_seed_imports.json"
 var weights: Dictionary = {}
 var observations := 0
 var matches := 0
@@ -19,14 +33,26 @@ const NN_HIDDEN := 12
 const NN_LEARNING_RATE := 0.012
 var neural_model: Dictionary = {}
 var neural_samples := 0
+# El total describe el conjunto; la cuenta de la red principal es independiente.
+var neural_model_samples := 0
+# Identidades SHA-256 de los archivos exactos ya incorporados. Vive en el mismo
+# guardado atómico que pesos y contadores, no en un marcador separado.
+var imported_memories: Dictionary = {}
+var last_import_status := ""
+var _local_save_blocked := false
+var _migrate_legacy_marker := false
 var neural_experts: Array = []
 var replay_samples: Array = []
+# Contadores acumulados por atacante, defensor y ranura. Las experiencias
+# recientes NO reemplazan a las antiguas. El peso legado actúa como prior.
+var matchup_actions: Dictionary = {}
+var replay_seen := 0
 var _learning_dirty := false
 
 # record_round ya guarda el modelo. Cubrir también salidas antes del fin de ronda
 # y el paso de la aplicación a segundo plano en el móvil.
 func flush_learning() -> void:
-	if _learning_dirty and not save_local():
+	if _learning_dirty and not _local_save_blocked and not save_local():
 		push_warning(last_error)
 
 func _notification(what: int) -> void:
@@ -38,41 +64,129 @@ func _ready() -> void:
 	_ensure_neural_model()
 	load_local()
 	_import_bundled_memories_once()
+	# Limita la ventana de datos perdidos si el SO mata el juego sin notificación.
+	var checkpoint := Timer.new()
+	checkpoint.wait_time = 45.0
+	checkpoint.autostart = true
+	checkpoint.timeout.connect(flush_learning)
+	checkpoint.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(checkpoint)
 
 
-## Incorpora las memorias distribuidas con el juego una sola vez por instalación.
-## La memoria local del jugador siempre se conserva y recibe una fusión, nunca un reemplazo.
+## Busca recursivamente, en orden estable. Los .json se incluyen en los
+## export presets: los nuevos bloques dentro de estas carpetas no requieren código.
+func _collect_seed_paths(directory: String, result: Array[String]) -> void:
+	var dir := DirAccess.open(directory)
+	if dir == null:
+		return
+	for name in dir.get_files():
+		if name.get_extension().to_lower() == "json":
+			result.append(directory.path_join(name))
+	for child in dir.get_directories():
+		if not child.begins_with("."):
+			_collect_seed_paths(directory.path_join(child), result)
+
+
+## Incorpora cada archivo exacto una sola vez, incluso si cambia de nombre.
 func _import_bundled_memories_once() -> void:
-	const seed_paths := [
-		"res://memorias ia/Ia1.json",
-		"res://memorias ia/Ia2.json",
-		"res://memorias ia/Ia3.json",
-		"res://memorias ia/fight_clash_ai_training.json"
-	]
-	const marker_path := "user://ai_training_seed_imports.json"
-	var imported: Dictionary = {}
-	if FileAccess.file_exists(marker_path):
-		var marker_file := FileAccess.open(marker_path, FileAccess.READ)
-		if marker_file != null:
-			var marker_data: Variant = JSON.parse_string(marker_file.get_as_text())
-			marker_file.close()
-			if marker_data is Dictionary:
-				imported = marker_data
-	for seed_path in seed_paths:
-		if bool(imported.get(seed_path, false)):
-			continue
-		if not FileAccess.file_exists(seed_path):
-			continue
-		if not import_file(seed_path, true):
-			push_warning("No se pudo incorporar la memoria inicial %s: %s" % [seed_path, last_error])
-			continue
-		imported[seed_path] = true
-		var marker_file := FileAccess.open(marker_path, FileAccess.WRITE)
-		if marker_file == null:
-			push_warning("No se pudo registrar la importación de memorias iniciales.")
+	if _local_save_blocked:
+		push_warning(last_error)
+		return
+	var fresh_install := neural_samples == 0 and imported_memories.is_empty() and not _migrate_legacy_marker
+	# Los guardados anteriores al ledger usaban cuatro rutas fijas. Migrar
+	# únicamente sus hashes históricos; no marcar por ruta un archivo nuevo.
+	if _migrate_legacy_marker:
+		var before := _payload().duplicate(true)
+		var old: Variant = _read_memory_json(LEGACY_MARKER)
+		var historical_paths: Array[String] = []
+		if old is Dictionary:
+			for path in LEGACY_SEEDS:
+				if old.get(path, false) == true:
+					imported_memories[LEGACY_SEEDS[path]] = true
+					if FileAccess.get_sha256(path) == LEGACY_SEEDS[path]:
+						historical_paths.append(path)
+		_refresh_legacy_specialists(historical_paths)
+		if not save_local():
+			var save_error := last_error
+			_apply_payload(before)
+			last_error = save_error
+			push_warning(last_error)
 			return
-		marker_file.store_string(JSON.stringify(imported, "\t"))
-		marker_file.close()
+		_migrate_legacy_marker = false
+	var paths: Array[String] = []
+	for directory in SEED_PATHS:
+		_collect_seed_paths(directory, paths)
+	paths.sort()
+	var marker: Dictionary = {}
+	var pending_hashes: Dictionary = {}
+	for path in paths:
+		var digest := FileAccess.get_sha256(path)
+		if _valid_digest(digest) and not imported_memories.has(digest):
+			pending_hashes[digest] = true
+	# En una instalación nueva los bloques independientes reciben espacio
+	# comparable de replay, sin cargar todos los JSON a la vez.
+	var groups := pending_hashes.size() + (1 if not replay_samples.is_empty() else 0)
+	var replay_quota := MAX_REPLAY_SAMPLES / maxi(1, groups)
+	for path in paths:
+		var digest := FileAccess.get_sha256(path)
+		if _valid_digest(digest) and imported_memories.has(digest):
+			marker[path] = true
+			continue
+		if import_file(path, true, replay_quota):
+			marker[path] = true
+		else:
+			push_warning("No se pudo incorporar la memoria inicial %s: %s" % [path, last_error])
+	# En una instalación nueva, congelar también la red seleccionada como
+	# principal y conservar una copia adaptable independiente. Esto permite
+	# que todas las fuentes originales sigan vivas durante el entrenamiento.
+	if fresh_install and neural_model_samples > 0 and neural_experts.size() < MAX_NEURAL_EXPERTS:
+		var already_frozen := false
+		for expert in neural_experts:
+			if JSON.stringify(expert.model) == JSON.stringify(neural_model):
+				already_frozen = true
+				break
+		if not already_frozen:
+			neural_experts.append({"model": neural_model.duplicate(true), "samples": neural_model_samples})
+			if not save_local():
+				neural_experts.pop_back()
+				push_warning(last_error)
+	# Compatibilidad de diagnóstico. Este marcador ya no controla la fusión.
+	_write_atomic(LEGACY_MARKER, JSON.stringify(marker), false)
+
+
+## La versión anterior sólo retenía los últimos replay y modificaba todos
+## los expertos a cada golpe. Restaurar una muestra equilibrada y las redes
+## originales sin volver a sumar los encuentros ni sustituir la red local.
+func _refresh_legacy_specialists(paths: Array[String]) -> void:
+	if paths.is_empty():
+		return
+	paths.sort()
+	var local_experts := neural_experts.duplicate(true)
+	var original_experts: Array = []
+	var quota := MAX_REPLAY_SAMPLES / maxi(1, paths.size() + (1 if not replay_samples.is_empty() else 0))
+	replay_samples = _thin_replay(replay_samples, quota)
+	var known_models: Dictionary = {}
+	for path in paths:
+		var parsed: Variant = _read_memory_json(path)
+		if not _validated_payload(parsed):
+			push_warning("No se pudo reequilibrar una memoria histórica: " + path)
+			continue
+		_merge_replay(parsed.get("replay_samples", []), quota)
+		if parsed.has("neural_model"):
+			var signature := JSON.stringify(parsed.neural_model)
+			if not known_models.has(signature) and original_experts.size() < MAX_NEURAL_EXPERTS:
+				known_models[signature] = true
+				original_experts.append({"model": parsed.neural_model.duplicate(true), "samples": _primary_samples(parsed)})
+	# La red principal sigue siendo la del jugador; los originales tienen
+	# prioridad como especialistas congelados. Conservar también otros
+	# expertos actuales dentro del presupuesto del móvil.
+	for expert in local_experts:
+		var signature := JSON.stringify(expert.model)
+		if not known_models.has(signature) and original_experts.size() < MAX_NEURAL_EXPERTS:
+			known_models[signature] = true
+			original_experts.append(expert)
+	neural_experts = original_experts
+
 
 func _ensure_neural_model() -> void:
 	if not neural_model.is_empty():
@@ -127,20 +241,31 @@ func _score_neural_model(model: Dictionary, x: Array) -> float:
 	return clampf(tanh(output), -1.0, 1.0)
 
 
+func _ensemble_score(x: Array) -> float:
+	# La red adaptable siempre conserva influencia propia. Los expertos no se
+	# reentrenan con cada impacto, para no destruir su especialización histórica.
+	var primary := _score_neural_model(neural_model, x)
+	var expert_total := 0.0
+	var confidence_total := 0.0
+	for expert in neural_experts:
+		if expert is Dictionary and expert.get("model", {}) is Dictionary:
+			var confidence := sqrt(float(maxi(1, int(expert.get("samples", 0)))))
+			if confidence > 0.0:
+				expert_total += _score_neural_model(expert.model, x) * confidence
+				confidence_total += confidence
+	if confidence_total <= 0.0:
+		return primary
+	var own_confidence := sqrt(float(maxi(1, neural_model_samples)))
+	var adaptive_share := clampf(own_confidence / (own_confidence + confidence_total), 0.40, 0.75)
+	return clampf(primary * adaptive_share + expert_total / confidence_total * (1.0 - adaptive_share), -1.0, 1.0)
+
+
 func neural_score(attacker: Fighter, defender: Fighter, slot: String) -> float:
 	if attacker == null or defender == null:
 		return 0.0
 	_ensure_neural_model()
-	var x := _neural_features(attacker, defender, slot)
-	# Cada red experta conserva su especialización; el promedio evita descartar
-	# el conocimiento de una CPU al fusionar memorias independientes.
-	var total := _score_neural_model(neural_model, x)
-	var model_count := 1
-	for expert in neural_experts:
-		if expert is Dictionary and expert.get("model", {}) is Dictionary:
-			total += _score_neural_model(expert.model, x)
-			model_count += 1
-	return clampf(total / float(model_count), -1.0, 1.0)
+	return _ensemble_score(_neural_features(attacker, defender, slot))
+
 
 func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: float) -> void:
 	if attacker == null or defender == null:
@@ -148,23 +273,36 @@ func _train_neural(attacker: Fighter, defender: Fighter, slot: String, target: f
 	_train_neural_features(_neural_features(attacker, defender, slot), target, true, true)
 
 
-## Entrena desde una observación serializable; permite fusionar experiencias de otras CPU.
+## Una actualización por experiencia y una pequeña repetición de memoria
+## histórica determinista. Los contadores saturan, el aprendizaje no.
 func _train_neural_features(x: Array, target: float, count_sample: bool = true, remember: bool = false) -> void:
 	if x.size() != NN_INPUTS:
 		return
 	_ensure_neural_model()
 	_train_one_neural_model(neural_model, x, target)
-	for expert in neural_experts:
-		if expert is Dictionary and expert.get("model", {}) is Dictionary:
-			_train_one_neural_model(expert.model, x, target)
-			if count_sample:
-				expert.samples = mini(MAX_NEURAL_SAMPLES, int(expert.get("samples", 0)) + 1)
 	if count_sample:
-		neural_samples += 1
+		neural_samples = mini(MAX_NEURAL_SAMPLES, neural_samples + 1)
+		neural_model_samples = mini(MAX_NEURAL_SAMPLES, neural_model_samples + 1)
 	if remember:
-		replay_samples.append({"x": x.duplicate(), "y": clampf(target, -1.0, 1.0)})
-		if replay_samples.size() > MAX_REPLAY_SAMPLES:
-			replay_samples.pop_front()
+		# Una muestra anterior en aproximadamente 1/8 de las observaciones; no
+		# consume RNG ni vuelve a entrenar todo el buffer al arrancar.
+		var sample_hash := hash(x)
+		if not replay_samples.is_empty() and posmod(sample_hash, 8) == 0:
+			var old: Dictionary = replay_samples[posmod(sample_hash / 8, replay_samples.size())]
+			_train_one_neural_model(neural_model, old.x, float(old.y))
+		replay_seen = mini(MAX_HISTORY_COUNT, replay_seen + 1)
+		var sample := {"x": x.duplicate(), "y": clampf(target, -1.0, 1.0)}
+		if replay_samples.size() < MAX_REPLAY_SAMPLES:
+			replay_samples.append(sample)
+		else:
+			# Reservoir sampling sobre TODO el historial, con RNG privado
+			# determinista. Una observación nueva no expulsa sistemáticamente
+			# la más antigua ni usa la aleatoriedad del combate.
+			var reservoir_rng := RandomNumberGenerator.new()
+			reservoir_rng.seed = replay_seen ^ hash(x)
+			var replace_at := int(reservoir_rng.randf() * float(replay_seen))
+			if replace_at < MAX_REPLAY_SAMPLES:
+				replay_samples[replace_at] = sample
 
 
 func _train_one_neural_model(model: Dictionary, x: Array, target: float) -> void:
@@ -264,12 +402,75 @@ func stop_tournament() -> void:
 	tournament.active = false
 	save_local()
 
+func _action_count(record: Dictionary) -> int:
+	var total := 0
+	for field in OUTCOME_FIELDS:
+		total += int(record.get(field, 0))
+	return total
+
+
+func _empty_action_record() -> Dictionary:
+	return {"hits": 0, "blocks": 0, "parries": 0, "immune": 0, "misses": 0, "hit_score_sum": 0.0}
+
+
+func _action_estimate(key: String) -> float:
+	var legacy := clampf(float(weights.get(key, 0.0)), -MAX_WEIGHT, MAX_WEIGHT)
+	var record: Dictionary = matchup_actions.get(key, {})
+	if record.is_empty():
+		return legacy
+	var n := float(_action_count(record))
+	# A mayor evidencia del mismo enfrentamiento, más peso tienen TODOS
+	# sus resultados observados. El prior histórico estabiliza muestras pequeñas.
+	var cumulative := float(record.hit_score_sum) - 0.35 * float(record.blocks) - 0.75 * float(record.parries) - 0.60 * float(record.immune) - 0.25 * float(record.misses)
+	return clampf((legacy * TACTIC_PRIOR_COUNT + cumulative * MAX_WEIGHT) / (TACTIC_PRIOR_COUNT + n), -MAX_WEIGHT, MAX_WEIGHT)
+
+
 func action_bias(character_id: String, opponent_id: String, slot: String) -> float:
-	# Combina el emparejamiento exacto, patrones contra ese rival y memoria general.
-	var exact := float(weights.get(_key(character_id, opponent_id, slot), 0.0))
-	var vs_opponent := float(weights.get(_key("*", opponent_id, slot), 0.0))
-	var general := float(weights.get(_key("*", "*", slot), 0.0))
-	return clampf(exact * 0.60 + vs_opponent * 0.25 + general * 0.15, -MAX_WEIGHT, MAX_WEIGHT)
+	var exact_key := _key(character_id, opponent_id, slot)
+	var exact := _action_estimate(exact_key)
+	var vs_opponent := _action_estimate(_key("*", opponent_id, slot))
+	var general := _action_estimate(_key("*", "*", slot))
+	var n := float(_action_count(matchup_actions.get(exact_key, {})))
+	var exact_share := 0.60 + 0.35 * n / (20.0 + n)
+	var other_share := 1.0 - exact_share
+	return clampf(exact * exact_share + vs_opponent * other_share * 0.625 + general * other_share * 0.375, -MAX_WEIGHT, MAX_WEIGHT)
+
+
+func _observe_action(key: String, outcome: String, target: float) -> void:
+	if not _valid_matchup_key(key):
+		return
+	if not matchup_actions.has(key):
+		if matchup_actions.size() >= MAX_MATCHUP_ACTIONS:
+			return
+		matchup_actions[key] = _empty_action_record()
+	var record: Dictionary = matchup_actions[key]
+	var field := ""
+	match outcome:
+		"hit": field = "hits"
+		"block": field = "blocks"
+		"parry": field = "parries"
+		"immune": field = "immune"
+		"miss": field = "misses"
+		_: return
+	# MAX_HISTORY_COUNT está por debajo del límite exacto de JSON.
+	if _action_count(record) < MAX_HISTORY_COUNT:
+		record[field] = int(record[field]) + 1
+		if field == "hits":
+			record.hit_score_sum = minf(float(record.hits), float(record.hit_score_sum) + clampf(target, 0.0, 1.0))
+
+
+
+
+## Si un rival ha ganado muchas veces, probar alternativas poco exploradas
+## (sin superar las penalizaciones aprendidas ni la comprobación de alcance).
+func exploration_bonus(character_id: String, opponent_id: String, slot: String) -> float:
+	var record: Dictionary = wins_by_character.get("%s|%s" % [character_id, opponent_id], {})
+	var wins := float(record.get("wins", 0))
+	var losses := float(record.get("losses", 0))
+	var draws := float(record.get("draws", 0))
+	var loss_rate := (losses + 0.5) / (wins + losses + draws + 1.0)
+	var n := float(_action_count(matchup_actions.get(_key(character_id, opponent_id, slot), {})))
+	return clampf((0.75 + 2.25 * loss_rate) / sqrt(1.0 + n / 4.0), 0.0, 3.0)
 
 
 func neural_influence() -> float:
@@ -277,10 +478,7 @@ func neural_influence() -> float:
 	return clampf(float(neural_samples) / 160.0, 0.0, 1.0)
 
 func defense_bias(character_id: String, opponent_id: String) -> float:
-	var exact := float(weights.get(_key(character_id, opponent_id, "defense"), 0.0))
-	var vs_opponent := float(weights.get(_key("*", opponent_id, "defense"), 0.0))
-	var general := float(weights.get(_key("*", "*", "defense"), 0.0))
-	return clampf((exact * 0.60 + vs_opponent * 0.25 + general * 0.15) / MAX_WEIGHT, -1.0, 1.0)
+	return clampf(action_bias(character_id, opponent_id, "defense") / MAX_WEIGHT, -1.0, 1.0)
 
 
 func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> void:
@@ -288,95 +486,151 @@ func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> vo
 		return
 	var reward := 0.0
 	match result:
-		"parry": reward = 3.0
-		"block": reward = 1.0
+		"parry": reward = 1.0
+		"block": reward = 0.5
 		_: return
 	var defender_id := str(defender.base_data.get("id", ""))
 	var attacker_id := str(attacker.base_data.get("id", ""))
-	for entry in [
-		[_key(defender_id, attacker_id, "defense"), reward],
-		[_key("*", attacker_id, "defense"), reward * 0.30],
-		[_key("*", "*", "defense"), reward * 0.12]
-	]:
-		var key: String = entry[0]
-		weights[key] = clampf(float(weights.get(key, 0.0)) * 0.985 + float(entry[1]), -MAX_WEIGHT, MAX_WEIGHT)
+	# Una defensa lograda es un resultado positivo para el defensor, no una
+	# penalización de ataque. Conservar herencia de pesos y éxitos acumulados.
+	_observe_action(_key("*", "*", "defense"), "hit", reward)
+	_observe_action(_key("*", attacker_id, "defense"), "hit", reward)
+	_observe_action(_key(defender_id, attacker_id, "defense"), "hit", reward)
 	observations = mini(MAX_OBSERVATIONS, observations + 1)
 	_learning_dirty = true
+
 
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
 	if attacker == null or defender == null or slot == "":
 		return
-	var reward := 0.0
 	var neural_target := 0.0
 	match result:
-		"hit":
-			reward = clampf(maxf(damage, 0.0) * 0.12, 0.5, 8.0)
-			neural_target = clampf(0.25 + maxf(damage, 0.0) / 55.0, 0.25, 1.0)
-		"block":
-			reward = -1.2
-			neural_target = -0.35
-		"parry":
-			reward = -2.0
-			neural_target = -0.75
-		"immune":
-			reward = -1.5
-			neural_target = -0.60
-		"miss":
-			reward = -0.9
-			neural_target = -0.25
+		"hit": neural_target = clampf(0.25 + maxf(damage, 0.0) / 55.0, 0.25, 1.0)
+		"block": neural_target = -0.35
+		"parry": neural_target = -0.75
+		"immune": neural_target = -0.60
+		"miss": neural_target = -0.25
 		_: return
-	var trained := neural_samples < MAX_NEURAL_SAMPLES
-	if trained:
-		_train_neural(attacker, defender, slot, neural_target)
-	if observations < MAX_OBSERVATIONS:
-		var attacker_id := str(attacker.base_data.get("id", ""))
-		var defender_id := str(defender.base_data.get("id", ""))
-		var exact := _key(attacker_id, defender_id, slot)
-		var vs_opponent := _key("*", defender_id, slot)
-		var general := _key("*", "*", slot)
-		weights[exact] = clampf(float(weights.get(exact, 0.0)) * 0.985 + reward, -MAX_WEIGHT, MAX_WEIGHT)
-		weights[vs_opponent] = clampf(float(weights.get(vs_opponent, 0.0)) * 0.992 + reward * 0.30, -MAX_WEIGHT, MAX_WEIGHT)
-		weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
-		observations += 1
-		_learning_dirty = true
-	if trained:
-		_learning_dirty = true
+	_train_neural(attacker, defender, slot, neural_target)
+	var attacker_id := str(attacker.base_data.get("id", ""))
+	var defender_id := str(defender.base_data.get("id", ""))
+	# Dejar los pesos históricos como evidencia inicial. Asegurar los registros
+	# global y del rival primero para disponer de fallback si hay miles de mods.
+	_observe_action(_key("*", "*", slot), result, neural_target)
+	_observe_action(_key("*", defender_id, slot), result, neural_target)
+	_observe_action(_key(attacker_id, defender_id, slot), result, neural_target)
+	observations = mini(MAX_OBSERVATIONS, observations + 1)
+	_learning_dirty = true
 
 func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	if f1 == null or f2 == null:
 		return
-	matches += 1
+	matches = mini(MAX_HISTORY_COUNT, matches + 1)
 	var id1 := str(f1.base_data.get("id", "unknown"))
 	var id2 := str(f2.base_data.get("id", "unknown"))
 	var key1 := "%s|%s" % [id1, id2]
 	var key2 := "%s|%s" % [id2, id1]
 	var a: Dictionary = wins_by_character.get(key1, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
-	var b: Dictionary = wins_by_character.get(key2, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
-	if winner == 1:
-		a.wins = int(a.get("wins", 0)) + 1
-		b.losses = int(b.get("losses", 0)) + 1
-	elif winner == 2:
-		a.losses = int(a.get("losses", 0)) + 1
-		b.wins = int(b.get("wins", 0)) + 1
+	if key1 == key2:
+		# Dos perspectivas del mismo emparejamiento; no sobrescribir una.
+		if winner == 1 or winner == 2:
+			a.wins = mini(MAX_HISTORY_COUNT, int(a.get("wins", 0)) + 1)
+			a.losses = mini(MAX_HISTORY_COUNT, int(a.get("losses", 0)) + 1)
+		else:
+			a.draws = mini(MAX_HISTORY_COUNT, int(a.get("draws", 0)) + 2)
+		wins_by_character[key1] = a
 	else:
-		a.draws = int(a.get("draws", 0)) + 1
-		b.draws = int(b.get("draws", 0)) + 1
-	wins_by_character[key1] = a
-	wins_by_character[key2] = b
+		var b: Dictionary = wins_by_character.get(key2, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
+		if winner == 1:
+			a.wins = mini(MAX_HISTORY_COUNT, int(a.get("wins", 0)) + 1)
+			b.losses = mini(MAX_HISTORY_COUNT, int(b.get("losses", 0)) + 1)
+		elif winner == 2:
+			a.losses = mini(MAX_HISTORY_COUNT, int(a.get("losses", 0)) + 1)
+			b.wins = mini(MAX_HISTORY_COUNT, int(b.get("wins", 0)) + 1)
+		else:
+			a.draws = mini(MAX_HISTORY_COUNT, int(a.get("draws", 0)) + 1)
+			b.draws = mini(MAX_HISTORY_COUNT, int(b.get("draws", 0)) + 1)
+		wins_by_character[key1] = a
+		wins_by_character[key2] = b
 	save_local()
 
 func _payload() -> Dictionary:
-	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples, "neural_experts": neural_experts, "replay_samples": replay_samples}
+	return {"format": "FIGHT_CLASH_AI", "version": FORMAT_VERSION, "observations": observations, "matches": matches, "weights": weights, "wins_by_character": wins_by_character, "tournament": tournament, "neural_model": neural_model, "neural_samples": neural_samples, "neural_model_samples": neural_model_samples, "neural_experts": neural_experts, "replay_samples": replay_samples, "replay_seen": replay_seen, "matchup_actions": matchup_actions, "imported_memories": imported_memories}
 
-func export_file(path: String) -> bool:
-	var file := FileAccess.open(path, FileAccess.WRITE)
+
+## Guarda en un archivo temporal junto al destino. Si se trata de la memoria
+## local, conserva la última copia íntegra para recuperar una escritura cortada.
+func _write_atomic(path: String, data: String, backup_local: bool) -> bool:
+	var temp := path + ".fightclash.tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
-		last_error = "No se pudo crear el archivo de entrenamiento."
+		last_error = "No se pudo crear el archivo temporal de entrenamiento."
 		return false
-	file.store_string(JSON.stringify(_payload(), "\t"))
+	file.store_string(data)
+	file.flush()
+	var write_error := file.get_error()
 	file.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(temp)
+		last_error = "No se pudo escribir toda la memoria de IA."
+		return false
+	var backed_up := false
+	if backup_local and FileAccess.file_exists(path):
+		if DirAccess.rename_absolute(path, path + ".bak") != OK:
+			DirAccess.remove_absolute(temp)
+			last_error = "No se pudo proteger la memoria anterior."
+			return false
+		backed_up = true
+	if DirAccess.rename_absolute(temp, path) != OK:
+		DirAccess.remove_absolute(temp)
+		if backed_up:
+			DirAccess.rename_absolute(path + ".bak", path)
+		last_error = "No se pudo confirmar el guardado de la memoria de IA."
+		return false
 	last_error = ""
 	return true
+
+
+func export_file(path: String) -> bool:
+	return _write_atomic(path, JSON.stringify(_payload(), "	"), false)
+
+
+func _read_memory_json(path: String) -> Variant:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	if file.get_length() > MAX_MEMORY_BYTES:
+		file.close()
+		return null
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed
+
+
+func _valid_digest(value: Variant) -> bool:
+	if not value is String or value.length() != 64:
+		return false
+	for character in value:
+		if character not in "0123456789abcdef":
+			return false
+	return true
+
+
+func _valid_history_count(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	var n := float(value)
+	return is_finite(n) and n >= 0.0 and n <= float(MAX_HISTORY_COUNT) and floorf(n) == n
+
+
+func _valid_import_hashes(value: Variant) -> bool:
+	if not value is Dictionary or value.size() > MAX_IMPORT_HASHES:
+		return false
+	for digest in value:
+		if not _valid_digest(digest) or not value[digest] is bool or not value[digest]:
+			return false
+	return true
+
 
 func _valid_neural_model(model: Variant) -> bool:
 	if not model is Dictionary or not model.has("w1") or not model.has("b1") or not model.has("w2") or not model.has("b2"):
@@ -412,10 +666,56 @@ func _normalized_experts(experts: Array) -> Array:
 	return normalized
 
 
-func _validated_payload(parsed: Variant) -> bool:
-	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
+func _valid_matchup_key(key: Variant) -> bool:
+	if not key is String or key.length() > 512:
 		return false
-	if not (parsed.get("weights", {}) is Dictionary) or not (parsed.get("wins_by_character", {}) is Dictionary):
+	var parts: PackedStringArray = key.split("|")
+	return parts.size() == 3 and not parts[0].is_empty() and not parts[1].is_empty() and not parts[2].is_empty()
+
+
+func _normalized_action_record(row: Dictionary) -> Dictionary:
+	var normalized := _empty_action_record()
+	for field in OUTCOME_FIELDS:
+		normalized[field] = int(row[field])
+	normalized.hit_score_sum = float(row.hit_score_sum)
+	return normalized
+
+
+func _normalized_matchup_actions(value: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for key in value:
+		result[key] = _normalized_action_record(value[key])
+	return result
+
+
+func _valid_matchup_actions(value: Variant) -> bool:
+	if not value is Dictionary or value.size() > MAX_MATCHUP_ACTIONS:
+		return false
+	for key in value:
+		if not _valid_matchup_key(key):
+			return false
+		var row: Variant = value[key]
+		if not row is Dictionary:
+			return false
+		for field in OUTCOME_FIELDS:
+			if not _valid_history_count(row.get(field, -1)):
+				return false
+		if _action_count(row) > MAX_HISTORY_COUNT:
+			return false
+		var positive: Variant = row.get("hit_score_sum", null)
+		if not (positive is int or positive is float) or not is_finite(float(positive)) or float(positive) < 0.0 or float(positive) > float(row.hits):
+			return false
+	return true
+
+
+func _replay_seen_for(payload: Dictionary) -> int:
+	return int(payload.get("replay_seen", maxi(payload.get("replay_samples", []).size(), int(payload.get("neural_samples", 0)))))
+
+
+func _validated_payload(parsed: Variant) -> bool:
+	if not parsed is Dictionary or parsed.get("format", "") != "FIGHT_CLASH_AI" or not _valid_history_count(parsed.get("version", 0)) or int(parsed.get("version", 0)) < 1 or int(parsed.get("version", 0)) > FORMAT_VERSION:
+		return false
+	if not (parsed.get("weights", null) is Dictionary) or not (parsed.get("wins_by_character", null) is Dictionary):
 		return false
 	if parsed.has("tournament") and not (parsed.tournament is Dictionary):
 		return false
@@ -432,9 +732,19 @@ func _validated_payload(parsed: Variant) -> bool:
 			return false
 	if not _valid_sample_count(parsed.get("neural_samples", 0)):
 		return false
+	if parsed.has("neural_model_samples") and (not _valid_sample_count(parsed.neural_model_samples) or int(parsed.neural_model_samples) > int(parsed.get("neural_samples", 0))):
+		return false
+	if not _valid_import_hashes(parsed.get("imported_memories", {})):
+		return false
+	if not _valid_matchup_actions(parsed.get("matchup_actions", {})):
+		return false
+	if parsed.has("replay_seen") and not _valid_history_count(parsed.replay_seen):
+		return false
 	if parsed.has("replay_samples"):
 		var replay: Variant = parsed.replay_samples
 		if not replay is Array or replay.size() > MAX_REPLAY_SAMPLES:
+			return false
+		if parsed.has("replay_seen") and int(parsed.replay_seen) < replay.size():
 			return false
 		for sample in replay:
 			if not sample is Dictionary or not sample.has("x") or not sample.has("y"):
@@ -446,7 +756,7 @@ func _validated_payload(parsed: Variant) -> bool:
 					return false
 			if not (sample.y is int or sample.y is float) or not is_finite(float(sample.y)) or absf(float(sample.y)) > 1.0:
 				return false
-	if int(parsed.get("observations", -1)) < 0 or int(parsed.get("matches", -1)) < 0:
+	if not _valid_history_count(parsed.get("observations", -1)) or not _valid_history_count(parsed.get("matches", -1)):
 		return false
 	for key in parsed.get("weights", {}):
 		var value: Variant = parsed.weights[key]
@@ -457,16 +767,28 @@ func _validated_payload(parsed: Variant) -> bool:
 		if not record is Dictionary:
 			return false
 		for field in ["wins", "losses", "draws"]:
-			if int(record.get(field, -1)) < 0:
+			if not _valid_history_count(record.get(field, -1)):
 				return false
 	return true
-func _merge_neural_ensemble(parsed: Dictionary) -> bool:
-	var before := JSON.stringify({"model": neural_model, "experts": neural_experts})
-	var candidates: Array = [{"model": neural_model.duplicate(true), "samples": neural_samples}]
+func _primary_samples(payload: Dictionary) -> int:
+	if payload.has("neural_model_samples"):
+		return int(payload.neural_model_samples)
+	var total := int(payload.get("neural_samples", 0))
+	var expert_count := 0
+	for expert in payload.get("neural_experts", []):
+		expert_count += int(expert.get("samples", 0))
+	# Los bloques antiguos solían contar todo el conjunto; aproximar sólo
+	# cuando no se guardó un conteo independiente.
+	return maxi(0, total - expert_count)
+
+
+func _merge_neural_ensemble(parsed: Dictionary) -> void:
+	var candidates: Array = []
+	if neural_samples > 0 or neural_model_samples > 0:
+		candidates.append({"model": neural_model.duplicate(true), "samples": neural_model_samples})
 	for expert in neural_experts:
 		candidates.append({"model": expert.model.duplicate(true), "samples": int(expert.get("samples", 0))})
-	var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
-	candidates.append({"model": parsed.neural_model.duplicate(true), "samples": incoming_samples})
+	candidates.append({"model": parsed.neural_model.duplicate(true), "samples": _primary_samples(parsed)})
 	for expert in parsed.get("neural_experts", []):
 		candidates.append({"model": expert.model.duplicate(true), "samples": int(expert.get("samples", 0))})
 	var unique: Array = []
@@ -479,118 +801,237 @@ func _merge_neural_ensemble(parsed: Dictionary) -> bool:
 		else:
 			signatures[signature] = unique.size()
 			unique.append(candidate)
-	var best_index := 0
-	for i in range(1, unique.size()):
-		if int(unique[i].samples) > int(unique[best_index].samples):
-			best_index = i
-	neural_model = unique[best_index].model.duplicate(true)
+	# Conservar todos los modelos de fuentes actuales. La inicial sin
+	# experiencias no debe diluir las otras redes.
+	unique.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.samples) > int(b.samples))
+	neural_model = unique[0].model.duplicate(true)
+	neural_model_samples = int(unique[0].samples)
 	neural_experts.clear()
-	var selected: Dictionary = {best_index: true}
-	for expert_index in range(mini(MAX_NEURAL_EXPERTS, unique.size() - 1)):
-		var next_index := -1
-		for i in range(unique.size()):
-			if selected.has(i):
-				continue
-			if next_index < 0 or int(unique[i].samples) > int(unique[next_index].samples):
-				next_index = i
-		if next_index >= 0:
-			selected[next_index] = true
-			neural_experts.append({"model": unique[next_index].model.duplicate(true), "samples": int(unique[next_index].samples)})
-	return before != JSON.stringify({"model": neural_model, "experts": neural_experts})
+	var omitted: Array = []
+	for candidate in unique.slice(1):
+		if neural_experts.size() < MAX_NEURAL_EXPERTS:
+			neural_experts.append(candidate)
+		else:
+			omitted.append(candidate)
+	# Si se supera el límite de móviles, destilar una pequeña representación
+	# de los expertos restantes mediante las experiencias disponibles. No es
+	# equivalente a mantener todas las redes, pero evita ignorarlas totalmente.
+	if not omitted.is_empty() and not replay_samples.is_empty():
+		for index in range(mini(32, replay_samples.size())):
+			var sample: Dictionary = replay_samples[int(index * (replay_samples.size() - 1) / maxf(1.0, 31.0))]
+			var target := 0.0
+			var total_confidence := 0.0
+			for candidate in omitted:
+				var confidence := sqrt(float(maxi(1, int(candidate.samples))))
+				target += _score_neural_model(candidate.model, sample.x) * confidence
+				total_confidence += confidence
+			if total_confidence > 0.0:
+				var blend := lerpf(_score_neural_model(neural_model, sample.x), target / total_confidence, 0.30)
+				_train_one_neural_model(neural_model, sample.x, blend)
 
 
-func import_file(path: String, merge: bool = true) -> bool:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		last_error = "No se pudo abrir el archivo."
-		return false
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not _validated_payload(parsed):
-		last_error = "Archivo incompatible, incompleto o dañado."
-		return false
-	var incoming: Dictionary = parsed.weights
-	var incoming_matches: Dictionary = parsed.wins_by_character
-	if merge:
-		for key in incoming:
-			weights[key] = clampf(float(weights.get(key, 0.0)) + float(incoming[key]), -MAX_WEIGHT, MAX_WEIGHT)
-		for key in incoming_matches:
-			var current: Dictionary = wins_by_character.get(key, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
-			var other: Dictionary = incoming_matches[key]
-			for field in ["wins", "losses", "draws"]:
-				current[field] = int(current.get(field, 0)) + int(other.get(field, 0))
-			wins_by_character[key] = current
-		observations = mini(MAX_OBSERVATIONS, observations + int(parsed.observations))
-		matches += int(parsed.matches)
-		if parsed.has("neural_model"):
-			_ensure_neural_model()
-			var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
-			_merge_neural_ensemble(parsed)
-			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
-			var combined_replay: Array = replay_samples.duplicate(true)
-			var known: Dictionary = {}
-			for sample in combined_replay:
-				known[JSON.stringify(sample)] = true
-			for sample in incoming_replay:
-				var signature := JSON.stringify(sample)
-				if not known.has(signature):
-					known[signature] = true
-					combined_replay.append(sample.duplicate(true))
-			if combined_replay.size() > MAX_REPLAY_SAMPLES:
-				combined_replay = combined_replay.slice(combined_replay.size() - MAX_REPLAY_SAMPLES, combined_replay.size())
-			replay_samples = combined_replay
-			# Los pesos ya representan el entrenamiento histórico. No se vuelve a
-			# entrenar todo el buffer en cada importación: evita sesgar las redes y
-			# multiplicar el tiempo de arranque al cargar varias memorias grandes.
-			neural_samples = mini(MAX_NEURAL_SAMPLES, neural_samples + incoming_samples)
+func _thin_replay(samples: Array, limit: int) -> Array:
+	if samples.size() <= limit or limit <= 0:
+		return samples
+	if limit == 1:
+		return [samples.back()]
+	var retained: Array = []
+	for i in range(limit):
+		var at := int(float(i) * float(samples.size() - 1) / float(limit - 1))
+		retained.append(samples[at])
+	return retained
 
-	else:
-		weights = incoming.duplicate(true)
-		wins_by_character = incoming_matches.duplicate(true)
-		observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
-		matches = int(parsed.matches)
-		tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
-		neural_model = parsed.get("neural_model", {}).duplicate(true)
-		neural_samples = int(parsed.get("neural_samples", 0))
-		neural_experts = _normalized_experts(parsed.get("neural_experts", []))
-		replay_samples = parsed.get("replay_samples", []).duplicate(true)
-		_ensure_neural_model()
-	if not save_local():
-		return false
-	last_error = ""
-	return true
 
-func save_local() -> bool:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		last_error = "No se pudo guardar la memoria local de IA."
-		return false
-	file.store_string(JSON.stringify(_payload()))
-	file.close()
-	_learning_dirty = false
-	last_error = ""
-	return true
+func _merge_replay(incoming: Array, source_limit: int = 0) -> void:
+	var combined: Array = []
+	var known: Dictionary = {}
+	for group in [replay_samples, _thin_replay(incoming, source_limit)]:
+		for sample in group:
+			# No depender del formato (entero o float) del JSON.
+			var signature := JSON.stringify(sample)
+			if not known.has(signature):
+				known[signature] = true
+				combined.append(sample)
+	# Muestra uniforme determinista, incluye primer y último elemento; no
+	# conserva sólo el archivo más reciente y mantiene un límite de memoria.
+	replay_samples = _thin_replay(combined, MAX_REPLAY_SAMPLES)
 
-func load_local() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		last_error = "No se pudo abrir la memoria local de IA."
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not _validated_payload(parsed):
-		last_error = "La memoria local de IA está dañada o es incompatible; se conserva sin cargar."
-		return
+
+func _apply_payload(parsed: Dictionary) -> void:
 	weights = parsed.weights.duplicate(true)
 	wins_by_character = parsed.wins_by_character.duplicate(true)
+	for key in wins_by_character:
+		for field in ["wins", "losses", "draws"]:
+			wins_by_character[key][field] = int(wins_by_character[key][field])
 	observations = mini(MAX_OBSERVATIONS, int(parsed.observations))
 	matches = int(parsed.matches)
 	tournament = parsed.get("tournament", {"active": false, "champion_id": "", "opponent_id": "", "rounds": 0, "streak": 0}).duplicate(true)
 	neural_model = parsed.get("neural_model", {}).duplicate(true)
 	neural_samples = int(parsed.get("neural_samples", 0))
+	neural_model_samples = _primary_samples(parsed)
 	neural_experts = _normalized_experts(parsed.get("neural_experts", []))
 	replay_samples = parsed.get("replay_samples", []).duplicate(true)
+	replay_seen = _replay_seen_for(parsed)
+	matchup_actions = _normalized_matchup_actions(parsed.get("matchup_actions", {}))
+	imported_memories = parsed.get("imported_memories", {}).duplicate(true)
 	_ensure_neural_model()
+
+
+func _merge_matchup_actions(incoming: Dictionary, shared_history: bool) -> void:
+	for key in incoming:
+		var other: Dictionary = incoming[key]
+		if not matchup_actions.has(key):
+			if matchup_actions.size() < MAX_MATCHUP_ACTIONS:
+				matchup_actions[key] = _normalized_action_record(other)
+			continue
+		var current: Dictionary = matchup_actions[key]
+		var current_hits := int(current.hits)
+		var incoming_hits := int(other.hits)
+		var hit_sum := float(current.hit_score_sum)
+		var incoming_sum := float(other.hit_score_sum)
+		for field in OUTCOME_FIELDS:
+			var n := int(current[field])
+			var m := int(other[field])
+			current[field] = maxi(n, m) if shared_history else mini(MAX_HISTORY_COUNT, n + m)
+		if shared_history:
+			# En un agregado que comparte fuentes no se puede recuperar
+			# exactamente lo que ya estaba sumado: evitar inflar los conteos.
+			hit_sum = incoming_sum if incoming_hits > current_hits else (hit_sum if current_hits > incoming_hits else (hit_sum + incoming_sum) * 0.5)
+		else:
+			hit_sum += incoming_sum
+		var total := _action_count(current)
+		if total > MAX_HISTORY_COUNT:
+			var old_hits := int(current.hits)
+			var scale := float(MAX_HISTORY_COUNT) / float(total)
+			var remaining := MAX_HISTORY_COUNT
+			for field in OUTCOME_FIELDS:
+				current[field] = mini(remaining, int(floor(float(current[field]) * scale)))
+				remaining -= int(current[field])
+			hit_sum *= float(current.hits) / maxf(1.0, float(old_hits))
+		current.hit_score_sum = minf(float(current.hits), hit_sum)
+
+
+func import_file(path: String, merge: bool = true, replay_quota: int = 0) -> bool:
+	last_import_status = ""
+	if _local_save_blocked:
+		last_error = "La memoria local dañada está protegida. Exporta tu aprendizaje antes de recuperar el guardado."
+		return false
+	var parsed: Variant = _read_memory_json(path)
+	if not _validated_payload(parsed):
+		last_error = "Archivo incompatible, incompleto, demasiado grande o dañado."
+		return false
+	var digest := FileAccess.get_sha256(path)
+	if not _valid_digest(digest):
+		last_error = "No se pudo identificar con seguridad el archivo de entrenamiento."
+		return false
+	if merge and imported_memories.has(digest):
+		last_error = ""
+		last_import_status = "Este archivo exacto ya estaba integrado; no se duplicaron los datos."
+		return true
+	var incoming_hashes: Dictionary = parsed.get("imported_memories", {}).duplicate()
+	var shared_history := false
+	if merge:
+		for inherited in incoming_hashes:
+			if imported_memories.has(inherited):
+				shared_history = true
+				break
+		incoming_hashes.merge(imported_memories)
+	incoming_hashes[digest] = true
+	if incoming_hashes.size() > MAX_IMPORT_HASHES:
+		last_error = "Se alcanzó el límite de bloques identificados; no se modificó la memoria."
+		return false
+	if merge:
+		var new_action_keys := 0
+		for key in parsed.get("matchup_actions", {}):
+			if not matchup_actions.has(key):
+				new_action_keys += 1
+		if matchup_actions.size() + new_action_keys > MAX_MATCHUP_ACTIONS:
+			last_error = "La fusión superaría el límite de enfrentamientos registrados; no se modificó la memoria."
+			return false
+	# Rollback: no queda fusión parcial en RAM si no se puede salvar.
+	var before := _payload().duplicate(true)
+	var was_dirty := _learning_dirty
+	if merge:
+		for key in parsed.weights:
+			var old := float(weights.get(key, 0.0))
+			var value := float(parsed.weights[key])
+			# Una exportación agregada puede compartir fuentes. No volver a
+			# sumar su historia completa; conservar una señal conservadora.
+			if shared_history and weights.has(key):
+				var consensus := (old + value) * 0.5 if signf(old) != signf(value) else (old if absf(old) >= absf(value) else value)
+				weights[key] = clampf(consensus, -MAX_WEIGHT, MAX_WEIGHT)
+			else:
+				weights[key] = clampf(old + value, -MAX_WEIGHT, MAX_WEIGHT)
+		for key in parsed.wins_by_character:
+			var current: Dictionary = wins_by_character.get(key, {"wins": 0, "losses": 0, "draws": 0}).duplicate(true)
+			var other: Dictionary = parsed.wins_by_character[key]
+			for field in ["wins", "losses", "draws"]:
+				var n := int(current.get(field, 0))
+				var m := int(other.get(field, 0))
+				current[field] = maxi(n, m) if shared_history else mini(MAX_HISTORY_COUNT, n + m)
+			wins_by_character[key] = current
+		if shared_history:
+			observations = mini(MAX_OBSERVATIONS, maxi(observations, int(parsed.observations)))
+			matches = maxi(matches, int(parsed.matches))
+		else:
+			observations = mini(MAX_OBSERVATIONS, observations + int(parsed.observations))
+			matches = mini(MAX_HISTORY_COUNT, matches + int(parsed.matches))
+		_merge_matchup_actions(parsed.get("matchup_actions", {}), shared_history)
+		var seen := _replay_seen_for(parsed)
+		replay_seen = maxi(replay_seen, seen) if shared_history else mini(MAX_HISTORY_COUNT, replay_seen + seen)
+		if parsed.has("neural_model"):
+			_ensure_neural_model()
+			var count := maxi(0, int(parsed.get("neural_samples", 0)))
+			_merge_replay(parsed.get("replay_samples", []), replay_quota)
+			_merge_neural_ensemble(parsed)
+			neural_samples = maxi(neural_samples, count) if shared_history else mini(MAX_NEURAL_SAMPLES, neural_samples + count)
+	else:
+		_apply_payload(parsed)
+	imported_memories = incoming_hashes
+	if not save_local():
+		var save_error := last_error
+		_apply_payload(before)
+		_learning_dirty = was_dirty
+		last_error = save_error
+		return false
+	last_import_status = "Memorias con fuentes compartidas: se incorporaron redes y experiencias sin volver a sumar todo el historial." if shared_history else "Entrenamiento importado y combinado."
+	return true
+
+
+func save_local() -> bool:
+	if _local_save_blocked:
+		last_error = "La memoria local dañada está protegida; no se sobrescribirá."
+		return false
+	if not _write_atomic(SAVE_PATH, JSON.stringify(_payload()), true):
+		return false
+	_learning_dirty = false
+	return true
+
+
+func load_local() -> void:
+	_local_save_blocked = false
+	_migrate_legacy_marker = false
+	var present := FileAccess.file_exists(SAVE_PATH)
+	var parsed: Variant = _read_memory_json(SAVE_PATH)
+	if not _validated_payload(parsed):
+		var backup: Variant = _read_memory_json(SAVE_PATH + ".bak")
+		if _validated_payload(backup):
+			if present:
+				# Conservar el archivo incompatible para diagnóstico, sin
+				# sacrificar la última copia que sí se pudo validar.
+				var corrupt := SAVE_PATH + ".corrupt-" + str(Time.get_ticks_usec())
+				if DirAccess.rename_absolute(SAVE_PATH, corrupt) != OK:
+					_local_save_blocked = true
+					last_error = "No se pudo proteger el guardado dañado; se bloqueó la escritura."
+					return
+			parsed = backup
+		elif not present and not FileAccess.file_exists(SAVE_PATH + ".bak"):
+			return
+		else:
+			_local_save_blocked = true
+			last_error = "La memoria local y su copia no se pudieron validar; se protegen sin sobrescribir."
+			return
+	_migrate_legacy_marker = not parsed.has("imported_memories")
+	_apply_payload(parsed)
+	_learning_dirty = false
 	last_error = ""

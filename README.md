@@ -19,7 +19,7 @@ Para preparar el secreto Base64 en PowerShell, después de obtener el certificad
 ```
 Pega ese contenido como `WINDOWS_SIGNING_CERTIFICATE_BASE64` y guarda la contraseña como `WINDOWS_SIGNING_CERTIFICATE_PASSWORD` en **GitHub → Settings → Secrets and variables → Actions**. Nunca subas el PFX ni su contraseña al repositorio.
 
-Si no existen ambos secretos, la compilación continúa y publica los ejecutables sin firma (GitHub Actions lo advierte en el registro). El workflow verifica la firma cuando está configurada y empaqueta los ZIP después de firmar. El fusionador de memorias distribuido como script Python/BAT no es un ejecutable PE y no se firma con este paso.
+Si no existen ambos secretos, la compilación continúa y publica los ejecutables sin firma (GitHub Actions lo advierte en el registro). El workflow verifica la firma cuando está configurada y empaqueta los ZIP después de firmar. El fusionador de memorias incluye un ejecutable independiente generado en Windows; no se firma con el paso opcional de los ejecutables del motor.
 
 ## Descargar el APK
 
@@ -426,19 +426,26 @@ alteran las cajas de combate ni la física del personaje.
 
 ## Memoria compartida y fusión externa de IA
 
-La memoria de aprendizaje se comparte entre los controladores y se alimenta durante los combates de todos los modos y escenarios: los impactos, bloqueos, paradas y resultados de asalto se registran sin filtrar por personaje, modo o escenario. Los datos se acumulan en una memoria global para que la IA aproveche lo aprendido en distintos entornos. El juego guarda los registros periódicamente, al cerrar cada asalto y nuevamente al finalizar la partida completa (incluido IA vs IA).
+La memoria de aprendizaje se comparte entre los controladores y se alimenta durante los combates de todos los modos y escenarios. Los datos se acumulan para que todos los luchadores puedan aprovechar lo aprendido. La red principal se adapta con las experiencias nuevas y revisa muestras del historial; los expertos históricos conservan su especialización en lugar de sobrescribirse todos con las mismas observaciones. La memoria táctica guarda los resultados acumulados de cada ataque (impacto, bloqueo, parada, inmunidad y fallo) por atacante, rival y habilidad. Al volver a enfrentar la misma pareja, la IA compara la eficacia histórica, usa la confianza acumulada para ajustar decisiones y aprende de los siguientes resultados sin borrar el registro previo. Si ese rival ha ganado muchas rondas, concede una pequeña bonificación a las habilidades viables que todavía se han probado poco, para explorar alternativas sin ignorar los fallos conocidos ni el alcance del ataque. Los pesos y resultados de las memorias antiguas que no incluían estos contadores siguen sirviendo como conocimiento previo, no se inventan resultados individuales.
 
-La memoria local se almacena como `user://ai_training.json`. Desde Ajustes se puede exportar o importar un bloque JSON; la importación combina los pesos y estadísticas con la memoria local.
+**Memorias de entrenamiento incluidas.** El motor busca recursivamente los archivos JSON en `memorias ia/`, `entrenamiento IA/` y `entrenamiento IAM/`. Los archivos de entrenamiento válidos se incorporan una sola vez por contenido, incluso si se renombran. La procedencia se registra con los datos de la IA en el mismo guardado; también se reconoce el marcador de instalaciones anteriores para no duplicar las cuatro memorias originales.
+
+El conjunto inicial conserva las cuatro redes originales como especialistas congeladas y usa una copia adaptable para aprender en el dispositivo. La memoria de combate conserva hasta ocho redes (una principal y siete expertas) y hasta 12.000 experiencias para limitar el consumo de memoria, especialmente en Android Lite. Se seleccionan experiencias uniformemente de las distintas fuentes y de todo el historial temporal, sin una cola que elimine siempre las más antiguas. Los contadores históricos y los resultados acumulados por enfrentamiento no se eliminan al llenar el búfer de replay; no se afirma que todos los replays sin comprimir permanezcan simultáneamente en RAM. Las memorias originales conservadas en el repositorio mantienen el historial bruto completo. La pantalla Ajustes muestra los asaltos, observaciones, muestras neuronales, número de redes, experiencias guardadas, historial evaluado, registros tácticos y bloques identificados; las cifras se actualizan al importar.
+
+La memoria local se almacena como `user://ai_training.json`, con escritura atómica y recuperación de la última copia íntegra. No se sobrescribe una memoria dañada irrecuperable sin antes protegerla. Desde Ajustes se puede exportar o importar un bloque JSON; las importaciones exactas repetidas no suman otra vez el entrenamiento. Cuando un agregado declara fuentes ya conocidas, la fusión es conservadora con los contadores para no sumar dos veces la misma historia y conserva las redes y experiencias disponibles. Los archivos antiguos sin procedencia no permiten reconstruir exactamente los componentes de un agregado. Guarda siempre los archivos originales fuera del almacenamiento de la aplicación.
 
 ### Fusionador externo de memorias
 
-En `tools/` está el programa independiente `merge_ai_memories.py` y el lanzador de Windows `FUSIONAR_MEMORIAS_IA.bat`. Requiere Python 3 y no necesita instalar paquetes adicionales.
+La descarga `Fusionador-Memorias-IA.zip` contiene un ejecutable autónomo de Windows de 64 bits, lanzadores y código Python portable. Extrae el ZIP completo y abre `Fusionador-Memorias-IA.exe` (o `FUSIONAR_MEMORIAS_IA.bat`). El ejecutable se genera y prueba de forma nativa en Windows y no requiere instalar Python. Si no tienes el ejecutable, utiliza Python 3.10+ con Tcl/Tk para la interfaz gráfica. El ejecutable no utiliza la clave de firma Android; puede mostrar la advertencia de editor desconocido de Windows.
 
-- En Windows, ejecuta `tools/FUSIONAR_MEMORIAS_IA.bat`; selecciona dos o más archivos JSON y elige dónde guardar el resultado.
-- También funciona por terminal: `python tools/merge_ai_memories.py memoria1.json memoria2.json --output memoria_fusionada.json`.
-- Valida formato, versión, contadores y pesos; ignora rutas duplicadas, limita los pesos al rango admitido y escribe el resultado de forma atómica.
-- No modifica los archivos de origen. El JSON fusionado se puede importar luego desde Ajustes del juego.
+- En Linux, ejecuta `sh FUSIONAR_MEMORIAS_IA.sh`, o utiliza la terminal sin GUI.
+- Selecciona dos o más bloques JSON, paquetes CHA que contengan una memoria IA o carpetas de memorias al usar la terminal.
+- Ejemplo: `python tools/merge_ai_memories.py "memorias ia" --output fusionada.json`.
+- `--self-test` verifica Tcl/Tk y la fusión; `--help` muestra las opciones.
+- La herramienta valida dimensiones, contadores, números finitos y paquetes ZIP, omite duplicados exactos y combina los agregados con procedencia superpuesta de manera conservadora para no sumar dos veces toda la historia compartida. Conserva los pesos de las redes originales y distribuye las experiencias entre todas las fuentes y a lo largo de su historial, sin priorizar únicamente las recientes.
+- La salida se guarda de forma atómica, no sobrescribe los archivos de origen, y puede importarse en el menú Ajustes de Fight Clash. Mantiene compatibilidad con las versiones de memoria 1 y 2.
 
+La compilación verifica el ZIP del fusionador después de extraerlo, ejecuta la versión de Windows sobre las memorias reales y comprueba la importación de la salida con Godot. Además, comprueba que las APK normal y Lite incluyan los archivos de entrenamiento íntegros; si falta alguna memoria no se publica el APK.
 
 ## Contraataque y revisión (campos de ataque)
 
