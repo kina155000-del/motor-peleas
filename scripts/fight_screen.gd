@@ -532,9 +532,10 @@ func _carry_stage_platform(f: Fighter) -> void:
 	if f.state == Fighter.S.KO:
 		return
 	for p in stage.get("platforms", []):
-		var previous := platform_position(p, tick_count - 1)
+		var previous := platform_position(p, stage_tick_count - 1)
+		var current := platform_position(p, stage_tick_count)
 		if absf(f.pos.y - previous.y) <= 2.0 and f.pos.x >= previous.x - f.data.w * 0.5 and f.pos.x <= previous.x + float(p.w) + f.data.w * 0.5:
-			f.pos += platform_position(p) - previous
+			f.pos += current - previous
 			return
 
 
