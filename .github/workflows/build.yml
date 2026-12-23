@@ -237,6 +237,7 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path tools/character_studio --editor --quit
+          godot --headless --path tools/character_studio -- --studio-smoke
           mkdir -p build/character-studio
           godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
           test -s build/character-studio/CharacterStudio.exe
