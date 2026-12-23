@@ -622,8 +622,11 @@ func _tick_hazards() -> void:
 				var fighter_rect := Rect2(f.pos.x - f.data.w * 0.5, f.pos.y - f.data.h, f.data.w, f.data.h)
 				if not hazard_rect.intersects(fighter_rect):
 					continue
-			elif f.pos.x < h.x or f.pos.x > h.x + h.w or Game.GROUND_Y - f.pos.y > h.height:
-				continue
+			else:
+				var custom_ground := bool(stage.get("custom_ground", false))
+				var floor_y := stage_spawn_y(f.pos.x)
+				if f.pos.x < h.x or f.pos.x > h.x + h.w or (custom_ground and not is_on_ground_segment(f)) or floor_y - f.pos.y > h.height:
+					continue
 			match str(h.kind):
 				"damage":
 					damage_direct(null, f, [{"type": h.damage_type, "amount": h.amount}], h.effects, true)
