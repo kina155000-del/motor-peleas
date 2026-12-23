@@ -467,7 +467,8 @@ func _load_attack_fields() -> void:
 		(attack_fields[key] as LineEdit).text = str(a.get(key,""))
 	for key in ["startup","active","recovery","cooldown","cost","gain","hitstun","hitstop","max_hits"]:
 		(attack_fields[key] as SpinBox).value = float(a.get(key,8))
-	var damage_rows: Array = a.get("damage",[])\n	(attack_fields["damage_amount"] as SpinBox).value = float(damage_rows[0].get("amount",0)) if not damage_rows.is_empty() else 0.0
+	var damage_rows: Array = a.get("damage",[])
+		(attack_fields["damage_amount"] as SpinBox).value = float(damage_rows[0].get("amount",0)) if not damage_rows.is_empty() else 0.0
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
 	var advanced := {}
@@ -542,7 +543,7 @@ func _validate_package() -> bool:
 		if str(a.get("kind","")) not in ["melee","projectile","spawn"]: errors.append(slot+": tipo inválido.")
 		if a.get("damage",[]).is_empty() and str(a.get("kind",""))!="spawn": errors.append(slot+": falta daño.")
 		if str(a.get("kind",""))=="melee":
-	\t\tvar hitbox: Dictionary = a.get("hitbox",{})
+			var hitbox: Dictionary = a.get("hitbox",{})
 	\t\tif float(hitbox.get("w",0))<4 or float(hitbox.get("h",0))<4: errors.append(slot+": hitbox demasiado pequeña.")
 		if str(a.get("kind",""))=="projectile" and typeof(a.get("projectile",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar projectile en opciones avanzadas.")
 		if str(a.get("kind",""))=="spawn" and typeof(a.get("spawn",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar spawn en opciones avanzadas.")
@@ -563,8 +564,8 @@ func _validate_package() -> bool:
 		var parts: Array = character.skins[0].get("body_parts",[])
 		if rig.get("bones",[]).size()>24: errors.append("El rig admite máximo 24 huesos.")
 		if parts.size()>16: errors.append("El rig admite máximo 16 piezas.")
-	\tif typeof(rig.get("bones",[]))!=TYPE_ARRAY: errors.append("Rig: bones debe ser una lista.")
-	\tif typeof(parts)!=TYPE_ARRAY: errors.append("Rig: body_parts debe ser una lista.")
+		if typeof(rig.get("bones",[]))!=TYPE_ARRAY: errors.append("Rig: bones debe ser una lista.")
+		if typeof(parts)!=TYPE_ARRAY: errors.append("Rig: body_parts debe ser una lista.")
 		if parts.is_empty(): errors.append("Añade al menos una pieza corporal.")
 		for i in range(rig.get("bones",[]).size()):
 			var parent := int(rig.bones[i].get("parent",-1))
