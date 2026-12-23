@@ -1257,6 +1257,12 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.body_parts = _norm_body_parts(s.body_parts, pack, lb, warnings)
 			if s.has("body_parts_hide_base"):
 				skin.body_parts_hide_base = bool(s.body_parts_hide_base)
+			if skin.body_parts_hide_base and skin.body_parts.is_empty():
+				warnings.append("%s: body_parts_hide_base=true pero no hay piezas; se verá el personaje vacío" % lb)
+			for body_part in skin.body_parts:
+				var body_bone := int(body_part.get("bone", -1))
+				if body_bone >= skin.rig.get("bones", []).size():
+					warnings.append("%s.body_parts.%s: bone %d no existe en el rig; se usará x/y fijo" % [lb, body_part.id, body_bone])
 			if s.has("hurtboxes"):
 				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, ch.w, ch.h, lb, warnings)
 				skin.hurtboxes_custom = true
