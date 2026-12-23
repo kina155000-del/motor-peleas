@@ -709,6 +709,36 @@ func _visual_tests() -> int:
 	var invalid_event_errors: Array = []
 	CharDB._norm_action({"act":"visual_event","event":"execute_code"}, CharDB._perms, invalid_event_errors)
 	var invalid_event_rejected: bool = not invalid_event_errors.is_empty()
+	# Hurtboxes anatómicas: geometría por defecto, definición explícita y colisión por parte.
+	var anatomy_errors: Array = []
+	var anatomy_defaults: Array = CharDB._norm_hurtboxes(null, 60.0, 120.0, "legacy", anatomy_errors)
+	var anatomy_custom_errors: Array = []
+	var anatomy_custom: Array = CharDB._norm_hurtboxes([
+		{"part":"head", "x":-10, "y":-120, "w":20, "h":25},
+		{"part":"torso", "x":-20, "y":-80, "w":40, "h":50},
+		{"part":"arm_l", "x":-30, "y":-70, "w":10, "h":20}
+	], 60.0, 120.0, "custom", anatomy_custom_errors)
+	var anatomy_too_many: Array = []
+	for anatomy_index in range(17):
+		anatomy_too_many.append({"part":"part_%d" % anatomy_index, "x":-5, "y":-20, "w":10, "h":10})
+	var anatomy_limit_errors: Array = []
+	CharDB._norm_hurtboxes(anatomy_too_many, 60.0, 120.0, "too_many", anatomy_limit_errors)
+	fight.f1.data = fight.f1.data.duplicate(true)
+	fight.f1.data["hurtboxes"] = anatomy_custom
+	fight.f1.skin["hurtboxes_custom"] = false
+	fight.f1.pos = Vector2(500, 500)
+	fight.f1.facing = 1
+	var head_contact := fight.f1.hurtbox_intersects(Rect2(495, 385, 10, 10))
+	var torso_contact := fight.f1.hurtbox_intersects(Rect2(495, 430, 10, 10))
+	var gap_not_contact := not fight.f1.hurtbox_intersects(Rect2(495, 410, 10, 8))
+	fight.f1.facing = -1
+	var mirrored_arm_contact := fight.f1.hurtbox_intersects(Rect2(522, 435, 4, 4))
+	var all_roster_anatomy := true
+	for anatomy_id in CharDB.ids():
+		var anatomy_character: Dictionary = CharDB.get_character(str(anatomy_id))
+		all_roster_anatomy = all_roster_anatomy and anatomy_character.get("hurtboxes", []).size() >= 7
+	fails += _ok("hitboxes anatómicas: cabeza, torso, brazo, espejo y separación entre partes", anatomy_errors.is_empty() and anatomy_custom_errors.is_empty() and anatomy_defaults.size() == 9 and anatomy_custom.size() == 3 and head_contact and torso_contact and gap_not_contact and mirrored_arm_contact)
+	fails += _ok("hitboxes anatómicas: límite de 16 y compatibilidad automática para todo el roster", anatomy_limit_errors.size() > 0 and all_roster_anatomy)
 	var rig_errors: Array = []
 	var rig_spec: Dictionary = CharDB._norm_rig({"bones":[{"name":"torso","parent":-1,"length":42,"width":12},{"name":"arm","parent":0,"attach":0.2,"length":28,"angle":-25}],"poses":{"idle":[0,0],"walk":[0,30],"attack":[0,-70]}}, "smoke", rig_errors)
 	var rig_valid: bool = rig_errors.is_empty() and rig_spec.bones.size() == 2 and rig_spec.poses.walk.size() == 2
