@@ -556,6 +556,7 @@ func _ready() -> void:
 	fails += await _intro_sequence_tests()
 	fails += await _attack_audio_tests()
 	fails += await _result_audio_tests()
+	fails += await _ai_music_lifecycle_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -3373,4 +3374,148 @@ func _result_audio_tests() -> int:
 	Game.voice_volume = old_volume
 	Game.music_volume = old_music
 	Game.show_vs_intro = old_intro
+	return fails
+
+func _ai_music_lifecycle_tests() -> int:
+	var fails := 0
+	var old_main = Game.main
+	var old_mode := Game.mode
+	var old_rounds := Game.rounds_to_win
+	var old_music := Game.music_volume
+	var old_voice := Game.voice_volume
+	var old_intro := Game.show_vs_intro
+	var old_id1 := Game.p1_id
+	var old_id2 := Game.p2_id
+	var old_phase1 := Game.p1_phase
+	var old_phase2 := Game.p2_phase
+	var old_stage := Game.stage_id
+	var old_seed := Game.match_seed
+	var old_unlimited := Game.unlimited_time
+	var old_tournament: Dictionary = AITraining.tournament.duplicate(true)
+	var old_cache: Dictionary = CharDB._music_cache.duplicate()
+	var old_global: Array[AudioStream] = CharDB._global_music_cache.duplicate()
+	var old_global_loaded: bool = CharDB._global_music_loaded
+	Game.show_vs_intro = false
+	Game.music_volume = 0.5
+	Game.voice_volume = 0.8
+	Game.p1_phase = "base"
+	Game.p2_phase = "base"
+	Game.stage_id = "arena"
+	Game.mode = "ai_vs_ai"
+	Game.rounds_to_win = 2
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
+	CharDB._music_cache["arcano"] = _intro_wav(6.0)
+	CharDB._music_cache["filo"] = _intro_wav(6.0)
+	var manager = load("res://scripts/main.gd").new()
+	add_child(manager)
+	manager._swap_screen("fight")
+	var first = manager.current
+	first.set_physics_process(false)
+	await get_tree().process_frame
+	var first_track: AudioStream = AudioManager._music.stream
+	fails += _ok("música IA: el laboratorio inicia la pista de sus luchadores", first._ai_music_lifecycle and AudioManager.has_battle_music() and is_equal_approx(first_track.get_length(), 6.0))
+	first.f1.sounds = {"win": [_intro_wav(0.25)]}
+	first.f2.sounds = {"ko": [_intro_wav(0.25)]}
+	first.phase = "fight"
+	first.f2.health = 0.0
+	first.f2.revive_used = true
+	var active := AudioManager._create_custom_voice(_intro_wav(5.0), 0.0, 1.0, first.f1.get_instance_id(), 0.1, true)
+	first._end_round()
+	fails += _ok("música IA: KO calla inmediatamente la canción, conserva voces y resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.size() == 2 and first.phase == "round_end")
+	first._begin_battle_music(first._battle_music_stream, 1)
+	fails += _ok("música IA: una llamada diferida tras el KO no revive la pista", not AudioManager.has_battle_music())
+	active.finished.emit()
+	first.phase_t = 0
+	for i in range(31):
+		first._physics_process(0.0)
+	await get_tree().process_frame
+	var second_track: AudioStream = AudioManager._music.stream
+	fails += _ok("música IA: nueva ronda reinicia su propia pista después de las voces", first.round_no == 2 and first.phase == "intro" and AudioManager.has_battle_music() and second_track != first_track and is_equal_approx(second_track.get_length(), 6.0))
+	first._begin_battle_music(_intro_wav(99.0), 1)
+	fails += _ok("música IA: una llamada atrasada de otro asalto se descarta", AudioManager._music.stream == second_track)
+
+	# Simular el cambio de enfrentamiento sin pasar por el menú ni un KO.
+	Game.p1_id = "ingeniero"
+	Game.p2_id = "titan"
+	CharDB._music_cache["ingeniero"] = _intro_wav(9.0)
+	CharDB._music_cache["titan"] = _intro_wav(9.0)
+	manager._swap_screen("fight")
+	var other = manager.current
+	other.set_physics_process(false)
+	await get_tree().process_frame
+	fails += _ok("música IA: al salir de arena se libera la pista vieja y suena el nuevo cruce", AudioManager.has_battle_music() and AudioManager._music.stream != second_track and is_equal_approx(AudioManager._music.stream.get_length(), 9.0))
+	other.phase = "fight"
+	other.f1.health = other.f1.max_health * 0.5
+	other.f2.health = other.f2.max_health * 0.8
+	other.timer_frames = 0
+	other._end_round()
+	fails += _ok("música IA: también se calla en la derrota por tiempo", other.wins[1] == 1 and not AudioManager.has_battle_music() and AudioManager._music.stream == null)
+
+	# Torneo real: AITraining elige el siguiente rival y el gestor de pantallas
+	# realiza la transición sin pasar por el menú.
+	Game.mode = "ai_tournament"
+	AITraining.start_tournament(["arcano", "filo"])
+	CharDB._music_cache["arcano"] = _intro_wav(7.0)
+	CharDB._music_cache["filo"] = _intro_wav(7.0)
+	manager._swap_screen("fight")
+	var tournament = manager.current
+	tournament.set_physics_process(false)
+	await get_tree().process_frame
+	var tournament_track: AudioStream = AudioManager._music.stream
+	fails += _ok("música IA: comienza torneo con canción inicial propia", AudioManager.has_battle_music() and is_equal_approx(tournament_track.get_length(), 7.0))
+	tournament.f1.sounds = {}
+	tournament.f2.sounds = {}
+	tournament.phase = "fight"
+	tournament.f2.revive_used = true
+	tournament.f2.health = 0.0
+	tournament._end_round()
+	var next_ids: Dictionary = tournament.tournament_next.duplicate()
+	fails += _ok("música IA: ganador del torneo se registra y la música termina", not AudioManager.has_battle_music() and not next_ids.is_empty())
+	for id in [next_ids.get("p1_id", ""), next_ids.get("p2_id", "")]:
+		CharDB._music_cache[id] = _intro_wav(11.0)
+	tournament.phase_t = 0
+	tournament._physics_process(0.0)
+	await get_tree().create_timer(0.6).timeout
+	var next_fight = manager.current
+	next_fight.set_physics_process(false)
+	fails += _ok("música IA: transición real de torneo elige canción del siguiente cruce", next_fight != tournament and next_fight.f1.data.id == next_ids.p1_id and next_fight.f2.data.id == next_ids.p2_id and AudioManager.has_battle_music() and AudioManager._music.stream != tournament_track and is_equal_approx(AudioManager._music.stream.get_length(), 11.0))
+	# Cuando no hay música en ambos paquetes ni en la compilación global,
+	# nunca debe continuar el tema que sonaba en el enfrentamiento anterior.
+	Game.mode = "ai_vs_ai"
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
+	CharDB._music_cache["arcano"] = null
+	CharDB._music_cache["filo"] = null
+	CharDB._global_music_cache.clear()
+	CharDB._global_music_loaded = true
+	manager._swap_screen("fight")
+	var silent = manager.current
+	silent.set_physics_process(false)
+	await get_tree().process_frame
+	fails += _ok("música IA: sin pista compatible permanece en silencio", not AudioManager.has_battle_music() and AudioManager._music.stream == null)
+	# Salida mientras la música suena, incluso si Game.mode ya cambió.
+	AudioManager.play_music(_intro_wav(20.0))
+	Game.mode = "versus"
+	manager._swap_screen("select")
+	fails += _ok("música IA: salir al menú detiene y libera la canción aun si cambia el modo", not AudioManager.has_battle_music() and AudioManager._music.stream == null)
+	manager.queue_free()
+	await get_tree().process_frame
+	AITraining.tournament = old_tournament
+	CharDB._music_cache = old_cache
+	CharDB._global_music_cache = old_global
+	CharDB._global_music_loaded = old_global_loaded
+	Game.main = old_main
+	Game.mode = old_mode
+	Game.rounds_to_win = old_rounds
+	Game.music_volume = old_music
+	Game.voice_volume = old_voice
+	Game.show_vs_intro = old_intro
+	Game.p1_id = old_id1
+	Game.p2_id = old_id2
+	Game.p1_phase = old_phase1
+	Game.p2_phase = old_phase2
+	Game.stage_id = old_stage
+	Game.match_seed = old_seed
+	Game.unlimited_time = old_unlimited
 	return fails

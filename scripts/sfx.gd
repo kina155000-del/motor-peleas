@@ -273,3 +273,4 @@ func has_battle_music() -> bool:
 func stop_music() -> void:
 	if is_instance_valid(_music):
 		_music.stop()
+		_music.stream = null # liberar la pista anterior; no reutilizarla en el siguiente cruce
