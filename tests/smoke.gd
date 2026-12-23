@@ -94,6 +94,29 @@ func _ready() -> void:
 	print("matriz IA: ", matchup_count, " enfrentamientos; estados válidos=", matchup_ok)
 	fails += _ok("IA adaptable: todos los cruces del roster completan simulación sin valores inválidos", matchup_ok and matchup_count == ids.size() * ids.size())
 
+	# Vuelo genérico: cualquier personaje con flight=true debe despegar y perseguir
+	# a un rival aéreo sin depender del ID especial de Superman.
+	Game.mode = "versus"
+	Game.p1_id = "arcano"
+	Game.p2_id = "filo"
+	var flight_fight = load("res://scripts/fight_screen.gd").new()
+	add_child(flight_fight)
+	flight_fight.phase = "fight"
+	flight_fight.f1.data["flight"] = true
+	flight_fight.f1.base_data["flight"] = true
+	flight_fight.f2.flying = true
+	flight_fight.f2.pos = flight_fight.f1.pos + Vector2(360.0, -210.0)
+	var flight_start_y := flight_fight.f1.pos.y
+	var flight_brain := NpcBrain.new(771)
+	for flight_tick in range(36):
+		var flight_input := flight_brain.think(flight_fight.f1, flight_fight.f2)
+		flight_fight.f1.record_input(flight_input)
+		flight_fight._fight_tick(flight_input, {})
+	var generic_flight_ok := flight_fight.f1.flying and flight_fight.f1.pos.y < flight_start_y - 20.0
+	fails += _ok("IA de personaje flight=true despega y persigue a un rival aéreo", generic_flight_ok)
+	flight_fight.queue_free()
+	await get_tree().process_frame
+
 	# Verifica el cableado real del modo de observación: dos cerebros independientes.
 	Game.mode = "ai_vs_ai"
 	Game.p1_id = str(ids[0])
