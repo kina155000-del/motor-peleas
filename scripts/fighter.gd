@@ -607,7 +607,7 @@ func _tick_attack() -> void:
 		for i in range(cur + 1, CANCEL_ORDER.size()):
 			var s: String = CANCEL_ORDER[i]
 			if buffer.has(s) and can_use(s):
-				cooldowns[slot_in_use] = a.cooldown
+				cooldowns[slot_in_use] = float(a.get("cooldown", 0.0))
 				buffer.erase(s)
 				start_attack(s)
 				return
@@ -618,7 +618,7 @@ func _tick_attack() -> void:
 func _end_attack() -> void:
 	_heat_frame = -1
 	if attack != null:
-		cooldowns[slot_in_use] = attack.cooldown
+		cooldowns[slot_in_use] = float(attack.get("cooldown", 0.0))
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
 		# después de que termine la animación de lanzamiento.
 		if not atk_connected and str(attack.get("kind", "melee")) != "projectile" and fight != null and AITraining != null:
