@@ -4,6 +4,7 @@ var music_value: HSlider
 var voice_value: HSlider
 var effects_value: HSlider
 var status_label: Label
+var training_stats: Label
 var file_dialog: FileDialog
 var import_mode := false
 
@@ -26,8 +27,10 @@ func _ready() -> void:
 	effects_value.value_changed.connect(func(v): Game.sfx_volume = v; Game.save_settings())
 	page.add_child(UI.make_label("ENTRENAMIENTO COMPARTIDO DE LA IA", 22, Color.WHITE))
 	page.add_child(UI.make_label("Ambos luchadores alimentan la misma memoria. El aprendizaje se guarda automáticamente en este dispositivo.", 14, Color("#aab5d0")))
-	var stats := UI.make_label("Asaltos registrados: %d   ·   Observaciones: %d" % [AITraining.matches, AITraining.observations], 15, Color("#ffd166"))
-	page.add_child(stats)
+	training_stats = UI.make_label("", 15, Color("#ffd166"))
+	training_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(training_stats)
+	_refresh_training_stats()
 	var row := HFlowContainer.new()
 	row.alignment = FlowContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("h_separation", 10)
@@ -36,7 +39,10 @@ func _ready() -> void:
 	row.add_child(UI.make_small_button("IMPORTAR BLOQUE IA", _choose_import, Vector2(220, 48), 14))
 	row.add_child(UI.make_small_button("GUARDAR MEMORIA", func(): _save_memory(), Vector2(190, 48), 14))
 	status_label = UI.make_label("", 14, Color("#7bd957"), HORIZONTAL_ALIGNMENT_CENTER)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(status_label)
+	if not AITraining.last_error.is_empty():
+		_status(AITraining.last_error, false)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(spacer)
@@ -76,12 +82,28 @@ func _choose_import() -> void:
 func _on_file_selected(path: String) -> void:
 	var ok := AITraining.import_file(path, true) if import_mode else AITraining.export_file(path)
 	if ok:
-		_status("Entrenamiento importado y combinado." if import_mode else "Bloque de IA exportado.")
+		var message := "Bloque de IA exportado."
+		if import_mode:
+			message = AITraining.last_import_status if not AITraining.last_import_status.is_empty() else "Entrenamiento importado y combinado."
+		_status(message)
+		_refresh_training_stats()
 	else:
-		_status(AITraining.last_error)
+		_status(AITraining.last_error, false)
 
-func _status(message: String) -> void:
+
+func _refresh_training_stats() -> void:
+	training_stats.text = ("Asaltos: %d   ·   Observaciones: %d   ·   Muestras neuronales: %d\n" +
+		"Redes: %d   ·   Replays guardados: %d/%d   ·   Historial evaluado: %d\n" +
+		"Registros tácticos: %d   ·   Bloques identificados: %d") % [
+		AITraining.matches, AITraining.observations, AITraining.neural_samples,
+		0 if AITraining.neural_model.is_empty() else 1 + AITraining.neural_experts.size(),
+		AITraining.replay_samples.size(), AITraining.MAX_REPLAY_SAMPLES, AITraining.replay_seen,
+		AITraining.matchup_actions.size(), AITraining.imported_memories.size()]
+
+
+func _status(message: String, success: bool = true) -> void:
 	status_label.text = message
+	status_label.add_theme_color_override("font_color", Color("#7bd957") if success else Color("#ff9b91"))
 
 func go_back() -> void:
 	Game.goto("select")
@@ -90,5 +112,6 @@ func go_back() -> void:
 func _save_memory() -> void:
 	if AITraining.save_local():
 		_status("Memoria guardada.")
+		_refresh_training_stats()
 	else:
-		_status(AITraining.last_error)
+		_status(AITraining.last_error, false)
