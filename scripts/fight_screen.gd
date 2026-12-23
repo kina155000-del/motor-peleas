@@ -1913,7 +1913,8 @@ func _draw() -> void:
 			_:
 				for i in range(0, 1280, 80):
 					draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
-	draw_rect(Rect2(0, 600, 1280, 6), line)
+	if not bool(stage.get("custom_ground", false)):
+		draw_rect(Rect2(0, 600, 1280, 6), line)
 	# Vacío visible en escenarios con caída lateral: el suelo termina en los
 	# límites reales y los cantos quedan iluminados para que el peligro se lea.
 	if bool(stage.get("pit_edges", false)):
