@@ -313,5 +313,5 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}
-          body: "Fight Clash para Android, Windows y Linux. Compilación automática del proyecto."
+          body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio como aplicación independiente para Windows."
           files: dist/**/*
