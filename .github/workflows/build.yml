@@ -232,6 +232,24 @@ jobs:
           godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
           cd build/windows && zip -r ../FightClash-Windows.zip . && cd ../..
 
+      - name: Compilar diseñador de personajes independiente para Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path tools/character_studio --editor --quit
+          mkdir -p build/character-studio
+          godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
+          test -s build/character-studio/CharacterStudio.exe
+          cp tools/character_studio/README.md build/character-studio/LEEME.md
+          (cd build/character-studio && zip -r ../FightClash-Character-Studio-Windows.zip .)
+          test -s build/FightClash-Character-Studio-Windows.zip
+          ls -lh build/character-studio/CharacterStudio.exe build/FightClash-Character-Studio-Windows.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FightClash-Character-Studio-Windows
+          path: build/FightClash-Character-Studio-Windows.zip
+
       - name: Exportar Linux
         run: |
           mkdir -v -p build/linux
