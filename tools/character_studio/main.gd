@@ -30,6 +30,8 @@ var rig_editor: TextEdit
 var parts_editor: TextEdit
 var advanced_attack_editor: TextEdit
 var permission_checks := {}
+var modular_parts_box: VBoxContainer
+var modular_rows: Array[Dictionary] = []
 var file_dialog: FileDialog
 var pending_import := ""
 var pending_target := ""
@@ -250,10 +252,67 @@ func _build_modular_tab(tabs: TabContainer) -> void:
 	part_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(part_help)
 	parts_editor = TextEdit.new()
-	parts_editor.custom_minimum_size = Vector2(0,250)
-	parts_editor.text = JSON.stringify([{"id":"torso","bone":0,"attach":0.45,"w":48,"h":58,"pivot_x":24,"pivot_y":29,"z_index":0,"sprites":{"idle":{"file":"assets/parts/torso.png","frames":1,"fps":8}}},{"id":"brazo_izq","bone":1,"attach":1.0,"w":32,"h":36,"pivot_x":16,"pivot_y":18,"z_index":1,"sprites":{"idle":"assets/parts/arm.png"}},{"id":"cabeza","bone":-1,"x":0,"y":-104,"w":34,"h":38,"pivot_x":17,"pivot_y":19,"z_index":2,"sprites":{"idle":"assets/parts/head.png"}}], "\t")
+	parts_editor.custom_minimum_size = Vector2(0,180)
+	parts_editor.text = JSON.stringify([], "\\t")
 	box.add_child(parts_editor)
+	var add_part := Button.new()
+	add_part.text = "Añadir pieza corporal"
+	add_part.pressed.connect(_add_modular_part)
+	box.add_child(add_part)
+	modular_parts_box = VBoxContainer.new()
+	modular_parts_box.add_theme_constant_override("separation",8)
+	box.add_child(modular_parts_box)
 	_check_field(box,"Ocultar el cuerpo base y usar solo las piezas","body_parts_hide_base",true)
+
+func _add_modular_part() -> void:
+	var index := modular_rows.size()
+	var panel := PanelContainer.new()
+	modular_parts_box.add_child(panel)
+	var outer := VBoxContainer.new()
+	panel.add_child(outer)
+	var top := HBoxContainer.new()
+	outer.add_child(top)
+	var id_edit := LineEdit.new()
+	id_edit.text = "pieza_%d" % (index+1)
+	id_edit.placeholder_text = "id_pieza"
+	id_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(id_edit)
+	var bone := SpinBox.new()
+	bone.min_value = -1; bone.max_value = 23; bone.value = -1
+	top.add_child(bone)
+	var sprite_label := Label.new()
+	sprite_label.text = "Sin sprite"
+	sprite_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sprite_label)
+	var load := Button.new()
+	load.text = "Cargar sprite"
+	load.pressed.connect(_choose_asset.bind("part:"+str(index)))
+	top.add_child(load)
+	var dims := HBoxContainer.new()
+	outer.add_child(dims)
+	var row: Dictionary = {"id":id_edit,"bone":bone,"sprite":sprite_label,"sprite_path":"","controls":{}}
+	for item in [["X",0,-300,300],["Y",-60,-300,80],["Ancho",32,2,300],["Alto",32,2,300]]:
+		var wrap := VBoxContainer.new()
+		dims.add_child(wrap)
+		var label := Label.new(); label.text=item[0]; wrap.add_child(label)
+		var spin := SpinBox.new(); spin.min_value=item[2]; spin.max_value=item[3]; spin.value=item[1]; spin.custom_minimum_size.x=110; wrap.add_child(spin)
+		row.controls[item[0]]=spin
+	var remove := Button.new()
+	remove.text = "Quitar pieza"
+	remove.pressed.connect(func(): panel.queue_free(); modular_rows.erase(row))
+	outer.add_child(remove)
+	modular_rows.append(row)
+
+
+func _modular_parts_from_ui() -> Array:
+	var out: Array = []
+	for row in modular_rows:
+		var item := {"id":(row.id as LineEdit).text.strip_edges(),"bone":int((row.bone as SpinBox).value),"x":row.controls["X"].value,"y":row.controls["Y"].value,"w":row.controls["Ancho"].value,"h":row.controls["Alto"].value,"pivot_x":row.controls["Ancho"].value/2.0,"pivot_y":row.controls["Alto"].value/2.0,"z_index":0}
+		if str(row.sprite_path)!="":
+			item["sprites"]={"idle":{"file":row.sprite_path,"frames":1,"fps":8}}
+		out.append(item)
+	return out
+
 
 func _build_attack_tab(tabs: TabContainer) -> void:
 	var box := _tab(tabs,"Ataques y defensa")
@@ -413,7 +472,7 @@ func _collect_character() -> Dictionary:
 				skin.sprites[state] = {"file":path,"frames":int(data.frames.value),"fps":int(data.fps.value)}
 	if mode == "rig":
 		var rig_json := _parse_json(rig_editor.text,"Rig")
-		var parts_json := _parse_json(parts_editor.text,"Piezas")
+		var parts_json: Variant = _modular_parts_from_ui() if not modular_rows.is_empty() else _parse_json(parts_editor.text,"Piezas")
 		if rig_json == null or parts_json == null: return {}
 		skin["rig"] = rig_json
 		skin["body_parts"] = parts_json
@@ -552,7 +611,7 @@ func _choose_asset(target: String) -> void:
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.title = "Selecciona un recurso"
 	file_dialog.clear_filters()
-	if target.begins_with("sprite:"): file_dialog.add_filter("*.png, *.webp, *.jpg, *.jpeg, *.svg","Sprites e imágenes")
+	if target.begins_with("sprite:") or target.begins_with("part:"): file_dialog.add_filter("*.png, *.webp, *.jpg, *.jpeg, *.svg","Sprites e imágenes")
 	elif target=="audio" or target=="music": file_dialog.add_filter("*.ogg, *.wav, *.mp3","Audio")
 	else: file_dialog.add_filter("*.png, *.webp, *.jpg, *.jpeg, *.svg, *.ogg, *.wav, *.mp3, *.json, *.md, *.txt, *.pdf","Recursos y documentos")
 	file_dialog.popup_centered_ratio(0.8)
@@ -573,7 +632,7 @@ func _register_asset(source: String, target: String) -> void:
 	if not allowed.has(ext):
 		_set_status("Formato no admitido: "+ext,true); return
 	var base := source.get_file().get_basename().to_snake_case()
-	var folder := "assets/sprites" if target.begins_with("sprite:") else ("audio" if target in ["audio","music"] else ("docs" if ext in ["md","txt","pdf"] else "assets/resources"))
+	var folder := "assets/sprites" if target.begins_with("sprite:") else ("assets/parts" if target.begins_with("part:") else ("audio" if target in ["audio","music"] else ("docs" if ext in ["md","txt","pdf"] else "assets/resources"))
 	var rel := folder.path_join(base+"."+ext)
 	var suffix := 2
 	while assets.has(rel):
@@ -583,6 +642,11 @@ func _register_asset(source: String, target: String) -> void:
 		var state := target.trim_prefix("sprite:")
 		sprite_fields[state]["path"]=rel
 		sprite_fields[state].label.text=rel
+	elif target.begins_with("part:"):
+		var part_index := int(target.trim_prefix("part:"))
+		if part_index >= 0 and part_index < modular_rows.size():
+			modular_rows[part_index].sprite_path=rel
+			modular_rows[part_index].sprite.text=rel
 	elif target=="audio":
 		audio[selected_audio]=rel
 		_update_audio_label()
@@ -654,6 +718,18 @@ func _load_project(path: String) -> void:
 	code_editor.text=str(parsed.get("visual_code",code_editor.text))
 	rig_editor.text=str(parsed.get("rig",rig_editor.text))
 	parts_editor.text=str(parsed.get("parts",parts_editor.text))
+	var sprite_data: Dictionary = parsed.get("sprites",{})
+	for state in SPRITE_KEYS:
+		if sprite_data.has(state):
+			sprite_fields[state].path=sprite_data[state].path
+			sprite_fields[state].frames.value=float(sprite_data[state].frames)
+			sprite_fields[state].fps.value=float(sprite_data[state].fps)
+			sprite_fields[state].label.text=str(sprite_data[state].path)
+	var mode_index := ["code","assets","hybrid","rig","stickman"].find(str(profile.get("visual_mode","code")))
+	(fields["visual_mode_option"] as OptionButton).select(maxi(0,mode_index))
+	_update_audio_label()
+	var music_label := find_child("music_label",true,false) as Label
+	if music_label: music_label.text=str(audio.get("music","Sin música propia"))
 	for key in ["name","id","color"]: (fields["guard_"+key] as LineEdit).text=str(guard_data.get(key,""))
 	for key in ["mitigation","parry_window","meter","regen"]: (fields["guard_"+key] as SpinBox).value=float(guard_data.get(key,0))
 	_load_attack_fields()
