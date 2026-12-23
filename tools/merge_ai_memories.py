@@ -75,21 +75,22 @@ def _read_memory_payload(path: Path) -> dict:
             return data
         # .CHA es un contenedor ZIP. Buscamos dentro una memoria IA exportada;
         # no confundimos los archivos de personajes del paquete con memorias.
-        with zipfile.ZipFile(path, "r") as archive:
-            candidates = []
-            total = 0
-            for info in archive.infolist():
-                if info.is_dir():
-                    continue
-                total += info.file_size
-                if total > MAX_MEMORY_FILE_BYTES:
-                    raise ValueError(f"{path}: el contenido descomprimido supera 1 GiB.")
-                if info.filename.lower().endswith(".json") and info.file_size <= MAX_MEMORY_FILE_BYTES:
-                    candidates.append(info)
-            for info in candidates:
-                data = _decode_memory(archive.read(info), f"{path}:{info.filename}")
-                if data is not None:
-                    return data
+        try:
+            with zipfile.ZipFile(path, "r") as archive:
+                candidates = []
+                total = 0
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    total += info.file_size
+                    if total > MAX_MEMORY_FILE_BYTES:
+                        raise ValueError(f"{path}: el contenido descomprimido supera 1 GiB.")
+                    if info.filename.lower().endswith(".json") and info.file_size <= MAX_MEMORY_FILE_BYTES:
+                        candidates.append(info)
+                for info in candidates:
+                    data = _decode_memory(archive.read(info), f"{path}:{info.filename}")
+                    if data is not None:
+                        return data
         except zipfile.BadZipFile as exc:
             raise ValueError(f"{path}: el .CHA no es un paquete ZIP válido.") from exc
         raise ValueError(
