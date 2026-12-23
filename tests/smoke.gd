@@ -1872,6 +1872,18 @@ func _stage_tests() -> int:
 		]
 	}, "variedad", errs)
 	fails += _ok("mapas: suelo hexagonal, plataformas móviles, peligros aéreos y decoraciones vectoriales", errs.is_empty() and varied.floor == "hex" and varied.platforms.size() == 1 and varied.hazards[0].y == 280.0 and varied.decorations.size() == 2)
+	errs = []
+	var segmented := StageDB.normalize({
+		"id": "terreno_segmentado", "custom_ground": true,
+		"ground_segments": [
+			{"x": 160, "y": 540, "w": 280, "thickness": 18},
+			{"x": 720, "y": 480, "w": 300, "thickness": 22}
+		]
+	}, "terreno segmentado", errs)
+	fails += _ok("mapas: terreno segmentado valida alturas y activa caída por huecos", errs.is_empty() and segmented.custom_ground and segmented.pit_edges and segmented.ground_segments.size() == 2 and segmented.ground_segments[1].y == 480.0)
+	errs = []
+	StageDB.normalize({"id": "terreno_vacio", "custom_ground": true}, "terreno vacío", errs)
+	fails += _ok("mapas: terreno segmentado sin superficies se rechaza", errs.size() > 0)
 	var too_many_platforms: Array = []
 	for i in range(65):
 		too_many_platforms.append({"x": 10, "y": 400, "w": 80})
@@ -1953,6 +1965,12 @@ func _stage_tests() -> int:
 	var expected_platform_delta: Vector2 = pfight.platform_position(moving_platform, 11) - platform_previous
 	pfight._carry_stage_platform(platform_fighter)
 	fails += _ok("plataformas móviles: transportan al luchador apoyado", platform_fighter.pos.distance_to(Vector2(platform_previous.x + 100.0, platform_previous.y) + expected_platform_delta) < 0.01)
+	pfight.stage = segmented
+	platform_fighter.drop_through_t = 0
+	platform_fighter.pos = Vector2(300.0, 530.0)
+	fails += _ok("terreno segmentado: detecta aterrizaje en superficie elevada", pfight.ground_segment_landing_y(platform_fighter, 530.0, 550.0) == 540.0)
+	platform_fighter.pos = Vector2(600.0, 530.0)
+	fails += _ok("terreno segmentado: el hueco no tiene colisión", pfight.ground_segment_landing_y(platform_fighter, 530.0, 550.0) < 0.0)
 	pfight.queue_free()
 	await get_tree().process_frame
 	Game.stage_id = "arena"
