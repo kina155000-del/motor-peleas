@@ -1884,7 +1884,7 @@ func _stage_tests() -> int:
 			{"x": 160, "y": 540, "w": 280, "thickness": 18},
 			{"x": 720, "y": 480, "w": 300, "thickness": 22}
 		],
-		"hazards": [{"kind": "damage", "x": 250, "w": 100, "height": 50, "every": 1, "amount": 5}]
+		"hazards": [{"kind": "damage", "x": 250, "w": 100, "height": 50, "every": 4, "amount": 5}]
 	}, "terreno segmentado", errs)
 	print("terreno segmentado normalizado: errores=", errs, " custom=", segmented.get("custom_ground", false), " pit=", segmented.get("pit_edges", false), " tramos=", segmented.get("ground_segments", []))
 	fails += _ok("mapas: terreno segmentado valida alturas y activa caída por huecos", errs.is_empty() and bool(segmented.get("custom_ground", false)) and bool(segmented.get("pit_edges", false)) and segmented.get("ground_segments", []).size() == 2 and is_equal_approx(float(segmented.ground_segments[1].get("y", -1.0)), 480.0))
@@ -1989,7 +1989,7 @@ func _stage_tests() -> int:
 	platform_fighter.vel = Vector2.ZERO
 	platform_fighter.state = Fighter.S.IDLE
 	platform_fighter.invuln = 0
-	pfight.tick_count = 1
+	pfight.tick_count = 4
 	var segmented_hp := platform_fighter.health
 	pfight._tick_hazards()
 	fails += _ok("terreno segmentado: los peligros de suelo siguen la altura del tramo", platform_fighter.health < segmented_hp)
