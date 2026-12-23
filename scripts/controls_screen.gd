@@ -1,7 +1,7 @@
 extends Control
 ## Controles en una sola pantalla: una tabla con los dos jugadores, sin desplazamiento.
 
-const ROWS := ["up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash"]
+const ROWS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"]
 
 var waiting = null          # {"p": int, "act": String, "kind": "key"|"joy"}
 var cells := {}             # "p_act" -> {"key", "joy"}
@@ -49,7 +49,7 @@ func _ready() -> void:
 	info_lbl = UI.make_label("", 16, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	info_lbl.clip_text = true
 	outer.add_child(info_lbl)
-	test_lbl = UI.make_label("PROBADOR: pulsa cualquier botón, cruceta o stick y aquí verás qué detecta", 18, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	test_lbl = UI.make_label("PROBADOR: pulsa cualquier botón, cruceta o stick y aquí verás qué detecta · Pausa también se puede reasignar", 16, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
 	test_lbl.clip_text = true
 	outer.add_child(test_lbl)
 	var back := UI.back_button(func(): _back(), "B · VOLVER", Vector2(260, 46))
@@ -69,7 +69,7 @@ func _cell(cb: Callable, text: String = "—") -> Button:
 func _wait(p: int, act: String, kind: String) -> void:
 	waiting = {"p": p, "act": act, "kind": kind}
 	cells["%d_%s" % [p, act]][kind].text = "Pulsa…"
-	info_lbl.text = "Pulsa el nuevo botón o tecla. Start o Esc cancelan."
+	info_lbl.text = "Pulsa el nuevo botón o tecla. Esc cancela si reasignas un mando."
 
 
 func _cycle_device(p: int) -> void:
