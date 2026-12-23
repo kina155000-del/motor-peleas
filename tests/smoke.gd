@@ -106,13 +106,13 @@ func _ready() -> void:
 	flight_fight.f1.base_data["flight"] = true
 	flight_fight.f2.flying = true
 	flight_fight.f2.pos = flight_fight.f1.pos + Vector2(360.0, -210.0)
-	var flight_start_y := flight_fight.f1.pos.y
+	var flight_start_y: float = float(flight_fight.f1.pos.y)
 	var flight_brain := NpcBrain.new(771)
 	for flight_tick in range(36):
 		var flight_input := flight_brain.think(flight_fight.f1, flight_fight.f2)
 		flight_fight.f1.record_input(flight_input)
 		flight_fight._fight_tick(flight_input, {})
-	var generic_flight_ok := flight_fight.f1.flying and flight_fight.f1.pos.y < flight_start_y - 20.0
+	var generic_flight_ok: bool = bool(flight_fight.f1.flying) and float(flight_fight.f1.pos.y) < flight_start_y - 20.0
 	fails += _ok("IA de personaje flight=true despega y persigue a un rival aéreo", generic_flight_ok)
 	flight_fight.queue_free()
 	await get_tree().process_frame
