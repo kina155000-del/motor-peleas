@@ -976,7 +976,7 @@ func _entity_tests() -> int:
 	var resumed: bool = fight.freeze_t == 0 and fight.f2.pos.x < x2
 	fight.start_timestop(fight.f1, 60)
 	var no_chain: bool = fight.freeze_t == 60      # sin enfriamiento global: se puede volver a lanzar
-	print("timestop: congelado=", held, " reanudado=", resumed, " reencadenable=", no_chain, " fase=", fight.phase, " freeze=", fight.freeze_t)
+	print("timestop: congelado=", held, " reanudado=", resumed, " reencadenable=", no_chain)
 	if not held or not resumed or not no_chain:
 		fails += 1
 	var tsp := base.duplicate(true)
@@ -1886,7 +1886,6 @@ func _stage_tests() -> int:
 		],
 		"hazards": [{"kind": "damage", "x": 250, "w": 100, "height": 50, "every": 4, "amount": 5}]
 	}, "terreno segmentado", errs)
-	print("terreno segmentado normalizado: errores=", errs, " custom=", segmented.get("custom_ground", false), " pit=", segmented.get("pit_edges", false), " tramos=", segmented.get("ground_segments", []))
 	fails += _ok("mapas: terreno segmentado valida alturas y activa caída por huecos", errs.is_empty() and bool(segmented.get("custom_ground", false)) and bool(segmented.get("pit_edges", false)) and segmented.get("ground_segments", []).size() == 2 and is_equal_approx(float(segmented.ground_segments[1].get("y", -1.0)), 480.0))
 	errs = []
 	StageDB.normalize({"id": "terreno_vacio", "custom_ground": true}, "terreno vacío", errs)
