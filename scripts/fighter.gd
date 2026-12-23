@@ -105,6 +105,8 @@ var state_t := 0                  # ticks desde el último cambio de estado (par
 var _last_state := -1
 var _last_slot := ""
 var _attack_anim := false
+var _flight_sprite := false
+var _flight_visual_lean := 0.0
 var attack1_is_kick := false
 var _attack1_next_kick := false
 var _rig_angles: Array[float] = []
@@ -205,6 +207,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	revive_grace = 0
 	revive_at = -10000
 	flying = false
+	_flight_visual_lean = 0.0
 	_lift_taps = 0
 	_drop_taps = 0
 	_tap_left = 0
@@ -262,6 +265,10 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 
 
 func sync_node() -> void:
+	# Solo presentación: inclina suavemente la pose según su desplazamiento real,
+	# incluso cuando retrocede mirando al rival. No modifica posición ni hitboxes.
+	var target_lean := clampf(vel.x * float(facing) / maxf(float(data.get("speed", 1.0)), 0.1), -1.0, 1.0) if flying else 0.0
+	_flight_visual_lean = lerpf(_flight_visual_lean, target_lean, 0.18)
 	position = pos
 	scale = Vector2(float(facing), visual_scale)
 	if state != _last_state or (state == S.ATTACK and slot_in_use != _last_slot):
@@ -369,7 +376,7 @@ func grounded() -> bool:
 	var on_segment: bool = false
 	if custom_ground:
 		on_segment = bool(fight.is_on_ground_segment(self))
-	return on_main_ground or on_segment or (fight != null and fight.is_on_platform(self))
+	return on_main_ground or on_segment or (fight != null and (fight.is_on_platform(self) or fight.is_on_solid_block(self)))
 
 
 func reach(slot: String) -> float:
@@ -749,6 +756,7 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
+	var origin := pos
 	if state == S.ATTACK and attack != null and attack.has("arc_slam"):
 		if _carry > 0:
 			return
@@ -763,6 +771,8 @@ func _integrate() -> void:
 			if flying:
 				pos.x = clampf(pos.x + vel.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 				pos.y = clampf(pos.y + _arc_drive.y, 182.0, Game.GROUND_Y - 20.0)
+				if fight != null:
+					fight.resolve_solid_motion(self, origin)
 				sync_node()
 				return
 		elif atk_frame > attack.startup + attack.active:
@@ -776,11 +786,15 @@ func _integrate() -> void:
 		pos += vel
 		pos.y = clampf(pos.y, 182.0, Game.GROUND_Y - 20.0)
 		pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		if fight != null:
+			fight.resolve_solid_motion(self, origin)
 		sync_node()
 		return
 	var previous_y := pos.y
 	vel.y += GRAVITY * (fight.stage_gravity if fight != null else 1.0)
 	pos += vel
+	if fight != null:
+		fight.resolve_solid_motion(self, origin)
 	if fight != null and vel.y >= 0.0 and drop_through_t <= 0:
 		var surface_y: float = fight.stage_surface_landing_y(self, previous_y, pos.y)
 		if surface_y >= 0.0:
@@ -845,6 +859,7 @@ func ko(dir: int) -> void:
 			if pos.y > float(fight.stage.get("fall_y", 850.0)):
 				pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 				pos.y = fight.stage_spawn_y(pos.x)
+				fight.resolve_solid_motion(self, pos)
 				vel = Vector2.ZERO
 				state = S.IDLE
 			sync_node()
@@ -1036,6 +1051,7 @@ func _tick_status() -> void:
 ## Animación de sprites que corresponde al estado actual, o null si hay que usar formas.
 func _current_anim(allow_fallback: bool = true):
 	_attack_anim = false
+	_flight_sprite = false
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
 	var an: Dictionary = skin.anims
@@ -1045,6 +1061,15 @@ func _current_anim(allow_fallback: bool = true):
 		var frozen_anim = an.get("timestop", null)
 		if frozen_anim != null:
 			return frozen_anim
+	# Volar sostenidamente no es saltar. Los paquetes antiguos conservan AIR,
+	# mientras las skins con sprites propios de vuelo pueden separar reposo y desplazamiento.
+	if flying and state in [S.IDLE, S.WALK, S.AIR]:
+		var flying_anim = an.get("fly_move", null) if vel.length_squared() > 0.36 else null
+		if flying_anim == null:
+			flying_anim = an.get("fly", null)
+		if flying_anim != null:
+			_flight_sprite = true
+			return flying_anim
 	var selected = null
 	match state:
 		S.ATTACK:
@@ -1182,9 +1207,15 @@ func _draw_sprite(a: Dictionary) -> void:
 	elif status.has("slow"):
 		tint = tint.lerp(Color("#9fd4ff"), 0.3)
 	var rot := 0.0
-	if state == S.KO and not skin.anims.has("ko"):
+	var origin := Vector2.ZERO
+	if _flight_sprite:
+		rot = _flight_visual_lean * deg_to_rad(12.0)
+		# Rotación sobre el centro del cuerpo; no alrededor de los pies.
+		var pivot := Vector2(0.0, -float(data.h) * 0.5)
+		origin = pivot - pivot.rotated(rot) + Vector2(0.0, sin(float(anim_t) * 0.085) * 1.5)
+	elif state == S.KO and not skin.anims.has("ko"):
 		rot = -PI * 0.5
-	draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
+	draw_set_transform(origin, rot, Vector2.ONE)
 	CharDB.draw_frame(self, a, _anim_frame(a), dest, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1290,7 +1321,8 @@ func _draw() -> void:
 		_draw_sellador(w, h, col)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
+		if not flying:
+			draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
 	elif visual_mode != "assets" and _draw_code_visual():
 		pass
@@ -1830,7 +1862,10 @@ func _flight_input(inp: Dictionary) -> void:
 			var takeoff_floor_y: float = Game.GROUND_Y
 			if fight != null:
 				takeoff_floor_y = float(fight.stage_spawn_y(pos.x))
+			var launch_origin := pos
 			pos.y = minf(pos.y, takeoff_floor_y - 64.0)
+			if fight != null:
+				fight.resolve_solid_motion(self, launch_origin)
 			_snd("dash")
 	if flying:
 		jump_buf = 0
@@ -1923,10 +1958,14 @@ func resolve_arc_slam() -> void:
 	var t := float(_carry) / float(arc.frames)
 	var lift := minf(arc.height, maxf(0.0, minf(_lift_start.y, _arc_end.y) - 174.0))
 	var end_x := clampf(_arc_end.x - facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var old_pos := pos
+	var old_opp: Vector2 = opp.pos
 	pos = _lift_start.lerp(Vector2(end_x, _arc_end.y), t)
 	pos.y -= 4.0 * lift * t * (1.0 - t)
 	var grip := Vector2(clampf(pos.x + facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT), pos.y - 28.0 * sin(PI * t))
 	opp.pos = _arc_victim_start.lerp(grip, minf(1.0, t * 6.0))
+	fight.resolve_solid_motion(self, old_pos)
+	fight.resolve_solid_motion(opp, old_opp)
 	opp.vel = Vector2.ZERO
 	opp.stun = 4
 	vel = Vector2.ZERO
@@ -1973,6 +2012,8 @@ func resolve_krypton() -> void:
 		_carry = 0
 		return
 	var t := float(_carry) / 32.0
+	var old_pos := pos
+	var old_opp: Vector2 = opp.pos
 	var apex := maxf(182.0, _lift_start.y - 186.0)
 	if t <= 0.6:
 		pos.y = lerpf(_lift_start.y, apex, sin(minf(t / 0.6, 1.0) * PI / 2.0))
@@ -1983,6 +2024,8 @@ func resolve_krypton() -> void:
 		pos.y = lerpf(apex, slam_floor_y, pow((t - 0.6) / 0.4, 2.0))
 	pos.x = clampf(_lift_start.x, Game.STAGE_LEFT + 60.0, Game.STAGE_RIGHT - 60.0)
 	opp.pos = pos + Vector2(56.0 * facing, -20.0 * sin(PI * t))
+	fight.resolve_solid_motion(self, old_pos)
+	fight.resolve_solid_motion(opp, old_opp)
 	opp.vel = Vector2.ZERO
 	opp.stun = 4
 	vel = Vector2.ZERO

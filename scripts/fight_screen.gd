@@ -544,7 +544,9 @@ func _carry_stage_platform(f: Fighter) -> void:
 		var previous := platform_position(p, stage_tick_count - 1)
 		var current := platform_position(p, stage_tick_count)
 		if absf(f.pos.y - previous.y) <= 2.0 and f.pos.x >= previous.x - f.data.w * 0.5 and f.pos.x <= previous.x + float(p.w) + f.data.w * 0.5:
+			var old_pos: Vector2 = f.pos
 			f.pos += current - previous
+			resolve_solid_motion(f, old_pos)
 			return
 
 
@@ -741,6 +743,8 @@ func _separate() -> void:
 	if absf(dx) < min_dx and absf(f1.pos.y - f2.pos.y) < 90.0:
 		var s := 1.0 if dx >= 0.0 else -1.0
 		var push := (min_dx - absf(dx)) * 0.5
+		var old1: Vector2 = f1.pos
+		var old2: Vector2 = f2.pos
 		f1.pos.x = clampf(f1.pos.x - s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		f2.pos.x = clampf(f2.pos.x + s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		dx = f2.pos.x - f1.pos.x
@@ -749,6 +753,8 @@ func _separate() -> void:
 				f2.pos.x = clampf(f1.pos.x + s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 			else:
 				f1.pos.x = clampf(f2.pos.x - s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		resolve_solid_motion(f1, old1)
+		resolve_solid_motion(f2, old2)
 		f1.sync_node()
 		f2.sync_node()
 
@@ -1157,6 +1163,13 @@ func _make_entity_room(who: Fighter) -> bool:
 
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
+	var x := entity_spawn_x(who, sp, dx, who.attack_aim if who.attack_aimed else Vector2.ZERO)
+	var kind: String = sp.entity
+	var placement := ground_point(x, who.pos.y)
+	if kind == "barrier" and sp.get("solid", false):
+		placement = _solid_block_placement(placement, sp)
+		if not placement.is_finite():
+			return
 	# Nunca reemplazar un muro persistente al alcanzar el límite.
 	var mine: Array = []
 	for e in entities:
@@ -1169,8 +1182,6 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	if not _make_entity_room(who):
 		return
 	_entity_seq += 1
-	var x := entity_spawn_x(who, sp, dx, who.attack_aim if who.attack_aimed else Vector2.ZERO)
-	var kind: String = sp.entity
 	entities.append({
 		"seq": _entity_seq,
 		"owner": who,
@@ -1178,10 +1189,12 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"atk_id": atk.id,
 		"kind": kind,
 		"spec": sp,
-		"pos": ground_point(x, who.pos.y),
+		"pos": placement,
 		"w": sp.w,
 		"h": sp.h,
 		"persistent": sp.get("persistent", false),
+		"solid": sp.get("solid", false),
+		"stackable": sp.get("stackable", false),
 		"life": sp.duration,
 		"hp": sp.hp,
 		"t": 0,
@@ -1192,7 +1205,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"color": sp.color,
 		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
 	})
-	add_spark(ground_point(x, who.pos.y) - Vector2(0, 10.0), sp.color, 0.7, "")
+	add_spark(placement - Vector2(0, 10.0), sp.color, 0.7, "")
 
 
 ## Sin apuntar, la invocación sale delante; apuntando, el stick elige lado y distancia.
@@ -1225,6 +1238,155 @@ func entity_rect(e: Dictionary) -> Rect2:
 	return Rect2(e.pos.x - e.w * 0.5, e.pos.y - e.h, e.w, e.h)
 
 
+# Los bloques sólidos comparten colisión rectangular para ambos jugadores.
+# Los muros anteriores conservan su comportamiento unilateral cuando solid=false.
+func _is_solid_block(e: Dictionary) -> bool:
+	return e.kind == "barrier" and e.get("solid", false) and e.hp > 0.0 and e.life > 0
+
+
+func _body_rect(at: Vector2, width: float, height: float) -> Rect2:
+	return Rect2(at.x - width * 0.5, at.y - height, width, height)
+
+
+func _solid_block_placement(at: Vector2, sp: Dictionary) -> Vector2:
+	var width: float = sp.w
+	var height: float = sp.h
+	if width > Game.STAGE_RIGHT - Game.STAGE_LEFT:
+		return Vector2.INF
+	at.x = clampf(at.x, Game.STAGE_LEFT + width * 0.5, Game.STAGE_RIGHT - width * 0.5)
+	# Elegir la columna más próxima; al repetir la construcción se apila exactamente.
+	if sp.get("stackable", false):
+		var closest := INF
+		var target_x := at.x
+		for e in entities:
+			if not _is_solid_block(e) or not e.get("stackable", false):
+				continue
+			var distance: float = absf(e.pos.x - target_x)
+			if distance < (width + float(e.w)) * 0.5 - 0.001 and distance < closest:
+				closest = distance
+				at.x = e.pos.x
+		at.x = clampf(at.x, Game.STAGE_LEFT + width * 0.5, Game.STAGE_RIGHT - width * 0.5)
+		for e in entities:
+			if not _is_solid_block(e):
+				continue
+			if absf(e.pos.x - at.x) < (float(e.w) + width) * 0.5 - 0.001:
+				at.y = minf(at.y, float(e.pos.y) - float(e.h))
+	var rect := _body_rect(at, width, height)
+	# Nunca colocar fuera del espacio de combate, dentro de otra entidad o de un luchador.
+	if rect.position.y < 0.0:
+		return Vector2.INF
+	for e in entities:
+		if e.kind == "barrier" and e.hp > 0.0 and rect.intersects(entity_rect(e)):
+			return Vector2.INF
+	for f in [f1, f2]:
+		if f != null and rect.intersects(_body_rect(f.pos, f.data.w, f.data.h)):
+			return Vector2.INF
+	return at
+
+
+func is_on_solid_block(f: Fighter) -> bool:
+	for e in entities:
+		if _is_solid_block(e) and absf(f.pos.y - (float(e.pos.y) - float(e.h))) <= 0.1:
+			if absf(f.pos.x - e.pos.x) < (float(f.data.w) + float(e.w)) * 0.5 - 0.001:
+				return true
+	return false
+
+
+# Punto contra caja ampliada. Devuelve tiempo y normal de entrada; INF si no choca.
+func _sweep_point(origin: Vector2, delta: Vector2, rect: Rect2) -> Vector3:
+	var near := Vector2(-INF, -INF)
+	var far := Vector2(INF, INF)
+	for i in range(2):
+		if absf(delta[i]) <= 0.000001:
+			if origin[i] <= rect.position[i] + 0.00001 or origin[i] >= rect.end[i] - 0.00001:
+				return Vector3(INF, 0, 0)
+		else:
+			var a: float = (rect.position[i] - origin[i]) / delta[i]
+			var b: float = (rect.end[i] - origin[i]) / delta[i]
+			near[i] = minf(a, b)
+			far[i] = maxf(a, b)
+	var entry := maxf(near.x, near.y)
+	var exit := minf(far.x, far.y)
+	if entry < -0.00001 or entry > 1.0 or entry >= exit or exit < 0.0:
+		return Vector3(INF, 0, 0)
+	var normal := Vector2.ZERO
+	if near.x >= near.y - 0.00001:
+		normal.x = -signf(delta.x)
+	if near.y >= near.x - 0.00001:
+		normal.y = -signf(delta.y)
+	return Vector3(maxf(entry, 0.0), normal.x, normal.y)
+
+
+# Barrido continuo del cuerpo (centro de los pies) contra las cajas ampliadas.
+# Tras tocar una cara se conserva el desplazamiento tangencial para poder deslizarse.
+func _sweep_solid_body(origin: Vector2, target: Vector2, width: float, height: float) -> Vector2:
+	var block_rects: Array[Rect2] = []
+	for e in entities:
+		if _is_solid_block(e):
+			block_rects.append(entity_rect(e))
+	if block_rects.is_empty():
+		return target
+	var half := width * 0.5
+	var initial := _body_rect(origin, width, height)
+	# Si un cambio de tamaño deja el cuerpo dentro de una pared, encuentra
+	# la posición válida más cercana sin introducirlo en otro bloque.
+	if block_rects.any(func(b): return initial.intersects(b)):
+		var best := Vector2.INF
+		var distance := INF
+		for b in block_rects:
+			for candidate: Vector2 in [Vector2(b.position.x - half, origin.y),
+					Vector2(b.end.x + half, origin.y), Vector2(origin.x, b.position.y),
+					Vector2(origin.x, b.end.y + height)]:
+				if candidate.x < Game.STAGE_LEFT or candidate.x > Game.STAGE_RIGHT or candidate.y > maxf(Game.GROUND_Y, origin.y):
+					continue
+				var candidate_rect := _body_rect(candidate, width, height)
+				if block_rects.any(func(other): return candidate_rect.intersects(other)):
+					continue
+				var d := origin.distance_squared_to(candidate)
+				if d < distance:
+					distance = d
+					best = candidate
+		if best.is_finite():
+			return best
+	var result := origin
+	var remaining := target - origin
+	for step in range(3):
+		if remaining.length_squared() < 0.00000001:
+			break
+		var first := Vector3(INF, 0, 0)
+		for b in block_rects:
+			var expanded := b.grow_individual(half, 0.0, half, height)
+			var hit := _sweep_point(result, remaining, expanded)
+			if hit.x < first.x - 0.00001:
+				first = hit
+			elif hit.x < INF and absf(hit.x - first.x) < 0.00001:
+				first.y = hit.y if hit.y != 0.0 else first.y
+				first.z = hit.z if hit.z != 0.0 else first.z
+		if first.x == INF:
+			return result + remaining
+		result += remaining * first.x
+		remaining *= 1.0 - first.x
+		if first.y != 0.0:
+			remaining.x = 0.0
+		if first.z != 0.0:
+			remaining.y = 0.0
+	return result
+
+
+func resolve_solid_motion(f: Fighter, origin: Vector2) -> void:
+	var desired: Vector2 = f.pos
+	var corrected := _sweep_solid_body(origin, desired, f.data.w, f.data.h)
+	if not is_equal_approx(corrected.x, desired.x):
+		f.vel.x = 0.0
+	if not is_equal_approx(corrected.y, desired.y):
+		f.vel.y = 0.0
+		if corrected.y < desired.y and not f.flying and f.state == Fighter.S.AIR:
+			f.state = Fighter.S.IDLE
+	if corrected != desired:
+		f.pos = corrected
+		f.sync_node()
+
+
 func _targetable(e: Dictionary) -> bool:
 	return e.kind == "barrier" or e.kind == "turret" or e.kind == "summon" or e.kind == "clone"
 
@@ -1245,6 +1407,25 @@ func _damage_entity(e: Dictionary, amount: float) -> void:
 ## Un proyectil rival choca con muros, torretas e invocaciones. Devuelve true si el proyectil se consume.
 func _projectile_vs_entities(p: Dictionary) -> bool:
 	var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
+	var motion: Vector2 = p.get("vel", Vector2.ZERO)
+	var first_solid: Dictionary = {}
+	var first_time := INF
+	for e in entities:
+		if not _is_solid_block(e) or p.ents.has(e.seq):
+			continue
+		var block := entity_rect(e)
+		var expanded := block.grow_individual(p.w * 0.5, p.h * 0.5, p.w * 0.5, p.h * 0.5)
+		var previous: Vector2 = p.pos - motion
+		var t := 0.0 if expanded.has_point(previous) else _sweep_point(previous, motion, expanded).x
+		if t == INF and box.intersects(block):
+			t = 1.0
+		if t < first_time:
+			first_time = t
+			first_solid = e
+	if not first_solid.is_empty():
+		p.ents[first_solid.seq] = true
+		_damage_entity(first_solid, _damage_sum(p.atk))
+		return true
 	for e in entities:
 		if e.owner == p.owner or not _targetable(e) or e.hp <= 0.0:
 			continue
@@ -1289,6 +1470,8 @@ func _tick_entities() -> void:
 					_tick_summon(e, def)
 		if alive and _targetable(e):
 			_melee_vs_entity(e, def)
+			if _is_solid_block(e):
+				_melee_vs_entity(e, e.owner)
 			alive = e.hp > 0.0
 		if alive:
 			entities[write_index] = e
@@ -1304,7 +1487,7 @@ func _dir_to(e: Dictionary, def: Fighter) -> int:
 
 func _tick_barrier(e: Dictionary, def: Fighter) -> void:
 	# Solo bloquea al rival; el dueño la atraviesa. Se puede saltar por encima.
-	if def.state == Fighter.S.KO:
+	if _is_solid_block(e) or def.state == Fighter.S.KO:
 		return
 	var box := entity_rect(e)
 	if not def.hurtbox_intersects(box) or def.pos.y <= box.position.y + 6.0:
@@ -1379,7 +1562,8 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 		var next_x := clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		var step := ground_point(next_x, e.pos.y)
 		# Sobre un tramo sigue su altura; sobre un hueco cruza flotando, sin atascarse.
-		e.pos = step if is_equal_approx(step.x, next_x) else Vector2(next_x, e.pos.y)
+		var destination := step if is_equal_approx(step.x, next_x) else Vector2(next_x, e.pos.y)
+		e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
 	if e.cd > 0:
 		return
 	if def.hurtbox_intersects(entity_rect(e).grow(14.0)):
@@ -1590,6 +1774,8 @@ func portal_teleport(who: Fighter, caster: Fighter, mode: String, offset: float)
 	destination.x = clampf(destination.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	_add_portal(origin, Color("#a78bfa"))
 	who.pos = destination
+	resolve_solid_motion(who, origin)
+	destination = who.pos
 	who.vel = Vector2.ZERO
 	who.sync_node()
 	_add_portal(destination, Color("#9fe8ff"))
