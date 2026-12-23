@@ -291,7 +291,7 @@ func grounded() -> bool:
 	var on_main_ground := false if custom_ground else pos.y >= Game.GROUND_Y - 0.01
 	if fight != null and bool(fight.stage.get("pit_edges", false)) and not custom_ground:
 		on_main_ground = on_main_ground and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
-	var on_segment := custom_ground and fight.is_on_ground_segment(self)
+	var on_segment: bool = custom_ground and fight.is_on_ground_segment(self)
 	return on_main_ground or on_segment or (fight != null and fight.is_on_platform(self))
 
 
@@ -450,7 +450,7 @@ func tick(inp: Dictionary) -> void:
 	if jump_buf > 0 and not inp.get("jump", false):
 		jump_buf -= 1
 
-	if data.id == "superman":
+	if data.id == "superman" or data.get("flight", false):
 		_krypton_input(inp)
 	match state:
 		S.KO:
@@ -897,6 +897,9 @@ func _current_anim(allow_fallback: bool = true):
 	var selected = null
 	match state:
 		S.ATTACK:
+			if flying and attack != null and skin.get("air_attacks", {}).has(slot_in_use):
+				_attack_anim = true
+				return skin.air_attacks[slot_in_use]
 			selected = null
 			if slot_in_use == "ataque_1":
 				var alt_key := "ataque_1_patada" if attack1_is_kick else "ataque_1_puno"

@@ -646,6 +646,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"api_version": int(man.api_version),
 		"portrait_path": "",
 		"skins": [],
+		"flight": bool(cj.get("flight", false)) and perms.has("movement"),
 		"customizable_color": bool(cj.get("customizable_color", false)),
 		"visual_mode": str(cj.get("visual_mode", man.get("visual_mode", "assets"))).to_lower(),
 		"code_visual": {},
@@ -906,6 +907,9 @@ func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Ar
 		"pierce": bool(pj.get("pierce", false)),
 		"burst_count": int(_num(pj, "burst_count", 1, 24, 1, label + " proyectil", errors, true)),
 		"spread_degrees": _num(pj, "spread_degrees", 0.0, 60.0, 0.0, label + " proyectil", errors, true),
+		"homing_ticks": int(_num(pj, "homing_ticks", 0, 600, 0, label, errors)),
+		"barrel_gap": _num(pj, "barrel_gap", 0, 60, 0, label, errors),
+		"align_velocity": bool(pj.get("align_velocity", false)),
 		"steerable": bool(pj.get("steerable", false)),
 		"turn_rate": _num(pj, "turn_rate", 0.0, 0.5, 0.08, label + " proyectil", errors),
 		"color": _color(pj.get("color", ""), fallback),
@@ -1211,7 +1215,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
-				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
+				"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
 			var bid := str(s.get("base", ""))
@@ -1225,6 +1229,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.anchor = o.anchor
 						skin.anims = o.anims.duplicate()
 						skin.attacks = o.attacks.duplicate()
+						skin.air_attacks = o.air_attacks.duplicate()
 						skin.projectiles = o.projectiles.duplicate()
 						skin.entities = o.entities.duplicate()
 						skin.effects = o.effects.duplicate()
@@ -1247,6 +1252,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			if typeof(anc) == TYPE_ARRAY and anc.size() == 2:
 				skin.anchor = Vector2(clampf(float(anc[0]), -200.0, 200.0), clampf(float(anc[1]), -200.0, 200.0))
 			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES, lb + " sprites", false, warnings), true)
+			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
@@ -1270,7 +1276,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
-			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
 	return out
 
 
@@ -1427,13 +1433,13 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
 		"scale": spec.scale, "anchor": spec.anchor, "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],
 		"hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
-		"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
+		"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
 	var pack = _open_pack(ch)
 	if pack != null:
 		var loaded := {}
 		var budget := [MAX_TEXTURE_BYTES]
-		for group in ["anims", "attacks", "projectiles", "entities", "effects", "props"]:
+		for group in ["anims", "attacks", "air_attacks", "projectiles", "entities", "effects", "props"]:
 			for k in spec[group].keys():
 				var a = _load_anim(pack, spec[group][k], loaded, budget, "%s %s.%s" % [char_id, group, k], res.warnings)
 				if a != null:

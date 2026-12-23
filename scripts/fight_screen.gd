@@ -927,21 +927,26 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 	var count := int(p.get("burst_count", 1))
 	var spread := deg_to_rad(float(p.get("spread_degrees", 0.0)))
 	var base_vel := _projectile_velocity(who, p)
+	var tracking := int(p.get("homing_ticks", 0))
+	var life := tracking if tracking > 0 else int(p.lifetime)
+	var gap := float(p.get("barrel_gap", 0.0))
 	for i in range(count):
 		var offset := 0.0 if count <= 1 else (float(i) / float(count - 1) - 0.5) * spread
 		var velocity := base_vel.rotated(offset)
 		var direction := int(signf(velocity.x)) if absf(velocity.x) > 0.2 else who.facing
+		var dy := clampf((i - (count - 1) * 0.5) * gap, -90.0, 90.0)
 		_append_projectile({
+			"homing": tracking > 0, "align_velocity": p.get("align_velocity", false),
 			"owner": who, "atk": atk,
-			"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y),
+			"pos": Vector2(who.pos.x + who.facing * p.spawn_x, who.pos.y + p.spawn_y + dy),
 			"vel": velocity, "speed": velocity.length(),
-			"life": p.lifetime, "w": p.w, "h": p.h, "dir": direction,
+			"life": life, "w": p.w, "h": p.h, "dir": direction,
 			"color": p.color, "pierce": p.pierce,
 			"steerable": bool(p.get("steerable", false)),
 			"turn_rate": float(p.get("turn_rate", 0.08)),
 			"hit": false, "ents": {},
 			"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
-			"anim_t": 0, "max_life": p.lifetime,
+			"anim_t": 0, "max_life": life,
 		})
 
 
@@ -960,7 +965,17 @@ func _tick_projectiles() -> void:
 		if freeze_t > 0 and p.owner != freezer:
 			keep.append(p)
 			continue
-		if bool(p.get("steerable", false)) and p.owner.state == Fighter.S.ATTACK and p.owner.slot_in_use == "ulti" and p.owner.aim_input.length() > 0.2:
+		var homing := bool(p.get("homing", false))
+		if homing and p.owner.opp != null:
+			var target: Vector2 = p.owner.opp.hurtbox().get_center()
+			var delta_v: Vector2 = target - p.pos
+			var velocity: Vector2 = p.vel
+			if delta_v.length_squared() > 0.01:
+				var limit := float(p.turn_rate)
+				p.vel = velocity.rotated(clampf(velocity.angle_to(delta_v), -limit, limit))
+				if absf(p.vel.x) > 0.01:
+					p.dir = int(signf(p.vel.x))
+		elif bool(p.get("steerable", false)) and p.owner.state == Fighter.S.ATTACK and p.owner.slot_in_use == "ulti" and p.owner.aim_input.length() > 0.2:
 			var current_dir: Vector2 = p.vel.normalized()
 			var target_dir: Vector2 = p.owner.aim_input.normalized()
 			var angle_delta := current_dir.angle_to(target_dir)
@@ -970,7 +985,7 @@ func _tick_projectiles() -> void:
 		p.pos = p.pos + p.vel
 		p.life -= 1
 		p.anim_t = int(p.get("anim_t", 0)) + 1
-		var alive: bool = p.life > 0 and p.pos.x > -150.0 and p.pos.x < 1430.0
+		var alive: bool = p.life > 0 and (homing or (p.pos.x > -150.0 and p.pos.x < 1430.0))
 		var def: Fighter = p.owner.opp
 		if alive and phase == "fight":
 			alive = not _projectile_vs_entities(p)
@@ -979,6 +994,9 @@ func _tick_projectiles() -> void:
 			if def.hurtbox_intersects(box):
 				var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
 				if r != "skip":
+					if homing:
+						emit_shockwave(p.pos, Color("#ffb336"), 48.0, 10, 4.0)
+						emit_particles(p.pos, Color("#ff8232"), 9, 16, 4.0)
 					if p.pierce:
 						p.hit = true
 					else:

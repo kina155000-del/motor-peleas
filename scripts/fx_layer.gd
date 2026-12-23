@@ -51,7 +51,9 @@ func _draw() -> void:
 		_draw_entity(e)
 	for p in fight.projectiles:
 		if p.anim != null:
-			_draw_anim(p.anim, p.pos, p.dir, int(p.get("anim_t", p.max_life - p.life)), false)
+			var align := bool(p.get("align_velocity", false))
+			var angle: float = p.vel.angle() if align else 0.0
+			_draw_anim(p.anim, p.pos, 1 if align else p.dir, int(p.get("anim_t", p.max_life - p.life)), false, Color.WHITE, angle)
 			continue
 		_draw_weapon_projectile(p)
 	for wave in fight.shockwaves:
@@ -219,7 +221,7 @@ func _draw_weapon_projectile(p: Dictionary) -> void:
 
 ## Dibuja un cuadro de una animación de sprites (hoja horizontal). `bottom`: ancla en la base
 ## (entidades); si no, centrada (proyectiles). `dir` voltea horizontalmente.
-func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tint: Color = Color.WHITE) -> void:
+func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tint: Color = Color.WHITE, rotation_rad: float = 0.0) -> void:
 	var n: int = a.frames
 	var fr := 0
 	if n > 1:
@@ -227,7 +229,7 @@ func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tin
 		fr = (k % n) if a.loop else mini(k, n - 1)
 	var fw: float = a.fw
 	var fh: float = a.fh
-	draw_set_transform(pos, 0.0, Vector2(float(dir), 1.0))
+	draw_set_transform(pos, rotation_rad, Vector2(float(dir), 1.0))
 	var dest := Rect2(-fw * 0.5, -fh if bottom else -fh * 0.5, fw, fh)
 	draw_texture_rect_region(a.tex, dest, Rect2(fr * fw, 0.0, fw, fh), tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
