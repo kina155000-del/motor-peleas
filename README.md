@@ -124,7 +124,7 @@ resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y est
 
 ## Importación de carpetas
 
-En **Personajes y mods → Importar carpeta** puedes elegir una carpeta completa. El motor busca archivos `.CHA` y `.ZIP` en todas sus subcarpetas, también con extensiones en mayúsculas, e intenta instalar los paquetes compatibles. Los incompatibles se omiten sin frenar el lote y se muestran por nombre al terminar. Los demás tipos de archivo se ignoran. Los permisos se pueden confirmar juntos; entre paquetes con el mismo ID se elige la versión más reciente y no se reemplaza una versión instalada por una anterior. En Android, selecciona una carpeta local accesible y permite el acceso a archivos si el sistema lo solicita.
+En **Personajes y mods → Importar carpeta** puedes elegir una carpeta completa. El motor busca archivos `.CHA` y `.ZIP` en todas sus subcarpetas, también con extensiones en mayúsculas, e intenta instalar los paquetes compatibles. Los incompatibles se omiten sin frenar el lote y se muestran por nombre al terminar. Los demás tipos de archivo se ignoran. Los permisos se pueden confirmar juntos. Tanto para un personaje como para una carpeta, pulsa «Ver permisos» para desplegarlos; los botones de aprobación quedan fijos fuera de la lista desplazable. Entre paquetes con el mismo ID se elige la versión más reciente y no se reemplaza una versión instalada por una anterior. En Android, selecciona una carpeta local accesible y permite el acceso a archivos si el sistema lo solicita.
 
 ## Formato `.CHA`
 

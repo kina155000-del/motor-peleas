@@ -548,6 +548,7 @@ func _ready() -> void:
 		print("pantalla ", s, " ok")
 
 	fails += await _folder_import_test()
+	fails += await _permission_prompt_tests()
 
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -2850,7 +2851,13 @@ func _folder_import_test() -> int:
 	var showed: bool = is_instance_valid(screen._batch_confirm)
 	fails += _ok("carpeta: una confirmación de permisos tras inspección", showed and screen._batch_active)
 	if showed:
-		screen._batch_confirm.confirmed.emit()
+		var permission_popup: PermissionPrompt = screen._batch_confirm
+		fails += _ok("carpeta: permisos plegados y botones accesibles", not permission_popup.permissions_list.visible and permission_popup.approve_button.visible and permission_popup.cancel_button.visible)
+		permission_popup.toggle_button.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		fails += _ok("carpeta: desplegar permisos mantiene Aprobar dentro de la pantalla", permission_popup.permissions_list.visible and _permission_buttons_fit(permission_popup, screen.get_viewport_rect().size))
+		permission_popup.approve_button.pressed.emit()
 	for i in range(120):
 		await get_tree().process_frame
 		if not screen._batch_active:
@@ -2889,4 +2896,89 @@ func _folder_import_test() -> int:
 	DirAccess.remove_absolute(inner)
 	DirAccess.remove_absolute(root.path_join("a"))
 	DirAccess.remove_absolute(root)
+	return fails
+
+func _permission_buttons_fit(prompt: PermissionPrompt, bounds: Vector2) -> bool:
+	for button in [prompt.approve_button, prompt.cancel_button]:
+		var rect: Rect2 = button.get_global_rect()
+		if not button.is_visible_in_tree() or rect.position.x < -0.5 or rect.position.y < -0.5 or rect.end.x > bounds.x + 0.5 or rect.end.y > bounds.y + 0.5:
+			print("botón fuera de pantalla ", button.text, " ", rect, " pantalla ", bounds)
+			return false
+	return true
+
+
+func _permission_prompt_tests() -> int:
+	var fails := 0
+	# Todas las capacidades y un aviso largo en varias resoluciones.
+	for viewport_size in [Vector2i(1280, 720), Vector2i(640, 360), Vector2i(480, 270), Vector2i(360, 240)]:
+		var sub := SubViewport.new()
+		sub.size = viewport_size
+		add_child(sub)
+		var holder := Control.new()
+		sub.add_child(holder)
+		holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var popup := PermissionPrompt.new()
+		popup.configure("Permisos de los personajes",
+			"12 de 15 personajes compatibles solicitan permisos. Puedes aprobarlos juntos u omitir los que los piden.",
+			CharDB.PERMISSIONS.keys(), "Aviso: " + "Revisa esta información. ".repeat(10), "Omitir permisos", "Permitir e instalar")
+		holder.add_child(popup)
+		for i in range(3):
+			await get_tree().process_frame
+		fails += _ok("permisos %s: lista plegada y pie visible" % str(viewport_size), not popup.permissions_list.visible and _permission_buttons_fit(popup, Vector2(viewport_size)))
+		popup.toggle_button.pressed.emit()
+		for i in range(3):
+			await get_tree().process_frame
+		fails += _ok("permisos %s: lista desplegada y desplazable; pie visible" % str(viewport_size), popup.permissions_list.visible and popup.content_scroll.get_v_scroll_bar().max_value > popup.content_scroll.get_v_scroll_bar().page and _permission_buttons_fit(popup, Vector2(viewport_size)))
+		var scroll_end: float = popup.content_scroll.get_global_rect().end.y
+		fails += _ok("permisos %s: botones quedan fuera del desplazamiento" % str(viewport_size), popup.approve_button.get_global_rect().position.y >= scroll_end)
+		popup.toggle_button.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		fails += _ok("permisos %s: volver a plegar no oculta botones" % str(viewport_size), not popup.permissions_list.visible and _permission_buttons_fit(popup, Vector2(viewport_size)))
+		if viewport_size == Vector2i(1280, 720):
+			popup.toggle_button.pressed.emit()
+			sub.size = Vector2i(360, 240)
+			for i in range(4):
+				await get_tree().process_frame
+			fails += _ok("permisos: cambiar tamaño con la lista abierta conserva ambos botones", popup.permissions_list.visible and _permission_buttons_fit(popup, Vector2(sub.size)))
+		sub.queue_free()
+		await get_tree().process_frame
+	# Flujo real de un solo .CHA: cancelar no instala; aprobar sí.
+	var path := "user://permissions_prompt_test.cha"
+	_make_cha(path, "test_permission_popup", func(files):
+		var man: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		man.permissions = CharDB.PERMISSIONS.keys()
+		files["manifest.json"] = JSON.stringify(man).to_utf8_buffer())
+	var host := Control.new()
+	add_child(host)
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var outcomes: Array = []
+	ModImport.begin(host, path, func(r): outcomes.append(r))
+	await get_tree().process_frame
+	var single: PermissionPrompt
+	for child in host.get_children():
+		if child is PermissionPrompt:
+			single = child
+	fails += _ok("personaje individual: mismo diálogo plegable", is_instance_valid(single) and single.permission_count == CharDB.PERMISSIONS.size() and not single.permissions_list.visible)
+	if is_instance_valid(single):
+		single.toggle_button.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		fails += _ok("personaje individual: aprobar visible con todos los permisos", _permission_buttons_fit(single, get_viewport().get_visible_rect().size))
+		single.cancel_button.pressed.emit()
+	await get_tree().process_frame
+	fails += _ok("personaje individual: cancelar conserva el rechazo de permisos", outcomes.size() == 1 and outcomes[0].get("cancel", false) and CharDB.get_character("test_permission_popup") == null)
+	ModImport.begin(host, path, func(r): outcomes.append(r))
+	await get_tree().process_frame
+	for child in host.get_children():
+		if child is PermissionPrompt:
+			single = child
+	if is_instance_valid(single):
+		single.approve_button.pressed.emit()
+	await get_tree().process_frame
+	fails += _ok("personaje individual: aprobación explícita instala el paquete", outcomes.size() == 2 and outcomes[1].get("ok", false) and CharDB.get_character("test_permission_popup") != null)
+	CharDB.remove_user("test_permission_popup")
+	DirAccess.remove_absolute(path)
+	host.queue_free()
+	await get_tree().process_frame
 	return fails

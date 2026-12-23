@@ -15,7 +15,7 @@ var _batch_active := false
 var _batch_root := ""
 var _batch_ok := 0
 var _batch_failed: Array[String] = []
-var _batch_confirm: ConfirmationDialog
+var _batch_confirm: PermissionPrompt
 var _batch_report: Control
 
 
@@ -311,18 +311,12 @@ func _inspect_batch(paths: PackedStringArray) -> void:
 	if permission_count == 0:
 		await _install_batch(entries, true)
 		return
-	var dialog := ConfirmationDialog.new()
+	var dialog := PermissionPrompt.new()
 	_batch_confirm = dialog
-	dialog.title = "Permisos de los personajes"
-	dialog.dialog_autowrap = true
-	var lines := PackedStringArray(["%d de %d personajes compatibles piden permisos. Puedes aprobarlos todos de una vez o importar solo los que no los necesitan." % [permission_count, entries.size()], ""])
 	all_permissions.sort()
-	for permission in all_permissions:
-		lines.append("• " + str(CharDB.PERMISSIONS.get(permission, permission)))
-	dialog.dialog_text = "
-".join(lines)
-	dialog.ok_button_text = "Permitir e instalar"
-	dialog.cancel_button_text = "Omitir con permisos"
+	dialog.configure("Permisos de los personajes",
+		"%d de %d personajes compatibles solicitan permisos. Puedes aprobarlos juntos u omitir los que los piden." % [permission_count, entries.size()],
+		all_permissions, "", "Omitir permisos", "Permitir e instalar")
 	dialog.confirmed.connect(func():
 		_batch_confirm = null
 		dialog.queue_free()
@@ -332,8 +326,6 @@ func _inspect_batch(paths: PackedStringArray) -> void:
 		dialog.queue_free()
 		_install_batch.call_deferred(entries, false))
 	add_child(dialog)
-	dialog.popup_centered(Vector2i(mini(700, int(get_viewport_rect().size.x) - 32), 0))
-	dialog.get_cancel_button().grab_focus.call_deferred()
 
 
 func _install_batch(entries: Array, allow_permissions: bool) -> void:
