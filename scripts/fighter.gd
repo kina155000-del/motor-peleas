@@ -1716,7 +1716,8 @@ func resolve_krypton() -> void:
 	if t <= 0.6:
 		pos.y = lerpf(_lift_start.y, apex, sin(minf(t / 0.6, 1.0) * PI / 2.0))
 	else:
-		pos.y = lerpf(apex, Game.GROUND_Y - 8.0, pow((t - 0.6) / 0.4, 2.0))
+		var slam_floor_y := fight.stage_spawn_y(pos.x) - 8.0
+		pos.y = lerpf(apex, slam_floor_y, pow((t - 0.6) / 0.4, 2.0))
 	pos.x = clampf(_lift_start.x, Game.STAGE_LEFT + 60.0, Game.STAGE_RIGHT - 60.0)
 	opp.pos = pos + Vector2(56.0 * facing, -20.0 * sin(PI * t))
 	opp.vel = Vector2.ZERO
