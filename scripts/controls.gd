@@ -254,6 +254,8 @@ func read(p: int) -> Dictionary:
 	var gesture := _gestures(p)
 	return {
 		"move": move,
+		"vertical": vertical,
+		"a2_hold": Input.is_action_pressed(pre + "a2"),
 		"aim": aim,
 		"aim_stick": aim_stick,
 		"jump": Input.is_action_just_pressed(pre + "jump") or gesture.up,
