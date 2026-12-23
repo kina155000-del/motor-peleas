@@ -135,8 +135,10 @@ def load_memory(path: Path) -> dict:
     if not isinstance(experts, list) or (experts and "neural_model" not in data):
         raise ValueError(f"{path}: conjunto de redes expertas inválido.")
     for expert in experts:
-        if not isinstance(expert, dict) or not isinstance(expert.get("samples", 0), int) or isinstance(expert.get("samples", 0), bool) or not 0 <= expert.get("samples", 0) <= MAX_NEURAL_SAMPLES:
+        expert_samples = expert.get("samples", 0) if isinstance(expert, dict) else None
+        if isinstance(expert_samples, bool) or not isinstance(expert_samples, int) or expert_samples < 0:
             raise ValueError(f"{path}: contador de red experta inválido.")
+        expert["samples"] = min(expert_samples, MAX_NEURAL_SAMPLES)
         validate_model(expert.get("model"), path)
     replay = data.get("replay_samples", [])
     if not isinstance(replay, list):
