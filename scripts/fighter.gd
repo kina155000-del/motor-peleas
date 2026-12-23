@@ -645,8 +645,8 @@ func _tick_hit() -> void:
 func _tick_guard(inp: Dictionary) -> void:
 	guard_frames += 1
 	vel.x *= 0.8
-	if not inp.get("shield", false) or guard_meter <= 0.0:
-		state = S.IDLE
+	if flying or not grounded() or not inp.get("shield", false) or guard_meter <= 0.0:
+		state = S.AIR if flying or not grounded() else S.IDLE
 		guard_frames = 0
 
 
@@ -1671,6 +1671,9 @@ func _flight_input(inp: Dictionary) -> void:
 		_lift_taps += 1
 		if _lift_taps >= 3:
 			flying = true
+			if state == S.GUARD:
+				state = S.AIR
+				guard_frames = 0
 			_lift_taps = 0
 			_drop_taps = 0
 			vel = Vector2.ZERO
@@ -1689,7 +1692,14 @@ func _flight_input(inp: Dictionary) -> void:
 				flying = false
 				_drop_taps = 0
 				_lift_taps = 0
-				vel.y = 4.0
+				_tap_left = 0
+				_drive = Vector2.ZERO
+				# Al aterrizar nunca se conserva una pose de escudo: el modo de vuelo
+				# debe devolver el control al movimiento/caída normal.
+				if state == S.GUARD:
+					state = S.AIR
+					guard_frames = 0
+				vel.y = maxf(4.0, vel.y)
 
 
 func _using_heat() -> bool:
