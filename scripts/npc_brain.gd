@@ -13,6 +13,9 @@ var threat_memory := 0.0
 var foe_attack_memory := 0.0
 var opponent_pressure := 0.0
 var last_phase_seen := "base"
+var krypton_flight_taps := 0
+var krypton_flight_gap := 0
+var krypton_flight_cd := 0
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -20,7 +23,7 @@ func _init(seed_value: int = 1337) -> void:
 
 
 func think(me: Fighter, foe: Fighter) -> Dictionary:
-	var inp := {"move": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a3": false, "ulti": false, "shield": false, "aim": Vector2.ZERO, "aim_stick": false}
+	var inp := {"move": 0.0, "vertical": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a2_hold": false, "a3": false, "ulti": false, "shield": false, "aim": Vector2.ZERO, "aim_stick": false}
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
 		plan_t = 0
 		guard_t = 0
@@ -31,6 +34,23 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
+	if me.data.id == "superman":
+		krypton_flight_cd = maxi(0, krypton_flight_cd - 1)
+		krypton_flight_gap = maxi(0, krypton_flight_gap - 1)
+		if me._using_heat():
+			inp["a2_hold"] = true
+			_set_direct_aim(inp, me, foe)
+		if me.flying:
+			krypton_flight_taps = 0
+			inp.move = dir if dist > 150.0 else 0.0
+			inp.vertical = clampf(dy / 180.0, -1.0, 1.0)
+		elif me.grounded() and dist > 220.0 and krypton_flight_cd == 0 and krypton_flight_gap == 0:
+			inp.jump = true
+			krypton_flight_taps += 1
+			krypton_flight_gap = 8
+			if krypton_flight_taps >= 3:
+				krypton_flight_taps = 0
+				krypton_flight_cd = 180
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
@@ -51,7 +71,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		return inp
 
 	# Defensa anticipada contra proyectiles y ataques que realmente pueden alcanzar.
-	if (_incoming_projectile(me, foe) or _foe_is_threatening(foe, dist)) and me.grounded() and me.guard_meter > 12.0:
+	if (_incoming_projectile(me, foe) or _foe_is_threatening(me, foe, dist)) and me.grounded() and me.guard_meter > 12.0:
 		var learned_defense := AITraining.defense_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")))
 		var defend_chance := clampf(0.30 + threat_memory * 0.45 + opponent_pressure * 0.22 + learned_defense * 0.12, 0.20, 0.94)
 		if foe.state == Fighter.S.ATTACK and foe.attack != null and str(foe.attack.kind) == "projectile":
@@ -155,6 +175,29 @@ func _set_projectile_aim(inp: Dictionary, me: Fighter, foe: Fighter, attack_data
 	inp["aim_stick"] = true
 
 
+func _set_direct_aim(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var origin := me.pos + Vector2(6.0 * me.facing, -148.0)
+	var target := foe.pos + Vector2(0.0, -float(foe.data.h) * 0.55)
+	var flight_time := clampf(origin.distance_to(target) / 18.0, 0.0, 50.0)
+	for i in range(3):
+		target = foe.pos + foe.vel * flight_time + Vector2(0.0, -float(foe.data.h) * 0.55)
+		flight_time = clampf(origin.distance_to(target) / 18.0, 0.0, 50.0)
+	inp["aim"] = (target - origin).normalized()
+	inp["aim_stick"] = true
+
+
+func _heat_ray_threatens(target: Fighter, source: Fighter) -> bool:
+	var origin := source.pos + Vector2(6.0 * source.facing, -148.0)
+	var finish := origin + source._heat_world_direction() * 1500.0
+	var center := target.pos + Vector2(0.0, -float(target.data.h) * 0.55)
+	var segment := finish - origin
+	if segment.length_squared() < 1.0:
+		return false
+	var t := clampf((center - origin).dot(segment) / segment.length_squared(), 0.0, 1.0)
+	var closest := origin + segment * t
+	return center.distance_to(closest) <= float(target.data.w) * 0.65 + 30.0 and t > 0.0
+
+
 func _update_read(me: Fighter, foe: Fighter, dist: float) -> void:
 	opponent_pressure = maxf(0.0, opponent_pressure - 0.004)
 	if foe.state == Fighter.S.ATTACK and foe.slot_in_use != "":
@@ -221,8 +264,10 @@ func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
 	return false
 
 
-func _foe_is_threatening(foe: Fighter, dist: float) -> bool:
+func _foe_is_threatening(me: Fighter, foe: Fighter, dist: float) -> bool:
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
+		if bool(foe.attack.get("beam", false)):
+			return _heat_ray_threatens(me, foe)
 		var kind := str(foe.attack.kind)
 		if kind == "projectile":
 			return dist < 560.0
@@ -267,6 +312,10 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 				score = 43.0 if dist <= reach + 30.0 else -38.0
 				if absf(dy) > 85.0:
 					score -= 32.0
+		if bool(a.get("beam", false)):
+			score = 46.0 if dist > 150.0 and dist < 1350.0 else 18.0
+			if foe.state == Fighter.S.GUARD:
+				score -= 8.0
 		if absf(dy) > 105.0 and kind != "projectile":
 			score -= 28.0
 		score += minf(16.0, _damage_value(a) * 0.035)
