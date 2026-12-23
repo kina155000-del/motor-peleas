@@ -1045,7 +1045,29 @@ func _entity_tests() -> int:
 	var base := {"kind": "spawn", "startup": 5, "active": 2, "recovery": 10, "damage": [{"type": "physical", "amount": 40}],
 		"knockback": {"x": 2, "y": -2}, "hitstun": 10}
 
-	# Ambos lados pueden apuntar al aliado enemigo sin cambiar al rival de ronda.
+	# Zona cuadrada y captura a distancia.
+	var lab = _new_fight()
+	var field := base.duplicate(true)
+	field.spawn = {"entity":"zone", "hex":true, "arm":0, "w":460, "x":0}
+	lab.spawn_entity(lab.f1, _atk(field))
+	lab.f2.pos = lab.f1.pos + Vector2(150, 0)
+	fails += _ok("Hex cuadrado enemigo", lab.entities.back().h == 460 and lab.hex_power(lab.f1) == 1.0 and lab.hex_power(lab.f2) == 0.7)
+	lab.f2.pos.x += 200
+	fails += _ok("Salir del Hex restaura potencia", lab.hex_power(lab.f2) == 1.0)
+	var hold := base.duplicate(true)
+	hold.kind = "melee"
+	hold.hitbox = {"x":0, "y":-200, "w":400, "h":200}
+	hold.telekinesis = true
+	CharDB._perms = ["movement"]
+	var hold_errors := []
+	var grab := CharDB._norm_attack(hold, "ataque_3", hold_errors)
+	lab._apply_hit(lab.f1, lab.f2, grab, 1, true)
+	var before_lift: float = lab.f2.pos.y
+	for frame in range(Fighter.LIFT_TIME):
+		lab.f2._integrate()
+	fails += _ok("Captura eleva y suelta", hold_errors.is_empty() and lab.f2.pos.y < before_lift and lab.f2.vel.x > 0 and lab.f2.lift_ticks == 0)
+	lab.queue_free()
+	# Ambos lados eligen objetivos enemigos.
 	var focus_lab = _new_fight()
 	var pet := base.duplicate(true)
 	pet["spawn"] = {"entity":"summon", "w":70, "h":100, "hp":200, "max_alive":2, "speed":1}
