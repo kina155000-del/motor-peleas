@@ -2033,6 +2033,35 @@ Las texturas no alteran hitboxes ni daño. Los recursos visuales/sonoros no
 crean por sí solos mecánicas. Toda capacidad nueva requiere implementación,
 validación, pruebas y documentación.
 
+21.19. PIEZAS CORPORALES MODULARES Y ANIMACIONES INDEPENDIENTES
+
+Una skin puede declarar "body_parts" como lista de hasta 16 piezas visuales.
+Cada pieza tiene id, bone, attach, x, y, w, h, pivot_x, pivot_y, rotation,
+scale, z_index, color y sprites.
+
+- id: identificador único de la pieza (head, torso, arm_l, hand_r, weapon...).
+- bone: índice de un hueso del rig (0..23); -1 usa posición fija.
+- attach: punto de unión en el hueso (0..1).
+- x/y: desplazamiento local desde los pies o desde el punto unido.
+- w/h: tamaño dibujado; pivot_x/pivot_y: pivote de rotación.
+- rotation: grados; scale: 0.1..4; z_index: -20..20.
+- color: respaldo si no hay hoja de sprites.
+- sprites: mapa de animaciones independientes por estado y ranura.
+  Se admiten idle, walk, air, attack, hit, guard, ko, timestop,
+  ataque_1, ataque_2, ataque_3 y ulti.
+
+body_parts_hide_base=true oculta el cuerpo principal para que las piezas
+formen el personaje. En false, las piezas se dibujan como capas sobre el
+cuerpo normal. Una pieza ligada a un hueso sigue su posición y orientación;
+sin rig usa x/y fijos. Las skins que heredan de otra copian piezas y recursos,
+y pueden reemplazar piezas concretas al declarar su propia lista.
+
+Este sistema es visual: no separa físicamente extremidades durante el combate.
+No asumir que una pieza se desprende por tener un id "head" ni que su
+hurtbox sigue automáticamente el hueso. Las hitboxes anatómicas y la
+separación física son sistemas distintos. Ejemplo completo:
+docs/MODULAR_BODY_PARTS.md.
+
 21.18. HITBOXES ANATÓMICAS POR PARTE DEL CUERPO
 
 Cada personaje puede declarar "hurtboxes" en la raíz de character.json.
