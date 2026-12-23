@@ -2037,7 +2037,7 @@ func _mod_tests() -> int:
 	krypton_fight.f2.data["id"] = "superman"
 	krypton_fight.f2.state = Fighter.S.ATTACK
 	krypton_fight.f2.slot_in_use = "ataque_2"
-	krypton_fight.f2.attack = {"kind":"projectile"}
+	krypton_fight.f2.attack = {"kind":"projectile", "startup": 0, "active": 999, "recovery": 0}
 	krypton_fight.f2.aim_input = Vector2(-1.0, 0.0)
 	var krypton_brain := NpcBrain.new(742)
 	var heat_ray_detected: bool = krypton_brain._foe_is_threatening(krypton_fight.f1, krypton_fight.f2, 150.0)
