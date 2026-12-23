@@ -37,6 +37,42 @@ func _notification(what: int) -> void:
 func _ready() -> void:
 	_ensure_neural_model()
 	load_local()
+	_import_bundled_memories_once()
+
+
+## Incorpora las memorias distribuidas con el juego una sola vez por instalación.
+## La memoria local del jugador siempre se conserva y recibe una fusión, nunca un reemplazo.
+func _import_bundled_memories_once() -> void:
+	const seed_paths := [
+		"res://memorias ia/Ia1.json",
+		"res://memorias ia/Ia2.json",
+		"res://memorias ia/Ia3.json",
+		"res://memorias ia/fight_clash_ai_training.json"
+	]
+	const marker_path := "user://ai_training_seed_imports.json"
+	var imported: Dictionary = {}
+	if FileAccess.file_exists(marker_path):
+		var marker_file := FileAccess.open(marker_path, FileAccess.READ)
+		if marker_file != null:
+			var marker_data: Variant = JSON.parse_string(marker_file.get_as_text())
+			marker_file.close()
+			if marker_data is Dictionary:
+				imported = marker_data
+	for seed_path in seed_paths:
+		if bool(imported.get(seed_path, false)):
+			continue
+		if not FileAccess.file_exists(seed_path):
+			continue
+		if not import_file(seed_path, true):
+			push_warning("No se pudo incorporar la memoria inicial %s: %s" % [seed_path, last_error])
+			continue
+		imported[seed_path] = true
+		var marker_file := FileAccess.open(marker_path, FileAccess.WRITE)
+		if marker_file == null:
+			push_warning("No se pudo registrar la importación de memorias iniciales.")
+			return
+		marker_file.store_string(JSON.stringify(imported, "\\t"))
+		marker_file.close()
 
 func _ensure_neural_model() -> void:
 	if not neural_model.is_empty():
