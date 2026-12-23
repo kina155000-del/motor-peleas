@@ -114,6 +114,18 @@ func _ready() -> void:
 		flight_fight._fight_tick(flight_input, {})
 	var generic_flight_ok: bool = bool(flight_fight.f1.flying) and float(flight_fight.f1.pos.y) < flight_start_y - 20.0
 	fails += _ok("IA de personaje flight=true despega y persigue a un rival aéreo", generic_flight_ok)
+	var landing_fighter: Fighter = flight_fight.f1
+	landing_fighter.state = Fighter.S.GUARD
+	landing_fighter.flying = true
+	for landing_tap in range(3):
+		landing_fighter._flight_input({"down": true, "vertical": 1.0})
+		landing_fighter._flight_input({"down": false, "vertical": 0.0})
+	var landing_ok: bool = not landing_fighter.flying and landing_fighter.state != Fighter.S.GUARD and landing_fighter._drive == Vector2.ZERO and landing_fighter.vel.y >= 4.0
+	fails += _ok("vuelo: aterrizar limpia la guardia persistente y devuelve la física normal", landing_ok)
+	landing_fighter.state = Fighter.S.AIR
+	landing_fighter.flying = true
+	landing_fighter._tick_guard({"shield": true})
+	fails += _ok("vuelo: no permite mantener guardia mientras está en el aire", landing_fighter.state == Fighter.S.AIR)
 	flight_fight.queue_free()
 	await get_tree().process_frame
 
