@@ -4,6 +4,7 @@ extends Control
 
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
+const SPRITE_KEYS := STATES + SLOTS
 const AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
 const PERMISSIONS := ["spawn", "heal", "damage", "status", "movement", "environment", "visual", "phase", "time"]
 const WORK_DIR := "user://FightClashCharacterStudio"
@@ -193,7 +194,7 @@ func _build_visual_tab(tabs: TabContainer) -> void:
 	box.add_child(mode)
 	fields["visual_mode_option"] = mode
 	_section(box,"Sprites completos · hojas horizontales")
-	for state in STATES:
+	for state in SPRITE_KEYS:
 		var row := HBoxContainer.new()
 		box.add_child(row)
 		var l := Label.new()
@@ -262,7 +263,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 	box.add_child(pick)
 	fields["attack_slot"] = pick
 	for item in [["Nombre","name"],["ID","id"],["Tipo (melee/projectile/spawn)","kind"],["Color (#hex)","color"]]:
-		attack_fields[item[1]] = _text_field(box,item[0],item[1],"melee" if item[1]=="kind" else ("#ffffff" if item[1]=="color" else item[1].capitalize()))
+		attack_fields[item[1]] = _text_field(box,item[0],"atk_"+item[1],"melee" if item[1]=="kind" else ("#ffffff" if item[1]=="color" else item[1].capitalize()))
 	for item in [["Preparación (frames)","startup",1,120,8],["Activo (frames)","active",1,60,3],["Recuperación (frames)","recovery",1,180,12],["Enfriamiento","cooldown",0,1800,0],["Coste de energía","cost",0,300,0],["Ganancia de energía","gain",0,100,7],["Daño","damage_amount",0,900,40],["Aturdimiento","hitstun",4,120,16],["Hitstop","hitstop",0,30,6],["Golpes máximos","max_hits",1,12,1]]:
 		var s := _number_field(box,item[0],"atk_"+item[1],float(item[4]),float(item[2]),float(item[3]),0.1 if item[1]=="cost" or item[1]=="gain" else 1)
 		attack_fields[item[1]] = s
@@ -438,7 +439,7 @@ func _validate_package() -> bool:
 	var mode := str(profile.visual_mode)
 	if mode=="assets" or mode=="hybrid":
 		var count:=0
-		for state in STATES:
+		for state in SPRITE_KEYS:
 			if str(sprite_fields[state].get("path",""))!="": count+=1
 		if count==0: errors.append("Modo assets/hybrid: importa al menos una hoja de sprites.")
 	if mode=="rig":
@@ -484,7 +485,9 @@ func _build_package_tree(root_path: String) -> bool:
 		var f := FileAccess.open(dest,FileAccess.WRITE)
 		if f == null: return false
 		f.store_buffer(bytes); f.close()
-	var project := {"profile":profile,"attacks":attacks,"guard":_collect_guard(),"audio":audio,"assets":assets,"sprites":_collect_sprite_data(),"visual_code":code_editor.text,"rig":rig_editor.text,"parts":parts_editor.text}
+	var project_assets := {}
+	for rel in assets.keys(): project_assets[rel] = root.path_join(str(rel))
+	var project := {"profile":profile,"attacks":attacks,"guard":_collect_guard(),"audio":audio,"assets":project_assets,"sprites":_collect_sprite_data(),"visual_code":code_editor.text,"rig":rig_editor.text,"parts":parts_editor.text}
 	if not _write_json(root.path_join("studio_project.json"),project): return false
 	project_root = root
 	return true
@@ -497,7 +500,7 @@ func _collect_guard() -> Dictionary:
 
 func _collect_sprite_data() -> Dictionary:
 	var out := {}
-	for state in STATES:
+	for state in SPRITE_KEYS:
 		var d: Dictionary = sprite_fields[state]
 		if str(d.get("path",""))!="": out[state]={"path":d.path,"frames":int(d.frames.value),"fps":int(d.fps.value)}
 	return out
@@ -552,7 +555,7 @@ func _register_asset(source: String, target: String) -> void:
 	if not allowed.has(ext):
 		_set_status("Formato no admitido: "+ext,true); return
 	var base := source.get_file().get_basename().to_snake_case()
-	var folder := "assets/sprites" if target.begins_with("sprite:") else ("audio" if target in ["audio","music"] else "docs")
+	var folder := "assets/sprites" if target.begins_with("sprite:") else ("audio" if target in ["audio","music"] else ("docs" if ext in ["md","txt","pdf"] else "assets/resources"))
 	var rel := folder.path_join(base+"."+ext)
 	var suffix := 2
 	while assets.has(rel):
@@ -621,6 +624,11 @@ func _load_project(path: String) -> void:
 	guard_data=parsed.get("guard",guard_data)
 	audio=parsed.get("audio",{})
 	assets=parsed.get("assets",{})
+	for rel in assets.keys():
+		if str(assets[rel]).begins_with("res://") or str(assets[rel]).begins_with("user://"): continue
+		if not FileAccess.file_exists(str(assets[rel])):
+			var local_candidate = path.get_base_dir().path_join(str(rel))
+			if FileAccess.file_exists(local_candidate): assets[rel]=local_candidate
 	for key in ["id","name","author","version","description","color"]: (fields[key] as LineEdit).text=str(profile.get(key,""))
 	for key in ["health","speed","jump","energy_max","width","height"]: (fields[key] as SpinBox).value=float(profile.get(key,100))
 	for key in ["flight","customizable_color"]: (fields[key] as CheckBox).button_pressed=bool(profile.get(key,false))
