@@ -16,8 +16,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		hit = InputMap.event_is_action(event, "p1_pause") or InputMap.event_is_action(event, "p2_pause")
 	elif event is InputEventJoypadButton and event.pressed:
 		hit = InputMap.event_is_action(event, "p1_pause") or InputMap.event_is_action(event, "p2_pause")
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		hit = true
 	if hit and cb.is_valid():
 		get_viewport().set_input_as_handled()
 		cb.call()
