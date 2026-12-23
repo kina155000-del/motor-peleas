@@ -144,11 +144,13 @@ func _do(a: Dictionary) -> void:
 				var dir := 1 if target.pos.x >= me.pos.x else -1
 				target.start_hit(12, Vector2(a.x * dir, a.y))
 		"teleport":
+			var origin: Vector2 = me.pos
 			if a.mode == "behind_enemy":
 				if me.opp != null:
 					me.pos.x = clampf(me.opp.pos.x - me.opp.facing * 70.0, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 			else:
 				me.pos.x = clampf(me.pos.x + me.facing * a.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+			fight.resolve_solid_motion(me, origin)
 			me.sync_node()
 		"phase":
 			me.set_phase(a.to)
