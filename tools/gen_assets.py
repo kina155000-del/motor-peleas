@@ -18,7 +18,7 @@ import subprocess
 import wave
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 SR = 22050
 S = 3                      # supersampling para suavizar el dibujo
@@ -308,10 +308,17 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         limb(elbow, wrist, 7, light)
         d.ellipse(((wrist[0]-4)*S, (wrist[1]-4)*S, (wrist[0]+4)*S, (wrist[1]+4)*S), fill=shine, outline=ink, width=S)
         if char == "filo" and side == 1 and not guard:
-            tip = (wrist[0] + math.cos(pose.get("weapon_ang", -0.8)) * 64 * pose.get("weapon_len", 1.0),
-                   wrist[1] + math.sin(pose.get("weapon_ang", -0.8)) * 64 * pose.get("weapon_len", 1.0))
-            limb(wrist, tip, 5, shine)
-            d.line(P((wrist[0]-7, wrist[1]+5), (wrist[0]+7, wrist[1]-5)), fill=shadow, width=4*S)
+            ang = pose.get("weapon_ang", -0.8)
+            ln = 58 * pose.get("weapon_len", 1.0)
+            tip = (wrist[0] + math.cos(ang) * ln, wrist[1] + math.sin(ang) * ln)
+            limb(wrist, tip, 6, shine)
+            mid_pt = (wrist[0] + math.cos(ang) * ln * 0.5, wrist[1] + math.sin(ang) * ln * 0.5)
+            d.line(P((wrist[0] + math.cos(ang) * 12, wrist[1] + math.sin(ang) * 12), (tip[0] - math.cos(ang) * 4, tip[1] - math.sin(ang) * 4)),
+                   fill=mid, width=2 * S)
+            nx, ny = -math.sin(ang), math.cos(ang)
+            d.line(P((wrist[0] + nx * 8, wrist[1] + ny * 8), (wrist[0] - nx * 8, wrist[1] - ny * 8)), fill=shadow, width=4 * S)   # guarda
+            d.ellipse(((wrist[0] - 3) * S, (wrist[1] - 3) * S, (wrist[0] + 3) * S, (wrist[1] + 3) * S), fill=ink)
+            d.ellipse(((tip[0] - 2) * S, (tip[1] - 2) * S, (tip[0] + 2) * S, (tip[1] + 2) * S), fill=shine)
         elif char == "arcano" and side == 1 and not guard:
             tip = (wrist[0] + 25, wrist[1] - 28)
             limb(wrist, tip, 4, shadow)
@@ -324,7 +331,32 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
 
     # Pañuelo, capa y faldones: acentos de movimiento para distinguir las siluetas.
     if char == "filo":
-        poly([(sho[0]-8, sho[1]+8), (sho[0]+5, sho[1]+12), (sho[0]-22, sho[1]+34), (sho[0]-18, sho[1]+17)], shadow)
+        ph = pose.get("t", 0.0) * math.tau
+        w1, w2 = math.sin(ph) * 5, math.sin(ph + 1.4) * 6
+        fly = -lean * 0.8          # al correr/golpear la tela se estira hacia atrás
+        b = (sho[0] - 6, sho[1] + 7)
+        # bufanda: cinta ondulante con ancho decreciente (la tela se estira hacia atrás al moverse)
+        def ribbon(start, length, drop, w0, ph0, col):
+            pts, n = [], 6
+            for k in range(n + 1):
+                u = k / n
+                pts.append((start[0] - u * (length + fly) + math.sin(ph + ph0 + u * 3.0) * 3.5 * u,
+                            start[1] + u * drop + math.sin(ph + ph0 + u * 3.0) * 5.0 * u))
+            up, dn = [], []
+            for k, (x, y) in enumerate(pts):
+                wd = w0 * (1 - k / (n + 0.5))
+                up.append((x, y - wd / 2)); dn.append((x, y + wd / 2))
+            poly(up + dn[::-1], col, ink, 2)
+        b = (sho[0] - 5, sho[1] + 8)
+        ribbon(b, 36, 10, 8, 0.0, mid)
+        ribbon((b[0] + 1, b[1] + 3), 28, 22, 7, 1.3, light)
+        # cola de la cinta de la frente
+        hb = (head[0] - 13, head[1] - 7)
+        poly([hb, (hb[0] - 20 - fly * 0.6 + w2, hb[1] - 2 + w2 * 0.7), (hb[0] - 32 - fly * 0.6 + w2, hb[1] + 4 + w2),
+              (hb[0] - 16 + w2 * 0.5, hb[1] + 5)], shine, ink, 2)
+        # vaina de la segunda hoja cruzada en la cintura
+        limb((hip[0] - 12, hip[1] - 4), (hip[0] - 40, hip[1] + 14), 5, shadow)
+        d.ellipse(((hip[0] - 15) * S, (hip[1] - 7) * S, (hip[0] - 7) * S, (hip[1] + 1) * S), fill=light, outline=ink, width=S)
     elif char == "cronos":
         poly([(sho[0]-13, sho[1]+10), (sho[0]+13, sho[1]+10), (hip[0]+24, py-2), (hip[0]-24, py-2)], ink)
     elif char == "titan":
@@ -333,7 +365,19 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
     elif char == "ingeniero":
         d.line(P((px-18, py-35), (px+18, py-35)), fill=shadow, width=3*S)
 
-    if pose.get("slash"):
+    if char == "filo" and pose.get("slash"):
+        fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        fd = ImageDraw.Draw(fx)
+        rad = pose["slash"]
+        for (cx_off, cy_off, a0, a1) in pose.get("slash_arcs", [(12, -80, 300, 50)]):
+            for k in range(5):
+                r = rad * (1.0 - k * 0.08)
+                fd.arc([(px + cx_off - r) * S, (py + cy_off - r) * S, (px + cx_off + r) * S, (py + cy_off + r) * S],
+                       a0, a1, fill=(255, 255, 255, int(235 - k * 48)), width=int((8 - k * 1.4) * S))
+        fx = fx.filter(ImageFilter.GaussianBlur(0.8 * S))
+        img = Image.alpha_composite(img, fx)
+        d = ImageDraw.Draw(img)
+    elif pose.get("slash"):
         radius = pose["slash"]
         d.arc([(px+8)*S, (py-132)*S, (px+8+radius*2)*S, (py-132+radius*2+35)*S],
               280, 80, fill=shine, width=6*S)
@@ -356,9 +400,9 @@ def make_sprites(base, char):
     d = os.path.join(base, "assets", "skins", "base")
     os.makedirs(d, exist_ok=True)
     sheets = {
-        "idle": ([fig({"bob": b, "arm": 0.55 + b * 0.02}) for b in (0, -1.5, -2.5, -1.5)], 6, True),
+        "idle": ([fig({"bob": b, "arm": 0.55 + b * 0.02, "t": k / 4}) for k, b in enumerate((0, -1.5, -2.5, -1.5))], 6, True),
         "walk": ([fig({"bob": -abs(math.sin(i / 6 * math.pi)) * 3, "feet": (-12 + 18 * math.sin(i / 6 * 2 * math.pi), 12 - 18 * math.sin(i / 6 * 2 * math.pi)),
-                       "lift": (max(0, 8 * math.sin(i / 6 * 2 * math.pi)), max(0, -8 * math.sin(i / 6 * 2 * math.pi))), "lean": 4}) for i in range(6)], 12, True),
+                       "lift": (max(0, 8 * math.sin(i / 6 * 2 * math.pi)), max(0, -8 * math.sin(i / 6 * 2 * math.pi))), "lean": 4, "t": i / 6}) for i in range(6)], 12, True),
         "air": ([fig({"feet": (-8, 16), "lift": (14, 4), "arm": -0.5, "lean": 3}), fig({"feet": (-12, 10), "lift": (6, 10), "arm": 0.9})], 4, True),
         "hit": ([fig({"lean": -10, "arm": 1.3, "bob": 2}), fig({"lean": -14, "arm": 1.5, "bob": 4, "crouch": 4})], 8, False),
         "guard": ([fig({"guard": True, "arm": -0.2, "lean": 2, "crouch": 3}), fig({"guard": True, "arm": -0.3, "lean": 2, "crouch": 4})], 6, True),
@@ -393,6 +437,15 @@ def make_sprites(base, char):
                     pose["slash"] = 40 + 10 * i
                 if slot == "ulti":
                     pose["feet"] = (-18, 18)
+                if char == "filo":
+                    # estela propia: tajo recto, tajo ascendente, giro y X final
+                    arcs = {"ataque_1": [(12, -80, 300, 50)], "ataque_2": [(6, -70, 250, 20)],
+                            "ataque_3": [(4, -84, 290, 80), (4, -84, 100, 270)],
+                            "ulti": [(10, -92, 240, 60), (10, -70, 300, 120)]}[slot]
+                    pose["slash"] = {"ataque_1": 40, "ataque_2": 44, "ataque_3": 46, "ulti": 50}[slot]
+                    pose["slash_arcs"] = arcs
+            if char == "filo":
+                pose["t"] = f / n
             frames.append(fig(pose))
         sheet(frames).save(os.path.join(d, slot + ".png"))
         attacks[slot] = {"file": "assets/skins/base/%s.png" % slot, "frames": n, "fps": 12}
