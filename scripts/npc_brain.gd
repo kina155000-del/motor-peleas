@@ -114,13 +114,13 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 			plan_t = 5
 			return inp
 	# En escenarios con plataformas, busca la altura correcta y sabe descender.
-	if me.fight != null and not me.fight.stage.get("platforms", []).is_empty() and jump_cd == 0 and me.grounded():
+	if me.fight != null and (not me.fight.stage.get("platforms", []).is_empty() or bool(me.fight.stage.get("custom_ground", false))) and jump_cd == 0 and me.grounded():
 		if dy < -55.0 and me.data.jump > 0.0:
 			inp.jump = true
 			inp.move = dir
 			jump_cd = 58
 			return inp
-		if dy > 65.0 and me.fight.is_on_platform(me):
+		if dy > 65.0 and (me.fight.is_on_platform(me) or (bool(me.fight.stage.get("custom_ground", false)) and me.fight.is_on_ground_segment(me))):
 			inp.down = true
 			inp.jump = true
 			jump_cd = 26
