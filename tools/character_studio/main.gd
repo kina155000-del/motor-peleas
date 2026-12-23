@@ -248,6 +248,11 @@ func _build_visual_tab(tabs: TabContainer) -> void:
 		path_l.text = "Sin sprite"
 		path_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(path_l)
+		var preview := TextureRect.new()
+		preview.custom_minimum_size = Vector2(64,64)
+		preview.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(preview)
 		var frames := SpinBox.new()
 		frames.min_value = 1; frames.max_value = 1024; frames.value = 1; frames.custom_minimum_size.x = 90
 		row.add_child(frames)
@@ -258,7 +263,7 @@ func _build_visual_tab(tabs: TabContainer) -> void:
 		btn.text = "Cargar PNG/WebP"
 		btn.pressed.connect(_choose_asset.bind("sprite:" + state))
 		row.add_child(btn)
-		sprite_fields[state] = {"label":path_l,"frames":frames,"fps":fps}
+		sprite_fields[state] = {"label":path_l,"preview":preview,"frames":frames,"fps":fps}
 	_section(box,"Código visual declarativo · JSON")
 	var help := Label.new()
 	help.text = "Edita las formas por frame. Tipos permitidos: rect, circle, line y polygon. No se ejecuta código GDScript."
@@ -747,6 +752,8 @@ func _register_asset(source: String, target: String) -> void:
 		var state := target.trim_prefix("sprite:")
 		sprite_fields[state]["path"]=rel
 		sprite_fields[state].label.text=rel
+		var preview_image := Image.new()
+		if preview_image.load(source) == OK: sprite_fields[state].preview.texture = ImageTexture.create_from_image(preview_image)
 	elif target.begins_with("part:"):
 		var part_uid := int(target.trim_prefix("part:"))
 		for part_row in modular_rows:
@@ -833,6 +840,10 @@ func _load_project(path: String) -> void:
 			sprite_fields[state].frames.value=float(sprite_data[state].frames)
 			sprite_fields[state].fps.value=float(sprite_data[state].fps)
 			sprite_fields[state].label.text=str(sprite_data[state].path)
+			var preview_source := str(assets.get(str(sprite_data[state].path),""))
+			if preview_source != "" and FileAccess.file_exists(preview_source):
+				var preview_image := Image.new()
+				if preview_image.load(preview_source) == OK: sprite_fields[state].preview.texture = ImageTexture.create_from_image(preview_image)
 	var mode_index := ["code","assets","hybrid","rig","stickman"].find(str(profile.get("visual_mode","code")))
 	(fields["visual_mode_option"] as OptionButton).select(maxi(0,mode_index))
 	_update_audio_label()
