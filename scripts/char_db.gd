@@ -1163,7 +1163,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				"portrait": base_portrait,
 				"scale": 1.0,
 				"anchor": Vector2.ZERO,
-				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true),
+				"anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
 			}
 			# Herencia: una skin puede reutilizar las hojas de otra ("base") y cambiar solo el tinte, etc.
 			var bid := str(s.get("base", ""))
@@ -1183,6 +1183,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.props = o.props.duplicate()
 						skin.rig = o.rig.duplicate(true)
 						skin.hurtboxes = o.hurtboxes.duplicate(true)
+						skin.hurtboxes_custom = o.hurtboxes_custom
 				if not found:
 					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
 			var lb := "skin " + sid
@@ -1205,10 +1206,11 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.rig = _norm_rig(s.rig, lb, warnings)
 			if s.has("hurtboxes"):
 				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, ch.w, ch.h, lb, warnings)
+				skin.hurtboxes_custom = true
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
-			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true)})
+			"scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
 	return out
 
 
