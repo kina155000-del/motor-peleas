@@ -632,6 +632,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"energy_max": _num(stats, "energy_max", 1.0, 300.0, 100.0, "stats", errors),
 		"w": _num(stats, "width", 4.0, 140.0, 58.0, "stats", errors),
 		"h": _num(stats, "height", 4.0, 220.0, 120.0, "stats", errors),
+		"hurtboxes": [],
 		"resist": {},
 		"immune": [],
 		"slots": {},
@@ -654,6 +655,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
 		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
+	ch.hurtboxes = _norm_hurtboxes(cj.get("hurtboxes", null), ch.w, ch.h, id, errors)
 	ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
 	var res = cj.get("resistances", {})
 	if typeof(res) == TYPE_DICTIONARY:
@@ -707,6 +709,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
 					"w": _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors),
 					"h": _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors),
+					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors), _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors), id + " fase " + pid, errors),
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
@@ -1020,6 +1023,43 @@ func _norm_anim_map(pack, raw, keys: Array, label: String, loop_for_all: bool, w
 		var a = _norm_anim(pack, raw[k], "%s.%s" % [label, str(k)], loop, warnings)
 		if a != null:
 			out[canonical] = a
+	return out
+
+
+## Zonas anatómicas de daño en coordenadas locales del luchador.
+## El origen es el centro de los pies; x crece hacia la derecha e y hacia arriba.
+func _norm_hurtboxes(raw, width: float, height: float, label: String, errors: Array) -> Array:
+	var out: Array = []
+	if raw == null:
+		return out
+	if typeof(raw) != TYPE_ARRAY:
+		errors.append("%s.hurtboxes debe ser una lista" % label)
+		return out
+	if raw.size() > 16:
+		errors.append("%s.hurtboxes: máximo 16 partes anatómicas" % label)
+	var names := {}
+	for i in range(mini(raw.size(), 16)):
+		var part = raw[i]
+		if typeof(part) != TYPE_DICTIONARY:
+			errors.append("%s.hurtboxes[%d] debe ser un objeto" % [label, i])
+			continue
+		var name := str(part.get("part", "part_%d" % i)).to_lower()
+		if name.length() > 20 or not name.is_valid_identifier() or names.has(name):
+			errors.append("%s.hurtboxes[%d]: nombre anatómico inválido o repetido" % [label, i])
+			continue
+		var prefix := "%s.hurtboxes.%s" % [label, name]
+		var item := {
+			"part": name,
+			"x": _num(part, "x", -160.0, 160.0, -width * 0.5, prefix, errors, true),
+			"y": _num(part, "y", -260.0, 40.0, -height, prefix, errors, true),
+			"w": _num(part, "w", 2.0, 180.0, width, prefix, errors, true),
+			"h": _num(part, "h", 2.0, 260.0, height, prefix, errors, true),
+		}
+		if item.x + item.w > 180.0 or item.x < -160.0 or item.y + item.h > 40.0 or item.y < -260.0:
+			errors.append("%s: la zona '%s' excede los límites del cuerpo" % [prefix, name])
+			continue
+		names[name] = true
+		out.append(item)
 	return out
 
 
