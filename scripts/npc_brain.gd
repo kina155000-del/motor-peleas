@@ -67,8 +67,8 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
-	var flight_capable := me.data.id == "superman" or bool(me.data.get("flight", false))
-	var aerial_control := flight_capable and me.flying
+	var flight_capable: bool = (me.data.id == "superman") or bool(me.data.get("flight", false))
+	var aerial_control: bool = flight_capable and me.flying
 	if flight_capable:
 		flight_cd = maxi(0, flight_cd - 1)
 		flight_gap = maxi(0, flight_gap - 1)
