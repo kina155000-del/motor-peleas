@@ -1621,7 +1621,9 @@ func _krypton_input(inp: Dictionary) -> void:
 			_lift_taps = 0
 			_drop_taps = 0
 			vel = Vector2.ZERO
-			var takeoff_floor_y: float = float(fight.stage_spawn_y(pos.x)) if fight != null else Game.GROUND_Y
+			var takeoff_floor_y: float = Game.GROUND_Y
+			if fight != null:
+				takeoff_floor_y = float(fight.stage_spawn_y(pos.x))
 			pos.y = minf(pos.y, takeoff_floor_y - 64.0)
 			_snd("dash")
 	if flying:
@@ -1717,7 +1719,9 @@ func resolve_krypton() -> void:
 	if t <= 0.6:
 		pos.y = lerpf(_lift_start.y, apex, sin(minf(t / 0.6, 1.0) * PI / 2.0))
 	else:
-		var slam_floor_y: float = float(fight.stage_spawn_y(pos.x)) - 8.0
+		var slam_floor_y: float = Game.GROUND_Y - 8.0
+	if fight != null:
+		slam_floor_y = float(fight.stage_spawn_y(pos.x)) - 8.0
 		pos.y = lerpf(apex, slam_floor_y, pow((t - 0.6) / 0.4, 2.0))
 	pos.x = clampf(_lift_start.x, Game.STAGE_LEFT + 60.0, Game.STAGE_RIGHT - 60.0)
 	opp.pos = pos + Vector2(56.0 * facing, -20.0 * sin(PI * t))
