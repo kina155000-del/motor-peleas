@@ -2033,6 +2033,34 @@ Las texturas no alteran hitboxes ni daño. Los recursos visuales/sonoros no
 crean por sí solos mecánicas. Toda capacidad nueva requiere implementación,
 validación, pruebas y documentación.
 
+21.18. HITBOXES ANATÓMICAS POR PARTE DEL CUERPO
+
+Cada personaje puede declarar "hurtboxes" en la raíz de character.json.
+Cada elemento es un rectángulo independiente con:
+- part: nombre único (head, neck, torso, arm_l, forearm_l, hand_l,
+  arm_r, forearm_r, hand_r, leg_l, calf_l, foot_l, etc.).
+- x, y: posición relativa al centro de los pies; y negativo sube.
+- w, h: ancho y alto del rectángulo.
+El motor refleja x automáticamente según hacia dónde mira el luchador.
+Máximo 16 zonas. Límites: x -160..160, y -260..40, w 2..180,
+h 2..260. Las zonas de ataque siguen siendo las declaradas en cada
+habilidad: hurtboxes y hitboxes son conceptos separados.
+
+Si no se declara la lista, el motor genera nueve zonas anatómicas
+proporcionales a stats.width y stats.height. Por eso también funciona
+con personajes antiguos, sprites, hybrid, rig, stickman y code_visual.
+Un .CHA utiliza exactamente el mismo normalizador.
+
+Una fase puede declarar su propia lista hurtboxes. Una skin puede
+declararla dentro de skins[]. Si se omite, hereda la geometría del
+personaje o de su skin base. Las cajas son rectángulos locales al cuerpo:
+siguen la posición y orientación del luchador, pero no se deforman ni
+siguen automáticamente cada articulación del rig o cada píxel del sprite.
+Para ajustar visualmente las zonas, activar el modo de depuración del
+combate (F3); se muestran los rectángulos y sus nombres.
+
+Referencia completa y ejemplo JSON: docs/ANATOMICAL_HURTBOXES.md.
+
 ======================================================================
 22. LISTA FINAL DE AUDITORÍA DE AUTORÍA
 ======================================================================
