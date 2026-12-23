@@ -287,10 +287,12 @@ func hurtbox_intersects(box: Rect2) -> bool:
 
 
 func grounded() -> bool:
-	var on_main_ground := pos.y >= Game.GROUND_Y - 0.01
-	if fight != null and bool(fight.stage.get("pit_edges", false)):
+	var custom_ground := fight != null and bool(fight.stage.get("custom_ground", false))
+	var on_main_ground := false if custom_ground else pos.y >= Game.GROUND_Y - 0.01
+	if fight != null and bool(fight.stage.get("pit_edges", false)) and not custom_ground:
 		on_main_ground = on_main_ground and pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
-	return on_main_ground or (fight != null and fight.is_on_platform(self))
+	var on_segment := custom_ground and fight.is_on_ground_segment(self)
+	return on_main_ground or on_segment or (fight != null and fight.is_on_platform(self))
 
 
 func reach(slot: String) -> float:
@@ -665,9 +667,9 @@ func _integrate() -> void:
 	vel.y += GRAVITY * (fight.stage_gravity if fight != null else 1.0)
 	pos += vel
 	if fight != null and vel.y >= 0.0 and drop_through_t <= 0:
-		var platform_y: float = fight.platform_landing_y(self, previous_y, pos.y)
-		if platform_y >= 0.0:
-			pos.y = platform_y
+		var surface_y: float = fight.stage_surface_landing_y(self, previous_y, pos.y)
+		if surface_y >= 0.0:
+			pos.y = surface_y
 			vel.y = 0.0
 			if state == S.AIR:
 				state = S.IDLE
@@ -677,7 +679,7 @@ func _integrate() -> void:
 		ko(-facing)
 		return
 	var inside_stage := pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
-	if pos.y >= Game.GROUND_Y and (not pit_edges or inside_stage):
+	if pos.y >= Game.GROUND_Y and (not pit_edges or inside_stage) and not bool(fight.stage.get("custom_ground", false) if fight != null else false):
 		pos.y = Game.GROUND_Y
 		if vel.y > 0.0:
 			vel.y = 0.0
