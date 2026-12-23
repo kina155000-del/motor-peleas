@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: "4.4.1"
   ANDROID_TARGET_API: "34"
@@ -236,10 +240,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path tools/character_studio --editor --quit
           mkdir -p build
-          STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path tools/character_studio -- --studio-smoke
-          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" godot --headless --path . res://tests/character_studio_import_smoke.tscn
+          timeout 120 godot --headless --path tools/character_studio --import 2>&1 | tee build/character-studio-import.log
+          if grep -E "SCRIPT ERROR|Parse Error" build/character-studio-import.log; then
+            echo "::error::El proyecto del diseñador tiene errores de GDScript"
+            exit 1
+          fi
+          STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout 90 godot --headless --path tools/character_studio -- --studio-smoke 2>&1 | tee build/character-studio-smoke.log
+          grep -F "STUDIO SMOKE OK" build/character-studio-smoke.log
+          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout 90 godot --headless --path . res://tests/character_studio_import_smoke.tscn 2>&1 | tee build/character-studio-import-smoke.log
+          grep -F "CHARACTER STUDIO IMPORT OK" build/character-studio-import-smoke.log
           mkdir -p build/character-studio
           godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
           test -s build/character-studio/CharacterStudio.exe
