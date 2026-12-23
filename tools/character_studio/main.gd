@@ -288,11 +288,11 @@ func _add_modular_part() -> void:
 	top.add_child(sprite_label)
 	var load := Button.new()
 	load.text = "Cargar sprite"
-	load.pressed.connect(_choose_asset.bind("part:"+str(index)))
+	load.pressed.connect(_choose_asset.bind("part:"+str(panel.get_instance_id())))
 	top.add_child(load)
 	var dims := HBoxContainer.new()
 	outer.add_child(dims)
-	var row: Dictionary = {"id":id_edit,"bone":bone,"sprite":sprite_label,"sprite_path":"","controls":{}}
+	var row: Dictionary = {"id":id_edit,"bone":bone,"sprite":sprite_label,"sprite_path":"","controls":{},"uid":panel.get_instance_id()}
 	for item in [["X",0,-300,300],["Y",-60,-300,80],["Ancho",32,2,300],["Alto",32,2,300]]:
 		var wrap := VBoxContainer.new()
 		dims.add_child(wrap)
@@ -483,7 +483,7 @@ func _collect_character() -> Dictionary:
 		skin["body_parts"] = parts_json
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
 	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":audio.duplicate(true)}
-	if mode == "code":
+	if mode in ["code","hybrid"]:
 		var cv := _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
 		character["code_visual"] = cv
@@ -514,8 +514,12 @@ func _validate_package() -> bool:
 		if str(a.get("kind","")) not in ["melee","projectile","spawn"]: errors.append(slot+": tipo inválido.")
 		if a.get("damage",[]).is_empty() and str(a.get("kind",""))!="spawn": errors.append(slot+": falta daño.")
 		if str(a.get("kind",""))=="melee" and (float(a.hitbox.w)<4 or float(a.hitbox.h)<4): errors.append(slot+": hitbox demasiado pequeña.")
+		if str(a.get("kind",""))=="projectile" and typeof(a.get("projectile",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar projectile en opciones avanzadas.")
+		if str(a.get("kind",""))=="spawn" and typeof(a.get("spawn",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar spawn en opciones avanzadas.")
 		if float(a.get("cost",0))>float(profile.energy_max): errors.append(slot+": el coste supera la energía máxima.")
 	if profile.flight and not profile.permissions.has("movement"): errors.append("El vuelo requiere permiso movement.")
+	var advanced_check = JSON.parse_string(advanced_attack_editor.text)
+	if typeof(advanced_check)!=TYPE_DICTIONARY: errors.append("Opciones avanzadas del ataque: JSON inválido.")
 	var character := _collect_character()
 	if character.is_empty(): errors.append("Hay JSON visual/modular inválido.")
 	var mode := str(profile.visual_mode)
@@ -659,7 +663,11 @@ func _register_asset(source: String, target: String) -> void:
 	if not allowed.has(ext):
 		_set_status("Formato no admitido: "+ext,true); return
 	var base := source.get_file().get_basename().to_snake_case()
-	var folder := "assets/sprites" if target.begins_with("sprite:") else ("assets/parts" if target.begins_with("part:") else ("audio" if target in ["audio","music"] else ("docs" if ext in ["md","txt","pdf"] else "assets/resources"))
+	var folder := "assets/resources"
+	if target.begins_with("sprite:"): folder = "assets/sprites"
+	elif target.begins_with("part:"): folder = "assets/parts"
+	elif target in ["audio","music"]: folder = "audio"
+	elif ext in ["md","txt","pdf"]: folder = "docs"
 	var rel := folder.path_join(base+"."+ext)
 	var suffix := 2
 	while assets.has(rel):
@@ -670,10 +678,11 @@ func _register_asset(source: String, target: String) -> void:
 		sprite_fields[state]["path"]=rel
 		sprite_fields[state].label.text=rel
 	elif target.begins_with("part:"):
-		var part_index := int(target.trim_prefix("part:"))
-		if part_index >= 0 and part_index < modular_rows.size():
-			modular_rows[part_index].sprite_path=rel
-			modular_rows[part_index].sprite.text=rel
+		var part_uid := int(target.trim_prefix("part:"))
+		for part_row in modular_rows:
+			if int(part_row.uid) == part_uid:
+				part_row.sprite_path=rel
+				part_row.sprite.text=rel
 	elif target=="audio":
 		audio[selected_audio]=rel
 		_update_audio_label()
