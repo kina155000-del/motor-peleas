@@ -70,6 +70,12 @@ Los scripts `.CHA` pueden emitir `ring`, `burst`, `lightning`, `smoke`, `shards`
 
 Ejemplo: `{"act":"visual_event","event":"lightning","color":"#9fe8ff","size":72,"duration":30}`.
 
+## Hitboxes anatómicas configurables
+
+Cada personaje recibe zonas de impacto independientes para cabeza, torso, brazos, piernas y pies. Se pueden ajustar en `character.json`, por skin o por fase; también funcionan en personajes de código, rigs, stickman y paquetes `.CHA`. Los personajes antiguos reciben una distribución anatómica proporcional automáticamente. En el modo de depuración (F3) se dibujan las zonas con sus nombres.
+
+Formato, coordenadas y límites: [docs/ANATOMICAL_HURTBOXES.md](docs/ANATOMICAL_HURTBOXES.md).
+
 ## Mecánicas implementadas
 
 - Simulación a **60 ticks fijos**, tiempos en **frames** (determinista, preparada para online).
