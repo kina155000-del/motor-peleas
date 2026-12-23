@@ -148,6 +148,7 @@ func set_phase(id: String) -> bool:
 		for k in pd.slots.keys():
 			sl[k] = pd.slots[k]
 		d["slots"] = sl
+		d["health"] = pd.get("health", base_data.health)
 		d["speed"] = pd.speed
 		d["jump"] = pd.jump
 		d["w"] = pd.w
@@ -160,6 +161,11 @@ func set_phase(id: String) -> bool:
 		if not phase_skin.is_empty():
 			skin = phase_skin
 	_reset_rig_pose()
+	# Cambiar el máximo conserva la proporción. La curación se declara en el personaje.
+	var next_max := float(data.health)
+	if next_max != max_health:
+		health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * next_max
+		max_health = next_max
 	phase_id = id
 	# La fase no impone overlays ni auras prefabricadas.
 	# Se conserva la apariencia, animación y efectos propios de la skin/personaje.
@@ -201,6 +207,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	vel = Vector2.ZERO
 	facing = face
 	state = S.IDLE
+	max_health = base_data.health
 	health = max_health
 	energy = 0.0
 	attack = null

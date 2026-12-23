@@ -712,6 +712,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"color": _color(ph.get("color", ""), ch.color),
 					"speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
 					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
+					"health": _num(pst, "health", 1.0, 5000.0, ch.health, "fase " + pid, errors),
 					"w": phase_width,
 					"h": phase_height,
 					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), phase_width, phase_height, id + " fase " + pid, errors),
