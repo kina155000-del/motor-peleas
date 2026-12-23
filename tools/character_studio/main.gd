@@ -478,7 +478,8 @@ func _load_attack_fields() -> void:
 		(attack_fields[key] as LineEdit).text = str(a.get(key,""))
 	for key in ["startup","active","recovery","cooldown","cost","gain","hitstun","hitstop","max_hits"]:
 		(attack_fields[key] as SpinBox).value = float(a.get(key,8))
-	var damage_rows: Array = a.get("damage",[])\n\t(attack_fields["damage_type"] as LineEdit).text = str(damage_rows[0].get("type","physical")) if not damage_rows.is_empty() else "physical"
+	var damage_rows: Array = a.get("damage",[])
+	\t(attack_fields["damage_type"] as LineEdit).text = str(damage_rows[0].get("type","physical")) if not damage_rows.is_empty() else "physical"
 		(attack_fields["damage_amount"] as SpinBox).value = float(damage_rows[0].get("amount",0)) if not damage_rows.is_empty() else 0.0
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
