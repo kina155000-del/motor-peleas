@@ -544,7 +544,7 @@ func _validate_package() -> bool:
 		if a.get("damage",[]).is_empty() and str(a.get("kind",""))!="spawn": errors.append(slot+": falta daño.")
 		if str(a.get("kind",""))=="melee":
 			var hitbox: Dictionary = a.get("hitbox",{})
-	\t\tif float(hitbox.get("w",0))<4 or float(hitbox.get("h",0))<4: errors.append(slot+": hitbox demasiado pequeña.")
+			if float(hitbox.get("w",0))<4 or float(hitbox.get("h",0))<4: errors.append(slot+": hitbox demasiado pequeña.")
 		if str(a.get("kind",""))=="projectile" and typeof(a.get("projectile",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar projectile en opciones avanzadas.")
 		if str(a.get("kind",""))=="spawn" and typeof(a.get("spawn",null))!=TYPE_DICTIONARY: errors.append(slot+": falta configurar spawn en opciones avanzadas.")
 		if float(a.get("cost",0))>float(profile.energy_max): errors.append(slot+": el coste supera la energía máxima.")
