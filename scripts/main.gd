@@ -63,6 +63,8 @@ func _swap_screen(screen: String) -> void:
 func _focus_screen_entry(screen: Node) -> void:
 	if not is_instance_valid(screen) or screen != current:
 		return
+	UI.wire_focus_navigation(screen)
+	UI.wire_focus_navigation(screen)
 	var first := _first_focusable(screen)
 	if first != null:
 		first.grab_focus()
