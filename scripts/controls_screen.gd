@@ -23,12 +23,16 @@ func _ready() -> void:
 	margin.add_child(outer)
 	outer.add_child(UI.make_label("CONTROLES", 38, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
 
+	var grid_scroll := ScrollContainer.new()
+	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(grid_scroll)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 5)
-	outer.add_child(grid)
+	grid_scroll.add_child(grid)
 	for t in ["ACCIÓN", "J1 · MANDO", "J1 · TECLA", "J2 · MANDO", "J2 · TECLA"]:
 		grid.add_child(UI.make_label(t, 17, UI.C_YELLOW if t.begins_with("J2") else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
 	for act in ROWS:
@@ -155,10 +159,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.pressed:
 		get_viewport().set_input_as_handled()
-		if event.button_index != JOY_BUTTON_START:
-			if waiting.kind != "joy":
-				return
-			Controls.bindings[p][act].joy = event.button_index
+		if waiting.kind != "joy":
+			return
+		Controls.bindings[p][act].joy = event.button_index
 		waiting = null
 		_apply()
 
