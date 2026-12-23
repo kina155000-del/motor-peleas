@@ -511,7 +511,7 @@ func import_file(path: String, merge: bool = true) -> bool:
 		if parsed.has("neural_model"):
 			_ensure_neural_model()
 			var incoming_samples := maxi(0, int(parsed.get("neural_samples", 0)))
-			var model_set_changed := _merge_neural_ensemble(parsed)
+			_merge_neural_ensemble(parsed)
 			var incoming_replay: Array = parsed.get("replay_samples", []).duplicate(true)
 			var combined_replay: Array = replay_samples.duplicate(true)
 			var known: Dictionary = {}
