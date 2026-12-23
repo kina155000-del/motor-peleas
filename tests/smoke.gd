@@ -962,6 +962,7 @@ func _entity_tests() -> int:
 	await get_tree().process_frame
 
 	# --- Tiempo detenido: el rival no se mueve ni corre el reloj; luego se reanuda
+	Game.stage_id = "arena" # el test de timestop no debe depender del mapa aleatorio ni de sus caídas
 	fight = _new_fight()
 	fight.phase = "fight"
 	fight.start_timestop(fight.f1, 60)
@@ -975,7 +976,7 @@ func _entity_tests() -> int:
 	var resumed: bool = fight.freeze_t == 0 and fight.f2.pos.x < x2
 	fight.start_timestop(fight.f1, 60)
 	var no_chain: bool = fight.freeze_t == 60      # sin enfriamiento global: se puede volver a lanzar
-	print("timestop: congelado=", held, " reanudado=", resumed, " reencadenable=", no_chain)
+	print("timestop: congelado=", held, " reanudado=", resumed, " reencadenable=", no_chain, " fase=", fight.phase, " freeze=", fight.freeze_t)
 	if not held or not resumed or not no_chain:
 		fails += 1
 	var tsp := base.duplicate(true)
