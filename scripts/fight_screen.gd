@@ -246,8 +246,8 @@ func _start_round() -> void:
 	# La ulti es un recurso de la serie completa: se conserva entre rondas.
 	var saved_energy_1: float = f1.energy if round_no > 1 else 0.0
 	var saved_energy_2: float = f2.energy if round_no > 1 else 0.0
-	var spawn_x1 := clampf(430.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
-	var spawn_x2 := clampf(850.0, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+	var spawn_x1 := stage_spawn_x(430.0)
+	var spawn_x2 := stage_spawn_x(850.0)
 	f1.reset_round(Vector2(spawn_x1, stage_spawn_y(spawn_x1)), 1)
 	f2.reset_round(Vector2(spawn_x2, stage_spawn_y(spawn_x2)), -1)
 	# La fase inicial elegida en selección se aplica después de cada reset de ronda.
@@ -539,6 +539,23 @@ func _carry_stage_platform(f: Fighter) -> void:
 		if absf(f.pos.y - previous.y) <= 2.0 and f.pos.x >= previous.x - f.data.w * 0.5 and f.pos.x <= previous.x + float(p.w) + f.data.w * 0.5:
 			f.pos += current - previous
 			return
+
+
+func stage_spawn_x(preferred_x: float) -> float:
+	if not bool(stage.get("custom_ground", false)):
+		return clampf(preferred_x, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+	var chosen_x := clampf(preferred_x, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+	var nearest_distance := INF
+	for segment in stage.get("ground_segments", []):
+		var segment_left := float(segment.x)
+		var segment_right := segment_left + float(segment.w)
+		var margin := minf(40.0, float(segment.w) * 0.5)
+		var candidate := clampf(preferred_x, segment_left + margin, segment_right - margin)
+		var distance := absf(candidate - preferred_x)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			chosen_x = candidate
+	return clampf(chosen_x, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
 
 
 func stage_spawn_y(x: float) -> float:
