@@ -511,7 +511,9 @@ func _collect_character() -> Dictionary:
 		skin["rig"] = rig_json
 		skin["body_parts"] = parts_json
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
-	var sound_data := audio.duplicate(true)\n\tsound_data.erase("music")\n\tvar character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
+	var sound_data := audio.duplicate(true)
+	sound_data.erase("music")
+	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
 	if mode in ["code","hybrid"]:
 		var cv := _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
