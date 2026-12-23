@@ -1112,7 +1112,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"atk_id": atk.id,
 		"kind": kind,
 		"spec": sp,
-		"pos": Vector2(x, Game.GROUND_Y),
+		"pos": ground_point(x, who.pos.y),
 		"w": sp.w,
 		"h": sp.h,
 		"life": sp.duration,
@@ -1125,7 +1125,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"color": sp.color,
 		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
 	})
-	add_spark(Vector2(x, Game.GROUND_Y - 10.0), sp.color, 0.7, "")
+	add_spark(ground_point(x, who.pos.y) - Vector2(0, 10.0), sp.color, 0.7, "")
 
 
 ## Sin apuntar, la invocación sale delante; apuntando, el stick elige lado y distancia.
@@ -1135,6 +1135,23 @@ func entity_spawn_x(who: Fighter, sp: Dictionary, dx: float, aim: Vector2) -> fl
 		var side := float(who.facing) if absf(aim.x) < 0.05 else signf(aim.x)
 		x = who.pos.x + aim.x * (float(sp.x) + SPAWN_AIM_EXTRA) + side * dx
 	return clampf(x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+
+
+## Punto de suelo para una invocación: en mapas segmentados sigue la altura del tramo
+## y, si cae en un hueco, la lleva al borde del tramo más cercano.
+func ground_point(x: float, ref_y: float) -> Vector2:
+	if not bool(stage.get("custom_ground", false)):
+		return Vector2(x, Game.GROUND_Y)
+	var best := Vector2(x, Game.GROUND_Y)
+	var best_score := INF
+	for segment in stage.get("ground_segments", []):
+		var left := float(segment.x)
+		var near := clampf(x, left, left + float(segment.w))
+		var score := absf(near - x) * 1000.0 + absf(float(segment.y) - ref_y)
+		if score < best_score:
+			best_score = score
+			best = Vector2(near, float(segment.y))
+	return best
 
 
 func entity_rect(e: Dictionary) -> Rect2:
@@ -1288,7 +1305,10 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 		return
 	var reach_x: float = e.w * 0.5 + def.data.w * 0.5 - 6.0
 	if absf(def.pos.x - e.pos.x) > reach_x:
-		e.pos.x = clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		var next_x := clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		var step := ground_point(next_x, e.pos.y)
+		# Sobre un tramo sigue su altura; sobre un hueco cruza flotando, sin atascarse.
+		e.pos = step if is_equal_approx(step.x, next_x) else Vector2(next_x, e.pos.y)
 	if e.cd > 0:
 		return
 	if def.hurtbox_intersects(entity_rect(e).grow(14.0)):

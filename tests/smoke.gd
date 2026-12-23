@@ -635,6 +635,17 @@ func _two_pads_tests() -> int:
 	var front: float = lab.entity_spawn_x(lab.f1, spawn_slot.spawn, 0.0, Vector2.ZERO)
 	var back: float = lab.entity_spawn_x(lab.f1, spawn_slot.spawn, 0.0, Vector2.LEFT)
 	fails += _ok("apuntado: las invocaciones se colocan donde apunta el stick", front > 640.0 and back < 640.0)
+	var normal_stage: Dictionary = lab.stage
+	lab.stage = StageDB.get_stage("puente_aereo").duplicate(true)
+	var grounded_ok := true
+	for probe in [200.0, 420.0, 640.0, 900.0]:
+		var at: Vector2 = lab.ground_point(probe, 570.0)
+		var on_some := false
+		for seg in lab.stage.ground_segments:
+			on_some = on_some or (at.x >= float(seg.x) and at.x <= float(seg.x) + float(seg.w) and is_equal_approx(at.y, float(seg.y)))
+		grounded_ok = grounded_ok and on_some
+	fails += _ok("invocaciones: en mapas con tramos salen sobre el terreno, no en el hueco", grounded_ok)
+	lab.stage = normal_stage
 	var pit_stage: Dictionary = lab.stage.duplicate(true)
 	pit_stage["pit_edges"] = true
 	pit_stage["platforms"] = []

@@ -72,7 +72,7 @@ func spawn_marks(f: Fighter) -> PackedVector2Array:
 		var a: Dictionary = f.data.slots.get(slot, {})
 		if str(a.get("kind", "")) != "spawn":
 			continue
-		var at := Vector2(fight.entity_spawn_x(f, a.spawn, 0.0, f.aim_input), Game.GROUND_Y)
+		var at: Vector2 = fight.ground_point(fight.entity_spawn_x(f, a.spawn, 0.0, f.aim_input), f.pos.y)
 		if not out.has(at):
 			out.append(at)
 	return out

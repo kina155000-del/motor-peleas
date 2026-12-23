@@ -858,7 +858,7 @@ func add_status(t: String, dur: int, k: float) -> bool:
 		return false
 	# Silenciar interrumpe un ataque que todavía está cargándose (antes de la fase activa).
 	if t == "silence" and state == S.ATTACK and attack != null and atk_frame <= attack.startup and slot_in_use != "escudo":
-		cooldowns[slot_in_use] = attack.cooldown
+		cooldowns[slot_in_use] = attack.get("cooldown", 0)
 		attack = null
 		attack_aim = Vector2.ZERO
 		state = S.IDLE if grounded() else S.AIR
