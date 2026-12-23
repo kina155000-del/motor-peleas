@@ -261,6 +261,40 @@ habituales documentados:
 - hitstun y hitstop.
 - effects y self_effects, cuando proceda.
 - timestop, cuando proceda y esté permitido.
+- counter y counter_mult (contraataque): ver "CONTRAATAQUE Y REVISIÓN" abajo.
+- rewind y rewind_heal (deshacer daño reciente): ver el mismo apartado.
+
+CONTRAATAQUE Y REVISIÓN (campos de ataque, sin código):
+- counter (entero 0 a 60, por defecto 0): número de frames, contados desde el
+  inicio del ataque, durante los que el luchador está en POSTURA DE
+  CONTRAATAQUE. Se limita siempre a startup: la postura solo existe mientras el
+  ataque se prepara. Si un golpe, proyectil, rayo o entidad con daño alcanza al
+  luchador dentro de esa ventana, el golpe se ANULA (sin daño, sin estados), el
+  atacante cae en aturdimiento corto (si fue un golpe cuerpo a cuerpo), se
+  dispara el evento "parry" de las reglas y el ataque pasa de inmediato a su
+  fase activa (el siguiente tick libera el golpe) con daño multiplicado por
+  counter_mult. Si nadie golpea durante la ventana, el ataque se ejecuta con
+  normalidad y, al terminar la ventana, el luchador es vulnerable de nuevo.
+  Mientras la postura dura, un golpe que llegue DESPUÉS de la ventana (en el
+  resto del startup) sí daña: el riesgo es real.
+- counter_mult (decimal 1 a 5, por defecto 2.0): multiplicador del daño de la
+  réplica. El multiplicador se aplica sobre el daño ya calculado (resistencias,
+  escalado de combo, estados might/armor). Solo vale para la réplica.
+- Recomendación de diseño: startup largo (30-40 frames), ventana de 25-32 frames,
+  recuperación de 22-30 frames y cooldown alto (80-120). Así es una apuesta de
+  lectura: si el rival no ataca, el contraataque queda expuesto.
+- rewind (decimal 0 a 6, por defecto 0): segundos hacia atrás. Al comenzar la
+  fase activa del ataque, el luchador recupera la vida que tenía hace esos
+  segundos (el motor guarda 6 s de historial, una muestra cada 6 ticks) y elimina
+  sus estados negativos (slow, burn, poison, bleed, silence, seal). Solo cura:
+  nunca reduce la vida. Si el rival no te ha quitado vida en esos segundos, no
+  hay nada que revertir.
+- rewind_heal (decimal 0 a 1, por defecto 0.35): tope de curación como fracción
+  de la vida máxima. Con 0.30, aunque hayas perdido el 60 %, solo recuperas el 30 %.
+- rewind exige el permiso "heal" en manifest.json; si falta, el paquete se
+  rechaza con un error explícito.
+- Ambos campos son opcionales y compatibles con el resto (effects, self_effects,
+  cost, cooldown, hitbox...). counter no exige permisos.
 
 No copiar un bloque sin comprenderlo. Un ataque debe probarse en cuanto a
 tiempos, alcance, daño, recuperación, energía y efectos. Los tiempos se

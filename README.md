@@ -416,6 +416,13 @@ En `tools/` está el programa independiente `merge_ai_memories.py` y el lanzador
 - No modifica los archivos de origen. El JSON fusionado se puede importar luego desde Ajustes del juego.
 
 
+## Contraataque y revisión (campos de ataque)
+
+- `counter` (0–60 frames) y `counter_mult` (1–5): durante la ventana de preparación (siempre ≤ `startup`) un golpe recibido se anula, el atacante queda aturdido, se dispara el evento `parry` y la réplica sale de inmediato con daño × `counter_mult`.
+- `rewind` (0–6 s) y `rewind_heal` (0–1): al empezar la fase activa recupera la vida de hace N segundos (hasta ese % de la vida máxima) y limpia estados negativos. Requiere el permiso `heal`.
+
+Ambos son opcionales y se validan al importar. Prueba: `_claudius_tests` en `tests/smoke.gd` (paquete JSON en `tests/fixtures/claudius`, no es un personaje integrado).
+
 ## Anulación de poderes
 
 Estados nuevos (se aplican con `effects` en un ataque, con `self_effects` sobre el propio atacante, o con la acción de script `status`):
