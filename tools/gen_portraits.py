@@ -379,10 +379,76 @@ def operador(path):
     c.save(path, "#b7a66a")
 
 
+def claudius(path):
+    c = Canvas("#5a2f20", "#1d100b", "#d97757")
+    d = c.draw()
+    # rayos de luz radiantes tras el héroe
+    for k in range(16):
+        a = k / 16 * math.tau
+        poly(d, [(256, 235), (256 + math.cos(a - 0.07) * 380, 235 + math.sin(a - 0.07) * 380), (256 + math.cos(a + 0.07) * 380, 235 + math.sin(a + 0.07) * 380)], rgb("#ffd2b0", 34 if k % 2 else 18))
+    c.commit()
+    d = c.draw()
+    skin = rgb("#e9b48d")
+    bronze, cream, clay = rgb("#b9774a"), rgb("#f4ead8"), rgb("#d97757")
+    # capa
+    poly(d, [(120, 330), (180, 300), (180, 512), (60, 512)], rgb("#8f3a22"), INK, 4)
+    poly(d, [(392, 330), (332, 300), (332, 512), (452, 512)], rgb("#8f3a22"), INK, 4)
+    # escudo con la estrella (a la izquierda del retrato)
+    rrect(d, (28, 270, 168, 512), 26, bronze, INK, 5)
+    rrect(d, (44, 286, 152, 512), 20, cream, rgb("#8a5a3a"), 4)
+    line(d, (98, 288), (98, 512), 4, rgb("#d9c4a0"))
+    star = []
+    for k in range(16):
+        a = k / 16 * math.tau - math.pi / 2
+        r = 38 if k % 2 == 0 else 14
+        star.append((98 + math.cos(a) * r, 392 + math.sin(a) * r))
+    poly(d, star, clay, INK, 3)
+    # torso: coraza segmentada
+    torso(d, 262, 332, 175, 512, bronze)
+    for k in range(5):
+        yy = 372 + k * 28
+        rrect(d, (150 + k * 6, yy, 374 - k * 6, yy + 24), 8, cream if k % 2 == 0 else rgb("#e3d3b4"), INK, 3)
+    star = []
+    for k in range(16):
+        a = k / 16 * math.tau - math.pi / 2
+        r = 24 if k % 2 == 0 else 9
+        star.append((262 + math.cos(a) * r, 420 + math.sin(a) * r))
+    poly(d, star, clay, INK, 3)
+    # hombreras
+    poly(d, [(110, 350), (178, 322), (200, 372), (130, 396)], bronze, INK, 4)
+    poly(d, [(414, 350), (346, 322), (324, 372), (394, 396)], bronze, INK, 4)
+    # cuello y cabeza
+    rrect(d, (232, 300, 292, 346), 10, skin, INK, 4)
+    head(d, 262, 250, skin, r=60, eyes=False)
+    # galea con carrilleras y cresta
+    poly(d, [(196, 232), (196, 150), (262, 112), (328, 150), (328, 232), (312, 214), (212, 214)], rgb("#c9895a"), INK, 5)
+    rrect(d, (190, 188, 334, 206), 7, rgb("#e0b88a"), INK, 3)
+    poly(d, [(196, 214), (204, 300), (234, 280), (226, 214)], rgb("#c9895a"), INK, 4)
+    poly(d, [(328, 214), (320, 300), (290, 280), (298, 214)], rgb("#c9895a"), INK, 4)
+    plume = [(222, 132), (250, 66), (310, 40), (388, 62), (430, 118), (370, 98), (312, 100), (262, 124)]
+    poly(d, plume, cream, INK, 5)
+    for k in range(7):
+        x0 = 262 + k * 24
+        line(d, (x0, 118 - k * 6), (x0 + 16, 74 + k * 3), 3, rgb("#d9b98e"))
+    poly(d, [(262, 116), (330, 100), (312, 128)], clay, INK, 3)
+    # rostro sereno: cejas, ojos cálidos y media sonrisa
+    line(d, (222, 232), (252, 226), 5, INK)
+    line(d, (272, 226), (302, 232), 5, INK)
+    for s in (-1, 1):
+        ell(d, (262 + s * 28 - 9, 238, 262 + s * 28 + 9, 258), rgb("#1b1b24"))
+        ell(d, (262 + s * 28 - 3, 242, 262 + s * 28 + 2, 247), rgb("#ffffff"))
+    d.arc(P([(238, 266), (286, 300)]), 20, 160, fill=INK, width=5 * SS)
+    # gladius al hombro
+    poly(d, [(400, 230), (420, 236), (352, 392), (334, 384)], rgb("#eef2f7"), INK, 4)
+    rrect(d, (322, 380, 366, 398), 6, rgb("#8f3a22"), INK, 3)
+    c.commit()
+    c.save(path, "#d97757")
+
+
 BUILD = {
     "filo": (filo, "#ff7a59"), "ingeniero": (ingeniero, "#ffc857"), "cronos": (cronos, "#c9a0ff"),
     "titan": (titan, "#7fb2ff"), "sellador": (sellador, "#c58bff"), "metamorfo": (metamorfo, "#56d6b2"),
-    "operador": (operador, "#b7a66a"),
+    "operador": (operador, "#b7a66a"), "claudius": (claudius, "#d97757"),
 }
 
 if __name__ == "__main__":

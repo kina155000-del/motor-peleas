@@ -1,0 +1,13 @@
+{
+  "id": "escudo_constitucional",
+  "name": "Escudo Constitucional",
+  "mitigation": 0.85,
+  "mitigation_by": {
+    "elemental": 0.5,
+    "supernatural": 0.6
+  },
+  "parry_window": 10,
+  "meter": 140,
+  "regen": 0.45,
+  "color": "#ffcf8a"
+}

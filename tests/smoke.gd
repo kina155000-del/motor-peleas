@@ -346,6 +346,7 @@ func _ready() -> void:
 	fails += await _mod_tests()
 	fails += await _stage_tests()
 	fails += await _palito_tests()
+	fails += await _claudius_tests()
 	fails += _diagnose_tests()
 
 	# Dos mandos: cada uno se une a un lado y mueve solo su selección.
@@ -1918,6 +1919,83 @@ func _palito_tests() -> int:
 		print("  palito ", slot, ": max_golpes=", max_combo_hits, " vida=", pf.f2.health)
 		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], max_combo_hits >= need and damage_done)
 	pf.queue_free()
+	await get_tree().process_frame
+	return fails
+
+
+func _claudius_tests() -> int:
+	var fails := 0
+	print("--- claudius")
+	var cc = CharDB.get_character("claudius")
+	fails += _ok("Claudius cargado sin errores", cc != null)
+	if cc == null:
+		return fails
+	var visual := CharDB.get_skin_res("claudius", "default")
+	fails += _ok("claudius: sprites, retrato y sonidos", visual.has_sprites and visual.attacks.size() == 4 and CharDB.get_portrait("claudius", "default") != null and CharDB.get_sounds("claudius").has("parry"))
+	fails += _ok("claudius: 3 skins", cc.skins.size() == 3)
+	fails += _ok("contraataque y revisión normalizados", int(cc.slots.ataque_3.counter) == 30 and absf(float(cc.slots.ataque_3.counter_mult) - 2.4) < 0.01 and absf(float(cc.slots.ulti.rewind) - 4.0) < 0.01)
+	var diag := CharDB.diagnose("claudius", "default")
+	var diag_errors := 0
+	for dgn in diag:
+		if str(dgn.level) == "error":
+			diag_errors += 1
+	fails += _ok("claudius: diagnóstico sin errores", diag_errors == 0)
+
+	# Contraataque: el golpe recibido en la postura se anula y se responde con daño multiplicado.
+	var cf = _mk_fight("claudius", "palito", 41)
+	await get_tree().process_frame
+	var c1: Fighter = cf.f1
+	var c2: Fighter = cf.f2
+	c1.pos = Vector2(600, Game.GROUND_Y)
+	c2.pos = Vector2(670, Game.GROUND_Y)
+	c1.facing = 1
+	c2.facing = -1
+	c1.start_attack("ataque_3")
+	for i in range(5):
+		cf._fight_tick({}, {})
+	fails += _ok("en la ventana de preparación Claudius está en postura de contraataque", c1.is_countering())
+	var hp_before: float = c1.health
+	var foe_before: float = c2.health
+	var res: String = cf._apply_hit(c2, c1, c2.data.slots.ataque_1, -1, true)
+	fails += _ok("el golpe recibido se anula (sin daño) y activa la réplica", res == "parry" and is_equal_approx(c1.health, hp_before) and c1.counter_riposte and c2.state == Fighter.S.HIT)
+	for i in range(14):
+		cf._fight_tick({}, {})
+	var counter_damage := foe_before - c2.health
+	print("  contraataque: daño=", counter_damage)
+	fails += _ok("la réplica del contraataque pega con daño multiplicado", counter_damage > 58.0 * 1.8)
+	c1.state = Fighter.S.IDLE
+	c1.attack = null
+	c1.counter_riposte = false
+	c1.start_attack("ataque_3")
+	for i in range(32):
+		cf._fight_tick({}, {})
+	fails += _ok("pasada la ventana ya no contraataca", not c1.is_countering())
+
+	# Revisión Final: recupera la vida de hace 4 s (hasta el 30 %) y protege con ward.
+	c1.state = Fighter.S.IDLE
+	c1.attack = null
+	c1.pos = Vector2(250, Game.GROUND_Y)
+	c2.pos = Vector2(1000, Game.GROUND_Y)
+	c1.hp_history.assign([c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health, c1.max_health])
+	c1.health = 600.0
+	c1.add_status("burn", 200, 1.0)
+	c1.energy = 100.0
+	c1.cooldowns.clear()
+	c1.start_attack("ulti")
+	for i in range(36):
+		cf._fight_tick({}, {})
+	print("  revisión: vida=", c1.health)
+	fails += _ok("Revisión Final devuelve vida (+30 % máx.) y limpia estados negativos", c1.health > 930.0 and c1.health < 960.0 and not c1.status.has("burn"))
+	fails += _ok("Revisión Final concede ward tras lanzarse", c1.status.has("ward"))
+
+	# Pasiva "Curiosidad": cinco golpes dan might y devuelven el contador a cero.
+	c1.status.clear()
+	for i in range(5):
+		c1.runner.fire("hit", {})
+	for i in range(14):
+		cf._fight_tick({}, {})
+	fails += _ok("cinco aciertos activan la Curiosidad (might)", c1.status.has("might"))
+	cf.queue_free()
 	await get_tree().process_frame
 	return fails
 

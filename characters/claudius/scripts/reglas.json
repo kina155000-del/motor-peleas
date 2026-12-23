@@ -1,0 +1,102 @@
+{
+  "rules": [
+    {
+      "on": "hit",
+      "do": [
+        {
+          "act": "add_var",
+          "name": "ideas",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "on": "tick",
+      "every": 6,
+      "if": {
+        "var_gte": [
+          "ideas",
+          5
+        ]
+      },
+      "do": [
+        {
+          "act": "add_var",
+          "name": "ideas",
+          "amount": -5
+        },
+        {
+          "act": "status",
+          "type": "might",
+          "duration": 360,
+          "strength": 0.25
+        },
+        {
+          "act": "energy",
+          "amount": 10
+        },
+        {
+          "act": "shockwave",
+          "color": "#ffd166",
+          "radius": 90,
+          "duration": 20,
+          "thickness": 6
+        },
+        {
+          "act": "particles",
+          "color": "#ffe2b8",
+          "count": 14,
+          "life": 30,
+          "speed": 3.5,
+          "gravity": -0.04,
+          "size": 3
+        }
+      ]
+    },
+    {
+      "on": "parry",
+      "do": [
+        {
+          "act": "heal",
+          "amount": 30
+        },
+        {
+          "act": "energy",
+          "amount": 15
+        },
+        {
+          "act": "particles",
+          "color": "#fff2c2",
+          "count": 16,
+          "life": 28,
+          "speed": 4,
+          "gravity": 0.0,
+          "size": 3
+        }
+      ]
+    },
+    {
+      "on": "hurt",
+      "if": {
+        "hp_lt": 0.3
+      },
+      "cooldown": 1800,
+      "do": [
+        {
+          "act": "status",
+          "type": "armor",
+          "duration": 240,
+          "strength": 0.4
+        },
+        {
+          "act": "aura",
+          "color": "#ffcf8a",
+          "radius": 64,
+          "intensity": 0.5,
+          "duration": 240,
+          "pulse": 0.1
+        }
+      ]
+    }
+  ]
+}

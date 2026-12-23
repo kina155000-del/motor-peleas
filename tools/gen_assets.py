@@ -221,6 +221,31 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         d.line(P(hc, (hc[0] + math.cos(ph * 0.083 - 1) * 15, hc[1] + math.sin(ph * 0.083 - 1) * 15)), fill=light, width=3 * S)
         d.ellipse(((hc[0] - 3) * S, (hc[1] - 3) * S, (hc[0] + 3) * S, (hc[1] + 3) * S), fill=shine, outline=ink, width=S)
 
+    if char == "claudius":
+        ph = pose.get("t", 0.0) * math.tau
+        fly = -lean * 0.8
+        # paludamentum: capa corta que ondea detrás del hombro
+        cb = (sho[0] - 7, sho[1] + 4)
+        cape = []
+        for k in range(7):
+            u = k / 6
+            cape.append((cb[0] - u * (30 + fly) + math.sin(ph + u * 3) * 3.5 * u, cb[1] + u * 58 + math.sin(ph + u * 3) * 2 * u))
+        poly([cb, (cb[0] + 9, cb[1] + 4)] + [(x + 6, y + 6) for x, y in cape[::-1]] + [(cape[0][0] - 4, cape[0][1])], shadow, ink, 2)
+        d.line(P(cb, cape[-1]), fill=mid, width=2 * S)
+        if pose.get("burst"):
+            fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            fd = ImageDraw.Draw(fx)
+            cx_, cy_ = sho[0] + 6, sho[1] + 14
+            for k in range(14):
+                a = k / 14 * math.tau + ph * 0.2
+                r0, r1 = 24, 24 + pose["burst"] * (0.6 + 0.4 * (k % 2))
+                fd.line(P((cx_ + math.cos(a) * r0, cy_ + math.sin(a) * r0), (cx_ + math.cos(a) * r1, cy_ + math.sin(a) * r1)), fill=(255, 255, 255, 220), width=(3 if k % 2 else 2) * S)
+            for rr, al in ((pose["burst"] * 0.55, 150), (pose["burst"] * 0.8, 80)):
+                fd.ellipse(((cx_ - rr) * S, (cy_ - rr) * S, (cx_ + rr) * S, (cy_ + rr) * S), outline=(255, 255, 255, al), width=3 * S)
+            fx = fx.filter(ImageFilter.GaussianBlur(0.6 * S))
+            img = Image.alpha_composite(img, fx)
+            d = ImageDraw.Draw(img)
+
     # Botas y piernas, con rodilleras y pequeñas placas.
     for x, lift_y, knee_shift in ((px + fl, lift[0], -3), (px + fr, lift[1], 3)):
         knee = (px + (x - px) * 0.42, py - 25 - lift_y * 0.45)
@@ -239,6 +264,19 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         poly([(hip[0]-20, py-5), (hip[0], py-13), (hip[0]+20, py-5), (hip[0]+13, py+1), (hip[0]-13, py+1)], shadow)
         if char == "sombra":
             poly([(sho[0]-15, sho[1]+8), (sho[0]+15, sho[1]+8), (hip[0]+26, py-2), (hip[0]-26, py-2)], ink)
+    elif char == "claudius":
+        # coraza: lorica segmentata con bandas, y túnica corta con pteruges
+        poly([(px-22, sho[1]+4), (px-17, sho[1]-3), (px+17, sho[1]-3), (px+22, sho[1]+4), (px+18, hip[1]+6), (px-18, hip[1]+6)], light)
+        for k in range(5):
+            yy = sho[1] + 6 + k * 8
+            d.line(P((px-19+k*0.5, yy), (px+19-k*0.5, yy)), fill=shadow, width=2*S)
+            d.line(P((px-19+k*0.5, yy+1), (px+19-k*0.5, yy+1)), fill=shine, width=S)
+        d.line(P((px, sho[1]-3), (px, hip[1]+6)), fill=shadow, width=2*S)
+        for k in range(7):
+            x0 = hip[0] - 21 + k * 7
+            poly([(x0, hip[1]+4), (x0+6, hip[1]+4), (x0+5+ (k-3)*0.8, py-13), (x0+1+(k-3)*0.8, py-13)], mid if k % 2 else shadow, ink, 1)
+        panel((hip[0]-19, hip[1]-1, hip[0]+19, hip[1]+6), shadow, ink, 2)
+        ell = d.ellipse(((hip[0]-4)*S, (hip[1]-1)*S, (hip[0]+4)*S, (hip[1]+6)*S), fill=light, outline=ink, width=S)
     elif char == "titan":
         poly([(px-28, sho[1]+5), (px-22, sho[1]-4), (px-8, sho[1]+1), (px+8, sho[1]+1),
               (px+22, sho[1]-4), (px+28, sho[1]+5), (px+23, hip[1]+10), (px-23, hip[1]+10)], light)
@@ -259,6 +297,18 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
     if char in ("filo", "titan"):
         poly([(sho[0]-19, sho[1]+5), (sho[0]-9, sho[1]-5), (sho[0], sho[1]+5), (sho[0]-9, sho[1]+17)], light)
         poly([(sho[0]+19, sho[1]+5), (sho[0]+9, sho[1]-5), (sho[0], sho[1]+5), (sho[0]+9, sho[1]+17)], mid)
+    if char == "claudius":
+        poly([(sho[0]-20, sho[1]+6), (sho[0]-12, sho[1]-6), (sho[0]-2, sho[1]+4), (sho[0]-12, sho[1]+14)], mid)       # hombrera trasera
+        poly([(sho[0]+22, sho[1]+6), (sho[0]+13, sho[1]-7), (sho[0]+1, sho[1]+4), (sho[0]+12, sho[1]+15)], light)      # hombrera delantera
+        d.line(P((sho[0]+4, sho[1]-3), (sho[0]+16, sho[1]+9)), fill=shadow, width=2*S)
+        # estrella de ocho puntas en el pecho
+        sx, sy = sho[0]+1, sho[1]+19
+        star = []
+        for k in range(16):
+            a = k / 16 * math.tau - math.pi / 2
+            r = 9 if k % 2 == 0 else 3.6
+            star.append((sx + math.cos(a) * r, sy + math.sin(a) * r))
+        poly(star, shine, ink, 1)
     if char == "arcano":
         d.ellipse(((px-8)*S, (py-78)*S, (px+8)*S, (py-62)*S), fill=light, outline=ink, width=2*S)
         d.ellipse(((px-3)*S, (py-73)*S, (px+3)*S, (py-67)*S), fill=shine)
@@ -295,6 +345,25 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
               (head[0]+5, head[1]-17), (head[0]+27, head[1]-29), (head[0]+14, head[1]-5)], mid)
         panel((head[0]-13, head[1]-3, head[0]+13, head[1]+5), ink, light, 2)
         d.line(P((head[0]-9, head[1]+1), (head[0]+9, head[1]+1)), fill=shine, width=2*S)
+    elif char == "claudius":
+        ph = pose.get("t", 0.0) * math.tau
+        wv = math.sin(ph) * 2.5
+        # cresta transversal (penacho) que ondea hacia atrás
+        crest = [(head[0]+10, head[1]-14), (head[0]+4, head[1]-30), (head[0]-8+wv*0.3, head[1]-36+wv*0.4), (head[0]-22+wv, head[1]-30+wv*0.6),
+                 (head[0]-28+wv*1.4, head[1]-16), (head[0]-16+wv*0.6, head[1]-22+wv*0.3), (head[0]-4, head[1]-24), (head[0]+3, head[1]-17)]
+        poly(crest, light, ink, 2)
+        for k in range(5):
+            f = k / 5
+            d.line(P((head[0]+6-f*30+wv*f, head[1]-18-math.sin(f*3.1)*14), (head[0]+2-f*28+wv*f*1.2, head[1]-14-math.sin(f*3.1)*5)), fill=shadow, width=S)
+        d.pieslice([(head[0]-18)*S, (head[1]-22)*S, (head[0]+18)*S, (head[1]+12)*S], 180, 360, fill=mid, outline=ink, width=2*S)
+        panel((head[0]-18, head[1]-8, head[0]+18, head[1]-5), shadow, ink, 1)                 # ala de la galea
+        poly([(head[0]-16, head[1]-4), (head[0]-11, head[1]+13), (head[0]-5, head[1]+10), (head[0]-8, head[1]-4)], mid, ink, 2)   # carrilleras
+        poly([(head[0]+16, head[1]-4), (head[0]+11, head[1]+13), (head[0]+5, head[1]+10), (head[0]+8, head[1]-4)], mid, ink, 2)
+        d.line(P((head[0]-9, head[1]-1), (head[0]-3, head[1]-3)), fill=ink, width=2*S)         # cejas serenas
+        d.line(P((head[0]+3, head[1]-3), (head[0]+10, head[1]-1)), fill=ink, width=2*S)
+        d.ellipse(((head[0]-8)*S, (head[1]+1)*S, (head[0]-4)*S, (head[1]+5)*S), fill=ink)
+        d.ellipse(((head[0]+4)*S, (head[1]+1)*S, (head[0]+8)*S, (head[1]+5)*S), fill=ink)
+        d.arc(P((head[0]-5, head[1]+4), (head[0]+5, head[1]+11)), 20, 160, fill=ink, width=2*S)  # media sonrisa
     elif char == "ingeniero":
         d.pieslice([(head[0]-17)*S, (head[1]-21)*S, (head[0]+17)*S, (head[1]+14)*S], 180, 360, fill=shadow, outline=ink, width=S)
         panel((head[0]-12, head[1]-4, head[0]+12, head[1]+4), ink, light, 3)
@@ -323,7 +392,51 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         limb(shoulder, elbow, 9, mid)
         limb(elbow, wrist, 7, light)
         d.ellipse(((wrist[0]-4)*S, (wrist[1]-4)*S, (wrist[0]+4)*S, (wrist[1]+4)*S), fill=shine, outline=ink, width=S)
-        if char == "filo" and side == 1 and not guard:
+        if char == "claudius" and side == -1:
+            # scutum: escudo rectangular curvo con borde, umbo y la estrella
+            big = 1.25 if (guard or pose.get("counter")) else 1.0
+            cx_, cy_ = wrist[0] + 10 * big, wrist[1] - (4 if guard else 0)
+            hw, hh = 15 * big, 33 * big
+            if pose.get("counter"):
+                gl = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                gd = ImageDraw.Draw(gl)
+                for k in range(3):
+                    rr = 1.0 + k * 0.18
+                    gd.rounded_rectangle(((cx_ - hw * rr) * S, (cy_ - hh * rr) * S, (cx_ + hw * rr) * S, (cy_ + hh * rr) * S), radius=12 * S,
+                                         outline=(255, 255, 255, 200 - k * 60), width=int((4 - k) * S))
+                gl = gl.filter(ImageFilter.GaussianBlur(1.0 * S))
+                img = Image.alpha_composite(img, gl)
+                d = ImageDraw.Draw(img)
+            panel((cx_ - hw, cy_ - hh, cx_ + hw, cy_ + hh), mid, ink, 9)
+            panel((cx_ - hw + 3, cy_ - hh + 3, cx_ + hw - 3, cy_ + hh - 3), light, shadow, 7)
+            d.line(P((cx_, cy_ - hh + 3), (cx_, cy_ + hh - 3)), fill=accent, width=2 * S)
+            d.ellipse(((cx_ - 6) * S, (cy_ - 6) * S, (cx_ + 6) * S, (cy_ + 6) * S), fill=shadow, outline=ink, width=S)
+            st = []
+            for k in range(16):
+                a = k / 16 * math.tau - math.pi / 2
+                r = (9 if k % 2 == 0 else 3.4) * big
+                st.append((cx_ + math.cos(a) * r, cy_ + math.sin(a) * r))
+            poly(st, shine, ink, 1)
+        if char == "claudius" and side == 1 and pose.get("pilum"):
+            ang = pose.get("pilum_ang", -0.2)
+            tip = (wrist[0] + math.cos(ang) * 64, wrist[1] + math.sin(ang) * 64)
+            tail = (wrist[0] - math.cos(ang) * 14, wrist[1] - math.sin(ang) * 14)
+            limb(tail, tip, 4, light)
+            poly([(tip[0] + math.cos(ang) * 12, tip[1] + math.sin(ang) * 12), (tip[0] - math.sin(ang) * 4, tip[1] + math.cos(ang) * 4), (tip[0] + math.sin(ang) * 4, tip[1] - math.cos(ang) * 4)], shine, ink, 1)
+        elif char == "claudius" and side == 1 and not guard:
+            ang = pose.get("weapon_ang", -0.8)
+            ln = 46 * pose.get("weapon_len", 1.0)
+            tip = (wrist[0] + math.cos(ang) * ln, wrist[1] + math.sin(ang) * ln)
+            nx, ny = -math.sin(ang), math.cos(ang)
+            poly([(wrist[0] + math.cos(ang) * 8 + nx * 4, wrist[1] + math.sin(ang) * 8 + ny * 4),
+                  (wrist[0] + math.cos(ang) * ln * 0.75 + nx * 5, wrist[1] + math.sin(ang) * ln * 0.75 + ny * 5),
+                  tip,
+                  (wrist[0] + math.cos(ang) * ln * 0.75 - nx * 5, wrist[1] + math.sin(ang) * ln * 0.75 - ny * 5),
+                  (wrist[0] + math.cos(ang) * 8 - nx * 4, wrist[1] + math.sin(ang) * 8 - ny * 4)], shine, ink, 2)
+            d.line(P((wrist[0] + math.cos(ang) * 12, wrist[1] + math.sin(ang) * 12), (tip[0] - math.cos(ang) * 6, tip[1] - math.sin(ang) * 6)), fill=mid, width=S)
+            d.line(P((wrist[0] + nx * 9, wrist[1] + ny * 9), (wrist[0] - nx * 9, wrist[1] - ny * 9)), fill=shadow, width=4 * S)
+            d.ellipse(((wrist[0] - 3) * S, (wrist[1] - 3) * S, (wrist[0] + 3) * S, (wrist[1] + 3) * S), fill=light, outline=ink, width=S)
+        elif char == "filo" and side == 1 and not guard:
             ang = pose.get("weapon_ang", -0.8)
             ln = 58 * pose.get("weapon_len", 1.0)
             tip = (wrist[0] + math.cos(ang) * ln, wrist[1] + math.sin(ang) * ln)
@@ -483,7 +596,7 @@ def draw_figure(char, w, h, pose, pivot=PIVOT):
         fx = fx.filter(ImageFilter.GaussianBlur(0.5 * S))
         img = Image.alpha_composite(img, fx)
         d = ImageDraw.Draw(img)
-    if char == "filo" and pose.get("slash"):
+    if char in ("filo", "claudius") and pose.get("slash"):
         fx = Image.new("RGBA", img.size, (0, 0, 0, 0))
         fd = ImageDraw.Draw(fx)
         rad = pose["slash"]
@@ -573,6 +686,29 @@ def make_sprites(base, char):
                             "ulti": [(10, -92, 240, 60), (10, -70, 300, 120)]}[slot]
                     pose["slash"] = {"ataque_1": 40, "ataque_2": 44, "ataque_3": 46, "ulti": 50}[slot]
                     pose["slash_arcs"] = arcs
+            if char == "claudius":
+                pose["t"] = f / n
+                if slot == "ataque_1":      # estocada recta: el brazo se estira sin tajo
+                    pose.pop("slash", None)
+                    if t >= 0.4:
+                        pose.update({"weapon_ang": -0.04, "weapon_len": 0.8, "lean": 10, "arm": -0.05, "arm_len": 28})
+                elif slot == "ataque_2":    # lanzamiento de pilum: aparece en la mano al cargar y sale despedido
+                    pose.pop("slash", None)
+                    if t < 0.4:
+                        pose.update({"pilum": True, "pilum_ang": -0.55, "arm": -2.4 + t * 2.0})
+                    elif t < 0.55:
+                        pose.update({"pilum": True, "pilum_ang": -0.05, "arm": -0.1, "lean": 12})
+                elif slot == "ataque_3":    # contraataque: postura de escudo con halo y luego réplica con tajo
+                    if t < 0.6:
+                        pose = {"guard": True, "counter": True, "lean": 3, "crouch": 4, "arm": -0.2, "t": f / n}
+                    else:
+                        pose.update({"slash": 44, "slash_arcs": [(10, -84, 300, 60)], "weapon_ang": -0.2, "lean": 10, "arm_len": 28, "weapon_len": 0.85})
+                elif slot == "ulti":        # revisión final: espada al cielo y estallido de luz
+                    if t < 0.4:
+                        pose.update({"weapon_ang": -1.4, "arm": -2.4, "burst": 30 * (t / 0.4)})
+                    else:
+                        pose.update({"weapon_ang": -1.2 + 1.1 * ((t - 0.4) / 0.6), "burst": 60, "slash": 52,
+                                     "slash_arcs": [(8, -90, 230, 70), (8, -70, 290, 130)]})
             if char in ("filo", "ingeniero", "cronos", "titan"):
                 pose["t"] = f / n
             if char == "titan" and t >= 0.4:
@@ -659,8 +795,9 @@ ALT_SKINS = {
     "filo": [("acero", "Acero", "#cfd6e6")],
     "ingeniero": [("oxido", "Óxido", "#d98c4a")],
     "sombra": [("carmesi", "Carmesí", "#ff6b6b")],
+    "claudius": [("marfil", "Marfil", "#f1e6cf"), ("noche", "Noche", "#7d6a8f")],
 }
-PITCH = {"arcano": 1.0, "filo": 0.85, "ingeniero": 0.7, "sombra": 1.25, "cronos": 0.92, "titan": 0.58}
+PITCH = {"arcano": 1.0, "filo": 0.85, "ingeniero": 0.7, "sombra": 1.25, "cronos": 0.92, "titan": 0.58, "claudius": 0.8}
 
 
 def add_assets(base, cid, color, music_fmt=None, wav_events=()):

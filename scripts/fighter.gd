@@ -107,6 +107,11 @@ const RIG_TRANSITION_FRAMES := 8
 
 var combo_display := 0
 var combo_t := 0
+var counter_riposte := false     # el ataque en curso es la respuesta de un contraataque
+var counter_mult_active := 1.0
+var hp_history: Array[float] = []   # vida cada HIST_STEP ticks (para 'rewind')
+const HIST_STEP := 6
+const HIST_MAX := 60                # 6 s de historial
 
 
 func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}) -> void:
@@ -217,6 +222,9 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	aim_guide = false
 	attack_aim = Vector2.ZERO
 	guard_break_t = 0
+	counter_riposte = false
+	counter_mult_active = 1.0
+	hp_history.clear()
 	sync_node()
 
 
@@ -244,6 +252,39 @@ func _snd(event: String) -> void:
 
 
 # ================================================================ consultas
+
+## Postura de contraataque: mientras dura la ventana de preparación de un ataque
+## con 'counter', un golpe recibido se anula y se convierte en la respuesta.
+func is_countering() -> bool:
+	if state != S.ATTACK or attack == null or counter_riposte:
+		return false
+	var win: int = mini(int(attack.get("counter", 0)), int(attack.startup))
+	return win > 0 and atk_frame <= win
+
+
+func trigger_counter() -> void:
+	counter_riposte = true
+	counter_mult_active = float(attack.get("counter_mult", 2.0))
+	atk_frame = int(attack.startup)    # el siguiente tick libera el golpe
+	invuln = maxi(invuln, 8)
+
+
+## Deshace daño reciente: recupera la vida que tenía hace 'seconds' segundos,
+## hasta 'max_frac' de la vida máxima, y limpia los estados negativos propios.
+func rewind_health(seconds: float, max_frac: float) -> float:
+	var healed := 0.0
+	if not hp_history.is_empty():
+		var back: int = maxi(1, int(round(seconds * 60.0 / float(HIST_STEP))))
+		var idx: int = maxi(0, hp_history.size() - back)
+		var target: float = hp_history[idx]
+		healed = clampf(target - health, 0.0, max_frac * max_health)
+		health = minf(max_health, health + healed)
+	for n in NEGATIVE_STATUS:
+		status.erase(n)
+	if fight != null:
+		fight.add_spark(pos + Vector2(0, -data.h * 0.6), Color("#fff2c2"), 1.2, "REVISIÓN +%d" % int(round(healed)))
+	return healed
+
 
 func is_active() -> bool:
 	if state != S.ATTACK or attack == null:
@@ -397,6 +438,10 @@ func tick_frozen_visual() -> void:
 
 func tick(inp: Dictionary) -> void:
 	anim_t += 1
+	if anim_t % HIST_STEP == 0 and state != S.KO:
+		hp_history.append(health)
+		if hp_history.size() > HIST_MAX:
+			hp_history.pop_front()
 	if training_dummy:
 		health = max_health
 		state = S.IDLE
@@ -589,6 +634,8 @@ func _tick_attack() -> void:
 			_snd("entity_spawn")
 		for e in a.get("self_effects", []):
 			add_status(e.type, e.duration, e.strength)
+		if float(a.get("rewind", 0.0)) > 0.0:
+			rewind_health(float(a.rewind), float(a.get("rewind_heal", 0.35)))
 		if a.get("timestop", 0) > 0:
 			fight.start_timestop(self, a.timestop)
 		if str(a.get("phase", "")) != "":
@@ -617,6 +664,8 @@ func _tick_attack() -> void:
 
 func _end_attack() -> void:
 	_heat_frame = -1
+	counter_riposte = false
+	counter_mult_active = 1.0
 	if attack != null:
 		cooldowns[slot_in_use] = float(attack.get("cooldown", 0.0))
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
@@ -698,6 +747,8 @@ func _integrate() -> void:
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
 	_carry = 0
+	counter_riposte = false
+	counter_mult_active = 1.0
 	_heat_frame = -1
 	if fight != null and fight.sfx != null:
 		fight.sfx.stop_owner(get_instance_id())

@@ -1,0 +1,32 @@
+{
+  "id": "contraargumento",
+  "name": "Contraargumento",
+  "kind": "melee",
+  "color": "#ffd166",
+  "startup": 34,
+  "active": 5,
+  "recovery": 26,
+  "cooldown": 90,
+  "lunge": 8,
+  "gain": 14,
+  "counter": 30,
+  "counter_mult": 2.4,
+  "damage": [
+    {
+      "type": "slash",
+      "amount": 58
+    }
+  ],
+  "hitbox": {
+    "x": 20,
+    "y": -104,
+    "w": 130,
+    "h": 74
+  },
+  "knockback": {
+    "x": 9,
+    "y": -6
+  },
+  "hitstun": 26,
+  "hitstop": 9
+}

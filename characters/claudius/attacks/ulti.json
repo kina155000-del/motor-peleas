@@ -1,0 +1,45 @@
+{
+  "id": "revision_final",
+  "name": "Revisión Final",
+  "kind": "melee",
+  "color": "#fff2c2",
+  "startup": 28,
+  "active": 10,
+  "recovery": 40,
+  "cost": 100,
+  "gain": 0,
+  "rewind": 4.0,
+  "rewind_heal": 0.3,
+  "damage": [
+    {
+      "type": "holy",
+      "amount": 190
+    }
+  ],
+  "hitbox": {
+    "x": -40,
+    "y": -140,
+    "w": 230,
+    "h": 140
+  },
+  "knockback": {
+    "x": 12,
+    "y": -9
+  },
+  "hitstun": 40,
+  "hitstop": 12,
+  "effects": [
+    {
+      "type": "dispel",
+      "duration": 1,
+      "strength": 0
+    }
+  ],
+  "self_effects": [
+    {
+      "type": "ward",
+      "duration": 120,
+      "strength": 1
+    }
+  ]
+}

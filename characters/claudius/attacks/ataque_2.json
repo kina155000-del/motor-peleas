@@ -1,0 +1,40 @@
+{
+  "id": "pregunta_aclaratoria",
+  "name": "Pregunta Aclaratoria",
+  "kind": "projectile",
+  "color": "#ffcf8a",
+  "startup": 12,
+  "active": 2,
+  "recovery": 20,
+  "cooldown": 40,
+  "gain": 10,
+  "damage": [
+    {
+      "type": "holy",
+      "amount": 46
+    }
+  ],
+  "projectile": {
+    "speed": 15,
+    "lifetime": 70,
+    "w": 70,
+    "h": 18,
+    "spawn_x": 60,
+    "spawn_y": -96,
+    "homing_ticks": 18,
+    "align_velocity": true,
+    "color": "#ffcf8a"
+  },
+  "knockback": {
+    "x": 4,
+    "y": -2
+  },
+  "hitstun": 16,
+  "effects": [
+    {
+      "type": "slow",
+      "duration": 70,
+      "strength": 0.35
+    }
+  ]
+}

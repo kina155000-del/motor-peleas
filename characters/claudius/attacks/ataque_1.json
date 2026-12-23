@@ -1,0 +1,30 @@
+{
+  "id": "estocada_clara",
+  "name": "Estocada Clara",
+  "kind": "melee",
+  "color": "#ffe2b8",
+  "startup": 6,
+  "active": 3,
+  "recovery": 11,
+  "cooldown": 0,
+  "lunge": 5,
+  "gain": 9,
+  "damage": [
+    {
+      "type": "pierce",
+      "amount": 34
+    }
+  ],
+  "hitbox": {
+    "x": 30,
+    "y": -96,
+    "w": 96,
+    "h": 28
+  },
+  "knockback": {
+    "x": 5,
+    "y": -2
+  },
+  "hitstun": 14,
+  "hitstop": 5
+}

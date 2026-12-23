@@ -813,6 +813,18 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			play_sound(def, "guard_break")
 		return "block"
 
+	if def.is_countering():
+		def.trigger_counter()
+		hitstop = maxi(hitstop, 14)
+		shake = maxf(shake, 8.0)
+		add_spark(hit_pos, Color("#ffd166"), 1.7, "¡CONTRAATAQUE!")
+		play_sound(def, "parry")
+		fire(def, "parry", {})
+		if from_body:
+			att.atk_connected = true
+			att.start_hit(26, Vector2(-dir * 4.0, -2.0))
+		return "parry"
+
 	var raw := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
 	if def.training_dummy:
 		def.health = def.max_health
@@ -846,6 +858,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
 	var dmg := raw * combo_scale * att.out_mult() * def.in_mult()
+	if from_body and att.counter_riposte:
+		dmg *= att.counter_mult_active
 	if AITraining != null and att != null:
 		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
 	def.health = maxf(0.0, def.health - dmg)

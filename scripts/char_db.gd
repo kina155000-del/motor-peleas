@@ -850,6 +850,10 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
 		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
 		"phase": str(a.get("phase", "")).substr(0, 24),
+		"counter": int(_num(a, "counter", 0, 60, 0, label, errors)),
+		"counter_mult": _num(a, "counter_mult", 1.0, 5.0, 2.0, label, errors),
+		"rewind": _num(a, "rewind", 0.0, 6.0, 0.0, label, errors),
+		"rewind_heal": _num(a, "rewind_heal", 0.0, 1.0, 0.35, label, errors),
 		"hitstop": int(_num(a, "hitstop", 0, 30, 6, label, errors)),
 		"lunge": _num(a, "lunge", -20.0, 20.0, 0.0, label, errors),
 		"max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
@@ -864,6 +868,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 	}
 	if out.phase != "" and not _perms.has("phase"):
 		errors.append("%s usa 'phase' pero el manifiesto no declara el permiso 'phase'" % label)
+	if out.rewind > 0.0 and not _perms.has("heal"):
+		errors.append("%s usa 'rewind' pero el manifiesto no declara el permiso 'heal'" % label)
 	if out.timestop > 0 and not _perms.has("time"):
 		errors.append("%s usa 'timestop' pero el manifiesto no declara el permiso 'time'" % label)
 	var kb = a.get("knockback", {})
