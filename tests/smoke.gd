@@ -1975,6 +1975,12 @@ func _stage_tests() -> int:
 	fails += _ok("terreno segmentado: detecta aterrizaje en superficie elevada", pfight.ground_segment_landing_y(platform_fighter, 530.0, 550.0) == 540.0)
 	platform_fighter.pos = Vector2(600.0, 530.0)
 	fails += _ok("terreno segmentado: el hueco no tiene colisión", pfight.ground_segment_landing_y(platform_fighter, 530.0, 550.0) < 0.0)
+	platform_fighter.pos = Vector2(300.0, 540.0)
+	platform_fighter.vel = Vector2.ZERO
+	platform_fighter.state = Fighter.S.IDLE
+	platform_fighter.record_input({"jump": true})
+	platform_fighter.tick({"down": true, "jump": true})
+	fails += _ok("terreno segmentado: abajo + salto permite descender por el tramo", platform_fighter.drop_through_t > 0 and platform_fighter.pos.y > 540.0)
 	pfight.queue_free()
 	await get_tree().process_frame
 	Game.stage_id = "arena"
