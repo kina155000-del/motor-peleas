@@ -518,8 +518,9 @@ func _collect_character() -> Dictionary:
 				else: skin.sprites[state] = anim
 	if mode == "rig":
 		var rig_json := _parse_json(rig_editor.text,"Rig")
-		var parts_json: Variant = _modular_parts_from_ui() if not modular_rows.is_empty() else _parse_json(parts_editor.text,"Piezas")
-		if rig_json == null or parts_json == null: return {}
+		var parts_json = _parse_json(parts_editor.text,"Piezas")
+		if rig_json == null or typeof(rig_json) != TYPE_DICTIONARY or parts_json == null or typeof(parts_json) != TYPE_ARRAY: return {}
+		if not modular_rows.is_empty(): parts_json.append_array(_modular_parts_from_ui())
 		skin["rig"] = rig_json
 		skin["body_parts"] = parts_json
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
