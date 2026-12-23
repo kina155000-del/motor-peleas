@@ -1053,10 +1053,12 @@ func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
 func _tick_projectiles() -> void:
 	while projectiles.size() > MAX_PROJECTILES:
 		projectiles.pop_front()
-	var keep: Array = []
-	for p in projectiles:
+	var write_index := 0
+	for read_index in range(projectiles.size()):
+		var p: Dictionary = projectiles[read_index]
 		if freeze_t > 0 and p.owner != freezer:
-			keep.append(p)
+			projectiles[write_index] = p
+			write_index += 1
 			continue
 		var homing := bool(p.get("homing", false))
 		if homing and p.owner.opp != null:
@@ -1095,8 +1097,9 @@ func _tick_projectiles() -> void:
 					else:
 						alive = false
 		if alive:
-			keep.append(p)
-	projectiles = keep
+			projectiles[write_index] = p
+			write_index += 1
+	projectiles.resize(write_index)
 
 
 # ================================================================ entidades dinámicas
@@ -1244,10 +1247,12 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 
 
 func _tick_entities() -> void:
-	var keep: Array = []
-	for e in entities:
+	var write_index := 0
+	for read_index in range(entities.size()):
+		var e: Dictionary = entities[read_index]
 		if freeze_t > 0 and e.owner != freezer:
-			keep.append(e)
+			entities[write_index] = e
+			write_index += 1
 			continue
 		e.t += 1
 		e.life -= 1
@@ -1273,10 +1278,11 @@ func _tick_entities() -> void:
 			_melee_vs_entity(e, def)
 			alive = e.hp > 0.0
 		if alive:
-			keep.append(e)
+			entities[write_index] = e
+			write_index += 1
 		else:
 			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
-	entities = keep
+	entities.resize(write_index)
 
 
 func _dir_to(e: Dictionary, def: Fighter) -> int:
@@ -1386,12 +1392,14 @@ func add_spark(pos: Vector2, color: Color, rad: float, text: String = "") -> voi
 
 
 func _tick_sparks() -> void:
-	var keep: Array = []
-	for s in sparks:
+	var write_index := 0
+	for read_index in range(sparks.size()):
+		var s: Dictionary = sparks[read_index]
 		s.t -= 1
 		if s.t > 0:
-			keep.append(s)
-	sparks = keep
+			sparks[write_index] = s
+			write_index += 1
+	sparks.resize(write_index)
 
 
 
@@ -1437,27 +1445,31 @@ func add_aura(who: Fighter, color: Color, radius: float = 54.0, intensity: float
 
 
 func _tick_auras() -> void:
-	var keep: Array = []
-	for aura in auras:
+	var write_index := 0
+	for read_index in range(auras.size()):
+		var aura: Dictionary = auras[read_index]
 		var owner: Fighter = aura.owner
 		if owner == null or owner.state == Fighter.S.KO:
 			continue
 		aura.pos = owner.pos - Vector2(0.0, owner.data.h * 0.48)
 		aura.life -= 1
 		if aura.life > 0:
-			keep.append(aura)
-	auras = keep
+			auras[write_index] = aura
+			write_index += 1
+	auras.resize(write_index)
 
 
 func _tick_particles() -> void:
-	var keep: Array = []
-	for particle in particles:
+	var write_index := 0
+	for read_index in range(particles.size()):
+		var particle: Dictionary = particles[read_index]
 		particle.vel.y += particle.gravity
 		particle.pos += particle.vel
 		particle.life -= 1
 		if particle.life > 0:
-			keep.append(particle)
-	particles = keep
+			particles[write_index] = particle
+			write_index += 1
+	particles.resize(write_index)
 
 
 ## API ambiental segura para paquetes .CHA. Las acciones se validan y limitan en CharDB.
@@ -1491,12 +1503,14 @@ func shake_zone(center: Vector2, radius: float, strength: float, frames: int) ->
 
 
 func _tick_zone_shakes() -> void:
-	var keep: Array = []
-	for effect in zone_shakes:
+	var write_index := 0
+	for read_index in range(zone_shakes.size()):
+		var effect: Dictionary = zone_shakes[read_index]
 		effect.life -= 1
 		if effect.life > 0:
-			keep.append(effect)
-	zone_shakes = keep
+			zone_shakes[write_index] = effect
+			write_index += 1
+	zone_shakes.resize(write_index)
 
 
 func emit_visual_event(at: Vector2, event_kind: String, color: Color, size: float, duration: int) -> void:
@@ -1518,21 +1532,25 @@ func emit_shockwave(at: Vector2, color: Color, radius: float, duration: int, thi
 
 
 func _tick_shockwaves() -> void:
-	var keep: Array = []
-	for wave in shockwaves:
+	var write_index := 0
+	for read_index in range(shockwaves.size()):
+		var wave: Dictionary = shockwaves[read_index]
 		wave.life -= 1
 		if wave.life > 0:
-			keep.append(wave)
-	shockwaves = keep
+			shockwaves[write_index] = wave
+			write_index += 1
+	shockwaves.resize(write_index)
 
 
 func _tick_visual_events() -> void:
-	var keep: Array = []
-	for effect in visual_events:
+	var write_index := 0
+	for read_index in range(visual_events.size()):
+		var effect: Dictionary = visual_events[read_index]
 		effect.life -= 1
 		if effect.life > 0:
-			keep.append(effect)
-	visual_events = keep
+			visual_events[write_index] = effect
+			write_index += 1
+	visual_events.resize(write_index)
 
 
 func add_afterimages(who: Fighter, count: int, duration: int, color: Color) -> void:
@@ -1577,15 +1595,21 @@ func start_cinematic(frames: int, label: String) -> void:
 	add_spark(Vector2(640, 350), Color("#ffd166"), 1.5, label)
 
 
+func _tick_expiring_effects(effects: Array) -> void:
+	var write_index := 0
+	for read_index in range(effects.size()):
+		var effect: Dictionary = effects[read_index]
+		effect.life -= 1
+		if effect.life > 0:
+			effects[write_index] = effect
+			write_index += 1
+	effects.resize(write_index)
+
+
 func _tick_visual_fx() -> void:
 	_tick_shockwaves()
-	for list_name in ["afterimages", "portal_fx"]:
-		var keep: Array = []
-		for effect in get(list_name):
-			effect.life -= 1
-			if effect.life > 0:
-				keep.append(effect)
-		set(list_name, keep)
+	_tick_expiring_effects(afterimages)
+	_tick_expiring_effects(portal_fx)
 	if cinematic_t > 0:
 		cinematic_t -= 1
 		if cinematic_t == 0:
