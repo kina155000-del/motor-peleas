@@ -30,23 +30,30 @@ Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Rel
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 
-Para que cada APK se instale como actualización, guarda una clave PKCS12 permanente en el secreto `ANDROID_KEYSTORE_B64` de GitHub Actions. **No subas el archivo de clave al repositorio ni lo compartas públicamente.**
+Para que cada APK se instale como actualización, CI exige una clave PKCS12 permanente. No genera claves temporales: si falta la configuración de firma, la compilación se detiene antes de exportar APKs. **No subas la keystore ni compartas sus contraseñas.**
 
-Genera una sola vez una clave compatible con el flujo actual (JDK instalado):
+Genera una sola vez una keystore nueva (JDK instalado). `keytool` solicitará la contraseña del almacén y la de la clave; usa la misma en ambas (pulsa Enter en la segunda solicitud para reutilizar la primera) y consérvala de forma segura:
 
 ```bash
-keytool -genkeypair -v -keystore fightclash-release.keystore -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Fight Clash,O=Fight Clash,C=EC"
+keytool -genkeypair -v -keystore fightclash-release.keystore -storetype PKCS12 -alias fightclash -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Fight Clash,O=Fight Clash,C=EC"
 base64 -w 0 fightclash-release.keystore
 ```
 
-Copia el texto base64 resultante en **GitHub → Settings → Secrets and variables → Actions → New repository secret**, con nombre `ANDROID_KEYSTORE_B64`. Conserva una copia de seguridad segura de `fightclash-release.keystore`: si se pierde, no se podrán publicar actualizaciones compatibles con las instalaciones firmadas con esa clave.
+Confirma los datos del certificado cuando `keytool` lo solicite. En Windows, usa `keytool` de forma interactiva y después convierte el archivo con PowerShell:
+
+Crea estos secretos en **GitHub → Settings → Secrets and variables → Actions → New repository secret**:
+
+- `ANDROID_KEYSTORE_B64`: el texto base64 generado arriba.
+- `ANDROID_KEYSTORE_PASSWORD`: la contraseña que escribiste en `keytool`.
+
+La keystore debe tener una entrada de clave privada con alias `fightclash`. Conserva copias de seguridad seguras tanto del archivo `fightclash-release.keystore` como de su contraseña: si se pierde cualquiera de ellos, no se podrán publicar actualizaciones compatibles con las instalaciones firmadas con esa clave.
 
 En Windows PowerShell, convierte el archivo con:
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("fightclash-release.keystore")) | Set-Clipboard
 ```
 
-Las APK generadas antes de configurar esta clave usan una firma temporal y no se pueden actualizar con la nueva firma: habrá que desinstalar esa versión antigua una vez y luego instalar la nueva. La compilación CI verifica firma, identificador de paquete y número de versión.
+Las APK anteriores se generaron con claves temporales distintas; Android no las puede actualizar con la nueva firma. Desinstala la versión anterior una vez e instala la nueva APK. Desde entonces, ambas variantes de APK se firman con la misma keystore persistente y CI verifica la firma, la huella SHA-256 del certificado, el identificador de paquete y el número de versión.
 
 ## Audio personalizado de personajes
 

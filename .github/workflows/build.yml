@@ -97,20 +97,39 @@ jobs:
             import.log
           if-no-files-found: ignore
 
-      - name: Configurar firma debug y SDK
+      - name: Configurar firma Android y SDK
+        id: android_signing
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          # Firma fija: con la misma clave, Android instala cada APK como actualización.
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d -i > ~/debug.keystore
-            keytool -list -keystore ~/debug.keystore -storepass android -alias androiddebugkey > /dev/null || { echo "::error::El secreto ANDROID_KEYSTORE_B64 está mal copiado"; exit 1; }
-            echo "Firmando con la clave fija"
-          else
-            echo "::warning::Falta el secreto ANDROID_KEYSTORE_B64: esta APK usa una clave temporal y no actualizará la instalada"
-            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Configura los secretos ANDROID_KEYSTORE_B64 y ANDROID_KEYSTORE_PASSWORD para firmar las APK con una clave persistente."
+            exit 1
           fi
+          umask 077
+          KEYSTORE_PATH="$HOME/fightclash-release.keystore"
+          if ! printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::ANDROID_KEYSTORE_B64 no contiene una keystore Base64 válida."
+            exit 1
+          fi
+          KEYSTORE_DETAILS=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias fightclash 2>/dev/null) || {
+            echo "::error::La keystore no se pudo abrir. Comprueba ANDROID_KEYSTORE_PASSWORD y el alias fightclash."
+            exit 1
+          }
+          if ! printf '%s\n' "$KEYSTORE_DETAILS" | grep -Fq "Entry type: PrivateKeyEntry"; then
+            echo "::error::El alias fightclash debe contener una clave privada para firmar las APK."
+            exit 1
+          fi
+          CERT_SHA256=$(printf '%s\n' "$KEYSTORE_DETAILS" | awk -F': ' '/SHA256:/{gsub(":", "", $2); print tolower($2); exit}')
+          if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::No se pudo obtener la huella SHA-256 del certificado de firma."
+            exit 1
+          fi
+          echo "certificate_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "Firma persistente validada (SHA-256: $CERT_SHA256)"
           # Cada compilación lleva un número de versión mayor que la anterior.
           sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
           JAVA_HOME_DETECT=$(dirname $(dirname $(readlink -f $(which javac))))
@@ -122,9 +141,6 @@ jobs:
           [resource]
           export/android/android_sdk_path = "$SDK"
           export/android/java_sdk_path = "$JAVA_HOME_DETECT"
-          export/android/debug_keystore = "$HOME/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
           export/android/force_system_user = false
           export/android/shutdown_adb_on_exit = true
           EOT
@@ -133,9 +149,9 @@ jobs:
 
       - name: Exportar APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/fightclash-release.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: fightclash
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -v -p build/android
           timeout -k 15s 600s godot --headless --path . --export-debug "Android" build/android/FightClash.apk
@@ -153,7 +169,13 @@ jobs:
             echo "::error::No se encontraron apksigner/aapt para validar el APK"
             exit 1
           fi
-          "$APKSIGNER" verify --verbose --print-certs build/android/FightClash.apk
+          SIGNATURE=$("$APKSIGNER" verify --verbose --print-certs build/android/FightClash.apk)
+          APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
+          if [ "$APK_CERT_SHA256" != "${{ steps.android_signing.outputs.certificate_sha256 }}" ]; then
+            echo "::error::La APK principal no está firmada con la keystore persistente configurada."
+            exit 1
+          fi
+          printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
@@ -171,9 +193,9 @@ jobs:
 
       - name: Exportar APK ligera para dispositivos de bajos recursos
         env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/fightclash-release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: fightclash
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p build/android
           timeout -k 15s 600s godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
@@ -187,7 +209,13 @@ jobs:
           SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
           APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)
           AAPT=$(find "$SDK/build-tools" -type f -name aapt -print | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose build/android/FightClash-LowEnd.apk
+          SIGNATURE=$("$APKSIGNER" verify --verbose --print-certs build/android/FightClash-LowEnd.apk)
+          APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
+          if [ "$APK_CERT_SHA256" != "${{ steps.android_signing.outputs.certificate_sha256 }}" ]; then
+            echo "::error::La APK Lite no está firmada con la misma keystore persistente que la APK principal."
+            exit 1
+          fi
+          printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash-LowEnd.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
