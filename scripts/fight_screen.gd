@@ -88,6 +88,8 @@ var _intro_clock_only := false
 var _intro_audio_length := 0.0
 var tournament_next: Dictionary = {}
 var keep_music_on_exit := false
+var _ai_music_lifecycle := false # laboratorio y torneo seleccionan música por enfrentamiento
+var _battle_music_stream: AudioStream
 var _result_audio_queue: Array[AudioStream] = []
 var _result_audio_player: AudioStreamPlayer
 var _result_audio_started := false
@@ -114,7 +116,7 @@ func _exit_tree() -> void:
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
 	# liberar música y voces evita que queden sonidos del combate en los menús.
 	if AudioManager != null:
-		if not keep_music_on_exit:
+		if not keep_music_on_exit or _ai_music_lifecycle:
 			AudioManager.stop_music()
 		AudioManager.stop_all_custom_audio()
 	Engine.time_scale = 1.0
@@ -123,6 +125,11 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	# Guardar el modo de esta escena: Game.mode puede cambiar antes de _exit_tree.
+	_ai_music_lifecycle = Game.mode in ["ai_vs_ai", "ai_tournament"]
+	if _ai_music_lifecycle:
+		# Ni un combate anterior ni una revancha del laboratorio pueden heredar el tema.
+		AudioManager.stop_music()
 	var cpu := Game.mode != "versus"
 	match_seed = Game.match_seed if Game.match_seed != 0 else randi()
 	rng.seed = match_seed
@@ -216,8 +223,7 @@ func _ready() -> void:
 		selected_music = options[rng.randi_range(0, options.size() - 1)]
 	else:
 		selected_music = CharDB.get_global_music()
-	if selected_music != null:
-		call_deferred("_begin_battle_music", selected_music)
+	_battle_music_stream = selected_music
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
@@ -336,6 +342,10 @@ func _start_round() -> void:
 		if hud != null:
 			hud.visible = false
 		_show_versus_intro()
+	# El primer asalto elige su tema al entrar. En IA cada asalto vuelve a
+	# iniciar la pista desde cero; el siguiente cruce elige sus propios temas.
+	if _battle_music_stream != null and (round_no == 1 or _ai_music_lifecycle):
+		call_deferred("_begin_battle_music", _battle_music_stream, round_no)
 
 
 func _show_versus_intro() -> void:
@@ -2235,6 +2245,10 @@ func _end_round() -> void:
 	# La fase evita contar dos veces la misma ronda.
 	if phase != "fight":
 		return
+	# Silencio instantáneo de música en el laboratorio/torneo: conservar las
+	# voces y efectos independientes de victoria y derrota.
+	if _ai_music_lifecycle and sfx != null:
+		sfx.stop_music()
 	_stop_timestop()
 	freeze_lock = 0
 	hitstop = 0
@@ -2446,7 +2460,7 @@ func _match_end() -> void:
 	# también en IA vs IA y aunque la última ronda haya terminado por empate.
 	if AITraining != null and not AITraining.save_local():
 		push_warning(AITraining.last_error)
-	# La secuencia ya terminó. La música sigue durante el menú de resultado.
+	# La secuencia ya terminó. La música solo sigue en el resultado de un combate normal.
 	var winner: String = f1.data.name if wins[0] > wins[1] else f2.data.name
 	msg = "¡GANA %s!" % winner.to_upper()
 	msg_t = 100000
@@ -2821,8 +2835,12 @@ func _draw() -> void:
 			draw_rect(Rect2(wx - 6, 440, 12, 6), Color(line, 0.9))
 
 
-func _begin_battle_music(stream: AudioStream) -> void:
+func _begin_battle_music(stream: AudioStream, expected_round: int) -> void:
+	# Una llamada diferida no puede reactivar una canción después del KO ni
+	# iniciar la pista de un asalto que ya terminó.
 	if not is_inside_tree() or stream == null or sfx == null:
 		return
-	if not sfx.has_battle_music():
+	if round_no != expected_round or phase in ["round_end", "match_end", "error"]:
+		return
+	if _ai_music_lifecycle or not sfx.has_battle_music():
 		sfx.play_music(stream)
