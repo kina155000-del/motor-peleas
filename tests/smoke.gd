@@ -162,6 +162,20 @@ func _ready() -> void:
 	neural_ok = neural_ok and neural_payload.has("neural_model") and neural_payload.has("neural_samples") and neural_payload.has("neural_experts") and neural_payload.has("replay_samples") and AITraining.replay_samples.size() > 0
 	neural_ok = neural_ok and int(neural_payload.get("version", 0)) == 2 and AITraining._validated_payload(neural_payload)
 	fails += _ok("red neuronal: predice acciones, aprende de impactos y conserva pesos persistentes", neural_ok)
+	# Integral JSON numbers must round-trip without weakening validation.
+	var count_payload: Dictionary = neural_payload.duplicate(true)
+	count_payload["neural_experts"] = [{"model": neural_payload.neural_model.duplicate(true), "samples": 17}]
+	count_payload["neural_samples"] = 17
+	var count_roundtrip: Variant = JSON.parse_string(JSON.stringify(count_payload))
+	var count_ok: bool = AITraining._validated_payload(count_payload) and AITraining._validated_payload(count_roundtrip)
+	for invalid_count in [-1, 1.5, AITraining.MAX_NEURAL_SAMPLES + 1, "17", true, NAN, INF]:
+		var invalid_payload: Dictionary = count_payload.duplicate(true)
+		invalid_payload.neural_experts[0].samples = invalid_count
+		count_ok = count_ok and not AITraining._validated_payload(invalid_payload)
+		invalid_payload.neural_experts[0].samples = 17
+		invalid_payload.neural_samples = invalid_count
+		count_ok = count_ok and not AITraining._validated_payload(invalid_payload)
+	fails += _ok("memoria IA: conteos enteros sobreviven JSON; rechaza fracciones, tipos no numéricos y fuera de rango", count_ok)
 	var fusion_snapshot := _snapshot_ai_training()
 	var fusion_payload: Dictionary = AITraining._payload().duplicate(true)
 	var fusion_features: Array = []
@@ -188,7 +202,7 @@ func _ready() -> void:
 		var rt_bad_expert := ""
 		for expert_index in range(rt_experts.size()):
 			var rt_expert: Variant = rt_experts[expert_index]
-			if not rt_expert is Dictionary or not AITraining._valid_neural_model(rt_expert.get("model", {})) or not (rt_expert.get("samples", 0) is int):
+			if not rt_expert is Dictionary or not AITraining._valid_neural_model(rt_expert.get("model", {})) or not AITraining._valid_sample_count(rt_expert.get("samples", 0)):
 				rt_bad_expert = str(expert_index) + ":" + str(rt_expert)
 				break
 		var rt_bad_replay := ""
