@@ -122,6 +122,10 @@ Las skins también admiten piezas corporales visuales independientes (`body_part
 **Orden de resolución de un impacto:** invulnerabilidad → bloqueo/parry → inmunidades →
 resistencias/vulnerabilidades → daño (con escalado de combo) → empuje y estados.
 
+## Importación de carpetas
+
+En **Personajes y mods → Importar carpeta** puedes elegir una carpeta completa. El motor busca archivos `.CHA` y `.ZIP` en todas sus subcarpetas, también con extensiones en mayúsculas, e intenta instalar los paquetes compatibles. Los incompatibles se omiten sin frenar el lote y se muestran por nombre al terminar. Los demás tipos de archivo se ignoran. Los permisos se pueden confirmar juntos; entre paquetes con el mismo ID se elige la versión más reciente y no se reemplaza una versión instalada por una anterior. En Android, selecciona una carpeta local accesible y permite el acceso a archivos si el sistema lo solicita.
+
 ## Formato `.CHA`
 
 ZIP renombrado (máximo 512 MB comprimido, 20 000 entradas y 2 GB descomprimidos). Ejemplo completo en `samples/sombra/` (ya empaquetado como `samples/sombra.cha`)
