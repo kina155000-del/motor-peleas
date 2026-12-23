@@ -7,6 +7,17 @@ func _ready() -> void:
 	Game.announcer = false
 	var fails := _android_pages_test()
 
+	# Las cuatro memorias incluidas deben estar fusionadas al arrancar el autoload.
+	# Totales calculados a partir de los cuatro JSON versionados en res://memorias ia.
+	var bundled_ai_ok: bool = AITraining.matches >= 635
+	bundled_ai_ok = bundled_ai_ok and AITraining.observations >= 79056
+	bundled_ai_ok = bundled_ai_ok and AITraining.neural_samples >= 54059
+	bundled_ai_ok = bundled_ai_ok and AITraining.neural_experts.size() >= 3
+	bundled_ai_ok = bundled_ai_ok and AITraining.replay_samples.size() <= AITraining.MAX_REPLAY_SAMPLES
+	bundled_ai_ok = bundled_ai_ok and FileAccess.file_exists("user://ai_training_seed_imports.json")
+	print("memorias IA integradas: matches=", AITraining.matches, " observations=", AITraining.observations, " neural_samples=", AITraining.neural_samples, " experts=", AITraining.neural_experts.size(), " replay=", AITraining.replay_samples.size())
+	fails += _ok("memorias IA incluidas: las cuatro se cargan, fusionan y registran sin exceder límites", bundled_ai_ok)
+
 	var r := CharDB.import_cha("res://samples/sombra.cha")
 	print("import sombra: ", r.ok, " ", r.error)
 	if not r.ok:
