@@ -66,13 +66,34 @@ func _on_pad_changed(id: int, connected: bool) -> void:
 	rebuild()
 
 
-## A (✕) confirma en cualquier menú con botones.
+## Navegación universal de menús con mando (Android, XInput y mandos genéricos).
+## Se conservan los controles de combate: estas acciones solo alimentan el foco de UI.
 func _add_menu_buttons() -> void:
+	_add_ui_button("ui_accept", JOY_BUTTON_A)
+	_add_ui_button("ui_cancel", JOY_BUTTON_B)
+	for entry in [
+		["ui_up", JOY_BUTTON_DPAD_UP, JOY_AXIS_LEFT_Y, -1.0],
+		["ui_down", JOY_BUTTON_DPAD_DOWN, JOY_AXIS_LEFT_Y, 1.0],
+		["ui_left", JOY_BUTTON_DPAD_LEFT, JOY_AXIS_LEFT_X, -1.0],
+		["ui_right", JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, 1.0]
+	]:
+		_add_ui_button(str(entry[0]), int(entry[1]))
+		var motion := InputEventJoypadMotion.new()
+		motion.device = -1
+		motion.axis = int(entry[2])
+		motion.axis_value = float(entry[3])
+		if not InputMap.action_has_event(str(entry[0]), motion):
+			InputMap.action_add_event(str(entry[0]), motion)
+	for action in ["ui_up", "ui_down", "ui_left", "ui_right"]:
+		InputMap.action_set_deadzone(action, 0.35)
+
+
+func _add_ui_button(action: String, button: JoyButton) -> void:
 	var ev := InputEventJoypadButton.new()
-	ev.button_index = JOY_BUTTON_A
+	ev.button_index = button
 	ev.device = -1
-	if not InputMap.action_has_event("ui_accept", ev):
-		InputMap.action_add_event("ui_accept", ev)
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
 
 
 func claim_pad(p: int, dev: int) -> void:
