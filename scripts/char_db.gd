@@ -871,6 +871,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"gain": _num(a, "gain", 0.0, 100.0, 7.0, label, errors),
 		"beam": bool(a.get("beam", false)),
 		"damage": dmg,
+		"ignore_guard": kind == "projectile" and a.get("ignore_guard") == true,
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
 		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
 		"phase": str(a.get("phase", "")).substr(0, 24),

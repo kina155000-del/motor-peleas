@@ -1064,6 +1064,31 @@ func _entity_tests() -> int:
 	fails += _ok("no se construye dentro de un aliado", team.entities.size() == 2)
 	team.free()
 
+	# Una lanza atraviesa muros y guardia. Pierce por sí solo conserva las reglas anteriores.
+	var duel = _new_fight()
+	var spear := _atk({"kind": "projectile", "ignore_guard": true, "damage": base.damage,
+		"projectile": {"pierce": true, "speed": 20, "spawn_y": -50}})
+	var regular := spear.duplicate(true)
+	regular.ignore_guard = false
+	duel.f1.pos = Vector2(300, Game.GROUND_Y)
+	duel.f2.pos = Vector2(550, Game.GROUND_Y)
+	duel.f1.facing = 1
+	duel.f2.facing = -1
+	duel.spawn_entity(duel.f2, obstacle)
+	duel.spawn_projectile(duel.f1, regular)
+	for i in range(16):
+		duel._tick_projectiles()
+	fails += _ok("pierce normal se detiene ante obsidiana", duel.f2.health == duel.f2.max_health and duel.projectiles.is_empty())
+	duel.f2.state = Fighter.S.GUARD
+	duel.f2.guard_frames = 1
+	duel.spawn_projectile(duel.f1, spear)
+	for i in range(16):
+		duel._tick_projectiles()
+	fails += _ok("ignore_guard atraviesa muro y parry", duel.f2.health < duel.f2.max_health and duel.entities[0].hp > 0)
+	duel.f2.invuln = 5
+	fails += _ok("ignore_guard respeta invulnerabilidad", duel._apply_hit(duel.f1, duel.f2, spear, 1, false) == "skip")
+	duel.free()
+
 	# Sin topes de balance: el daño repetido solo se rechaza si es absurdo (>1e7).
 	CharDB._perms = ["spawn"]
 	var repeat_ok_errors: Array = []
