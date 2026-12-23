@@ -4,7 +4,7 @@ extends Node2D
 
 const SPACING := 26.0
 const MAX_LENGTH := 210.0
-const AIM_GUIDE_OPACITY := 0.5
+const AIM_GUIDE_OPACITY := 0.78
 const AIM_GUIDE_COLOR := Color("#d9efff")
 
 var fight = null
@@ -53,4 +53,4 @@ func _draw() -> void:
 		for i in range(list.size()):
 			var alpha := AIM_GUIDE_OPACITY * (1.0 - 0.15 * float(i) / float(maxi(1, list.size())))
 			draw_circle(list[i], 6.0, Color(0, 0, 0, 0.12 * alpha))
-			draw_circle(list[i], 4.0, Color(AIM_GUIDE_COLOR, alpha))
+			draw_circle(list[i], 5.0, Color(AIM_GUIDE_COLOR, alpha))
