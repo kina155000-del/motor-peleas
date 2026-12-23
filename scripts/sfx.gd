@@ -27,10 +27,14 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
 
-## Duplica el recurso y desactiva cualquier repetición accidental.
+## Cada reproductor tiene su propio cursor. Solo duplicar para cambiar el bucle.
 func prepare_one_shot(audio: AudioStream) -> AudioStream:
 	if audio == null:
 		return null
+	if audio is AudioStreamWAV and audio.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		return audio
+	if (audio is AudioStreamOggVorbis or audio is AudioStreamMP3) and not audio.loop:
+		return audio
 	var stream := audio.duplicate() as AudioStream
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED

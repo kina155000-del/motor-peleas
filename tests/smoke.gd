@@ -1212,6 +1212,22 @@ func _phase1_regression_tests() -> int:
 		fight._apply_hit(fight.f2, fight.f1, hit_2, -1, true)
 	var trade_ok: bool = hit_1 != null and hit_2 != null and fight.f1.health < fight.f1.max_health and fight.f2.health < fight.f2.max_health
 	fails += _ok("impactos simultáneos no letales se resuelven para ambos", trade_ok)
+	fails += _ok("impactos simultáneos comparten un solo cuadro de pausa", fight.hitstop == 1)
+	fight._fight_tick({}, {})
+	fight._impact_pause(30)
+	fails += _ok("la ráfaga no encadena pausas", fight.hitstop == 0)
+	fight.tick_count += 10
+	fight._impact_pause(0)
+	fails += _ok("se respeta la pausa desactivada", fight.hitstop == 0)
+	fight._impact_pause(30)
+	fails += _ok("máximo dos cuadros de impacto", fight.hitstop == 2)
+	var sample := AudioStreamWAV.new()
+	var player := Sfx.new()
+	fails += _ok("el sonido sin bucle se reutiliza", player.prepare_one_shot(sample) == sample)
+	sample.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	var once := player.prepare_one_shot(sample) as AudioStreamWAV
+	fails += _ok("un efecto con bucle se aísla sin alterar la fuente", once != sample and once.loop_mode == AudioStreamWAV.LOOP_DISABLED and sample.loop_mode == AudioStreamWAV.LOOP_FORWARD)
+	player.free()
 	fight.queue_free()
 	await get_tree().process_frame
 
@@ -1968,7 +1984,7 @@ func _claudius_tests() -> int:
 	fails += _ok("el golpe recibido se anula (sin daño) y activa la réplica", res == "parry" and is_equal_approx(c1.health, hp_before) and c1.counter_riposte and c2.state == Fighter.S.HIT)
 	# El impacto congela la simulación. La réplica sale en el primer tick posterior.
 	var pause_frames: int = cf.hitstop
-	fails += _ok("pausa del contraataque acotada", pause_frames > 0 and pause_frames <= 60)
+	fails += _ok("pausa del contraataque acotada", pause_frames == 2)
 	for i in range(clampi(pause_frames, 0, 60)):
 		cf._fight_tick({}, {})
 	fails += _ok("sin daño durante la pausa del contraataque", is_equal_approx(c2.health, foe_before))

@@ -19,6 +19,8 @@ var sparks: Array = []
 var particles: Array = []
 var auras: Array = []
 var hitstop := 0
+const IMPACT_GAP := 10
+var _last_impact_tick := -IMPACT_GAP
 var round_no := 1
 var wins := [0, 0]
 var phase := "intro"
@@ -82,6 +84,8 @@ func _abort_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(AITraining):
+		AITraining.flush_learning()
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
 	# liberar música y voces evita que queden sonidos del combate en los menús.
 	if AudioManager != null:
@@ -273,6 +277,7 @@ func _start_round() -> void:
 	cinematic_t = 0
 	cinematic_label = ""
 	hitstop = 0
+	_last_impact_tick = -IMPACT_GAP
 	timer_frames = ROUND_FRAMES
 	phase = "intro"
 	phase_t = 100
@@ -769,6 +774,17 @@ func _melee_check(att: Fighter, def: Fighter):
 	return null
 
 
+## Una sola pausa breve por ráfaga. El parry conserva su señal incluso en un combo.
+## Los poderes de tiempo detenido tienen su propio reloj (freeze_t).
+func _impact_pause(requested: int, parry: bool = false) -> void:
+	if requested <= 0:
+		return
+	if not parry and tick_count - _last_impact_tick < IMPACT_GAP:
+		return
+	_last_impact_tick = tick_count
+	hitstop = maxi(hitstop, mini(requested, 2))
+
+
 ## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
@@ -784,7 +800,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 				att.atk_connected = true
 				att.start_hit(40, Vector2(-dir * 4.0, -2.0))
 			def.flash = 4
-			hitstop = maxi(hitstop, 12)
+			_impact_pause(2, true)
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
 			if AITraining != null and att != null:
 				AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "parry")
@@ -803,7 +819,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 				AITraining.observe_defense(def, att, "block")
 		def.health = maxf(1.0, def.health - dmg_b * 0.08)
 		def.vel.x = dir * 3.5
-		hitstop = maxi(hitstop, 6)
+		_impact_pause(1)
 		add_spark(hit_pos, guard.color, 0.8, "BLOQUEO")
 		play_sound(def, "block")
 		fire(def, "block", {})
@@ -821,7 +837,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 
 	if def.is_countering():
 		def.trigger_counter()
-		hitstop = maxi(hitstop, 14)
+		_impact_pause(2, true)
 		shake = maxf(shake, 8.0)
 		add_spark(hit_pos, Color("#ffd166"), 1.7, "¡CONTRAATAQUE!")
 		play_sound(def, "parry")
@@ -888,7 +904,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		att.atk_hits += 1
 		att.atk_last_hit = att.atk_frame
 	def.flash = 5
-	hitstop = maxi(hitstop, int(atk.hitstop) + mini(10, int(dmg / 50.0)))   # los golpes fuertes se "sienten" más
+	# Respetar hitstop=0 incluso con daño alto. Un golpe normal dura un tick.
+	_impact_pause(mini(int(atk.hitstop), 2 if dmg >= 100.0 else 1))
 	shake = maxf(shake, clampf(dmg / 10.0, 2.0, 16.0))
 	var c: Color = atk.color
 	if c == Color.WHITE and atk.damage.size() > 0:

@@ -21,6 +21,18 @@ var neural_model: Dictionary = {}
 var neural_samples := 0
 var neural_experts: Array = []
 var replay_samples: Array = []
+var _learning_dirty := false
+
+# record_round ya guarda el modelo. Cubrir también salidas antes del fin de ronda
+# y el paso de la aplicación a segundo plano en el móvil.
+func flush_learning() -> void:
+	if _learning_dirty and not save_local():
+		push_warning(last_error)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		flush_learning()
+
 
 func _ready() -> void:
 	_ensure_neural_model()
@@ -253,8 +265,7 @@ func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> vo
 		var key: String = entry[0]
 		weights[key] = clampf(float(weights.get(key, 0.0)) * 0.985 + float(entry[1]), -MAX_WEIGHT, MAX_WEIGHT)
 	observations = mini(MAX_OBSERVATIONS, observations + 1)
-	if observations % 8 == 0:
-		save_local()
+	_learning_dirty = true
 
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
 	if attacker == null or defender == null or slot == "":
@@ -291,8 +302,9 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 		weights[vs_opponent] = clampf(float(weights.get(vs_opponent, 0.0)) * 0.992 + reward * 0.30, -MAX_WEIGHT, MAX_WEIGHT)
 		weights[general] = clampf(float(weights.get(general, 0.0)) * 0.995 + reward * 0.18, -MAX_WEIGHT, MAX_WEIGHT)
 		observations += 1
-	if (trained and neural_samples % 8 == 0) or (observations > 0 and observations % 8 == 0):
-		save_local()
+		_learning_dirty = true
+	if trained:
+		_learning_dirty = true
 
 func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
 	if f1 == null or f2 == null:
@@ -508,6 +520,7 @@ func save_local() -> bool:
 		return false
 	file.store_string(JSON.stringify(_payload()))
 	file.close()
+	_learning_dirty = false
 	last_error = ""
 	return true
 
