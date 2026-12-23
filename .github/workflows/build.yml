@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   GODOT_VERSION: "4.4.1"
@@ -25,10 +25,13 @@ jobs:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Generar assets faltantes de personajes
         run: |
-          apt-get update && apt-get install -y ffmpeg python3 python3-pil python3-numpy
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy
           python3 tools/gen_characters.py
 
       - name: Verificar fusionador externo de memorias IA
@@ -58,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path . --import 2>&1 | tee import.log
+          timeout -k 15s 240s godot --headless --path . --import 2>&1 | tee import.log
 
       - name: Prueba de humo (combates simulados y pantallas)
         shell: bash
@@ -73,7 +76,7 @@ jobs:
             command -v timeout || true
             echo "=== Inicio de prueba de humo ==="
           } 2>&1 | tee -a smoke.log
-          timeout 240 godot --headless --path . res://tests/smoke.tscn 2>&1 | tee -a smoke.log
+          timeout -k 15s 240s godot --headless --path . res://tests/smoke.tscn 2>&1 | tee -a smoke.log
           STATUSES=(${PIPESTATUS[@]})
           GODOT_EXIT=${STATUSES[0]}
           TEE_EXIT=${STATUSES[1]}
@@ -126,7 +129,7 @@ jobs:
           export/android/shutdown_adb_on_exit = true
           EOT
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.4.tres
-          cat ~/.config/godot/editor_settings-4.4.tres
+          test -s ~/.config/godot/editor_settings-4.4.tres
 
       - name: Exportar APK
         env:
@@ -135,7 +138,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -v -p build/android
-          godot --headless --path . --export-debug "Android" build/android/FightClash.apk
+          timeout -k 15s 600s godot --headless --path . --export-debug "Android" build/android/FightClash.apk
           test -s build/android/FightClash.apk
           ls -la build/android
 
@@ -173,7 +176,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           mkdir -p build/android
-          godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
+          timeout -k 15s 600s godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
           test -s build/android/FightClash-LowEnd.apk
           ls -lh build/android/FightClash-LowEnd.apk
 
@@ -213,10 +216,13 @@ jobs:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Generar assets faltantes de personajes
         run: |
-          apt-get update && apt-get install -y ffmpeg python3 python3-pil python3-numpy
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy
           python3 tools/gen_characters.py
 
       - name: Verificar fusionador externo de memorias IA
@@ -230,12 +236,12 @@ jobs:
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
       - name: Importar recursos
-        run: godot --headless --path . --import
+        run: timeout -k 15s 240s godot --headless --path . --import
 
       - name: Exportar Windows
         run: |
           mkdir -v -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
+          timeout -k 15s 600s godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
           cd build/windows && zip -r ../FightClash-Windows.zip . && cd ../..
 
       - name: Compilar diseñador de personajes independiente para Windows
@@ -243,17 +249,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          timeout 120 godot --headless --path tools/character_studio --import 2>&1 | tee build/character-studio-import.log
+          timeout -k 15s 120s godot --headless --path tools/character_studio --import 2>&1 | tee build/character-studio-import.log
           if grep -E "SCRIPT ERROR|Parse Error" build/character-studio-import.log; then
             echo "::error::El proyecto del diseñador tiene errores de GDScript"
             exit 1
           fi
-          STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout 90 godot --headless --path tools/character_studio -- --studio-smoke 2>&1 | tee build/character-studio-smoke.log
+          STUDIO_SMOKE_OUTPUT="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout -k 15s 90s godot --headless --path tools/character_studio -- --studio-smoke 2>&1 | tee build/character-studio-smoke.log
           grep -F "STUDIO SMOKE OK" build/character-studio-smoke.log
-          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout 90 godot --headless --path . res://tests/character_studio_import_smoke.tscn 2>&1 | tee build/character-studio-import-smoke.log
+          STUDIO_SMOKE_PACKAGE="$GITHUB_WORKSPACE/build/studio_smoke.CHA" timeout -k 15s 90s godot --headless --path . res://tests/character_studio_import_smoke.tscn 2>&1 | tee build/character-studio-import-smoke.log
           grep -F "CHARACTER STUDIO IMPORT OK" build/character-studio-import-smoke.log
           mkdir -p build/character-studio
-          godot --headless --path tools/character_studio --export-release "Windows Desktop" build/character-studio/CharacterStudio.exe
+          timeout -k 15s 300s godot --headless --path tools/character_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/character-studio/CharacterStudio.exe"
           test -s build/character-studio/CharacterStudio.exe
           cp tools/character_studio/README.md build/character-studio/LEEME.md
           (cd build/character-studio && zip -r ../FightClash-Character-Studio-Windows.zip .)
@@ -268,7 +274,7 @@ jobs:
       - name: Exportar Linux
         run: |
           mkdir -v -p build/linux
-          godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
+          timeout -k 15s 600s godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
           cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
 
       - uses: actions/upload-artifact@v7
@@ -315,16 +321,33 @@ jobs:
   release:
     name: Publicar descargas
     needs: [android, desktop]
-    if: always() && needs.android.result == 'success' && needs.desktop.result == 'success'
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 20   # un proceso atascado se cancela solo
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+      - name: Verificar los seis archivos de esta compilación
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir paquetes
+          for archivo in dist/FightClash-Android/FightClash.apk dist/FightClash-Android-LowEnd/FightClash-LowEnd.apk dist/FightClash-PC/FightClash-{Windows,Linux}.zip dist/FightClash-Character-Studio-Windows/FightClash-Character-Studio-Windows.zip dist/Fusionador-Memorias-IA/Fusionador-Memorias-IA.zip; do
+            test -s "$archivo"
+            unzip -tq "$archivo"
+            cp "$archivo" paquetes/
+          done
+          cd paquetes
+          sha256sum *.apk *.zip > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v3
+        timeout-minutes: 10
         with:
           tag_name: build-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}
           body: "Fight Clash para Android, Windows y Linux. Incluye Fight Clash Character Studio como aplicación independiente para Windows."
-          files: dist/**/*
+          target_commitish: ${{ github.sha }}
+          fail_on_unmatched_files: true
+          files: paquetes/*

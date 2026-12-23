@@ -1966,15 +1966,24 @@ func _claudius_tests() -> int:
 	var foe_before: float = c2.health
 	var res: String = cf._apply_hit(c2, c1, c2.data.slots.ataque_1, -1, true)
 	fails += _ok("el golpe recibido se anula (sin daño) y activa la réplica", res == "parry" and is_equal_approx(c1.health, hp_before) and c1.counter_riposte and c2.state == Fighter.S.HIT)
-	for i in range(14):
+	# El impacto congela la simulación. La réplica sale en el primer tick posterior.
+	var pause_frames: int = cf.hitstop
+	fails += _ok("pausa del contraataque acotada", pause_frames > 0 and pause_frames <= 60)
+	for i in range(clampi(pause_frames, 0, 60)):
 		cf._fight_tick({}, {})
+	fails += _ok("sin daño durante la pausa del contraataque", is_equal_approx(c2.health, foe_before))
+	cf._fight_tick({}, {})
 	var counter_damage := foe_before - c2.health
 	print("  contraataque: daño=", counter_damage)
 	fails += _ok("la réplica del contraataque pega con daño multiplicado", counter_damage > 58.0 * 1.8)
 	c1.state = Fighter.S.IDLE
 	c1.attack = null
 	c1.counter_riposte = false
+	# Caso independiente: iniciar sin la pausa ni el enfriamiento de la réplica previa.
+	cf.hitstop = 0
+	c1.cooldowns.clear()
 	c1.start_attack("ataque_3")
+	fails += _ok("se inicia una segunda ventana de contraataque", c1.is_countering())
 	for i in range(32):
 		cf._fight_tick({}, {})
 	fails += _ok("pasada la ventana ya no contraataca", not c1.is_countering())

@@ -522,7 +522,7 @@ func _collect_character() -> Dictionary:
 				if SLOTS.has(state): skin.attacks[state] = anim
 				else: skin.sprites[state] = anim
 	if mode == "rig":
-		var rig_json := _parse_json(rig_editor.text,"Rig")
+		var rig_json: Variant = _parse_json(rig_editor.text,"Rig")
 		var parts_json = _parse_json(parts_editor.text,"Piezas")
 		if rig_json == null or typeof(rig_json) != TYPE_DICTIONARY or parts_json == null or typeof(parts_json) != TYPE_ARRAY: return {}
 		if not modular_rows.is_empty(): parts_json.append_array(_modular_parts_from_ui())
@@ -533,7 +533,7 @@ func _collect_character() -> Dictionary:
 	sound_data.erase("music")
 	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
 	if mode in ["code","hybrid"]:
-		var cv := _parse_json(code_editor.text,"Código visual")
+		var cv: Variant = _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
 		character["code_visual"] = cv
 	var advanced_character = _parse_json(advanced_character_editor.text,"Capacidades avanzadas")
