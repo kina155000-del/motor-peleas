@@ -806,7 +806,9 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		return "immune"
 	var guard: Dictionary = def.data.slots.escudo
 	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
-	var blocking := def.state == Fighter.S.GUARD and def.facing == -dir
+	# La penetración no anula invulnerabilidad ni resistencias.
+	var bypass := bool(atk.get("ignore_guard", false))
+	var blocking := not bypass and def.state == Fighter.S.GUARD and def.facing == -dir
 
 	if blocking:
 		if def.guard_frames <= guard.parry_window:
@@ -850,7 +852,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			play_sound(def, "guard_break")
 		return "block"
 
-	if def.is_countering():
+	if not bypass and def.is_countering():
 		def.trigger_counter()
 		_impact_pause(2, true)
 		shake = maxf(shake, 8.0)
@@ -1430,10 +1432,11 @@ func _damage_entity(e: Dictionary, amount: float) -> void:
 func _projectile_vs_entities(p: Dictionary) -> bool:
 	var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 	var motion: Vector2 = p.get("vel", Vector2.ZERO)
+	var bypass := bool(p.atk.get("ignore_guard", false))
 	var first_solid: Dictionary = {}
 	var first_time := INF
 	for e in entities:
-		if not _is_solid_block(e) or p.ents.has(e.seq):
+		if bypass or not _is_solid_block(e) or p.ents.has(e.seq):
 			continue
 		var block := entity_rect(e)
 		var expanded := block.grow_individual(p.w * 0.5, p.h * 0.5, p.w * 0.5, p.h * 0.5)
@@ -1449,6 +1452,8 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 		_damage_entity(first_solid, _damage_sum(p.atk))
 		return true
 	for e in entities:
+		if bypass and e.kind == "barrier":
+			continue
 		if e.owner == p.owner or not _targetable(e) or e.hp <= 0.0:
 			continue
 		if p.ents.has(e.seq):
