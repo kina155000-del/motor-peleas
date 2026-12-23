@@ -10,7 +10,7 @@
     "ridge": "#5b241d",
     "line": "#ff7a32",
     "floor": "grid",
-    "mountains": true,
+    "mountains": false,
     "moon": false
   },
   "bounds": {
