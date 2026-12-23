@@ -230,8 +230,38 @@ func is_active() -> bool:
 	return atk_frame > attack.startup and atk_frame <= attack.startup + attack.active
 
 
+## Devuelve cada zona anatómica en coordenadas globales, espejada según la orientación.
+func hurtbox_parts() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var specs: Array = data.get("hurtboxes", [])
+	if specs.is_empty():
+		out.append({"part": "body", "rect": Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)})
+		return out
+	for spec in specs:
+		var w := float(spec.get("w", data.w))
+		var x := float(spec.get("x", -data.w * 0.5))
+		var world_x := pos.x + x if facing >= 0 else pos.x - x - w
+		var rect := Rect2(Vector2(world_x, pos.y + float(spec.get("y", -data.h))), Vector2(w, float(spec.get("h", data.h))))
+		out.append({"part": str(spec.get("part", "body")), "rect": rect})
+	return out
+
+
+## Compatibilidad: caja envolvente para sistemas antiguos que necesitan una sola área.
 func hurtbox() -> Rect2:
-	return Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)
+	var parts := hurtbox_parts()
+	if parts.is_empty():
+		return Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)
+	var result: Rect2 = parts[0].rect
+	for i in range(1, parts.size()):
+		result = result.merge(parts[i].rect)
+	return result
+
+
+func hurtbox_intersects(box: Rect2) -> bool:
+	for part in hurtbox_parts():
+		if box.intersects(part.rect):
+			return true
+	return false
 
 
 func grounded() -> bool:
