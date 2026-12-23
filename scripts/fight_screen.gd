@@ -636,6 +636,9 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	f2.tick(in2)
 	if Game.mode != "training":
 		_separate()
+	for actor in [f1, f2]:
+		if actor.data.id == "superman":
+			actor.resolve_krypton()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
 	if h1 != null:
@@ -675,7 +678,7 @@ func _melee_check(att: Fighter, def: Fighter):
 	if not att.is_active():
 		return null
 	var a = att.attack
-	if a.kind != "melee":
+	if a.kind != "melee" or bool(a.get("beam", false)):
 		return null
 	if att.atk_hits >= a.max_hits:
 		return null
@@ -764,6 +767,10 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_hits += 1
 			att.atk_last_hit = att.atk_frame
 		return "immune"
+
+	if from_body and att.data.id == "superman" and str(atk.get("id", "")) == "sky_slam":
+		att.begin_lift()
+		return "grab"
 
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
