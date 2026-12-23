@@ -2031,7 +2031,7 @@ func _mod_tests() -> int:
 	# El cerebro reconoce la visión de calor de Superman aunque el ataque
 	# use el tipo projectile y no declare beam=true en el archivo de habilidad.
 	var krypton_fight = _mk_fight("arcano", "filo", 741)
-	krypton_fight.f1.pos = Vector2(450.0, 500.0)
+	krypton_fight.f1.pos = Vector2(450.0, 420.0)
 	krypton_fight.f2.pos = Vector2(600.0, 500.0)
 	krypton_fight.f2.data = krypton_fight.f2.data.duplicate(true)
 	krypton_fight.f2.data["id"] = "superman"
