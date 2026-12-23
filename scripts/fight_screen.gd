@@ -429,6 +429,8 @@ func announce(text: String) -> void:
 # ================================================================ bucle principal
 
 func _physics_process(_delta: float) -> void:
+	if f1 == null or f2 == null or not is_instance_valid(f1) or not is_instance_valid(f2):
+		return
 	var in1 := Controls.read(1)
 	var in2 := {} if Game.mode == "training" else Controls.read(2)
 	if phase == "fight":
