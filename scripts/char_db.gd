@@ -1438,7 +1438,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 				if a != null:
 					res[group][k] = a
 		for part_spec in spec.get("body_parts", []):
-			var loaded_part := part_spec.duplicate(true)
+			var loaded_part: Dictionary = part_spec.duplicate(true)
 			loaded_part["anims"] = {}
 			for state_key in part_spec.get("anims", {}).keys():
 				var part_anim = _load_anim(pack, part_spec.anims[state_key], loaded, budget, "%s body_parts.%s.%s" % [char_id, part_spec.id, state_key], res.warnings)
