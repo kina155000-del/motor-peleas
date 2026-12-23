@@ -133,6 +133,7 @@ func set_phase(id: String) -> bool:
 		d["jump"] = pd.jump
 		d["w"] = pd.w
 		d["h"] = pd.h
+		d["hurtboxes"] = pd.get("hurtboxes", base_data.get("hurtboxes", []))
 		d["color"] = pd.color
 		d["phase_name"] = pd.name
 		data = d
