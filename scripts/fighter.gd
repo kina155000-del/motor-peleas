@@ -454,7 +454,7 @@ func tick(inp: Dictionary) -> void:
 		jump_buf -= 1
 
 	if data.id == "superman" or data.get("flight", false):
-		_krypton_input(inp)
+		_flight_input(inp)
 	match state:
 		S.KO:
 			_tick_ko()
@@ -1600,8 +1600,8 @@ func _draw_shape(col: Color, w: float, h: float) -> void:
 
 
 
-# Superman: pulsaciones triples para despegar/aterrizar y movimiento libre mientras vuela.
-func _krypton_input(inp: Dictionary) -> void:
+# Control de vuelo compartido: tres pulsaciones para despegar o aterrizar.
+func _flight_input(inp: Dictionary) -> void:
 	var down := bool(inp.get("down", false))
 	var press := down and not _down_prev
 	_down_prev = down
