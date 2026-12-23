@@ -60,6 +60,9 @@ var guard_meter := 100.0
 var guard_frames := 0
 var cooldowns := {}
 var buffer := {}
+var revive_used := false
+var revive_at := -10000
+var phase_remaining := 0
 var flying := false
 var _lift_taps := 0
 var _drop_taps := 0
@@ -149,6 +152,7 @@ func set_phase(id: String) -> bool:
 			sl[k] = pd.slots[k]
 		d["slots"] = sl
 		d["health"] = pd.get("health", base_data.health)
+		d["flight"] = pd.get("flight", base_data.get("flight", false))
 		d["speed"] = pd.speed
 		d["jump"] = pd.jump
 		d["w"] = pd.w
@@ -166,6 +170,13 @@ func set_phase(id: String) -> bool:
 	if next_max != max_health:
 		health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * next_max
 		max_health = next_max
+	phase_remaining = int(base_data.get("phases", {}).get(id, {}).get("duration", 0))
+	if not data.get("flight", false) and data.id != "superman":
+		flying = false
+		_lift_taps = 0
+		_drop_taps = 0
+		_tap_left = 0
+		_drive = Vector2.ZERO
 	phase_id = id
 	# La fase no impone overlays ni auras prefabricadas.
 	# Se conserva la apariencia, animación y efectos propios de la skin/personaje.
@@ -181,6 +192,9 @@ func set_phase(id: String) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	phase_remaining = 0
+	revive_used = false
+	revive_at = -10000
 	flying = false
 	_lift_taps = 0
 	_drop_taps = 0
@@ -466,6 +480,10 @@ func tick(inp: Dictionary) -> void:
 		invuln -= 1
 	if combo_t > 0:
 		combo_t -= 1
+	if phase_remaining > 0 and state != S.KO:
+		phase_remaining -= 1
+		if phase_remaining == 0:
+			set_phase("base")
 	if phase_lock > 0:
 		phase_lock -= 1
 	if visual_timer > 0:
@@ -794,6 +812,22 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 
 
 func ko(dir: int) -> void:
+	# Un solo intento por ronda, antes de despachar el KO. Incluye daño directo y periódico.
+	var revive: Dictionary = base_data.get("revive", {})
+	if not revive_used and not revive.is_empty() and state != S.KO and health <= 0.0:
+		revive_used = true
+		if fight.rng.randf() < float(revive.chance):
+			health = max_health * float(revive.fraction)
+			invuln = maxi(invuln, int(revive.grace))
+			if pos.y > float(fight.stage.get("fall_y", 850.0)):
+				pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+				pos.y = fight.stage_spawn_y(pos.x)
+				vel = Vector2.ZERO
+				sync_node()
+			revive_at = anim_t
+			_snd("revive")
+			fight.emit_particles(pos - Vector2(0, data.h * 0.55), Color("#70ff85"), 32, 44, 4.0, 0.055, 4.0, TAU)
+			return
 	flying = false
 	_carry = 0
 	_heat_frame = -1
@@ -1275,6 +1309,12 @@ func _draw() -> void:
 		var ko_fx: Dictionary = skin.get("effects", {}).get("ko_effect", {})
 		if not ko_fx.is_empty():
 			_draw_effect_anim(ko_fx, Rect2(-w, -h * 1.1, w * 2.0, h * 1.2))
+	if revive_at >= 0 and state != S.KO:
+		var fx: Dictionary = skin.get("effects", {}).get("revive", {})
+		if not fx.is_empty():
+			var frame := int((anim_t - revive_at) * float(fx.fps) / 60.0)
+			if frame >= 0 and frame < int(fx.frames):
+				CharDB.draw_frame(self, fx, frame, Rect2(-h * 0.75, -h * 1.4, h * 1.5, h * 1.5), Color.WHITE)
 	# marcas de estado
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sx := -w * 0.4

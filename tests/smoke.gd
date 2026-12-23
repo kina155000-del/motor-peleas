@@ -958,6 +958,42 @@ func _entity_tests() -> int:
 	if not (rejects_entity and rejects_heavy and wall_ok):
 		fails += 1
 
+	# Fase temporal, barreras sin caducidad y una segunda oportunidad por ronda.
+	var arena = _new_fight()
+	var hero = arena.f1
+	hero.base_data = hero.base_data.duplicate(true)
+	hero.base_data["flight"] = false
+	hero.base_data.phases["trial"] = {"name": "Trial", "speed": 5.0, "jump": 16.0,
+		"w": hero.data.w, "h": hero.data.h, "color": Color.WHITE, "slots": {}, "duration": 60, "flight": true}
+	hero.set_phase("trial")
+	for i in range(6):
+		arena._fight_tick({"jump": i % 2 == 0}, {})
+	fails += _ok("vuelo en fase temporal", hero.flying and hero.phase_remaining == 54)
+	var permanent := wall.duplicate(true)
+	permanent["id"] = "permanent"
+	permanent.spawn = {"entity": "barrier", "persistent": true, "duration": 20, "max_alive": 1, "x": 160}
+	arena.spawn_entity(hero, _atk(permanent))
+	var first: int = arena.entities[0].seq
+	for i in range(54):
+		arena._fight_tick({}, {})
+	arena.spawn_entity(hero, _atk(permanent))
+	fails += _ok("fin de fase desactiva vuelo", not hero.flying and hero.phase_id == "base")
+	fails += _ok("barrera persiste al terminar fase y al llegar al límite", arena.entities.size() == 1 and arena.entities[0].seq == first)
+	arena._damage_entity(arena.entities[0], 3000.0)
+	arena._tick_entities()
+	fails += _ok("barrera persistente destructible", arena.entities.is_empty())
+	hero.base_data["revive"] = {"chance": 1.0, "fraction": 0.4, "grace": 30}
+	hero.health = 1.0
+	arena.dot_damage(hero, 100.0, "burn")
+	fails += _ok("resurrección ante daño periódico", is_equal_approx(hero.health, hero.max_health * 0.4) and hero.invuln == 30)
+	hero.invuln = 0
+	arena.damage_direct(null, hero, [{"type": "blunt", "amount": 99999.0}], [], false)
+	fails += _ok("solo una resurrección por ronda", hero.state == Fighter.S.KO)
+	hero.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("al reiniciar se recupera el intento", not hero.revive_used)
+	arena.queue_free()
+	await get_tree().process_frame
+
 	# --- Muro: bloquea al rival y absorbe proyectiles
 	var fight = _new_fight()
 	var barrier := base.duplicate(true)

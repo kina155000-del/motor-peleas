@@ -1125,34 +1125,34 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 
 func _make_entity_room(who: Fighter) -> bool:
 	var owned := 0
-	var oldest_owned_index := -1
-	for i in range(entities.size()):
-		if entities[i].owner == who:
+	for e in entities:
+		if e.owner == who:
 			owned += 1
-			if oldest_owned_index < 0:
-				oldest_owned_index = i
 	while owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES:
-		var victim_index := oldest_owned_index if owned >= MAX_PER_OWNER else (0 if not entities.is_empty() else -1)
-		if victim_index < 0:
-			return false
-		if entities[victim_index].owner == who:
-			owned -= 1
-		entities.remove_at(victim_index)
-		oldest_owned_index = -1
+		var victim := -1
 		for i in range(entities.size()):
-			if entities[i].owner == who:
-				oldest_owned_index = i
-				break
+			var e: Dictionary = entities[i]
+			if e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
+				continue
+			victim = i
+			break
+		if victim < 0:
+			return false
+		if entities[victim].owner == who:
+			owned -= 1
+		entities.remove_at(victim)
 	return entities.size() < MAX_ENTITIES and owned < MAX_PER_OWNER
 
 
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
-	# Límite por habilidad: la más antigua desaparece al superar max_alive.
+	# Nunca reemplazar un muro persistente al alcanzar el límite.
 	var mine: Array = []
 	for e in entities:
-		if e.owner == who and e.atk_id == atk.id:
+		if e.owner == who and e.atk_id == atk.id and e.get("persistent", false) == sp.get("persistent", false):
 			mine.append(e)
+	if sp.get("persistent", false) and mine.size() >= sp.max_alive:
+		return
 	while mine.size() >= sp.max_alive:
 		entities.erase(mine.pop_front())
 	if not _make_entity_room(who):
@@ -1170,6 +1170,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"pos": ground_point(x, who.pos.y),
 		"w": sp.w,
 		"h": sp.h,
+		"persistent": sp.get("persistent", false),
 		"life": sp.duration,
 		"hp": sp.hp,
 		"t": 0,
@@ -1255,7 +1256,8 @@ func _tick_entities() -> void:
 			write_index += 1
 			continue
 		e.t += 1
-		e.life -= 1
+		if not e.get("persistent", false):
+			e.life -= 1
 		if e.flash > 0:
 			e.flash -= 1
 		if e.melee_cd > 0:
