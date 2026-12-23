@@ -284,7 +284,7 @@ func _foe_is_threatening(me: Fighter, foe: Fighter, dist: float) -> bool:
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
 		if (foe.data.id == "superman" and foe._using_heat()) or bool(foe.attack.get("beam", false)):
 			return _heat_ray_threatens(me, foe)
-		var kind := str(foe.attack.kind)
+		var kind := str(foe.attack.get("kind", ""))
 		if kind == "projectile":
 			return dist < 560.0
 		if kind == "spawn":
@@ -297,7 +297,7 @@ func _foe_is_vulnerable(foe: Fighter) -> bool:
 	if foe.state == Fighter.S.HIT:
 		return true
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
-		return foe.atk_frame > int(foe.attack.startup + foe.attack.active)
+		return foe.atk_frame > int(foe.attack.get("startup", 0)) + int(foe.attack.get("active", 1))
 	return foe.state == Fighter.S.GUARD and foe.guard_meter < 18.0
 
 
