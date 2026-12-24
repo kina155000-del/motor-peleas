@@ -850,7 +850,7 @@ func _tick_attack() -> void:
 			apply_borrowed_phase(str(a._copy_phase))
 		elif str(a.get("phase", "")) != "":
 			set_phase(str(a.phase))
-		if a.has("ultimate_special"):
+		if a.has("ultimate_special") and a.ultimate_special != "serious_punch":
 			fight.release_ultimate_special(self, a)
 		elif a.kind == "projectile":
 			fight.spawn_projectile(self, a)
@@ -1304,6 +1304,8 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 		var a: Dictionary = slots[slot]
 		var variants: Array = a.get("cycle", [])
 		for variant in variants:
+			if not base_data.permissions.has("visual"):
+				variant.erase("attack_backdrop")
 			for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(variant.get("ultimate_special", "")), []):
 				if not base_data.permissions.has(required):
 					variant.erase("ultimate_special")
@@ -1324,6 +1326,8 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 				a.erase("cycle_mode")
 		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
 		a.erase("mirror_stats")
+		if not base_data.permissions.has("visual"):
+			a.erase("attack_backdrop")
 		for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):
 			if not base_data.permissions.has(required):
 				a.erase("ultimate_special")
@@ -1462,6 +1466,8 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 		restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
 	var copied: Dictionary = source_attack.duplicate(true)
+	if not base_data.permissions.has("visual"):
+		copied.erase("attack_backdrop")
 	copied.erase("cycle")
 	copied.erase("_cycle_index")
 	copied.erase("cycle_mode")
@@ -1521,6 +1527,8 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 		return false
 	var source_slot: String = forced_slot if choices.has(forced_slot) else choices[fight.rng.randi_range(0, choices.size() - 1)]
 	var copied: Dictionary = source_slots[source_slot].duplicate(true)
+	if not base_data.permissions.has("visual"):
+		copied.erase("attack_backdrop")
 	copied.erase("cycle")
 	copied.erase("_cycle_index")
 	copied.erase("cycle_mode")

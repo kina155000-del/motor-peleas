@@ -1098,7 +1098,7 @@ func _melee_check(att: Fighter, def: Fighter):
 	if not att.is_active():
 		return null
 	var a = att.attack
-	if a.kind != "melee" or bool(a.get("beam", false)) or a.has("ultimate_special"):
+	if a.kind != "melee" or bool(a.get("beam", false)) or (a.has("ultimate_special") and a.ultimate_special != "serious_punch"):
 		return null
 	if att.atk_hits >= a.max_hits:
 		return null
@@ -1327,6 +1327,28 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var bypass := bool(atk.get("ignore_guard", false))
 	var blocking := not bypass and def.state == Fighter.S.GUARD and not def.status.has("seal") and def.facing == -dir
 
+	var serious: bool = atk.get("ultimate_special", "") == "serious_punch"
+	if serious and def.guard_meter <= 0.0:
+		blocking = false
+	# El golpe serio rompe una guardia realmente activa, incluso en parry.
+	# La vida queda intacta; no se combina con el chip ni con daño porcentual.
+	if serious and blocking:
+		def.guard_meter = 0.0
+		def.guard_break_t = 42
+		def.start_hit(55, Vector2(dir * 7.0, -3.0))
+		if AITraining != null and att != null:
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "block")
+		if from_body:
+			att.atk_connected = true
+			att.atk_hits += 1
+			att.atk_last_hit = att.atk_frame
+		_impact_pause(2, true)
+		shake = maxf(shake, 16.0)
+		add_spark(hit_pos, Color("#ff5a5a"), 1.8, "¡GUARDIA ROTA!")
+		emit_shockwave(hit_pos, Color.WHITE, 300.0, 24, 9)
+		play_sound(def, "guard_break")
+		fire(def, "block", {})
+		return "block"
 	if blocking:
 		if def.guard_frames <= guard.parry_window:
 			def.energy = minf(def.energy_max, def.energy + 12.0)
@@ -1386,7 +1408,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.start_hit(26, Vector2(-dir * 4.0, -2.0))
 		return "parry"
 
-	var raw := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
+	var raw := def.health * 0.5 if serious else Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
 	if def.training_dummy:
 		def.health = def.max_health
 		def.state = Fighter.S.IDLE
@@ -1403,7 +1425,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		add_spark(hit_pos, atk.color, 0.9, "PRUEBA")
 		_try_absorb(att, def, atk, from_body)
 		return "hit"
-	if raw <= 0.01:
+	if raw <= 0.01 and not serious:
 		add_spark(hit_pos, Color("#aaaaaa"), 0.7, "INMUNE")
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
@@ -1425,7 +1447,9 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
 	var dmg := raw * combo_scale * power * att.out_mult() * def.in_mult()
-	if from_body and att.counter_riposte:
+	if serious:
+		dmg = raw # exactamente la mitad de la vida actual al contacto, no del máximo
+	elif from_body and att.counter_riposte:
 		dmg *= att.counter_mult_active
 	if AITraining != null and att != null:
 		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
@@ -1458,6 +1482,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	# Respetar hitstop=0 incluso con daño alto. Un golpe normal dura un tick.
 	_impact_pause(mini(int(atk.hitstop), 2 if dmg >= 100.0 else 1))
 	shake = maxf(shake, clampf(dmg / 10.0, 2.0, 16.0))
+	if serious:
+		emit_shockwave(hit_pos, Color.WHITE, 330.0, 22, 9)
 	var c: Color = atk.color
 	if c == Color.WHITE and atk.damage.size() > 0:
 		c = Color("#ffd166")
@@ -3221,6 +3247,40 @@ func _draw_stage_decorations(layer_name: String) -> void:
 					draw_polyline(outline, color.lightened(0.18), 2.0, true)
 
 
+func _active_attack_backdrop() -> Dictionary:
+	if phase != "fight":
+		return {}
+	for actor in [f1, f2]:
+		if is_instance_valid(actor) and actor.state == Fighter.S.ATTACK and actor.attack != null:
+			var style := str(actor.attack.get("attack_backdrop", ""))
+			if style != "":
+				return {"style": style, "frame": actor.atk_frame, "facing": actor.facing}
+	return {}
+
+
+func _draw_attack_backdrop() -> void:
+	var fx := _active_attack_backdrop()
+	if fx.is_empty():
+		return
+	var age := float(fx.frame)
+	var direction := float(fx.facing)
+	var impact: bool = fx.style == "impact"
+	var dark := Color("#20131b") if impact else Color("#121826")
+	var light := Color("#704023") if impact else Color("#57492a")
+	for band in range(12):
+		draw_rect(Rect2(0, band * 50, 1280, 51), dark.lerp(light, sin(float(band)*PI/12.0) * 0.8))
+	# Líneas de velocidad de manga, solamente presentación y sin cambiar la física del mapa.
+	var center := Vector2(950.0 if direction > 0.0 else 330.0, 310.0)
+	for i in range(44):
+		var ang := TAU * float(i) / 44.0 + 0.045 * sin(age * 0.22)
+		var v := Vector2.from_angle(ang)
+		var gap := 104.0 + fmod(float(i * 73) + age * 29.0, 520.0)
+		var width := 1.0 + float(i % 5) * 0.8
+		var shade := Color("#ffdf9b") if i % 3 == 0 else Color("#fff6dd")
+		shade.a = 0.18 + float(i % 4) * 0.14
+		draw_line(center + v*gap, center + v*1000.0, shade, width, true)
+
+
 func _draw() -> void:
 	var pal := _stage_colors()
 	var top: Color = pal.top
@@ -3247,6 +3307,7 @@ func _draw() -> void:
 		pts.append(Vector2(1280, 600))
 		if pts.size() >= 3:
 			draw_colored_polygon(pts, ridge)
+	_draw_attack_backdrop()
 	if not bool(stage.get("custom_ground", false)):
 		draw_rect(Rect2(0, 600, 1280, 120), ground)
 	var line: Color = pal.line

@@ -84,3 +84,17 @@ seguida de la específica base y luego la genérica. Se conserva el canal
 de ataque: solo otro ataque del mismo luchador o su derrota interrumpen
 los clips. El diálogo de resultado es independiente. Las copias aleatorias
 de Kirby conservan su sonido propio.
+
+## Golpe serio y fondos temporales
+
+`ultimate_special: "serious_punch"` exige damage + visual, una ulti melee
+de un solo contacto, sin beam, ignore_guard, arc_slam ni copia. Se resuelve
+mediante el hitbox ordinario. Una guardia activa orientada al atacante pierde
+todo el medidor, incluso durante la ventana de parry, y no pierde vida.
+Sin guardia activa, el daño equivale exactamente al 50% de la vida actual
+al contacto, sin multiplicadores de combo, resistencia o armadura. Respeta
+protecciones, invulnerabilidad y contraataques. El muñeco conserva vida infinita.
+
+`attack_backdrop: "speedlines"` o `"impact"` requiere visual. El fondo se
+dibuja temporalmente detrás de los luchadores mientras esté activo el ataque.
+No altera el mapa ni sus colisiones; se retira al terminar o interrumpirse.

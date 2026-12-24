@@ -60,7 +60,7 @@ const ULTIMATE_SPECIAL_PERMS := {
 	"chronoprison": ["time", "visual"], "meteor_rain": ["spawn", "visual"],
 	"planetary_blast": ["damage", "visual"], "illusions": ["spawn", "damage", "visual"],
 	"soul_drain": ["spawn", "damage", "heal", "status", "visual"],
-	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"]
+	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"], "serious_punch": ["damage", "visual"]
 }
 const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CARRY_ANIM_KEYS := ["carry_hold", "carry_release"]
@@ -1054,6 +1054,15 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			out["ultimate_special"] = special
 			if special == "planetary_blast":
 				out["blast_bonus"] = _num(a, "blast_bonus", -300.0, 300.0, 0.0, label, errors)
+	if special == "serious_punch":
+		if out.max_hits != 1 or out.beam or out.ignore_guard or a.has("arc_slam") or a.has("copy_on_hit") or a.has("mirror_stats"):
+			errors.append(label + ": serious_punch requiere un único contacto cuerpo a cuerpo sin penetración ni agarre")
+	var backdrop := str(a.get("attack_backdrop", ""))
+	if backdrop != "":
+		if not _perms.has("visual") or not backdrop in ["speedlines", "impact"]:
+			errors.append(label + ": attack_backdrop requiere visual y un estilo speedlines o impact")
+		else:
+			out["attack_backdrop"] = backdrop
 	var visual_key := str(a.get("visual_key", ""))
 	if visual_key != "":
 		if not ATTACK_VARIANT_KEYS.has(visual_key):
@@ -1968,6 +1977,8 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 		if bool(a.get("copy_on_hit", {}).get("head", false)):
 			needed_perms["visual"] = true
 		for special_attack in [a] + a.get("cycle", []):
+			if special_attack.has("attack_backdrop"):
+				needed_perms["visual"] = true
 			for perm in ULTIMATE_SPECIAL_PERMS.get(str(special_attack.get("ultimate_special", "")), []):
 				needed_perms[perm] = true
 		for variant in a.get("cycle", []):

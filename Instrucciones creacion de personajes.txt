@@ -2181,8 +2181,19 @@ no garantizan que toda combinación sea jugable.
   Este fragmento debe integrarse en un ataque melee válido con daño,
   hitbox y los demás campos obligatorios.
 - arc_slam: objeto, requiere movement, melee de un golpe, sin beam.
-  frames 12..90 (36), height 30..400 (220), distance 0..600 (240),
-  speed 0..60 (32). No combinar con copy_on_hit.
+  frames 12..90 (36) en modo clásico; hover_end:true permite 12..360
+  ticks de transporte y drop_frames 8..60 (18) para la caída adicional.
+  height 30..400 (220), distance 0..600 (240), speed 0..60 (32).
+  No combinar con copy_on_hit. En modo hover_end el tiempo hasta impacto
+  es frames + drop_frames; 48 + 12 = 60 ticks (1 segundo). Ver docs/arc_slam.md.
+- ultimate_special: serious_punch, requiere damage y visual, ulti melee
+  de un solo contacto. Guardia activa enfrentada: agota el medidor y rompe
+  la guardia (incluso parry), sin daño de vida. Sin defensa activa: reduce
+  al 50% la vida actual al contacto. Respeta inmunidad y protecciones
+  iniciales, no es KO instantáneo; puede fallar fuera del hitbox.
+- attack_backdrop: speedlines o impact (permiso visual); fondo de manga
+  temporal durante el ataque, sin modificar el escenario, se restaura
+  al terminar, cancelar o interrumpir.
 
 24.3. projectile (campos adicionales)
 - homing_ticks: entero 0..600 (0), duración de seguimiento.

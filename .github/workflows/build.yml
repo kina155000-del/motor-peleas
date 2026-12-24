@@ -121,6 +121,16 @@ jobs:
           if [ "$GODOT_EXIT" -ne 0 ]; then echo "::error::Godot terminó con código $GODOT_EXIT"; exit "$GODOT_EXIT"; fi
           if [ "$TEE_EXIT" -ne 0 ]; then echo "::error::No se pudo guardar el registro de la prueba"; exit "$TEE_EXIT"; fi
 
+      - name: Regresión de golpe serio y fondos temporales
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-serious-punch"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/serious_punch.tscn 2>&1 | tee serious-punch.log
+          grep -Fx "SERIOUS PUNCH FAILS 0" serious-punch.log
+          if grep -E "SCRIPT ERROR|Parse Error" serious-punch.log; then exit 1; fi
+
       - name: Regresión de exclusiones del torneo IA y reinicio
         shell: bash
         run: |
@@ -496,6 +506,16 @@ jobs:
           timeout -k 15s 240s godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log
           grep -F "SMOKE OK" smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then exit 1; fi
+
+      - name: Regresión de golpe serio y fondos temporales
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-serious-punch"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/serious_punch.tscn 2>&1 | tee serious-punch.log
+          grep -Fx "SERIOUS PUNCH FAILS 0" serious-punch.log
+          if grep -E "SCRIPT ERROR|Parse Error" serious-punch.log; then exit 1; fi
 
       - name: Regresión de exclusiones del torneo IA y reinicio
         shell: bash
