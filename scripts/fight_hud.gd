@@ -143,7 +143,9 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		nm += "  (NPC)"
 	elif idx == 1 and Game.mode == "training":
 		nm += "  (MUÑECO DE PRUEBA)"
-	if f.phase_id != "base":
+	if f.mirror_active:
+		nm += "  ‹%s +15%%›" % str(f.data.get("phase_name", f.mirror_source_id))
+	elif f.phase_id != "base":
 		nm += "  ‹%s›" % str(f.data.get("phase_name", f.phase_id))
 	_text(nm, Vector2(px if not right else 720.0, 150), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
 	if f.randomized_copy and f.copied_slot_timer > 0:

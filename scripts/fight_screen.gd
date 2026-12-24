@@ -992,7 +992,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	for actor in [f1, f2]:
 		if actor.carrying_arc():
 			actor.resolve_arc_slam()
-		elif actor.data.id == "superman" or actor._using_heat():
+		elif actor.form_character_id() == "superman" or actor._using_heat():
 			actor.resolve_krypton()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
@@ -1173,7 +1173,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			return "skip"
 		att.begin_arc_slam()
 		return "grab"
-	if from_body and att.data.id == "superman" and str(atk.get("id", "")) == "sky_slam":
+	if from_body and att.form_character_id() == "superman" and str(atk.get("id", "")) == "sky_slam":
 		att.begin_lift()
 		return "grab"
 
