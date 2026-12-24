@@ -9,11 +9,20 @@ const MAX_PROJECTILES_PER_OWNER := 750
 const MAX_SPARKS := 400
 const MAX_PARTICLES := 1200
 const MAX_PARTICLES_PER_EFFECT := 64
+# Lluvia cósmica: diez columnas, diez oleadas. El límite por campo evita
+# proyectiles ilimitados incluso si un personaje repite la habilidad.
+const METEOR_WAVES := 10
+const METEOR_COLUMNS := 10
+const METEOR_INTERVAL := 10
+const METEOR_FIELD_TICKS := 166
+const METEOR_CONTACT_GAP := 12
+const MAX_METEOR_IMPACTS := 80
 
 var f1: Fighter
 var f2: Fighter
 var projectiles: Array = []
 var ultimate_fields: Array = []
+var meteor_impacts: Array = []
 var snap_flash := 0
 var snap_defeated := 0
 var chrono_prison := false
@@ -285,6 +294,7 @@ func _ready() -> void:
 
 func _start_round() -> void:
 	ultimate_fields.clear()
+	meteor_impacts.clear()
 	snap_flash = 0
 	snap_defeated = 0
 	chrono_prison = false
@@ -1387,7 +1397,12 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 				who.atk_connected = true
 				emit_shockwave(rival.pos - Vector2(0, rival.data.h * 0.5), Color("#65ff84"), 220, 40, 8)
 		"meteor_rain":
-			ultimate_fields.append({"kind":"meteor", "owner":who, "atk":a, "age":0, "life":144, "center":Vector2(640, 90), "done":false})
+			ultimate_fields.append({
+				"kind":"meteor", "owner":who, "atk":a, "age":0, "life":METEOR_FIELD_TICKS,
+				"center":Vector2((Game.STAGE_LEFT + Game.STAGE_RIGHT) * 0.5, 84), "done":false,
+				"width":maxf(160.0, Game.STAGE_RIGHT - Game.STAGE_LEFT), "launched":0,
+				"contact":{"last_tick":-1000000}
+			})
 		"planetary_blast":
 			ultimate_fields.append({"kind":"blast", "owner":who, "atk":a, "age":0, "life":32, "center":center, "done":false})
 			emit_shockwave(center, a.color, 560, 32, 20)
@@ -1436,13 +1451,8 @@ func _tick_ultimate_fields() -> void:
 		field.life -= 1
 		var atk: Dictionary = field.atk
 		var rival: Fighter = owner.opp
-		if field.kind == "meteor" and field.age <= 100 and field.age % 7 == 1:
-			var i := int(field.age / 7)
-			var x := lerpf(80.0, 1200.0, float(i % 14) / 13.0)
-			if i % 4 == 0:
-				x = clampf(rival.pos.x + rng.randf_range(-65.0, 65.0), 40.0, 1240.0)
-			var p: Dictionary = atk.projectile
-			_append_projectile({"owner":owner, "atk":atk, "pos":Vector2(x, 115), "vel":Vector2(0, p.speed), "speed":p.speed, "life":p.lifetime, "w":p.w, "h":p.h, "dir":owner.facing, "color":p.color, "pierce":false, "hit":false, "ents":{}, "uninterceptable":true, "meteor":true, "anim":atk.get("_copy_projectile_anim", owner.skin.get("projectiles", {}).get(str(atk.get("visual_key", "ulti")), null)), "anim_t":0, "max_life":p.lifetime})
+		if field.kind == "meteor" and field.age <= (METEOR_WAVES - 1) * METEOR_INTERVAL + 1 and field.age % METEOR_INTERVAL == 1:
+			_launch_meteor_wave(field)
 		elif field.kind == "blast":
 			var radius := 560.0 * float(field.age) / 32.0
 			for i in range(projectiles.size() - 1, -1, -1):
@@ -1458,6 +1468,60 @@ func _tick_ultimate_fields() -> void:
 				owner.atk_connected = field.done
 		if field.life <= 0:
 			ultimate_fields.erase(field)
+
+
+## Salvas simultáneas estratificadas sobre todo el ancho jugable. La
+## posición dentro de cada columna y velocidad varían con la semilla.
+func _launch_meteor_wave(field: Dictionary) -> void:
+	var owner: Fighter = field.owner
+	var atk: Dictionary = field.atk
+	var p: Dictionary = atk.projectile
+	var width: float = field.width
+	var left: float = field.center.x - width * 0.5
+	var lane := width / float(METEOR_COLUMNS)
+	var animation = atk.get("_copy_projectile_anim", owner.skin.get("projectiles", {}).get(str(atk.get("visual_key", "ulti")), null))
+	for column in range(METEOR_COLUMNS):
+		var x := clampf(left + (float(column) + 0.5) * lane + rng.randf_range(-0.36, 0.36) * lane, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		var speed := clampf(float(p.speed) * rng.randf_range(0.82, 1.20), 12.0, 24.0)
+		var velocity := Vector2(rng.randf_range(-1.9, 1.9), speed)
+		var scale_factor := rng.randf_range(0.82, 1.16)
+		var position := Vector2(x, field.center.y + rng.randf_range(-34.0, 31.0))
+		var life := maxi(int(p.lifetime), 82)
+		if _append_projectile({
+			"owner":owner, "atk":atk, "pos":position, "vel":velocity, "speed":velocity.length(), "life":life,
+			"w":p.w * scale_factor, "h":p.h * scale_factor, "dir":owner.facing, "color":p.color,
+			"pierce":false, "hit":false, "ents":{}, "uninterceptable":true, "meteor":true,
+			"storm_contact":field.contact, "meteor_scale":scale_factor, "meteor_seed":field.launched,
+			"anim":animation, "anim_t":rng.randi_range(0, 17), "max_life":life
+		}):
+			field.launched += 1
+
+
+## Impacto visual de roca también cuando no alcanza a ningún luchador.
+func _meteor_impact(at: Vector2, projectile: Dictionary, on_floor: bool) -> void:
+	if meteor_impacts.size() >= MAX_METEOR_IMPACTS:
+		meteor_impacts.pop_front()
+	var scale_factor := float(projectile.get("meteor_scale", 1.0))
+	meteor_impacts.append({
+		"pos":at, "floor":on_floor, "scale":scale_factor, "seed":int(projectile.get("meteor_seed", 0)),
+		"life":22, "max":22
+	})
+	if not on_floor:
+		shake = maxf(shake, 4.0)
+		emit_particles(at, Color("#ffbb65"), 5, 13, 4.0)
+
+
+func _meteor_ground(p: Dictionary) -> Vector2:
+	var at: Vector2 = p.pos
+	var ground := ground_point(at.x, at.y)
+	# No hacer estallar rocas en huecos o fuera de un escenario con precipicios.
+	if bool(stage.get("custom_ground", false)) and absf(ground.x - at.x) > 1.0:
+		return Vector2.INF
+	if bool(stage.get("pit_edges", false)) and (at.x < Game.STAGE_LEFT or at.x > Game.STAGE_RIGHT):
+		return Vector2.INF
+	if at.y + float(p.h) * 0.5 >= ground.y:
+		return Vector2(at.x, ground.y)
+	return Vector2.INF
 
 
 func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
@@ -1550,15 +1614,34 @@ func _tick_projectiles() -> void:
 		if alive and not p.hit and phase == "fight":
 			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 			if def.hurtbox_intersects(box):
-				var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
-				if r != "skip":
-					if homing or p.get("meteor", false):
-						emit_shockwave(p.pos, Color("#ffb336"), 48.0, 10, 4.0)
-						emit_particles(p.pos, Color("#ff8232"), 9, 16, 4.0)
-					if p.pierce:
-						p.hit = true
-					else:
-						alive = false
+				var is_meteor := bool(p.get("meteor", false))
+				var contact: Dictionary = p.get("storm_contact", {})
+				# Muchas rocas visibles y reales, pero no se apilan daños simultáneos
+				# de una misma tormenta; la guardia sigue pudiendo bloquear.
+				if is_meteor and not contact.is_empty() and tick_count - int(contact.last_tick) < METEOR_CONTACT_GAP:
+					_meteor_impact(p.pos, p, false)
+					alive = false
+				else:
+					var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
+					if r != "skip":
+						if is_meteor:
+							if not contact.is_empty():
+								contact.last_tick = tick_count
+							_meteor_impact(p.pos, p, false)
+						elif homing:
+							emit_shockwave(p.pos, Color("#ffb336"), 48.0, 10, 4.0)
+							emit_particles(p.pos, Color("#ff8232"), 9, 16, 4.0)
+						if p.pierce:
+							p.hit = true
+						else:
+							alive = false
+		if alive and p.get("meteor", false):
+			var ground := _meteor_ground(p)
+			if ground.is_finite():
+				_meteor_impact(ground, p, true)
+				alive = false
+			elif p.pos.y > 850.0:
+				alive = false
 		if alive:
 			projectiles[write_index] = p
 			write_index += 1
@@ -2373,6 +2456,7 @@ func _tick_expiring_effects(effects: Array) -> void:
 
 
 func _tick_visual_fx() -> void:
+	_tick_expiring_effects(meteor_impacts)
 	_tick_shockwaves()
 	_tick_expiring_effects(afterimages)
 	_tick_expiring_effects(portal_fx)
@@ -2469,6 +2553,7 @@ func _end_round() -> void:
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()
 	ultimate_fields.clear()
+	meteor_impacts.clear()
 	_clear_entities()
 	_stop_timestop()
 	sparks.clear()

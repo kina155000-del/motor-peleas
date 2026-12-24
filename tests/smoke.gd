@@ -455,6 +455,7 @@ func _ready() -> void:
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
 	fails += await _ultimate_special_tests()
+	fails += await _meteor_storm_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -4069,6 +4070,67 @@ func _ultimate_special_tests() -> int:
 	fails += _ok("chasquido: KO instantáneo con destello y victoria sin derrota", arena.snap_defeated == 2 and arena.snap_flash == 24 and y.health == 0.0 and y.revive_used and arena.phase == "round_end" and arena._result_audio_queue.is_empty() and is_equal_approx(arena._result_audio_length, 0.5))
 	arena._start_round()
 	fails += _ok("chasquido: limpia destello y supresión para próxima ronda", arena.snap_flash == 0 and arena.snap_defeated == 0 and arena.ultimate_fields.is_empty())
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+func _meteor_storm_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "titan", 512)
+	arena.set_physics_process(false)
+	var x: Fighter = arena.f1
+	var y: Fighter = arena.f2
+	var old_perms := CharDB._perms
+	CharDB._perms = ["spawn","visual"]
+	var errors: Array = []
+	var meteor := CharDB._norm_attack({"id":"storm_test","ultimate_special":"meteor_rain","kind":"projectile","damage":[{"type":"energy","amount":132}],"projectile":{"w":72,"h":70,"speed":15,"lifetime":55}}, "ulti", errors)
+	CharDB._perms = old_perms
+	fails += _ok("tormenta: definición válida de meteoritos", errors.is_empty())
+	x.pos = Vector2(200, Game.GROUND_Y)
+	y.pos = Vector2(640, Game.GROUND_Y)
+	y.round_protection = 1000
+	arena.release_ultimate_special(x, meteor)
+	var field: Dictionary = arena.ultimate_fields[0]
+	var lanes := {}
+	var peak := 0
+	var max_impact := 0
+	var before := 0
+	var first_wave := 0
+	for i in range(170):
+		arena.tick_count += 1
+		arena._tick_ultimate_fields()
+		if i == 0: first_wave = arena.projectiles.size()
+		for p in arena.projectiles:
+			if bool(p.get("meteor", false)):
+				var fraction: float = (p.pos.x - Game.STAGE_LEFT) / (Game.STAGE_RIGHT - Game.STAGE_LEFT)
+				lanes[clampi(int(fraction * 10.0), 0, 9)] = true
+		peak = maxi(peak, arena.projectiles.size())
+		arena._tick_projectiles()
+		max_impact = maxi(max_impact, arena.meteor_impacts.size())
+		arena._tick_visual_fx()
+		before = int(field.launched)
+	fails += _ok("tormenta: cien meteoritos; diez simultáneos desde primera salva", first_wave == 10 and before == 100)
+	fails += _ok("tormenta: diez columnas de cobertura y al menos 25 rocas simultáneas", lanes.size() == 10 and peak >= 25)
+	fails += _ok("tormenta: impactos reales también en el suelo", max_impact >= 12 and arena.projectiles.is_empty())
+	fails += _ok("tormenta: activa limpieza natural y límite de efectos", arena.ultimate_fields.is_empty() and max_impact <= arena.MAX_METEOR_IMPACTS)
+	# Coexistencia de varios meteoritos no multiplica todos los daños de un
+	# mismo tick. Una esquiva/guardia/paro siguen usando el impacto normal.
+	y.round_protection = 0
+	y.invuln = 0
+	y.state = Fighter.S.IDLE
+	y.health = y.max_health
+	arena.release_ultimate_special(x, meteor)
+	arena._tick_ultimate_fields()
+	var contact: Dictionary = arena.ultimate_fields[0].contact
+	for p in arena.projectiles:
+		p.pos = y.hurtbox().get_center() - p.vel
+	for p in arena.projectiles:
+		p["storm_contact"] = contact
+	var initial_health := y.health
+	arena._tick_projectiles()
+	fails += _ok("tormenta: una sola colisión dañina por intervalo; no daño instantáneo apilado", y.health < initial_health and initial_health-y.health <= 132.1 and contact.last_tick == arena.tick_count)
+	arena._start_round()
+	fails += _ok("tormenta: nueva ronda elimina meteoritos, portal e impactos", arena.ultimate_fields.is_empty() and arena.projectiles.is_empty() and arena.meteor_impacts.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails

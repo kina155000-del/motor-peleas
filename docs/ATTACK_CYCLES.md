@@ -37,7 +37,7 @@ de 6 dan exactamente 1% a la séptima variante. El orden normal no cambia.
 
 `ultimate_special` está reservado a definitivas y valida permisos antes
 de cargar. Valores: `chronoprison` (240 ticks y guardia anulada),
-`meteor_rain` (proyectiles verticales escalonados), `planetary_blast`
+`meteor_rain` (10 oleadas simultáneas de 10 meteoritos sobre todo el ancho jugable; impactos de suelo, contacto por tormenta limitado a una vez cada 12 cuadros), `planetary_blast`
 (onda radial y destrucción de proyectiles), `illusions` (clones con
 configuración spawn), `soul_drain` (zona centrada en el rival, daño,
 inmovilización y robo de energía), `mental_betrayal` (sello de guardia
