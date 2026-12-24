@@ -1302,6 +1302,11 @@ func _tick_pending_reflected_beams() -> void:
 		if tick_count < int(bounce.ready_tick):
 			continue
 		pending_reflected_beams.erase(bounce)
+		if bounce.has("summon"):
+			var summon: Dictionary = bounce.summon
+			var return_end: Vector2 = bounce.start if bounce.get("angled", false) else bounce.start + summon.pos - bounce.source_pos
+			_return_reflected_summon_ray(summon, bounce.atk, return_end, bounce.at)
+			continue
 		var angled := bool(bounce.get("angled", false))
 		var finish: Vector2 = bounce.start if angled else bounce.start + attacker.pos - bounce.source_pos
 		_return_reflected_beam(attacker, defender, bounce.atk, finish, bounce.at, angled)
@@ -2462,7 +2467,137 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		_apply_hit(e.owner, def, e.atk, e.dir, false, pilot)
 
 
+## Invocación de alcance: camina, carga y mantiene un rayo visible. El rayo
+## toca el primer obstáculo real; sus pulsos usan el intervalo normal de la entidad.
+func _summon_ray_art(e: Dictionary, state_name: String, age: int) -> void:
+	var art: Dictionary = e.atk.get("_copy_entity_art", e.owner.skin.get("entities", {}))
+	var fallback := str(e.atk.get("_copy_source_slot", e.atk.slot))
+	var key := str(e.spec.animations.get(state_name, fallback))
+	e.anim = art.get(key, art.get(fallback))
+	e["anim_t"] = age
+
+
+func _ray_intersection(start: Vector2, finish: Vector2, box: Rect2) -> float:
+	if box.has_point(start):
+		return 0.0
+	return _sweep_point(start, finish - start, box).x
+
+
+func _reflect_summon_ray(e: Dictionary, def: Fighter, start: Vector2, at: Vector2) -> void:
+	_on_reflect(e.owner, def, e.atk, at)
+	var reflected := _reflected_attack(e.atk, def)
+	var direction := (start - at).normalized()
+	var finish := at + _reflection_direction(def, direction) * 1500.0
+	var delay := int(def.data.slots.escudo.get("reflect_delay_ticks", 0))
+	if delay > 0:
+		if pending_reflected_beams.size() >= 32:
+			pending_reflected_beams.pop_front()
+		pending_reflected_beams.append({"attacker": e.owner, "defender": def, "atk": reflected, "start": finish, "at": at, "source_pos": e.pos, "ready_tick": tick_count + delay, "angled": float(def.data.slots.escudo.get("reflect_angle_degrees", 0.0)) > 0.0, "summon": e})
+	else:
+		_return_reflected_summon_ray(e, reflected, finish, at)
+
+
+func _return_reflected_summon_ray(e: Dictionary, reflected: Dictionary, finish: Vector2, at: Vector2) -> void:
+	if phase != "fight" or e.hp <= 0 or e.life <= 0:
+		return
+	var contact := _ray_intersection(at, finish, entity_rect(e).grow(4.0))
+	var end := at.lerp(finish, contact) if contact != INF else finish
+	if reflected_beams.size() >= 12:
+		reflected_beams.pop_front()
+	reflected_beams.append({"start": at, "finish": end, "color": reflected.color, "life": 10, "max": 10})
+	if contact != INF:
+		_damage_entity(e, _damage_sum(reflected))
+
+
+func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
+	e["ray_visible"] = false
+	if def.state == Fighter.S.KO:
+		return
+	if e.t < int(e.spec.arm):
+		_summon_ray_art(e, "idle", int(e.t))
+		return
+	var ray: Dictionary = e.spec.ray
+	var target: Dictionary = {}
+	if e.spec.get("target_summons", true):
+		target = _summon_target(entity_rect(e).get_center(), def, int(e.get("target_seq", -1)))
+	e["target_seq"] = int(target.get("seq", -1))
+	var target_pos: Vector2 = entity_rect(target).get_center() if not target.is_empty() else def.hurtbox().get_center()
+	var direction := 1 if target_pos.x >= e.pos.x else -1
+	e.dir = direction
+	var mode := str(e.get("ray_mode", "idle"))
+	var remaining := int(e.get("ray_remaining", 0))
+	if mode == "cooldown":
+		remaining -= 1
+		if remaining <= 0:
+			mode = "idle"
+	if mode == "idle":
+		if absf(target_pos.x - e.pos.x) <= e.spec.range - 20.0:
+			mode = "charge"
+			remaining = int(ray.charge)
+		else:
+			var nx := clampf(e.pos.x + direction * float(e.spec.speed), Game.STAGE_LEFT, Game.STAGE_RIGHT)
+			var ground := ground_point(nx, e.pos.y)
+			var destination := ground if is_equal_approx(ground.x, nx) else Vector2(nx, e.pos.y)
+			e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
+			_summon_ray_art(e, "walk", int(e.t))
+	if mode == "charge":
+		_summon_ray_art(e, "charge", int(ray.charge) - remaining)
+		remaining -= 1
+		if remaining <= 0:
+			mode = "fire"
+			remaining = int(ray.duration)
+	if mode == "fire":
+		var start: Vector2 = e.pos + Vector2(direction * float(ray.origin_x), float(ray.origin_y))
+		var delta := target_pos - start
+		var aim := delta.normalized() if delta.length_squared() > 0.01 else Vector2(direction, 0)
+		var finish := start + aim * float(e.spec.range)
+		var nearest := INF
+		var hit_entity: Dictionary = {}
+		var hits_fighter := false
+		for other in entities:
+			if other.seq == e.seq or other.hp <= 0 or other.life <= 0:
+				continue
+			if not _is_solid_block(other) and (other.owner == e.owner or not _targetable(other)):
+				continue
+			var hit := _ray_intersection(start, finish, entity_rect(other).grow(float(ray.width) * 0.25))
+			if hit < nearest:
+				nearest = hit
+				hit_entity = other
+		for part in def.hurtbox_parts():
+			var hit := _ray_intersection(start, finish, part.rect.grow(float(ray.width) * 0.25))
+			if hit < nearest:
+				nearest = hit
+				hit_entity = {}
+				hits_fighter = true
+		var end := start.lerp(finish, nearest) if nearest != INF else finish
+		e["ray_visible"] = true
+		e["ray_start"] = start
+		e["ray_end"] = end
+		var elapsed := int(ray.duration) - remaining
+		_summon_ray_art(e, "attack", elapsed)
+		if elapsed % int(e.spec.interval) == 0:
+			if not hit_entity.is_empty():
+				_damage_entity(hit_entity, _damage_sum(e.atk) * hex_power(e.owner))
+			elif hits_fighter:
+				var beam_dir := 1 if aim.x >= 0.0 else -1
+				if _can_reflect(def, e.atk, beam_dir, true):
+					_reflect_summon_ray(e, def, start, end)
+				else:
+					_apply_hit(e.owner, def, e.atk, beam_dir, false)
+		remaining -= 1
+		if remaining <= 0:
+			mode = "cooldown"
+			remaining = int(ray.cooldown)
+	elif mode == "cooldown":
+		_summon_ray_art(e, "idle", int(e.t))
+	e["ray_mode"] = mode
+	e["ray_remaining"] = remaining
+
+
 func _tick_summon(e: Dictionary, def: Fighter) -> void:
+	if e.spec.has("ray"):
+		_tick_summon_ray(e, def)
+		return
 	if e.has("pilot"):
 		_tick_ally(e, def)
 		return

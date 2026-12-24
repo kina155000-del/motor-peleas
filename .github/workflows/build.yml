@@ -121,6 +121,16 @@ jobs:
           if [ "$GODOT_EXIT" -ne 0 ]; then echo "::error::Godot terminó con código $GODOT_EXIT"; exit "$GODOT_EXIT"; fi
           if [ "$TEE_EXIT" -ne 0 ]; then echo "::error::No se pudo guardar el registro de la prueba"; exit "$TEE_EXIT"; fi
 
+      - name: Regresión de invocaciones con rayo sostenido
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-summon-ray"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/summon_ray.tscn 2>&1 | tee summon-ray.log
+          grep -Fx "SUMMON RAY FAILS 0" summon-ray.log
+          if grep -E "SCRIPT ERROR|Parse Error" summon-ray.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -506,6 +516,16 @@ jobs:
           timeout -k 15s 240s godot --headless --path . res://tests/smoke.tscn 2>&1 | tee smoke.log
           grep -F "SMOKE OK" smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|SMOKE FAIL" smoke.log; then exit 1; fi
+
+      - name: Regresión de invocaciones con rayo sostenido
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-summon-ray"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/summon_ray.tscn 2>&1 | tee summon-ray.log
+          grep -Fx "SUMMON RAY FAILS 0" summon-ray.log
+          if grep -E "SCRIPT ERROR|Parse Error" summon-ray.log; then exit 1; fi
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
