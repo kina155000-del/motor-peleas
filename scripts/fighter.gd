@@ -340,9 +340,9 @@ func sync_node() -> void:
 	queue_redraw()
 
 
-func _snd(event: String) -> void:
+func _snd(event: String, variant: String = "") -> void:
 	if fight != null and fight.has_method("play_sound"):
-		fight.play_sound(self, event)
+		fight.play_sound(self, event, variant)
 
 
 # ================================================================ consultas
@@ -775,7 +775,7 @@ func start_attack(slot: String) -> void:
 	# real del mismo luchador (incluido un combo o una nueva definitiva).
 	if fight != null and fight.sfx != null:
 		fight.sfx.begin_attack_audio(get_instance_id())
-	_snd("ataque_2" if a.get("_random_copy", false) else slot)
+	_snd("ataque_2" if a.get("_random_copy", false) else slot, "" if a.get("_random_copy", false) else str(a.get("visual_key", "")))
 	_snd("attack_charge")
 	if slot == "ulti" and not a.get("_random_copy", false):
 		_snd("ultimate_charge")

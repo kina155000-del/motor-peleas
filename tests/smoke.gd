@@ -565,6 +565,7 @@ func _ready() -> void:
 	fails += await _initial_phase_selection_tests()
 	fails += await _intro_sequence_tests()
 	fails += await _attack_audio_tests()
+	fails += await _variant_audio_tests()
 	fails += await _result_audio_tests()
 	fails += await _ai_music_lifecycle_tests()
 	fails += await _custom_ko_visual_tests()
@@ -4261,4 +4262,65 @@ func _reflect_guard_tests() -> int:
 	fails += _ok("guardia reflectante: sin rastros tras cambiar ronda",arena.reflected_beams.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
+	return fails
+
+
+func _variant_audio_tests() -> int:
+	var fails := 0
+	var imported := _import_variant("t_variant_audio", func(files):
+		_edit_cj(files, func(cj):
+			for key in CharDB.ATTACK_VARIANT_KEYS:
+				cj.sounds[key] = "audio/hit.wav"
+		)
+	)
+	fails += _ok("audio de variantes: importación de todas las claves sin aviso", imported.ok and not _has_warning(imported, "evento desconocido") and imported.character.sounds.has("ulti_7"))
+	var arena = _mk_fight("t_variant_audio", "filo", 409)
+	arena.set_physics_process(false)
+	var f: Fighter = arena.f1
+	var original_volume := Game.sfx_volume
+	Game.sfx_volume = 0.8
+	var normal := _intro_wav(2.0, false)
+	var special := _intro_wav(3.0, false)
+	var phase_clip := _intro_wav(4.0, false)
+	var variants: Array = []
+	for i in range(1, 8):
+		var raw := {"id":"gem_%d" % i,"kind":"melee","damage":[{"type":"energy","amount":30}],"visual_key":"ulti_%d" % i}
+		var errs: Array = []
+		variants.append(CharDB._norm_attack(raw, "ulti", errs))
+	var attack := variants[0].duplicate(true) as Dictionary
+	attack.cycle = variants
+	attack.cycle_mode = "random"
+	attack.cycle_weights = [99,99,99,99,99,99,6]
+	attack._cycle_index = 0
+	f.base_data = f.base_data.duplicate(true)
+	f.base_data.slots.ulti = attack
+	f.reset_round(Vector2(450, Game.GROUND_Y), 1)
+	f.sounds = {"ulti":[normal], "ulti_1":[special], "phase_test/ulti_1":[phase_clip]}
+	var distinct := true
+	for i in range(7):
+		var key := "ulti_%d" % (i+1)
+		var clip := _intro_wav(5.0+i, false)
+		f.sounds[key] = [clip]
+		f._set_cycle_variant("ulti", attack, i)
+		f.energy = 100
+		f.state = Fighter.S.IDLE
+		var before := AudioManager.played
+		f.start_attack("ulti")
+		var actual: Dictionary = arena._event_sounds(f, "ulti", str(f.attack.visual_key))
+		distinct = distinct and f.attack.visual_key == key and actual.ulti[0] == clip and AudioManager.played == before + 1
+	fails += _ok("audio de variantes: cada lanzamiento aleatorio usa su propio clip y no el de la próxima gema", distinct)
+	f.phase_id = "phase_test"
+	fails += _ok("audio de variantes: override específico de fase", arena._event_sounds(f, "ulti", "ulti_1").ulti[0] == phase_clip)
+	f.sounds.erase("phase_test/ulti_1")
+	fails += _ok("audio de variantes: la base específica se hereda", arena._event_sounds(f, "ulti", "ulti_1").ulti[0] == f.sounds.ulti_1[0])
+	f.sounds.erase("ulti_1")
+	f.sounds["phase_test/ulti"] = [phase_clip]
+	fails += _ok("audio de variantes: sin clip específico usa el general de fase", arena._event_sounds(f, "ulti", "ulti_1").ulti[0] == phase_clip)
+	f.sounds.erase("phase_test/ulti")
+	fails += _ok("audio de variantes: sin fase usa el general base", arena._event_sounds(f, "ulti", "ulti_1").ulti[0] == normal)
+	fails += _ok("audio de variantes: copia aleatoria conserva evento genérico", arena._event_sounds(f, "ulti").ulti[0] == normal)
+	arena.queue_free()
+	await get_tree().process_frame
+	CharDB.remove_user("t_variant_audio")
+	Game.sfx_volume = original_volume
 	return fails

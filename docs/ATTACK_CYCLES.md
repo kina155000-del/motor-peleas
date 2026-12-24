@@ -58,3 +58,17 @@ no refleja meteoritos, armas físicas, ataques inbloqueables ni un reflejo
 previo. Los rayos se acortan visualmente en la guardia y regresan al origen.
 
 La explosión planetaria admite `blast_bonus` (0–300) como daño adicional fijo sobre el daño proporcional al máximo de vida rival, sin cambiar el radio.
+
+
+## Audio independiente por variante
+
+En `character.json`, el objeto `sounds` admite las claves de `visual_key`
+(`ataque_1_puno`, `ataque_1_patada`, `ulti_1`…`ulti_8`). Cada una
+acepta una ruta de audio o hasta ocho variantes, igual que los eventos
+normales. Audio Studio muestra cada variante declarada por su nombre,
+aunque todavía no tenga clip. Los audios específicos se reproducen al
+lanzar el ataque realmente elegido; si faltan, se usa el evento genérico
+(`ataque_1` o `ulti`). La clave específica de la fase tiene prioridad,
+seguida de la específica base y luego la genérica. Se conserva el canal
+de ataque y la regla de no interrumpirlo salvo otro ataque del mismo
+luchador. Las copias aleatorias de Kirby conservan su sonido propio.

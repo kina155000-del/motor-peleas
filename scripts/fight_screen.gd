@@ -1450,7 +1450,13 @@ func state_hash() -> int:
 
 ## Reproduce un evento de sonido del personaje (solo presentación; no afecta a la simulación).
 # Conserva el nombre del evento para respetar los canales de voz y efectos.
-func _event_sounds(who: Fighter, event: String) -> Dictionary:
+func _event_sounds(who: Fighter, event: String, variant: String = "") -> Dictionary:
+	# La variante elegida aporta el clip; el evento canónico conserva
+	# el canal y el ciclo de vida de audio del ataque.
+	if CharDB.ATTACK_VARIANT_KEYS.has(variant) and CharDB.ATTACK_SLOTS.has(event):
+		for variant_key in [who.phase_id + "/" + variant, variant]:
+			if who.sounds.has(variant_key) and not who.sounds[variant_key].is_empty():
+				return {event: who.sounds[variant_key]}
 	var key := who.phase_id + "/" + event
 	if who.sounds.has(key):
 		var override := {}
@@ -1459,9 +1465,9 @@ func _event_sounds(who: Fighter, event: String) -> Dictionary:
 	return who.sounds
 
 
-func play_sound(who: Fighter, event: String) -> void:
+func play_sound(who: Fighter, event: String, variant: String = "") -> void:
 	if sfx != null and who != null:
-		sfx.play(_event_sounds(who, event), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
+		sfx.play(_event_sounds(who, event, variant), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:

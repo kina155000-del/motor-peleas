@@ -6,6 +6,7 @@ const MAX_ENTRIES := 20000
 const MAX_AUDIO := 64 * 1024 * 1024
 const MAX_MUSIC := 256 * 1024 * 1024
 const EVENTS := ["jump","dash","hurt","hit","block","parry","guard_break","ko","intro","win","escudo","ataque_1","ataque_2","ataque_3","ulti","ataque_1_hit","ataque_2_hit","ataque_3_hit","ulti_hit","phase_change","attack_charge","attack_release","ultimate_charge","ultimate_release","projectile_spawn","entity_spawn","land","taunt","cancel","revive"]
+const VARIANT_EVENTS := ["ataque_1_puno","ataque_1_patada","ulti_1","ulti_2","ulti_3","ulti_4","ulti_5","ulti_6","ulti_7","ulti_8"]
 var files: Dictionary = {}
 var config: Dictionary = {}
 var manifest: Dictionary = {}
@@ -337,8 +338,35 @@ func _set_refs(phase: int,event: String,arr: Array[String]) -> void:
 		else: scope.sounds[event] = arr[0] if arr.size() == 1 else arr.duplicate()
 	changed = true
 
+## Las ranuras aparecen aunque el usuario todavía no les haya asignado audio.
+func variant_labels(phase: int) -> Dictionary:
+	var labels := {}
+	var base_slots = config.get("slots", {})
+	var phase_slots = _scope(config, phase).get("slots", {}) if phase >= 0 else {}
+	if not base_slots is Dictionary: return labels
+	if not phase_slots is Dictionary: phase_slots = {}
+	for slot in ["ataque_1","ataque_2","ataque_3","ulti"]:
+		var path := str(phase_slots.get(slot, base_slots.get(slot, "")))
+		if not safe_path(path) or not files.has(prefix + path): continue
+		var raw = JSON.parse_string(files[prefix + path].get_string_from_utf8())
+		if not raw is Dictionary: continue
+		var variants: Array = [raw]
+		if raw.get("cycle", []) is Array:
+			variants.append_array(raw.get("cycle", []).slice(0, 8))
+		for attack in variants:
+			if not attack is Dictionary: continue
+			var key := str(attack.get("visual_key", ""))
+			if key in VARIANT_EVENTS:
+				labels[key] = str(attack.get("name", key))
+	# Conservar acceso a referencias de audio importadas incluso sin una
+	# variante declarada (por ejemplo, guardados de otra fase).
+	for key in VARIANT_EVENTS:
+		if not labels.has(key) and (config.get("sounds", {}).has(key) or _scope(config, phase).get("sounds", {}).has(key)):
+			labels[key] = key
+	return labels
+
 func valid_event(phase: int,event: String) -> bool:
-	return phase >= -1 and phase < phase_count() and (event in EVENTS or (event == "music" and phase == -1))
+	return phase >= -1 and phase < phase_count() and (event in EVENTS or event in VARIANT_EVENTS or (event == "music" and phase == -1))
 
 func audio_from_bytes(data: PackedByteArray, ext: String) -> AudioStream:
 	if data.is_empty(): return null

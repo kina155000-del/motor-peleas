@@ -1559,7 +1559,7 @@ func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 		return out
 	for k in raw.keys():
 		var ev := str(k)
-		if not SOUND_EVENTS.has(ev):
+		if not SOUND_EVENTS.has(ev) and not ATTACK_VARIANT_KEYS.has(ev):
 			warnings.append("sounds: evento desconocido '%s'" % ev)
 			continue
 		var v = raw[k]

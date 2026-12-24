@@ -37,12 +37,27 @@ static func _fixture() -> Dictionary:
 		var path: String = "attacks/"+slot+".json"
 		c.slots[slot] = path
 		files[path] = JSON.stringify({"id":slot,"name":slot,"kind":"melee","startup":8,"active":3,"recovery":12,"cooldown":0,"cost":0,"gain":7,"damage":[{"type":"physical","amount":40}],"hitbox":{"x":20,"y":-100,"w":80,"h":50},"knockback":{"x":4,"y":-3},"hitstun":16,"hitstop":6,"max_hits":1,"rehit":8}).to_utf8_buffer()
+	var ulti: Dictionary = JSON.parse_string(files["attacks/ulti.json"].get_string_from_utf8())
+	ulti.visual_key = "ulti_1"
+	ulti.name = "Gema 1"
+	ulti.cycle = []
+	for i in range(2, 8):
+		variant_add(ulti, i)
+	files["attacks/ulti.json"] = JSON.stringify(ulti).to_utf8_buffer()
 	files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
 	files["character.json"] = JSON.stringify(c).to_utf8_buffer()
 	files["defenses/escudo.json"] = JSON.stringify({"id":"escudo","name":"Defensa","mitigation":0.6,"parry_window":6,"meter":100,"regen":0.4}).to_utf8_buffer()
 	files["audio/a.wav"] = _wav()
 	files["readme.txt"] = "unchanged".to_utf8_buffer()
 	return files
+
+static func variant_add(ulti: Dictionary, i: int) -> void:
+	var variant := ulti.duplicate(true)
+	variant.erase("cycle")
+	variant.id = "gem_%d" % i
+	variant.visual_key = "ulti_%d" % i
+	variant.name = "Gema %d" % i
+	ulti.cycle.append(variant)
 
 static func _expect(ok: bool, label: String) -> bool:
 	print("AUDIO STUDIO ",label,": ",ok)
@@ -76,6 +91,9 @@ static func run() -> bool:
 	ok = _expect(m.open_document(bob) and m.refs(-1,"hit").size()==1,"Bob packed JSON") and ok
 	ok = _expect(m.open_document(steve) and m.refs(0,"hit").size()==1,"Steve embedded ZIP and phase inheritance") and ok
 	ok = _expect(m.open_document(cha),"CHA input") and ok
+	var labels := m.variant_labels(-1)
+	ok = _expect(labels.size()==7 and labels.get("ulti_7")=="Gema 7" and m.refs(-1,"ulti_7").is_empty(),"seven named, empty ultimate audio slots") and ok
+
 	var wav := root.path_join("new.wav")
 	_write(wav,_wav())
 	ok = _expect(m.edit_file(-1,"hit",wav,true) and m.refs(-1,"hit").size()==2,"append variant") and ok
@@ -83,7 +101,14 @@ static func run() -> bool:
 	ok = _expect(m.edit_file(-1,"music",wav,false) and m.refs(-1,"music").size()==1,"music") and ok
 	ok = _expect(m.remove_variant(-1,"hit",0) and m.refs(-1,"hit").size()==1,"remove variant") and ok
 	var proj := root.path_join("fixture.fcaudio")
+	for key in labels:
+		ok = _expect(m.edit_file(-1,key,wav,false),"assign separate "+key) and ok
 	ok = _expect(m.save_package(proj) and m.open_document(proj),"reopen FCAUDIO") and ok
+	var roundtrip := true
+	for key in labels:
+		roundtrip = roundtrip and m.refs(-1,key).size()==1 and m.audio_for(m.refs(-1,key)[0])!=null
+	ok = _expect(roundtrip,"roundtrip all seven variant audios") and ok
+
 	var preserved := true
 	for path in data:
 		if path != "character.json": preserved = preserved and m.files.get(path)==data[path]
