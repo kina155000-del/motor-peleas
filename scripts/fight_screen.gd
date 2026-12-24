@@ -685,11 +685,13 @@ func _physics_process(_delta: float) -> void:
 			# mostrar su caída KO sin retrasar las voces, la ronda ni el menú.
 			f1.advance_result_ko_visual()
 			f2.advance_result_ko_visual()
-			# Las voces de combate previas terminan antes de la secuencia de resultado.
+			# Relojes independientes: los diálogos ya empezaron con el rótulo.
+			# Los ataques anteriores no los retrasan ni se cortan; ambos grupos
+			# deben finalizar antes de cambiar de arena o mostrar el menú.
 			phase_t = maxi(0, phase_t - 1)
-			if sfx != null and sfx.has_active_combat_audio():
-				msg_t = maxi(msg_t, 2)
-			elif not _tick_result_audio():
+			var results_done := _tick_result_audio()
+			var combat_done := sfx == null or not sfx.has_active_combat_audio()
+			if not results_done or not combat_done:
 				msg_t = maxi(msg_t, 2)
 			elif phase_t == 0:
 				if Game.mode == "ai_tournament":
@@ -2321,6 +2323,8 @@ func _end_round() -> void:
 	msg_t = 75
 	phase = "round_end"
 	_prepare_result_audio(w)
+	# El nombre y la primera voz se disparan en el mismo tick del resultado.
+	_tick_result_audio()
 	if pause_btn != null:
 		pause_btn.visible = false
 	if ai_lab_panel != null:
