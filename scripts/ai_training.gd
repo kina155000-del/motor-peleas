@@ -333,17 +333,24 @@ func _key(character_id: String, opponent_id: String, slot: String) -> String:
 	return "%s|%s|%s" % [character_id, opponent_id, slot]
 
 
-## Inicia una escalera nueva con dos personajes distintos elegidos al azar.
-func start_tournament(character_ids: Array) -> Dictionary:
+## Excluye por ID, nunca borra el personaje ni su experiencia histórica.
+func tournament_eligible(character_ids: Array) -> Array:
 	var available: Array = []
 	for raw_id in character_ids:
 		var character_id := str(raw_id)
-		if character_id != "" and not available.has(character_id):
+		if character_id != "" and not Game.tournament_excluded_ids.has(character_id) and not available.has(character_id):
 			available.append(character_id)
+	return available
+
+
+## Inicia una escalera nueva con dos personajes distintos elegidos al azar.
+func start_tournament(character_ids: Array) -> Dictionary:
+	var available := tournament_eligible(character_ids)
 	if available.size() < 2:
-		last_error = "El torneo necesita al menos dos personajes válidos."
+		last_error = "El torneo necesita al menos dos personajes habilitados."
 		return {}
 	available.shuffle()
+	var before := tournament.duplicate(true)
 	tournament = {
 		"active": true,
 		"champion_id": str(available[0]),
@@ -354,8 +361,39 @@ func start_tournament(character_ids: Array) -> Dictionary:
 	}
 	last_error = ""
 	if not save_local():
+		tournament = before
 		return {}
 	return {"p1_id": tournament.champion_id, "p2_id": tournament.opponent_id}
+
+
+## Reanuda un torneo vigente. Reemplaza participantes excluidos o desinstalados
+## sin borrar el número de rondas ni la experiencia aprendida.
+func resume_tournament(character_ids: Array) -> Dictionary:
+	var available := tournament_eligible(character_ids)
+	if available.size() < 2:
+		last_error = "El torneo necesita al menos dos personajes habilitados."
+		return {}
+	if not bool(tournament.get("active", false)):
+		return start_tournament(character_ids)
+	var before := tournament.duplicate(true)
+	var champion := str(tournament.get("champion_id", ""))
+	var opponent := str(tournament.get("opponent_id", ""))
+	available.shuffle()
+	if not available.has(champion):
+		champion = str(available[0])
+		tournament.streak = 0
+	if not available.has(opponent) or opponent == champion:
+		for id in available:
+			if id != champion:
+				opponent = str(id)
+				break
+	tournament.champion_id = champion
+	tournament.opponent_id = opponent
+	last_error = ""
+	if tournament != before and not save_local():
+		tournament = before
+		return {}
+	return {"p1_id": champion, "p2_id": opponent}
 
 
 ## Registra la ronda y prepara al azar el siguiente rival del campeón.
@@ -365,6 +403,13 @@ func record_tournament_round(f1: Fighter, f2: Fighter, winner: int, character_id
 		return {}
 	var id1 := str(f1.base_data.get("id", ""))
 	var id2 := str(f2.base_data.get("id", ""))
+	var available := tournament_eligible(character_ids)
+	if available.size() < 2:
+		last_error = "El torneo necesita al menos dos personajes habilitados."
+		return {}
+	# Salvaguarda si el conjunto cambia mientras una pelea está abierta.
+	if not available.has(id1) or not available.has(id2):
+		return resume_tournament(character_ids)
 	var previous_champion := str(tournament.get("champion_id", id1))
 	var winner_id := previous_champion
 	if winner == 1:
@@ -380,7 +425,7 @@ func record_tournament_round(f1: Fighter, f2: Fighter, winner: int, character_id
 	tournament.last_opponent_id = just_faced
 	tournament.rounds = int(tournament.get("rounds", 0)) + 1
 	var candidates: Array = []
-	for raw_id in character_ids:
+	for raw_id in available:
 		var candidate := str(raw_id)
 		if candidate != "" and candidate != winner_id and not candidates.has(candidate):
 			candidates.append(candidate)

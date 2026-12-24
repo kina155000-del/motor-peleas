@@ -146,6 +146,15 @@ var _last_state := -1
 var _last_slot := ""
 var _attack_anim := false
 var _carry_anim := 0
+# Caída visual del resultado: no cambia salud, posición lógica ni audio.
+var _defeat_active := false
+var _defeat_native := false
+var _defeat_elapsed := 0
+var _defeat_duration := 24
+var _defeat_origin := Vector2.ZERO
+var _defeat_floor := Vector2.ZERO
+var _defeat_bounds := Rect2()
+
 var _flight_sprite := false
 var _flight_visual_lean := 0.0
 var attack1_is_kick := false
@@ -252,6 +261,10 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	_defeat_active = false
+	_defeat_native = false
+	_defeat_elapsed = 0
+	rotation = 0.0
 	_clear_mirror()
 	lift_ticks = 0
 	npc_focus = {}
@@ -326,8 +339,10 @@ func sync_node() -> void:
 	# incluso cuando retrocede mirando al rival. No modifica posición ni hitboxes.
 	var target_lean := clampf(vel.x * float(facing) / maxf(float(data.get("speed", 1.0)), 0.1), -1.0, 1.0) if flying else 0.0
 	_flight_visual_lean = lerpf(_flight_visual_lean, target_lean, 0.18)
-	position = pos
-	scale = Vector2(float(facing), visual_scale)
+	if _defeat_active:
+		_apply_defeat_transform()
+	else:
+		transform = Transform2D(0.0, Vector2(float(facing), visual_scale), 0.0, pos)
 	if state != _last_state or (state == S.ATTACK and slot_in_use != _last_slot):
 		_last_state = state
 		_last_slot = slot_in_use
@@ -899,9 +914,88 @@ func _tick_guard(inp: Dictionary) -> void:
 		guard_frames = 0
 
 
-## Opt-in visual de una skin: avanzar una única caída, sin movimiento, daño,
-## regeneración, enfriamientos ni espera extra para los audios/menú.
+## Devuelve el rectángulo local de los píxeles visibles de una pose, sin
+## incluir los márgenes transparentes del atlas. Los rigs usan su tamaño.
+func _defeat_sprite_bounds(anim: Dictionary, last: bool) -> Rect2:
+	if anim.is_empty() or int(anim.get("bounds_frames", 0)) != int(anim.get("frames", 0)):
+		return Rect2(-data.w * 0.55, -data.h, data.w * 1.1, data.h)
+	var used: Rect2 = Rect2(anim.get("last_bounds" if last else "first_bounds", Rect2i()))
+	var size := Vector2(float(anim.fw), float(anim.fh))
+	if not used.has_area() or used.size.is_equal_approx(size):
+		return Rect2(-data.w * 0.55, -data.h, data.w * 1.1, data.h)
+	var sc: float = skin.scale
+	var origin := Vector2(-size.x * sc * 0.5, -size.y * sc) + Vector2(skin.anchor)
+	return Rect2(origin + used.position * sc, used.size * sc)
+
+
+## El ganador queda sin cambios. Toda derrota, también por tiempo o caída
+## aérea, termina en una pose horizontal sobre la superficie del escenario.
+## Si el paquete ya tiene una caída horizontal auténtica, la conservamos.
+func begin_defeat_pose() -> void:
+	_defeat_active = true
+	_defeat_elapsed = 0
+	_defeat_duration = 24
+	var ko_anim: Dictionary = skin.get("anims", {}).get("ko", {})
+	var ko_bounds := _defeat_sprite_bounds(ko_anim, true)
+	var native_ticks := ceili(float(maxi(0, int(ko_anim.get("frames", 1)) - 1)) * 60.0 / maxf(1.0, float(ko_anim.get("fps", 1))))
+	_defeat_native = bool(skin.get("ko_result_animation", false)) and not ko_anim.is_empty() and not bool(ko_anim.get("loop", true)) and ko_bounds.size.x >= ko_bounds.size.y * 1.15 and native_ticks <= 75
+	state = S.KO
+	flying = false
+	vel = Vector2.ZERO
+	state_t = 0
+	if _defeat_native:
+		_defeat_bounds = ko_bounds
+		_defeat_duration = maxi(24, native_ticks)
+	else:
+		var idle: Dictionary = skin.get("anims", {}).get("idle", {})
+		_defeat_bounds = _defeat_sprite_bounds(idle, false)
+		# Congela una pose erguida para no rotar dos veces dibujos/rigs KO.
+		state = S.IDLE
+		_reset_rig_pose()
+		state = S.KO
+	var safe_x: float = fight.stage_spawn_x(pos.x) if fight != null else clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var floor_y: float = fight.stage_spawn_y(safe_x) if fight != null else Game.GROUND_Y
+	if fight != null:
+		var surface: float = fight.stage_surface_landing_y(self, pos.y - 1.0, floor_y)
+		if surface >= 0.0:
+			floor_y = surface
+	_defeat_origin = Vector2(pos.x, minf(pos.y, floor_y))
+	_defeat_floor = Vector2(safe_x - float(facing) * 10.0, floor_y)
+	_apply_defeat_transform()
+	queue_redraw()
+
+
+func _apply_defeat_transform() -> void:
+	var t := clampf(float(_defeat_elapsed) / float(maxi(1, _defeat_duration)), 0.0, 1.0)
+	var angle := 0.0 if _defeat_native else -float(facing) * PI * 0.5 * smoothstep(0.0, 1.0, t)
+	var min_x := INF
+	var max_x := -INF
+	var bottom := -INF
+	var rect := _defeat_bounds
+	for p in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+		var transformed := Vector2(p.x * float(facing), p.y * visual_scale).rotated(angle)
+		min_x = minf(min_x, transformed.x)
+		max_x = maxf(max_x, transformed.x)
+		bottom = maxf(bottom, transformed.y)
+	var target_y := _defeat_floor.y - bottom
+	var px := lerpf(_defeat_origin.x, _defeat_floor.x, smoothstep(0.0, 1.0, t))
+	var min_root := Game.STAGE_LEFT - min_x
+	var max_root := Game.STAGE_RIGHT - max_x
+	px = clampf(px, min_root, max_root) if min_root <= max_root else (Game.STAGE_LEFT + Game.STAGE_RIGHT - min_x - max_x) * 0.5
+	var py := minf(lerpf(_defeat_origin.y, target_y, t*t), target_y)
+	transform = Transform2D(angle, Vector2(float(facing), visual_scale), 0.0, Vector2(px, py))
+
+
+## Avanza en paralelo a los diálogos. Nunca prolonga el menú ni simula daño.
 func advance_result_ko_visual() -> void:
+	if _defeat_active:
+		if _defeat_elapsed >= _defeat_duration:
+			return
+		_defeat_elapsed += 1
+		_apply_defeat_transform()
+		queue_redraw()
+		if not _defeat_native:
+			return
 	if state != S.KO or not bool(skin.get("ko_result_animation", false)):
 		return
 	var clip := _rig_clip()
@@ -1849,6 +1943,8 @@ func _current_anim(allow_fallback: bool = true):
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
 	var an: Dictionary = skin.anims
+	if _defeat_active and not _defeat_native:
+		return an.get("idle", an.get("hit", an.get("walk", null)))
 	# Cada skin puede definir su propia animación de tiempo detenido.
 	# Se usa en ambos luchadores sin alterar su estado lógico.
 	if fight != null and fight.freeze_t > 0:
@@ -1916,6 +2012,8 @@ func _current_anim(allow_fallback: bool = true):
 
 
 func _anim_frame(a: Dictionary) -> int:
+	if _defeat_active and not _defeat_native:
+		return 0
 	var n: int = a.frames
 	if n <= 1:
 		return 0
@@ -2152,6 +2250,10 @@ func _draw_body_parts(w: float, h: float) -> void:
 func _draw() -> void:
 	if data.is_empty():
 		return
+	var generic_down := _defeat_active and not _defeat_native
+	var saved_state := state
+	if generic_down:
+		state = S.IDLE
 	var w: float = data.w
 	var h: float = data.h
 	var col: Color = skin.get("color", data.color) * visual_tint
@@ -2183,7 +2285,7 @@ func _draw() -> void:
 		_draw_sellador(w, h, col)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		if not flying:
+		if not flying and not _defeat_active:
 			draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
 	elif visual_mode != "assets" and _draw_code_visual():
@@ -2192,6 +2294,10 @@ func _draw() -> void:
 		_draw_shape(col, w, h)
 	_draw_body_parts(w, h)
 	_draw_copied_head(w, h)
+	if generic_down:
+		state = saved_state
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	if _heat_frame >= 0 and _using_heat():
 		_draw_heat()
 	if visual_level > 0 or visual_style != "":

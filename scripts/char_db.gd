@@ -1792,6 +1792,15 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 			return null
 		data.width = width
 		data.fh = height
+		# Solo metadatos de presentación: detectar un KO dibujado ya tumbado
+		# y calcular su apoyo en el suelo, sin tocar la textura del paquete.
+		if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0:
+			var image: Image = sheet if sheet is Image else sheet.get_image()
+			if image != null and not image.is_empty():
+				var frame_width: int = width / frame_count
+				data.bounds_frames = frame_count
+				data.first_bounds = image.get_region(Rect2i(0, 0, frame_width, height)).get_used_rect()
+				data.last_bounds = image.get_region(Rect2i((frame_count - 1) * frame_width, 0, frame_width, height)).get_used_rect()
 		loaded[key] = data
 		budget[0] -= cost
 	var anim: Dictionary = loaded[key].duplicate()
