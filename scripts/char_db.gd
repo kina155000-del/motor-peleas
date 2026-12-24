@@ -986,6 +986,14 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	if a.has("mirror_stats"):
+		var mirror = a.mirror_stats
+		if typeof(mirror) != TYPE_DICTIONARY or slot != "ulti" or kind != "melee" or a.has("copy_on_hit") or a.has("arc_slam"):
+			errors.append(label + ": mirror_stats requiere ulti melee sin otra copia o agarre")
+		elif not _perms.has("phase") or not _perms.has("visual"):
+			errors.append(label + ": mirror_stats requiere phase y visual")
+		else:
+			out["mirror_stats"] = {"boost": _num(mirror, "boost", 1.0, 1.15, 1.15, label, errors, true)}
 	if a.has("copy_on_hit"):
 		var copy = a.copy_on_hit
 		if typeof(copy) != TYPE_DICTIONARY or kind != "melee" or out.max_hits != 1 or a.has("arc_slam"):
@@ -1800,7 +1808,10 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			needed_perms["phase"] = true
 		if bool(a.get("copy_on_hit", {}).get("head", false)):
 			needed_perms["visual"] = true
-		if a.has("copy_on_hit"):
+		if a.has("mirror_stats"):
+			needed_perms["phase"] = true
+			needed_perms["visual"] = true
+		if a.has("copy_on_hit") or a.has("mirror_stats"):
 			for optional_perm in ["movement", "spawn", "time", "heal", "damage", "status", "environment", "visual"]:
 				if ch.permissions.has(optional_perm):
 					needed_perms[optional_perm] = true

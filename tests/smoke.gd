@@ -450,6 +450,7 @@ func _ready() -> void:
 	fails += await _visual_tests()
 	fails += await _random_copy_tests()
 	fails += await _complex_copy_tests()
+	fails += await _mirror_stats_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -1025,6 +1026,55 @@ func _complex_copy_tests() -> int:
 	k.data = k_orig
 	r.base_data = r_orig
 	r.data = r_orig
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+
+## La imitación de Ditto debe recorrer la misma ejecución de la ulti
+## del jugador y de la CPU; el personaje fuente sigue intacto.
+func _mirror_stats_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "metamorfo", 1500)
+	arena.set_physics_process(false)
+	var d: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	var original := d.base_data
+	d.base_data = original.duplicate(true)
+	d.base_data.health = 500.0
+	d.base_data.permissions = ["phase", "visual", "movement", "time", "heal", "spawn", "damage", "status", "environment"]
+	d.base_data.slots.ulti["mirror_stats"] = {"boost": 1.15}
+	d.base_data.slots.ulti["cost"] = d.base_data.energy_max
+	d.data = d.base_data
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	r.set_phase("ignicion")
+	var original_enemy_slots: Dictionary = r.data.slots.duplicate(true)
+	var original_enemy_skin: Dictionary = r.skin
+	fails += _ok("imitación: pequeño y 500 PV al iniciar", d.max_health == 500.0 and d.health == 500.0 and not d.mirror_active)
+	d.energy = d.energy_max
+	fails += _ok("imitación: IA elige transformación con barra llena", NpcBrain.new(16)._best_phase_transition(d, 500.0, 0.0) == "ulti")
+	d.start_attack("ulti")
+	d.atk_frame = d.attack.startup
+	d._tick_attack()
+	fails += _ok("imitación: ulti real copia fase, skin y conserva identidad", d.mirror_active and d.phase_id == "ignicion" and d.form_character_id() == "metamorfo" and d.skin == original_enemy_skin and d.data.id == original.id)
+	fails += _ok("imitación: PV, velocidad, salto y energía +15%", is_equal_approx(d.max_health, r.max_health * 1.15) and is_equal_approx(d.health, d.max_health) and is_equal_approx(d.data.speed, r.data.speed * 1.15) and is_equal_approx(d.data.jump, r.data.jump * 1.15) and is_equal_approx(d.energy_max, r.energy_max * 1.15))
+	fails += _ok("imitación: repertorio y defensa aumentados, enemigo intacto", is_equal_approx(float(d.data.slots.ataque_1.damage[0].amount), float(r.data.slots.ataque_1.damage[0].amount) * 1.15) and is_equal_approx(float(d.data.slots.escudo.meter), float(r.data.slots.escudo.meter) * 1.15) and r.data.slots == original_enemy_slots and d.data.slots.ulti.id == r.data.slots.ulti.id)
+	d.energy = d.energy_max
+	fails += _ok("imitación: IA también puede escoger fase siguiente", NpcBrain.new(16)._best_phase_transition(d, 500.0, 0.0) == "ulti")
+	d.start_attack("ulti")
+	d.atk_frame = d.attack.startup
+	d._tick_attack()
+	fails += _ok("imitación: transforma a fase Tempestad y mantiene +15% sin acumular", d.mirror_active and d.phase_id == "tempestad" and d.skin.id == "tempestad" and is_equal_approx(float(d.data.speed), float(r.base_data.phases.tempestad.speed)*1.15) and r.phase_id == "ignicion")
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("imitación: nueva ronda restaura 500 PV, skin, kit, energía y runner", not d.mirror_active and d.health == 500.0 and d.max_health == 500.0 and d.energy_max == d.base_data.energy_max and d.data.slots.ulti.has("mirror_stats") and d.skin == d.base_skin and d.mirror_source.is_empty())
+	var perms: Array = CharDB._perms
+	CharDB._perms = []
+	var errors: Array = []
+	CharDB._norm_attack({"kind":"melee","damage":[{"type":"physical","amount":0}],"hitbox":{"x":0,"y":-20,"w":4,"h":4},"mirror_stats":{"boost":1.15}}, "ulti", errors)
+	CharDB._perms = perms
+	fails += _ok("imitación: requiere permisos de fase y visual", not errors.is_empty())
+	d.base_data = original
+	d.data = original
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails

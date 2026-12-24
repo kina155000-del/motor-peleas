@@ -20,6 +20,7 @@ var violations := 0
 var disabled := false
 var total_actions := 0
 var borrowed := false
+var mirrored := false
 var borrowed_phase := "base"
 
 
@@ -136,6 +137,10 @@ func _do(a: Dictionary) -> void:
 		target = me.opp
 		if target == null:
 			return
+	if mirrored:
+		var permission := str(CharDB.SCRIPT_ACTIONS.get(a.act, ""))
+		if permission != "" and not me.base_data.get("permissions", []).has(permission):
+			return
 	if borrowed:
 		# Cada acción prestada conserva los permisos del receptor. El origen es
 		# una regla JSON ya validada; nunca se instala el script del rival.
@@ -162,7 +167,7 @@ func _do(a: Dictionary) -> void:
 		"energy":
 			me.energy = clampf(me.energy + a.amount, 0.0, me.energy_max)
 		"damage":
-			fight.damage_direct(me, target, [{"type": a.type, "amount": a.amount}], [], true)
+			fight.damage_direct(me, target, [{"type": a.type, "amount": float(a.amount) * (me.mirror_factor if mirrored else 1.0)}], [], true)
 		"status":
 			target.add_status(a.type, a.duration, a.strength)
 		"knockback":

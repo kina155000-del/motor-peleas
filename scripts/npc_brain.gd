@@ -78,7 +78,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
-	var flight_capable: bool = (me.data.id == "superman") or bool(me.data.get("flight", false))
+	var flight_capable: bool = (me.form_character_id() == "superman") or bool(me.data.get("flight", false))
 	var aerial_control: bool = flight_capable and me.flying
 	if me._using_heat() and me.attack.get("_copy_heat", false):
 		inp[str(Fighter.SLOT_ACT.get(me.slot_in_use, "ulti")) + "_hold"] = true
@@ -87,7 +87,7 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		flight_cd = maxi(0, flight_cd - 1)
 		flight_gap = maxi(0, flight_gap - 1)
 		land_gap = maxi(0, land_gap - 1)
-		if me.data.id == "superman" and me._using_heat():
+		if me.form_character_id() == "superman" and me._using_heat():
 			inp["a2_hold"] = true
 			_set_direct_aim(inp, me, foe)
 		if me.flying:
@@ -308,24 +308,29 @@ func _damage_value(attack_data: Dictionary) -> float:
 
 
 func _best_phase_transition(me: Fighter, dist: float, dy: float) -> String:
-	if me.base_data.is_empty() or me.base_data.get("phases", {}).is_empty():
+	if me.base_data.is_empty():
 		return ""
+	var forms: Dictionary = (me.mirror_source if me.mirror_active else me.base_data).get("phases", {})
 	for slot in ["ulti", "ataque_3", "ataque_2", "ataque_1"]:
 		if not me.can_use(slot):
 			continue
 		var attack_data: Dictionary = me.data.slots.get(slot, {})
 		if attack_data.is_empty():
 			continue
-		var target := str(attack_data.get("phase", ""))
-		if target == "" or target == me.phase_id:
+		if attack_data.has("mirror_stats") and not me.mirror_active and me.energy >= float(attack_data.get("cost", 0.0)):
+			return slot
+		var target := str(attack_data.get("_copy_phase", attack_data.get("phase", "")))
+		var current_phase: String = me.borrowed_phase_id if attack_data.get("_random_copy", false) else me.phase_id
+		if target == "" or target == current_phase:
 			continue
-		if target != "base" and not me.base_data.get("phases", {}).has(target):
+		var available_forms: Dictionary = me.borrowed_source.get("phases", {}) if attack_data.get("_random_copy", false) else forms
+		if target != "base" and not available_forms.has(target):
 			continue
 		# Cambiar de forma es una decisión estratégica: no exigir que el golpe
 		# conecte, pero evitar gastar la transformación si el rival ya cayó.
 		if me.energy < float(attack_data.get("cost", 0.0)) or me.state == Fighter.S.KO:
 			continue
-		if slot == "ulti" and me.energy < me.energy_max * 0.98:
+		if slot == "ulti" and not attack_data.get("_random_copy", false) and me.energy < me.energy_max * 0.98:
 			continue
 		return slot
 	return ""
@@ -351,7 +356,7 @@ func _incoming_projectile(me: Fighter, foe: Fighter) -> bool:
 
 func _foe_is_threatening(me: Fighter, foe: Fighter, dist: float) -> bool:
 	if foe.state == Fighter.S.ATTACK and foe.attack != null:
-		if (foe.data.id == "superman" and foe._using_heat()) or bool(foe.attack.get("beam", false)):
+		if (foe.form_character_id() == "superman" and foe._using_heat()) or bool(foe.attack.get("beam", false)):
 			return _heat_ray_threatens(me, foe)
 		var kind := str(foe.attack.get("kind", ""))
 		if kind == "projectile":

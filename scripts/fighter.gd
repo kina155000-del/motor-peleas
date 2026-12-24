@@ -63,6 +63,15 @@ var borrowed_phase_t := 0
 var borrowed_aura := Color.TRANSPARENT
 var borrowed_phase_id := "base"
 var borrowed_protection := false
+var mirror_active := false
+var mirror_source: Dictionary = {}
+var mirror_source_id := ""
+var mirror_base_skin_id := ""
+var mirror_factor := 1.0
+var mirror_original_runner = null
+var mirror_original_sounds: Dictionary = {}
+var mirror_original_custom := false
+var mirror_original_color := Color.WHITE
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -165,6 +174,8 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 ## Cambia de fase ("base" o una definida por el personaje). Devuelve false si no existe,
 ## ya está en ella o hay enfriamiento (3 s) para evitar cambios continuos.
 func set_phase(id: String, spawning: bool = false) -> bool:
+	if mirror_active:
+		return _set_mirror_phase(id)
 	if id == phase_id or phase_lock > 0 or state == S.KO:
 		return false
 	if id != "base" and not base_data.get("phases", {}).has(id):
@@ -206,7 +217,7 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 	if phase_protection > 0:
 		for effect in NEGATIVE_STATUS:
 			status.erase(effect)
-	if not data.get("flight", false) and data.id != "superman":
+	if not data.get("flight", false) and form_character_id() != "superman":
 		flying = false
 		_lift_taps = 0
 		_drop_taps = 0
@@ -233,6 +244,7 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	_clear_mirror()
 	lift_ticks = 0
 	npc_focus = {}
 	phase_remaining = 0
@@ -450,7 +462,8 @@ func slow_mult() -> float:
 
 ## Multiplicador del daño que inflige (estado "might").
 func out_mult() -> float:
-	return 1.0 + status.might.k if status.has("might") else 1.0
+	var might := 1.0 + float(status.might.k) if status.has("might") else 1.0
+	return might * float(borrowed_stats.get("damage_factor", 1.0))
 
 
 ## Multiplicador del daño que recibe (estado "armor": reduce hasta un 80 %).
@@ -592,7 +605,7 @@ func tick(inp: Dictionary) -> void:
 	if jump_buf > 0 and not inp.get("jump", false):
 		jump_buf -= 1
 
-	if data.id == "superman" or data.get("flight", false):
+	if form_character_id() == "superman" or data.get("flight", false):
 		_flight_input(inp)
 	match state:
 		S.KO:
@@ -732,6 +745,16 @@ func _tick_attack() -> void:
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
 	if atk_frame == a.startup + 1:
+		if a.has("mirror_stats"):
+			if a.get("_random_copy", false):
+				_apply_borrowed_mirror_stats(float(a.mirror_stats.boost))
+			elif begin_mirror(opp, float(a.mirror_stats.boost)):
+				# La transformación ya reservó el coste de la ulti. No se
+				# aplica enfriamiento a la nueva ranura ni se hereda el golpe.
+				attack = null
+				attack_aim = Vector2.ZERO
+				state = S.IDLE if grounded() else S.AIR
+				return
 		_snd("attack_release")
 		if slot_in_use == "ulti" and not a.get("_random_copy", false):
 			_snd("ultimate_release")
@@ -931,7 +954,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 func ko(dir: int) -> void:
 	lift_ticks = 0
 	# Un solo intento por ronda, antes de despachar el KO. Incluye daño directo y periódico.
-	var revive: Dictionary = base_data.get("revive", {})
+	var revive: Dictionary = mirror_source.get("revive", {}) if mirror_active else base_data.get("revive", {})
 	if not revive_used and not revive.is_empty() and state != S.KO and health <= 0.0:
 		revive_used = true
 		if fight.rng.randf() < float(revive.chance):
@@ -988,6 +1011,216 @@ func apply_corruption(style: String, level: int, duration: int) -> void:
 		"stone": palette = Color("#a4a7b0")
 		_: palette = Color("#b36bff")
 	apply_visual_form("glitch" if style == "digital" else style, palette, 1.0 + float(level) * 0.025, duration, level)
+
+
+## Identidad de combate permanente (data.id) separada de la forma imitada.
+func form_character_id() -> String:
+	return mirror_source_id if mirror_active else str(data.get("id", ""))
+
+
+## Transformación completa hasta fin de ronda. El cuerpo, hitboxes y
+## animaciones coinciden con el rival. Las estadísticas de rendimiento tienen
+## un multiplicador independiente, no una mutación del personaje fuente.
+func begin_mirror(source: Fighter, factor: float = 1.15) -> bool:
+	if source == null or source == self or state == S.KO or mirror_active or fight == null:
+		return false
+	var perms: Array = base_data.get("permissions", [])
+	if not perms.has("phase") or not perms.has("visual"):
+		return false
+	restore_copied_skill()
+	restore_visual()
+	mirror_source = (source.mirror_source if source.mirror_active else source.base_data).duplicate(false)
+	mirror_source_id = source.form_character_id()
+	mirror_base_skin_id = source.mirror_base_skin_id if source.mirror_active else str(source.base_skin.get("id", ""))
+	mirror_factor = clampf(factor, 1.0, 1.15) * (source.mirror_factor if source.mirror_active else 1.0)
+	mirror_original_runner = runner
+	mirror_original_sounds = sounds
+	mirror_original_custom = has_custom_color
+	mirror_original_color = custom_color
+	mirror_active = true
+	var active_data: Dictionary = source.data.duplicate(false)
+	# Si el rival tiene una copia temporal, conserva la ranura real de su
+	# repertorio en lugar de apilar estados prestados.
+	if source.randomized_copy and source.copied_slot_original.has(source.copied_slot):
+		active_data.slots = source.data.slots.duplicate(false)
+		active_data.slots[source.copied_slot] = source.copied_slot_original[source.copied_slot]
+	# Una imitación de otra imitación usa su origen sin multiplicar dos veces.
+	if source.mirror_active:
+		active_data = _mirror_form_data(source.phase_id)
+	_apply_mirror_data(active_data, source.phase_id, source.skin)
+	phase_remaining = source.phase_remaining
+	phase_protection = source.phase_protection
+	# Copiar efectos/diálogos de habilidades del paquete autorizado, conservando
+	# la presentación y el resultado propios de Ditto.
+	sounds = source.sounds.duplicate(false)
+	for event in sounds.keys():
+		if str(event).get_slice("/", 1) in ["intro", "win", "ko"]:
+			sounds.erase(event)
+	for event in ["intro", "win", "ko"]:
+		sounds.erase(event)
+		if mirror_original_sounds.has(event):
+			sounds[event] = mirror_original_sounds[event]
+	has_custom_color = source.has_custom_color
+	custom_color = source.custom_color
+	var rules: Array = mirror_source.get("scripts", [])
+	runner = ScriptRunner.new(fight, self, rules, mirror_source_id) if not rules.is_empty() else null
+	if runner != null:
+		runner.mirrored = true
+	cooldowns.clear()
+	buffer.clear()
+	fight.resolve_solid_motion(self, pos)
+	fight.add_spark(pos + Vector2(0, -data.h * 0.65), Color("#d8a6ff"), 1.4, "IMITACIÓN +15%")
+	fight.emit_particles(pos - Vector2(0, data.h * 0.5), Color("#e8bbff"), 28, 24, 4.0, 0.05, 4.0, TAU)
+	sync_node()
+	return true
+
+
+func _mirror_form_data(id: String) -> Dictionary:
+	var d := mirror_source.duplicate(false)
+	var pd: Dictionary = mirror_source.get("phases", {}).get(id, {})
+	if not pd.is_empty():
+		var sl: Dictionary = mirror_source.slots.duplicate(false)
+		sl.merge(pd.get("slots", {}), true)
+		d["slots"] = sl
+		for key in ["health", "flight", "speed", "jump", "w", "h", "hurtboxes", "color"]:
+			if pd.has(key):
+				d[key] = pd[key]
+		d["phase_name"] = str(pd.get("name", id))
+	return d
+
+
+func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictionary) -> void:
+	var life_ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	var energy_ratio := clampf(energy / maxf(energy_max, 1.0), 0.0, 1.0)
+	var previous_guard := float(data.slots.escudo.meter)
+	var guard_ratio := clampf(guard_meter / maxf(previous_guard, 1.0), 0.0, 1.0)
+	var d := source_form.duplicate(false)
+	d["id"] = str(base_data.id)
+	d["name"] = str(base_data.name)
+	d["phase_name"] = str(mirror_source.get("name", "Rival")) + (" · " + str(source_form.get("phase_name", id)) if id != "base" else "")
+	d["permissions"] = base_data.permissions
+	for key in ["health", "speed", "jump", "energy_max"]:
+		d[key] = float(source_form[key]) * mirror_factor
+	d["flight"] = bool(source_form.get("flight", false)) and base_data.permissions.has("movement")
+	var resist: Dictionary = source_form.get("resist", {}).duplicate(true)
+	for kind in resist:
+		var value := float(resist[kind])
+		resist[kind] = minf(1.0, value * mirror_factor) if value >= 0 else value / mirror_factor
+	d["resist"] = resist
+	d["immune"] = source_form.get("immune", []).duplicate()
+	var slots: Dictionary = source_form.slots.duplicate(true)
+	for slot in CharDB.ATTACK_SLOTS:
+		var a: Dictionary = slots[slot]
+		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
+		a.erase("mirror_stats")
+		for hit in a.get("damage", []):
+			hit.amount = float(hit.amount) * mirror_factor
+		a["gain"] = minf(115.0, float(a.get("gain", 0.0)) * mirror_factor)
+		if not base_data.permissions.has("phase"):
+			a["phase"] = ""
+		if not base_data.permissions.has("time"):
+			a["timestop"] = 0
+		if not base_data.permissions.has("heal"):
+			a["rewind"] = 0.0
+		if not base_data.permissions.has("movement"):
+			a.erase("arc_slam")
+			a["telekinesis"] = false
+		if a.kind == "spawn" and not base_data.permissions.has("spawn"):
+			# No se conceden acciones no autorizadas, aun al imitar.
+			a = base_data.slots[slot].duplicate(true)
+			slots[slot] = a
+	var shield: Dictionary = slots.escudo
+	shield["meter"] = float(shield.meter) * mirror_factor
+	shield["regen"] = float(shield.regen) * mirror_factor
+	shield["mitigation"] = minf(1.0, float(shield.mitigation) * mirror_factor)
+	for kind in shield.get("by", {}):
+		shield.by[kind] = minf(1.0, float(shield.by[kind]) * mirror_factor)
+	d["slots"] = slots
+	data = d
+	skin = form_skin
+	_reset_rig_pose()
+	phase_id = id
+	max_health = float(d.health)
+	health = life_ratio * max_health
+	energy_max = float(d.energy_max)
+	energy = energy_ratio * energy_max
+	guard_meter = guard_ratio * float(shield.meter)
+	if not d.flight and mirror_source_id != "superman":
+		flying = false
+	visual_scale = 1.0
+	visual_tint = Color.WHITE
+	queue_redraw()
+
+
+func _set_mirror_phase(id: String) -> bool:
+	if id == phase_id or state == S.KO or (id != "base" and not mirror_source.get("phases", {}).has(id)):
+		return false
+	restore_copied_skill()
+	restore_visual()
+	var form: Dictionary = _mirror_form_data(id)
+	var skin_id := CharDB.phase_skin_id(mirror_source, id, mirror_base_skin_id)
+	_apply_mirror_data(form, id, CharDB.get_skin_res(mirror_source_id, skin_id))
+	var pd: Dictionary = mirror_source.get("phases", {}).get(id, {})
+	phase_remaining = int(pd.get("duration", 0))
+	phase_protection = int(pd.get("protection_ticks", 0))
+	if phase_protection > 0:
+		for effect in NEGATIVE_STATUS:
+			status.erase(effect)
+	_snd("phase_change")
+	if fight != null:
+		fight.resolve_solid_motion(self, pos)
+	queue_redraw()
+	return true
+
+
+func _clear_mirror() -> void:
+	if not mirror_active:
+		return
+	restore_copied_skill()
+	runner = mirror_original_runner
+	mirror_original_runner = null
+	sounds = mirror_original_sounds
+	mirror_original_sounds = {}
+	has_custom_color = mirror_original_custom
+	custom_color = mirror_original_color
+	mirror_active = false
+	mirror_source = {}
+	mirror_source_id = ""
+	mirror_base_skin_id = ""
+	mirror_factor = 1.0
+	visual_original_skin = {}
+	disguise_timer = 0
+	data = base_data
+	skin = base_skin
+	energy_max = float(base_data.energy_max)
+	_reset_rig_pose()
+
+
+## Si Kirby copia la ulti de Ditto conserva su cuerpo y el reloj de su
+## habilidad prestada; recibe los atributos durante el tiempo restante.
+func _apply_borrowed_mirror_stats(factor: float) -> void:
+	if not randomized_copy or opp == null or not borrowed_stats.is_empty():
+		return
+	var boost := clampf(factor, 1.0, 1.15)
+	borrowed_stats = {"speed": data.speed, "jump": data.jump, "flight": data.get("flight", false), "health": data.health, "max_health": max_health, "energy_max": energy_max, "resist": data.get("resist", {}), "immune": data.get("immune", []), "damage_factor": boost}
+	var d := data.duplicate(false)
+	d.speed = float(opp.data.speed) * boost
+	d.jump = float(opp.data.jump) * boost
+	d.flight = bool(opp.data.get("flight", false)) and base_data.permissions.has("movement")
+	var life_ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	var energy_ratio := clampf(energy / maxf(energy_max, 1.0), 0.0, 1.0)
+	max_health = opp.max_health * boost
+	health = life_ratio * max_health
+	energy_max = opp.energy_max * boost
+	energy = energy_ratio * energy_max
+	d.health = max_health
+	d.energy_max = energy_max
+	d.resist = opp.data.get("resist", {}).duplicate(true)
+	for kind in d.resist:
+		var value := float(d.resist[kind])
+		d.resist[kind] = minf(1.0, value * boost) if value >= 0 else value / boost
+	d.immune = opp.data.get("immune", []).duplicate()
+	data = d
 
 
 func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
@@ -1054,7 +1287,7 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 	for slot in CharDB.ATTACK_SLOTS:
 		var candidate: Dictionary = source_slots.get(slot, {})
 		var target_phase := str(candidate.get("phase", ""))
-		if _can_copy_random(candidate) and (target_phase in ["", "base"] or source.base_data.get("phases", {}).has(target_phase)):
+		if _can_copy_random(candidate) and (target_phase in ["", "base"] or (source.mirror_source if source.mirror_active else source.base_data).get("phases", {}).has(target_phase)):
 			choices.append(slot)
 	if choices.is_empty():
 		return false
@@ -1067,15 +1300,15 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 	copied["_random_copy"] = true
 	borrowed_source_slot = source_slot
 	borrowed_attack_id = str(source_slots[source_slot].id)
-	borrowed_source = source.base_data.duplicate(false)
+	borrowed_source = (source.mirror_source if source.mirror_active else source.base_data).duplicate(false)
 	borrowed_phase_id = source.phase_id
-	borrowed_aura = _phase_copy_color(source.data.id, source.phase_id, source.data.get("color", Color.WHITE))
-	if source.phase_id != "base" and str(source.data.id) != "goku":
+	borrowed_aura = _phase_copy_color(source.form_character_id(), source.phase_id, source.data.get("color", Color.WHITE))
+	if source.phase_id != "base" and source.form_character_id() != "goku":
 		for aura in fight.auras:
 			if aura.owner == source:
 				borrowed_aura = aura.color
 				break
-	var rules := _borrowed_rules(source.base_data.get("scripts", []), source_slot, source_slots[source_slot])
+	var rules := _borrowed_rules((source.mirror_source if source.mirror_active else source.base_data).get("scripts", []), source_slot, source_slots[source_slot])
 	borrowed_runner = ScriptRunner.new(fight, self, rules, str(source.data.id))
 	borrowed_runner.borrowed = true
 	borrowed_runner.borrowed_phase = source.phase_id
@@ -1254,8 +1487,13 @@ func _restore_borrowed_stats() -> void:
 	if borrowed_stats.is_empty():
 		return
 	var next_data := data.duplicate(false)
-	for key in ["speed", "jump", "flight", "health"]:
-		next_data[key] = borrowed_stats[key]
+	for key in ["speed", "jump", "flight", "health", "energy_max", "resist", "immune"]:
+		if borrowed_stats.has(key):
+			next_data[key] = borrowed_stats[key]
+	if borrowed_stats.has("energy_max"):
+		var ratio := clampf(energy / maxf(energy_max, 1.0), 0.0, 1.0)
+		energy_max = float(borrowed_stats.energy_max)
+		energy = ratio * energy_max
 	health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * float(borrowed_stats.max_health)
 	max_health = float(borrowed_stats.max_health)
 	data = next_data
@@ -1359,7 +1597,8 @@ func restore_copied_skill() -> void:
 
 func set_visual_skin(skin_id: String, duration: int) -> bool:
 	var found := false
-	for spec in base_data.get("skins", []):
+	var skin_owner: Dictionary = mirror_source if mirror_active else base_data
+	for spec in skin_owner.get("skins", []):
 		if str(spec.get("id", "")) == skin_id:
 			found = true
 			break
@@ -1367,7 +1606,7 @@ func set_visual_skin(skin_id: String, duration: int) -> bool:
 		return false
 	if visual_original_skin.is_empty():
 		visual_original_skin = skin
-	var loaded := CharDB.get_skin_res(str(base_data.get("id", "")), skin_id)
+	var loaded := CharDB.get_skin_res(str(skin_owner.get("id", "")), skin_id)
 	if loaded.is_empty():
 		return false
 	skin = loaded
@@ -1744,11 +1983,11 @@ func _draw() -> void:
 		pass
 	elif visual_mode == "stickman":
 		_draw_stickman(w, h, col)
-	elif data.id == "metamorfo":
+	elif form_character_id() == "metamorfo":
 		_draw_metamorfo(w, h, col)
-	elif data.id == "operador":
+	elif form_character_id() == "operador":
 		_draw_operator(w, h)
-	elif data.id == "sellador":
+	elif form_character_id() == "sellador":
 		_draw_sellador(w, h, col)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -1769,7 +2008,7 @@ func _draw() -> void:
 	# Un estado guard dibujado en code_visual es dueño de su escudo; no superponer el prefab.
 	var code_has_guard: bool = visual_mode == "code" and data.get("code_visual", {}).has("guard")
 	# Efectos propios de cada skin; props.shield sustituye el escudo procedural.
-	if state == S.GUARD and data.id != "operador" and not code_has_guard:
+	if state == S.GUARD and form_character_id() != "operador" and not code_has_guard:
 		var g: Dictionary = data.slots.escudo
 		var ratio := clampf(guard_meter / float(g.meter), 0.0, 1.0)
 		var gc: Color = g.color
@@ -2320,7 +2559,7 @@ func _flight_input(inp: Dictionary) -> void:
 
 
 func _using_heat() -> bool:
-	return state == S.ATTACK and attack != null and ((data.id == "superman" and slot_in_use == "ataque_2") or bool(attack.get("_copy_heat", false)))
+	return state == S.ATTACK and attack != null and ((form_character_id() == "superman" and slot_in_use == "ataque_2") or bool(attack.get("_copy_heat", false)))
 
 
 func _heat_eye_y() -> float:
