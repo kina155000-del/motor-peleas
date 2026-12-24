@@ -427,6 +427,45 @@ func remove_user(id: String) -> bool:
 	return not characters.has(id)
 
 
+## Solo copias instaladas en el directorio privado del motor. Incluye las
+## copias inválidas, de forma que también se puedan limpiar los diagnósticos.
+## No visita subcarpetas, archivos originales, respaldos ni enlaces.
+func user_package_files() -> PackedStringArray:
+	var files := PackedStringArray()
+	var dir := DirAccess.open(USER_DIR)
+	if dir == null:
+		return files
+	for name in dir.get_files():
+		if name.get_extension().to_lower() == "cha" and not dir.is_link(name):
+			files.append(name)
+	files.sort()
+	return files
+
+
+## Recibe exclusivamente los nombres mostrados al usuario al confirmar.
+## Elimina todas esas copias de una vez y recarga recursos una sola vez.
+func remove_user_packages(confirmed_files: PackedStringArray) -> Dictionary:
+	var removed := 0
+	var failed := PackedStringArray()
+	var dir := DirAccess.open(USER_DIR)
+	var available := user_package_files()
+	var processed := {}
+	for name in confirmed_files:
+		if processed.has(name):
+			continue
+		processed[name] = true
+		if dir == null or not available.has(name) or name != name.get_file() or dir.is_link(name):
+			failed.append(name)
+			continue
+		if dir.remove(name) == OK:
+			removed += 1
+		else:
+			failed.append(name)
+	if removed > 0:
+		reload()
+	return {"removed":removed, "failed":failed, "remaining":user_package_files().size()}
+
+
 func load_cha_file(path: String, source: String) -> Dictionary:
 	var z := ZIPReader.new()
 	if z.open(path) != OK:

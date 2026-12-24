@@ -9,6 +9,7 @@ var page := 0
 var page_lbl: Label
 var import_btn: Button
 var folder_btn: Button
+var delete_all_btn: Button
 var status_lbl: Label
 var confirm_box: Control = null
 var _batch_active := false
@@ -31,9 +32,19 @@ func _ready() -> void:
 	margin.add_child(outer)
 
 	outer.add_child(UI.make_label("PERSONAJES Y MODS", 48 if get_viewport_rect().size.x >= 760.0 else 30, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	# Una fila independiente de la navegación inferior evita desbordar
+	# los botones de importación y paginación en teléfonos.
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 8)
+	outer.add_child(status_row)
 	status_lbl = UI.make_label("", 20, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	outer.add_child(status_lbl)
+	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(status_lbl)
+	delete_all_btn = UI.danger(UI.make_button("Eliminar todos", _ask_delete_all, Vector2(180, 44)))
+	delete_all_btn.add_theme_font_size_override("font_size", 18)
+	delete_all_btn.tooltip_text = "Eliminar todas las copias importadas; conserva los personajes integrados"
+	status_row.add_child(delete_all_btn)
 
 	list_box = VBoxContainer.new()
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -101,6 +112,7 @@ func _rebuild() -> void:
 		list_box.remove_child(c)
 		c.queue_free()
 	var ids := CharDB.ids()
+	_refresh_delete_all()
 	page = clampi(page, 0, _pages() - 1)
 	page_lbl.text = "%d / %d" % [page + 1, _pages()]
 	for id in ids.slice(page * PER_PAGE, (page + 1) * PER_PAGE):
@@ -259,6 +271,7 @@ func _set_batch_active(active: bool) -> void:
 		import_btn.disabled = active
 	if is_instance_valid(folder_btn):
 		folder_btn.disabled = active
+	_refresh_delete_all()
 
 
 func _batch_label(path: String) -> String:
@@ -410,9 +423,47 @@ func _on_import_done(r: Dictionary) -> void:
 	_refocus()
 
 
+func _refresh_delete_all() -> void:
+	if not is_instance_valid(delete_all_btn):
+		return
+	var count := CharDB.user_package_files().size()
+	delete_all_btn.disabled = _batch_active or count == 0
+	delete_all_btn.text = "Eliminar todos (%d)" % count
+
+
+func _ask_delete_all() -> void:
+	if _batch_active or is_instance_valid(_batch_report) or confirm_box != null:
+		return
+	var snapshot := CharDB.user_package_files()
+	if snapshot.is_empty():
+		_refresh_delete_all()
+		return
+	_open_delete_confirmation(
+		"¿ELIMINAR LOS %d PAQUETES IMPORTADOS?" % snapshot.size(),
+		"Esto borrará solo las copias .CHA instaladas en Fight Clash. Los personajes integrados, los archivos originales y el entrenamiento de IA se conservan.",
+		func(): _delete_all(snapshot))
+
+
+func _delete_all(snapshot: PackedStringArray) -> void:
+	_close_confirm()
+	var result := CharDB.remove_user_packages(snapshot)
+	page = 0
+	if result.failed.is_empty():
+		_say("Eliminados: %d paquetes importados." % result.removed, Color("#46d17a"))
+	else:
+		_say("Eliminados: %d · no se pudieron eliminar: %d." % [result.removed, result.failed.size()], Color("#ff9a5a"))
+	_rebuild()
+
+
 func _ask_delete(ch: Dictionary) -> void:
 	if _batch_active:
 		return
+	_open_delete_confirmation("¿ELIMINAR A %s?" % ch.name,
+		"Se borrará el paquete importado. Podrás volver a instalarlo cuando quieras.",
+		func(): _delete(ch))
+
+
+func _open_delete_confirmation(title_text: String, detail_text: String, action: Callable) -> void:
 	_close_confirm()
 	confirm_box = Control.new()
 	confirm_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -434,16 +485,18 @@ func _ask_delete(ch: Dictionary) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	mc.add_child(vb)
-	var title := UI.make_label("¿ELIMINAR A %s?" % ch.name, 25, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label(title_text, 25, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(title)
-	var detail := UI.make_label("Se borrará el paquete importado. Podrás volver a instalarlo cuando quieras.", 15, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
+	var detail := UI.make_label(detail_text, 15, Color("#aab3d6"), HORIZONTAL_ALIGNMENT_CENTER)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(detail)
 	var no := UI.make_button("NO, CONSERVAR", func(): _close_confirm(), Vector2(0, 48))
+	no.name = "CancelDelete"
 	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(no)
-	var yes := UI.make_button("SÍ, ELIMINAR", func(): _delete(ch), Vector2(0, 48))
+	var yes := UI.danger(UI.make_button("SÍ, ELIMINAR", action, Vector2(0, 48)))
+	yes.name = "ConfirmDelete"
 	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(yes)
 	add_child(confirm_box)
