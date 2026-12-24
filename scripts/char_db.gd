@@ -726,6 +726,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"speed": _num(stats, "speed", 0.1, 12.0, 5.0, "stats", errors),
 		"jump": _num(stats, "jump", 0.0, 22.0, 15.0, "stats", errors),
 		"energy_max": _num(stats, "energy_max", 1.0, 300.0, 100.0, "stats", errors),
+		"round_protection_ticks": int(_num(stats, "round_protection_ticks", 0, 3600, 0, "stats", errors, true)),
 		"w": _num(stats, "width", 4.0, 140.0, 58.0, "stats", errors),
 		"h": _num(stats, "height", 4.0, 220.0, 120.0, "stats", errors),
 		"hurtboxes": [],
@@ -752,6 +753,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 	if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
 		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
+	if ch.round_protection_ticks > 0 and not perms.has("status"):
+		errors.append("stats.round_protection_ticks requiere el permiso 'status'")
 	var revival = cj.get("revive", {})
 	if typeof(revival) != TYPE_DICTIONARY:
 		errors.append("character.json: revive debe ser un objeto")
@@ -1817,6 +1820,8 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 					needed_perms[optional_perm] = true
 		if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
 			out.append({"level": "info", "text": "%s no tiene coste ni enfriamiento: se podrá repetir sin límite" % slot})
+	if int(ch.get("round_protection_ticks", 0)) > 0:
+		needed_perms["status"] = true
 	# Permisos declarados y no usados / usados y no declarados
 	for rule in ch.scripts:
 		for act in rule.get("do", []):

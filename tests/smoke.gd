@@ -451,6 +451,7 @@ func _ready() -> void:
 	fails += await _random_copy_tests()
 	fails += await _complex_copy_tests()
 	fails += await _mirror_stats_tests()
+	fails += await _round_protection_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -3834,4 +3835,57 @@ func _custom_ko_visual_tests() -> int:
 	arena.queue_free()
 	await get_tree().process_frame
 	Game.rounds_to_win = old_rounds
+	return fails
+
+
+func _round_protection_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "metamorfo", 1717)
+	arena.set_physics_process(false)
+	var d: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	var base := d.base_data
+	d.base_data = base.duplicate(true)
+	d.base_data["round_protection_ticks"] = 1200
+	d.base_data.permissions = ["phase", "visual", "status", "movement", "time"]
+	d.base_data.slots.escudo.mitigation = 0.8
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	var hit: Dictionary = r.data.slots.ataque_1.duplicate(true)
+	hit.damage = [{"type": "physical", "amount": 100.0}]
+	hit["ignore_guard"] = true
+	var hp := d.health
+	fails += _ok("protección inicial: 1200 ticks, sin afectar al rival", d.round_protection == 1200 and r.round_protection == 0)
+	fails += _ok("protección inicial: ignora golpe penetrante y no interrumpe", arena._apply_hit(r, d, hit, -1, false) == "immune" and d.health == hp and d.state == Fighter.S.IDLE)
+	fails += _ok("protección inicial: daño indirecto y estados negativos bloqueados", arena.damage_direct(r, d, hit.damage, [], false) == 0.0 and not d.add_status("silence", 99, 1.0))
+	arena.dot_damage(d, 100, "poison")
+	d.start_hit(50, Vector2(15, -8))
+	arena.start_timestop(r, 200)
+	var hostile := ScriptRunner.new(arena, r, [], "hostile_test")
+	var original_pos := d.pos
+	hostile._do({"act":"portal", "target":"enemy", "mode":"offset", "x":100.0})
+	fails += _ok("protección inicial: KO indirecto, empujón, portal y congelación bloqueados", d.health == hp and d.state == Fighter.S.IDLE and arena.freeze_t == 0 and d.pos == original_pos)
+	# Reproducir el combate ausente de ataques: el contador no corre en la intro ni el hitstop.
+	arena.phase = "intro"
+	arena.phase_t = 300
+	arena._physics_process(0.0)
+	fails += _ok("protección inicial: no se gasta durante presentación", d.round_protection == 1200)
+	arena.phase = "fight"
+	arena.hitstop = 0
+	for i in range(600):
+		arena._fight_tick({}, {})
+	fails += _ok("protección inicial: 10 segundos de combate consumen 600 ticks", d.round_protection == 600)
+	fails += _ok("protección inicial: persiste al imitar rival", d.begin_mirror(r, 1.15) and d.round_protection == 600)
+	d.phase_protection = 0
+	for i in range(599):
+		arena._fight_tick({}, {})
+	fails += _ok("protección inicial: último frame protegido", d.round_protection == 1 and arena._apply_hit(r, d, hit, -1, false) == "immune")
+	arena._fight_tick({}, {})
+	var pre_hit := d.health
+	fails += _ok("protección inicial: termina exactamente a 20 s y daño vuelve", d.round_protection == 0 and arena._apply_hit(r, d, hit, -1, false) == "hit" and d.health < pre_hit)
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("protección inicial: se reinicia cada ronda, recupera escudo al 80%", d.round_protection == 1200 and is_equal_approx(d.data.slots.escudo.mitigation, 0.8))
+	d.base_data = base
+	d.data = base
+	arena.queue_free()
+	await get_tree().process_frame
 	return fails
