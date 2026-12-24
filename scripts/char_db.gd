@@ -1241,7 +1241,23 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 				"width": _num(ray, "width", 2.0, 32.0, 12.0, lb, errors, true),
 				"origin_x": _num(ray, "origin_x", 0.0, 200.0, out.w * 0.35, lb, errors, true),
 				"origin_y": _num(ray, "origin_y", -300.0, 0.0, -out.h * 0.7, lb, errors, true),
+				"min_distance": _num(ray, "min_distance", 0.0, 180.0, 0.0, lb, errors, true),
 			}
+			if ray.has("melee"):
+				var melee = ray.melee
+				if typeof(melee) != TYPE_DICTIONARY:
+					errors.append(lb + ": ray.melee debe ser un objeto")
+				else:
+					out.ray["melee"] = {
+						"damage": _num(melee, "damage", 1.0, 100.0, 12.0, lb, errors, true),
+						"reach": _num(melee, "reach", 4.0, 80.0, 16.0, lb, errors, true),
+						"frames": int(_num(melee, "frames", 10, 60, 18, lb, errors, true)),
+						"interval": int(_num(melee, "interval", 20, 180, 40, lb, errors, true)),
+					}
+	if ent in ["summon", "clone"]:
+		out["ai"] = _norm_summon_ai(sp.get("ai", {}), out.has("ray"), lb, errors)
+	elif sp.has("ai"):
+		errors.append(lb + ": ai solo se admite para summon o clone")
 	if ent == "turret":
 		var pj = sp.get("projectile", null)
 		if typeof(pj) != TYPE_DICTIONARY:
@@ -1254,6 +1270,48 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		out.h = out.w
 	out.stackable = out.stackable and out.solid
 	out.count = mini(out.count, out.max_alive)
+	return out
+
+
+## IA declarativa de acompañantes; no ejecuta código externo ni permite
+## modificar estadísticas, asignar daño arbitrario o saltarse cooldowns.
+func _norm_summon_ai(raw, has_ray: bool, lb: String, errors: Array) -> Dictionary:
+	var out := {"mode": "engine", "target": "summons_first", "rules": []}
+	if typeof(raw) != TYPE_DICTIONARY:
+		errors.append(lb + ": ai debe ser un objeto")
+		return out
+	var mode := str(raw.get("mode", "custom" if raw.has("rules") else "engine"))
+	var target := str(raw.get("target", "summons_first"))
+	if mode not in ["engine", "custom"]:
+		errors.append(lb + ": ai.mode debe ser engine o custom")
+	else:
+		out.mode = mode
+	if target not in ["summons_first", "nearest", "fighter"]:
+		errors.append(lb + ": ai.target inválido")
+	else:
+		out.target = target
+	var rules = raw.get("rules", [])
+	if typeof(rules) != TYPE_ARRAY or rules.size() > 16:
+		errors.append(lb + ": ai.rules requiere una lista de máximo 16 reglas")
+		return out
+	for rule in rules:
+		if typeof(rule) != TYPE_DICTIONARY:
+			errors.append(lb + ": regla ai inválida")
+			continue
+		var condition := str(rule.get("when", "always"))
+		var action := str(rule.get("action", ""))
+		if condition not in ["always", "near", "far", "low_hp", "threat", "owner_far", "target_airborne", "ray_ready", "ray_cooldown"]:
+			errors.append(lb + ": condición ai desconocida: " + condition)
+			continue
+		if action not in ["attack", "approach", "retreat", "guard", "wait", "follow_owner", "ray"] or (action == "ray" and not has_ray):
+			errors.append(lb + ": acción ai incompatible: " + action)
+			continue
+		if condition in ["ray_ready", "ray_cooldown"] and not has_ray:
+			errors.append(lb + ": condición ai de rayo requiere spawn.ray")
+			continue
+		out.rules.append({"when": condition, "action": action,
+			"distance": _num(rule, "distance", 0.0, 900.0, 120.0, lb + " ai", errors, true),
+			"hp_ratio": _num(rule, "hp_ratio", 0.0, 1.0, 0.3, lb + " ai", errors, true)})
 	return out
 
 

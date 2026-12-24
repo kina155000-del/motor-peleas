@@ -25,6 +25,44 @@ func _init(seed_value: int = 1337) -> void:
 	rng.seed = seed_value
 
 
+## Same seeded controller for lightweight companions. Packages may supply
+## first-matching declarative rules; unmatched states use the game's AI.
+func companion_action(profile: Dictionary, context: Dictionary, owner: Fighter, foe: Fighter) -> String:
+	var distance := float(context.distance)
+	var threat := bool(context.threat)
+	if profile.get("mode", "engine") == "custom":
+		for rule in profile.get("rules", []):
+			var matches := false
+			match str(rule.when):
+				"always": matches = true
+				"near": matches = distance <= float(rule.distance)
+				"far": matches = distance >= float(rule.distance)
+				"owner_far": matches = float(context.owner_distance) >= float(rule.distance)
+				"low_hp": matches = float(context.hp_ratio) <= float(rule.hp_ratio)
+				"threat": matches = threat
+				"target_airborne": matches = bool(context.airborne)
+				"ray_ready": matches = context.mode == "ray_ready"
+				"ray_cooldown": matches = context.mode == "ray_cooldown"
+			if matches:
+				return str(rule.action)
+	# The special ranged kit is handled by the shared AI without a second
+	# controller, so the generic melee strategy cannot interrupt its beam.
+	if context.mode == "ray_ready":
+		return "ray"
+	if context.mode == "ray_cooldown":
+		return "attack" if context.near else "wait"
+	threat_memory = clampf(threat_memory + (0.055 if threat else -0.012), 0.0, 1.0)
+	if guard_t > 0:
+		guard_t -= 1
+		return "guard"
+	if threat and context.near and context.get("can_guard", true):
+		var learned := AITraining.defense_bias(str(owner.base_data.get("id", "")), str(foe.base_data.get("id", "")))
+		if rng.randf() < clampf(0.10 + threat_memory * 0.30 + learned * 0.08, 0.05, 0.65):
+			guard_t = rng.randi_range(5, 12)
+			return "guard"
+	return "attack" if context.near else "approach"
+
+
 func _stage_gap_ahead(me: Fighter, direction: float) -> bool:
 	if me.fight == null or not bool(me.fight.stage.get("custom_ground", false)) or me.data.jump <= 0.0:
 		return false

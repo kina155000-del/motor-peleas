@@ -2218,6 +2218,22 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
   origin_y -300..0. Daño por pulsos usando interval, con contacto real
   y reflejos de energía; ver docs/SUMMON_AI.md.
   Ejemplo: 120 ticks de rayo continuo = 2 s a 60 Hz.
+  min_distance opcional 0..180: separación del rival al cargar/disparar.
+  melee opcional dentro de ray: damage 1..100 contundente, reach 4..80,
+  frames 10..60, interval 20..180. Solo en la recuperación entre rayos
+  y sin retrasar la siguiente carga. animations.melee y melee_alt
+  eligen dos claves de entities alternadas (ej. ulti_4 y ulti_5).
+- ai: opcional para summon y clone. Si falta, NpcBrain del motor controla
+  la invocación; fighter_ai=true en summon persistente usa piloto completo.
+  mode: engine o custom. target: summons_first, nearest, fighter.
+  rules: máximo 16 por orden de prioridad; when: always, near, far,
+  low_hp, threat, owner_far, target_airborne, ray_ready, ray_cooldown.
+  distance 0..900, hp_ratio 0..1. action: attack, approach, retreat,
+  guard, wait, follow_owner, ray (requiere rayo). No se ejecuta código.
+  Cuando ninguna regla coincide, se usa la IA del motor.
+  Ejemplo rayo: "ai":{"mode":"custom","rules":[{"when":"ray_ready",
+  "action":"ray"},{"when":"ray_cooldown","action":"attack"}]}.
+  Consulta docs/SUMMON_AI.md para más ejemplos.
 - animations: objeto opcional, vacío por defecto; el validador lo copia.
 - max_alive: entero 1..50 (1); count: entero 1..20 (1), limitado
   además por max_alive. duration: entero 20..900 (300).
