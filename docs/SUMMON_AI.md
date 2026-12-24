@@ -11,5 +11,7 @@ Una entidad `summon` atacable sin `fighter_ai` admite `spawn.ray`:
 - La entidad se aproxima al alcance `range`, carga, emite continuamente durante
   duration y se recupera. Cada `interval` ticks aplica su daño al primer
   cuerpo/bloque intersectado. El rayo respeta guardia, inmunidades y reflejos de energía.
-- `animations` puede elegir claves de entities para idle, walk, charge y attack.
+- `min_distance` opcional (0–180, 0 por defecto) conserva separación del rival durante la carga y disparo; si se acerca, la invocación retrocede respetando bloques. Apunta a una caja de daño real, incluso con salto o cambio de lado, no a un hueco entre partes.
+- `melee` opcional dentro de ray: `damage` 1–100 (contundente), `reach` 4–80 (ampliación de caja), `frames` 10–60, `interval` 20–180. Solo durante la espera entre rayos; el golpe ocurre a mitad de la animación, no refleja energía, no añade espera al rayo ni hereda sus efectos. No puede atravesar bloques sólidos.
+- `animations` puede elegir claves de entities para idle, walk, charge, attack, melee y melee_alt (alternadas en cada golpe).
 - `persistent:true,count:1,max_alive:1,hp:500` crea una única invocación hasta derrota o fin de ronda.

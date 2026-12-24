@@ -114,6 +114,9 @@ func _draw() -> void:
 			draw_line(from, to, Color.WHITE, width * 0.43, true)
 			draw_circle(from, width * 0.85 * pulse, Color(color, 0.8))
 			draw_circle(from, width * 0.39, Color.WHITE)
+			if e.get("ray_contact", false):
+				draw_circle(to, width * 0.65 * pulse, Color(color, 0.45))
+				draw_circle(to, width * 0.22, Color.WHITE)
 		if fight.phase == "fight" and e.kind in ["summon", "clone"]:
 			var viewer: Fighter = e.owner.opp
 			if viewer != null and viewer.npc_focus.get("seq", -1) == e.seq and not viewer.aim_guide:

@@ -1241,7 +1241,19 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 				"width": _num(ray, "width", 2.0, 32.0, 12.0, lb, errors, true),
 				"origin_x": _num(ray, "origin_x", 0.0, 200.0, out.w * 0.35, lb, errors, true),
 				"origin_y": _num(ray, "origin_y", -300.0, 0.0, -out.h * 0.7, lb, errors, true),
+				"min_distance": _num(ray, "min_distance", 0.0, 180.0, 0.0, lb, errors, true),
 			}
+			if ray.has("melee"):
+				var melee = ray.melee
+				if typeof(melee) != TYPE_DICTIONARY:
+					errors.append(lb + ": ray.melee debe ser un objeto")
+				else:
+					out.ray["melee"] = {
+						"damage": _num(melee, "damage", 1.0, 100.0, 12.0, lb, errors, true),
+						"reach": _num(melee, "reach", 4.0, 80.0, 16.0, lb, errors, true),
+						"frames": int(_num(melee, "frames", 10, 60, 18, lb, errors, true)),
+						"interval": int(_num(melee, "interval", 20, 180, 40, lb, errors, true)),
+					}
 	if ent == "turret":
 		var pj = sp.get("projectile", null)
 		if typeof(pj) != TYPE_DICTIONARY:

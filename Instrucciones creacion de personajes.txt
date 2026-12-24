@@ -2218,6 +2218,11 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
   origin_y -300..0. Daño por pulsos usando interval, con contacto real
   y reflejos de energía; ver docs/SUMMON_AI.md.
   Ejemplo: 120 ticks de rayo continuo = 2 s a 60 Hz.
+  min_distance opcional 0..180: separación del rival al cargar/disparar.
+  melee opcional dentro de ray: damage 1..100 contundente, reach 4..80,
+  frames 10..60, interval 20..180. Solo en la recuperación entre rayos
+  y sin retrasar la siguiente carga. animations.melee y melee_alt
+  eligen dos claves de entities alternadas (ej. ulti_4 y ulti_5).
 - animations: objeto opcional, vacío por defecto; el validador lo copia.
 - max_alive: entero 1..50 (1); count: entero 1..20 (1), limitado
   además por max_alive. duration: entero 20..900 (300).

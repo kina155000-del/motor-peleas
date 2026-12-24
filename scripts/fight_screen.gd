@@ -2486,7 +2486,7 @@ func _ray_intersection(start: Vector2, finish: Vector2, box: Rect2) -> float:
 func _reflect_summon_ray(e: Dictionary, def: Fighter, start: Vector2, at: Vector2) -> void:
 	_on_reflect(e.owner, def, e.atk, at)
 	var reflected := _reflected_attack(e.atk, def)
-	var direction := (start - at).normalized()
+	var direction := (start - at).normalized() if start.distance_squared_to(at) > 0.01 else Vector2(-e.dir, 0)
 	var finish := at + _reflection_direction(def, direction) * 1500.0
 	var delay := int(def.data.slots.escudo.get("reflect_delay_ticks", 0))
 	if delay > 0:
@@ -2509,6 +2509,74 @@ func _return_reflected_summon_ray(e: Dictionary, reflected: Dictionary, finish: 
 		_damage_entity(e, _damage_sum(reflected))
 
 
+func _step_ray_summon(e: Dictionary, dx: float) -> void:
+	var nx := clampf(e.pos.x + dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	var ground := ground_point(nx, e.pos.y)
+	var destination := ground if is_equal_approx(ground.x, nx) else Vector2(nx, e.pos.y)
+	e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
+
+
+func _ray_target_point(def: Fighter, target: Dictionary) -> Vector2:
+	if not target.is_empty():
+		return entity_rect(target).get_center()
+	# A merged hurtbox can contain empty space between modular parts.
+	# Select the real part nearest the middle of the rival, not the gap.
+	var center := def.hurtbox().get_center()
+	var point := center
+	var best := INF
+	for part in def.hurtbox_parts():
+		var candidate: Vector2 = part.rect.get_center()
+		var distance := candidate.distance_squared_to(center)
+		if distance < best:
+			best = distance
+			point = candidate
+	return point
+
+
+func _ray_summon_melee(e: Dictionary, def: Fighter, target: Dictionary, remaining: int) -> bool:
+	if not e.spec.ray.has("melee"):
+		return false
+	var cfg: Dictionary = e.spec.ray.melee
+	var swing := int(e.get("ray_melee_remaining", 0))
+	var cd := maxi(0, int(e.get("ray_melee_cd", 0)) - 1)
+	e["ray_melee_cd"] = cd
+	var box := entity_rect(e).grow(float(cfg.reach))
+	var near := entity_rect(target).intersects(box) if not target.is_empty() else def.hurtbox_intersects(box)
+	# Never start a swing that delays the next ray.
+	if swing <= 0 and cd == 0 and near and remaining >= int(cfg.frames):
+		swing = int(cfg.frames)
+		e["ray_melee_alt"] = not bool(e.get("ray_melee_alt", true))
+		e["ray_melee_cd"] = int(cfg.interval)
+	if swing <= 0:
+		return false
+	var elapsed := int(cfg.frames) - swing
+	_summon_ray_art(e, "melee_alt" if e.get("ray_melee_alt", false) else "melee", elapsed)
+	if elapsed == floori(float(cfg.frames) * 0.5) and near:
+		var origin := entity_rect(e).get_center()
+		var goal := _ray_target_point(def, target)
+		var barrier: Dictionary = {}
+		var nearest := INF
+		for other in entities:
+			if _is_solid_block(other) and other.hp > 0 and other.life > 0 and box.intersects(entity_rect(other)):
+				var t := _ray_intersection(origin, goal, entity_rect(other))
+				if t < nearest:
+					nearest = t
+					barrier = other
+		if not barrier.is_empty():
+			_damage_entity(barrier, float(cfg.damage) * hex_power(e.owner))
+		elif not target.is_empty():
+			_damage_entity(target, float(cfg.damage) * hex_power(e.owner))
+		else:
+			# Bounded physical attack: no borrowed ray effects or energy reflection.
+			var hit := {"id": "summon_melee", "slot": e.atk.slot, "kind": "melee",
+				"damage": [{"type": "blunt", "amount": float(cfg.damage)}],
+				"gain": 0.0, "effects": [], "hitstun": 8, "hitstop": 0,
+				"knockback": Vector2(1.0, 0.0), "color": e.color}
+			_apply_hit(e.owner, def, hit, e.dir, false)
+	e["ray_melee_remaining"] = swing - 1
+	return true
+
+
 func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 	e["ray_visible"] = false
 	if def.state == Fighter.S.KO:
@@ -2521,8 +2589,8 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 	if e.spec.get("target_summons", true):
 		target = _summon_target(entity_rect(e).get_center(), def, int(e.get("target_seq", -1)))
 	e["target_seq"] = int(target.get("seq", -1))
-	var target_pos: Vector2 = entity_rect(target).get_center() if not target.is_empty() else def.hurtbox().get_center()
-	var direction := 1 if target_pos.x >= e.pos.x else -1
+	var target_pos := _ray_target_point(def, target)
+	var direction := 1 if target_pos.x > e.pos.x else (-1 if target_pos.x < e.pos.x else int(e.dir))
 	e.dir = direction
 	var mode := str(e.get("ray_mode", "idle"))
 	var remaining := int(e.get("ray_remaining", 0))
@@ -2530,16 +2598,22 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 		remaining -= 1
 		if remaining <= 0:
 			mode = "idle"
+			e["ray_melee_remaining"] = 0
 	if mode == "idle":
-		if absf(target_pos.x - e.pos.x) <= e.spec.range - 20.0:
+		var mouth: Vector2 = e.pos + Vector2(direction * float(ray.origin_x), float(ray.origin_y))
+		if mouth.distance_to(target_pos) <= float(e.spec.range) - 12.0:
 			mode = "charge"
 			remaining = int(ray.charge)
 		else:
-			var nx := clampf(e.pos.x + direction * float(e.spec.speed), Game.STAGE_LEFT, Game.STAGE_RIGHT)
-			var ground := ground_point(nx, e.pos.y)
-			var destination := ground if is_equal_approx(ground.x, nx) else Vector2(nx, e.pos.y)
-			e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
+			_step_ray_summon(e, direction * float(e.spec.speed))
 			_summon_ray_art(e, "walk", int(e.t))
+	# Keep the muzzle in front of the character, not inside/behind the target.
+	# Advance or retreat only as needed; do not postpone the charged ray.
+	if mode in ["charge", "fire"] and float(ray.get("min_distance", 0.0)) > 0.0:
+		var gap := absf(target_pos.x - e.pos.x)
+		var minimum := float(ray.min_distance)
+		if gap < minimum:
+			_step_ray_summon(e, -direction * minf(float(e.spec.speed), minimum - gap))
 	if mode == "charge":
 		_summon_ray_art(e, "charge", int(ray.charge) - remaining)
 		remaining -= 1
@@ -2549,7 +2623,10 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 	if mode == "fire":
 		var start: Vector2 = e.pos + Vector2(direction * float(ray.origin_x), float(ray.origin_y))
 		var delta := target_pos - start
+		# Aim forward even at point blank: a beam must never go through its own body.
 		var aim := delta.normalized() if delta.length_squared() > 0.01 else Vector2(direction, 0)
+		if aim.x * direction <= 0.0:
+			aim = Vector2(direction * 0.12, clampf(aim.y, -1.0, 1.0)).normalized()
 		var finish := start + aim * float(e.spec.range)
 		var nearest := INF
 		var hit_entity: Dictionary = {}
@@ -2573,6 +2650,7 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 		e["ray_visible"] = true
 		e["ray_start"] = start
 		e["ray_end"] = end
+		e["ray_contact"] = nearest != INF
 		var elapsed := int(ray.duration) - remaining
 		_summon_ray_art(e, "attack", elapsed)
 		if elapsed % int(e.spec.interval) == 0:
@@ -2589,7 +2667,8 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 			mode = "cooldown"
 			remaining = int(ray.cooldown)
 	elif mode == "cooldown":
-		_summon_ray_art(e, "idle", int(e.t))
+		if not _ray_summon_melee(e, def, target, remaining):
+			_summon_ray_art(e, "idle", int(e.t))
 	e["ray_mode"] = mode
 	e["ray_remaining"] = remaining
 

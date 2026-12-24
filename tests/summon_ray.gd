@@ -70,6 +70,65 @@ func _ready():
 	ok("sixth tick reflects quarter damage into Godzilla only",is_equal_approx(god.hp,492.0) and x.health==owner_hp)
 	a._start_round()
 	ok("round reset clears ray and pending reflection",a.entities.is_empty() and a.pending_reflected_beams.is_empty())
+	# Hybrid behavior: seek real hurtbox parts, prioritize the ray, and perform
+	# weak physical attacks only in its existing cooldown. No extra ray delay.
+	CharDB._perms=["spawn"];err.clear()
+	var hybrid_raw:=raw.duplicate(true)
+	hybrid_raw.spawn.ray.min_distance=80
+	hybrid_raw.spawn.ray.melee={"damage":12,"reach":18,"frames":18,"interval":40}
+	var hybrid:=CharDB._norm_attack(hybrid_raw,"ulti",err)
+	ok("valid hybrid ray and melee",err.is_empty() and hybrid.spawn.ray.melee.damage==12)
+	var malformed:=hybrid_raw.duplicate(true)
+	malformed.spawn.ray.melee.damage=10000
+	CharDB._norm_attack(malformed,"ulti",err)
+	ok("melee damage constrained",not err.is_empty())
+	CharDB._perms=prior
+	for dir in [-1,1]:
+		a._start_round();a.phase="fight";a.hitstop=0
+		x.pos=Vector2(640-240*dir,Game.GROUND_Y);y.pos=Vector2(640+240*dir,Game.GROUND_Y)
+		x.facing=dir;y.facing=-dir
+		a.spawn_entity(x,hybrid)
+		var h:Dictionary=a.entities.back()
+		var visible:=0
+		var first_hit:=false
+		for i in range(260):
+			var before:=y.health
+			a.tick_count+=1;a._tick_entities()
+			if h.get("ray_visible",false):
+				visible+=1
+				first_hit=first_hit or y.health<before
+				if visible==120:break
+		ok("hybrid fires first, continuously "+str(dir),visible==120 and first_hit and not h.has("ray_melee_remaining"))
+		# Put opponent in melee range during existing cooldown.
+		y.pos=h.pos+Vector2(50*dir,0)
+		y.combo_taken=0;y.state=Fighter.S.IDLE
+		var melee_hits:=0
+		var damage:=0.0
+		var elapsed:=0
+		var second_ray:=false
+		for i in range(100):
+			var before:=y.health
+			var cooldown:bool=h.ray_mode=="cooldown"
+			a.tick_count+=1;a._tick_entities();elapsed+=1
+			if h.get("ray_visible",false):
+				second_ray=true;break
+			if cooldown and y.health<before:
+				melee_hits+=1;damage+=before-y.health
+		ok("two distinct weak melee swings "+str(dir),melee_hits==2 and damage>0 and damage<=24.01 and h.get("ray_melee_alt",false))
+		ok("melee never delays next ray "+str(dir),second_ray and elapsed==88)
+		ok("muzzle never fires backward "+str(dir),(h.ray_end.x-h.ray_start.x)*dir>=0)
+		# Jump and cross to the other side while the ray is still active.
+		y.pos=h.pos+Vector2(-220*dir,-180);y.state=Fighter.S.IDLE
+		a.tick_count+=1;a._tick_entities()
+		ok("tracks airborne target on opposite side "+str(dir),h.dir==-dir and (h.ray_end.x-h.ray_start.x)*dir<0 and h.ray_end.y<h.ray_start.y and h.ray_contact)
+		# Modular target has separated parts; never aim into the union's empty center.
+		y.data=y.data.duplicate(true)
+		y.data.hurtboxes=[{"x":-18,"y":-132,"w":36,"h":24},{"x":-18,"y":-24,"w":36,"h":24}]
+		y.pos=h.pos+Vector2(-210*dir,0)
+		a.tick_count+=1;a._tick_entities()
+		ok("ray hits real modular hurtbox "+str(dir),h.ray_contact)
+		y.data.hurtboxes=[]
+	a._start_round()
 	print("SUMMON RAY FAILS ",failures)
 	a.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if failures==0 else 1)
