@@ -1402,6 +1402,15 @@ func _entity_tests() -> int:
 	golem_defender.pos = Vector2(660, Game.GROUND_Y)
 	golem_defender.pilot.pos = golem_defender.pos
 	var rival_life: float = summon_duel.f2.health
+	basic_clone.spec.target_summons = false
+	summon_duel._tick_entities()
+	fails += _ok("invocación opt-out sigue al luchador principal", basic_clone.get("target_seq", -1) == -1 and golem_defender.hp == 350.0)
+	basic_clone.spec.target_summons = true
+	basic_clone.pos = Vector2(440, Game.GROUND_Y)
+	basic_clone.cd = 0
+	summon_duel._tick_entities()
+	fails += _ok("invocación todavía fuera de alcance no consume el ataque", basic_clone.get("target_seq", -1) == golem_defender.seq and basic_clone.cd <= 0 and golem_defender.hp == 350.0)
+	basic_clone.pos = golem_defender.pos - Vector2(65,0)
 	summon_duel._tick_entities()
 	fails += _ok("clon básico prioriza y daña al gólem rival, no al luchador", basic_clone.get("target_seq", -1) == golem_defender.seq and golem_defender.hp < 350.0 and summon_duel.f2.health == rival_life)
 	summon_duel.update_focus(golem_defender.pilot)
