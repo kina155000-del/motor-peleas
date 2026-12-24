@@ -1,0 +1,75 @@
+extends Node
+var failures:=0
+func ok(label:String,v:bool):
+	print(label,": ",v)
+	if not v:failures+=1
+func _ready():
+	Game.show_vs_intro=false;Game.announcer=false;Game.unlimited_time=true
+	var prior:=CharDB._perms;CharDB._perms=["spawn"]
+	var raw:Dictionary={"kind":"spawn","id":"ray_summon","damage":[{"type":"energy","amount":32}],"gain":0,"hitstun":10,"hitstop":0,"spawn":{"entity":"summon","persistent":true,"hp":500,"w":100,"h":110,"x":120,"range":850,"interval":15,"arm":20,"max_alive":1,"count":1,"ray":{"charge":24,"duration":120,"cooldown":65,"width":14,"origin_x":48,"origin_y":-64}}}
+	var err:Array=[]
+	var attack:=CharDB._norm_attack(raw,"ulti",err)
+	ok("valid beam summon",err.is_empty() and attack.spawn.ray.duration==120)
+	var bad:=raw.duplicate(true)
+	bad.spawn.fighter_ai=true
+	CharDB._norm_attack(bad,"ulti",err)
+	ok("beam cannot coexist with melee pilot",not err.is_empty())
+	CharDB._perms=prior
+	Game.mode="versus";Game.p1_id="palito";Game.p2_id="palito"
+	var a=load("res://scripts/fight_screen.gd").new()
+	add_child(a);a.set_physics_process(false);a.phase="fight"
+	var x:Fighter=a.f1;var y:Fighter=a.f2
+	for dir in [-1,1]:
+		a._start_round();a.phase="fight"
+		x.pos=Vector2(640-230*dir,Game.GROUND_Y);y.pos=Vector2(640+230*dir,Game.GROUND_Y)
+		x.facing=dir;y.facing=-dir
+		a.spawn_entity(x,attack)
+		var e:Dictionary=a.entities.back()
+		a.spawn_entity(x,attack)
+		ok("one persistent 500 HP ally",a.entities.size()==1 and e.hp==500)
+		var visible:=0
+		var hits:=0
+		for i in range(220):
+			var hp:=y.health
+			a.tick_count+=1;a._tick_entities()
+			if e.get("ray_visible",false):
+				visible+=1
+				if y.health<hp:hits+=1
+			elif visible>0:break
+		ok("continuous 120 ticks, eight damage pulses "+str(dir),visible==120 and hits==8)
+		ok("ray goes toward opponent",signf(e.ray_end.x-e.ray_start.x)==dir)
+		a._damage_entity(e,500);a._tick_entities()
+		ok("summon can be destroyed",a.entities.is_empty())
+	# A solid block intercepts damage before the enemy.
+	a._start_round();a.phase="fight"
+	x.pos=Vector2(300,Game.GROUND_Y);y.pos=Vector2(850,Game.GROUND_Y);x.facing=1;y.facing=-1
+	a.spawn_entity(x,attack);var god:Dictionary=a.entities.back()
+	CharDB._perms=["spawn"];err.clear()
+	var block:=CharDB._norm_attack({"id":"block","kind":"spawn","damage":[{"type":"blunt","amount":0}],"spawn":{"entity":"barrier","persistent":true,"solid":true,"hp":500,"x":300,"w":40,"h":140,"duration":900}},"ataque_3",err)
+	CharDB._perms=prior
+	a.spawn_entity(y,block)
+	var wall:Dictionary=a.entities.back();wall.pos=Vector2(630,Game.GROUND_Y)
+	var hp:=y.health
+	for i in range(75):a.tick_count+=1;a._tick_entities()
+	ok("solid block intercepts beam",wall.hp<500 and y.health==hp)
+	# Reflection captures immediately and returns to the summon's body, not owner.
+	a._start_round();a.phase="fight"
+	x.pos=Vector2(300,Game.GROUND_Y);y.pos=Vector2(830,Game.GROUND_Y);x.facing=1;y.facing=-1
+	a.spawn_entity(x,attack);god=a.entities.back()
+	y.data=y.data.duplicate(true)
+	y.data.slots.escudo=CharDB._norm_guard({"reflect_energy":true,"reflect_damage_mult":0.25,"reflect_delay_ticks":6,"reflect_angle_degrees":0,"meter":150},"escudo",[])
+	y.guard_meter=150;y.state=Fighter.S.GUARD;y.guard_frames=20
+	hp=y.health;var owner_hp:=x.health
+	for i in range(100):
+		a.tick_count+=1;a._tick_entities()
+		if a.pending_reflected_beams.size()>0:break
+	ok("reflect captures energy, no damage yet",a.pending_reflected_beams.size()==1 and god.hp==500 and y.health==hp)
+	for i in range(5):a.tick_count+=1;a._tick_pending_reflected_beams()
+	ok("delay first five ticks",god.hp==500)
+	a.tick_count+=1;a._tick_pending_reflected_beams()
+	ok("sixth tick reflects quarter damage into Godzilla only",is_equal_approx(god.hp,492.0) and x.health==owner_hp)
+	a._start_round()
+	ok("round reset clears ray and pending reflection",a.entities.is_empty() and a.pending_reflected_beams.is_empty())
+	print("SUMMON RAY FAILS ",failures)
+	a.queue_free();await get_tree().process_frame
+	get_tree().quit(0 if failures==0 else 1)

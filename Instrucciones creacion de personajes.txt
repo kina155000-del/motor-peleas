@@ -2213,6 +2213,11 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
 - stackable: solo barrier, por defecto toma solid (o persistent);
   se desactiva si solid es false.
 - fighter_ai: booleano false, solo summon persistente.
+- ray: objeto para summon atacable sin fighter_ai. charge 0..180,
+  duration 5..180, cooldown 10..300, width 2..32, origin_x 0..200,
+  origin_y -300..0. Daño por pulsos usando interval, con contacto real
+  y reflejos de energía; ver docs/SUMMON_AI.md.
+  Ejemplo: 120 ticks de rayo continuo = 2 s a 60 Hz.
 - animations: objeto opcional, vacío por defecto; el validador lo copia.
 - max_alive: entero 1..50 (1); count: entero 1..20 (1), limitado
   además por max_alive. duration: entero 20..900 (300).
