@@ -1344,6 +1344,73 @@ func _entity_tests() -> int:
 	fails += _ok("no se construye dentro de un aliado", team.entities.size() == 2)
 	team.free()
 
+	# Invocaciones persistentes del mismo NpcBrain: solo una por equipo.
+	var summon_duel = _new_fight()
+	var timed := base.duplicate(true)
+	timed["spawn"] = {"entity": "summon", "fighter_ai": true, "persistent": true,
+		"max_alive": 1, "duration": 1200, "speed": 5, "hp": 350, "w": 68, "h": 120}
+	var call_timed := _atk(timed)
+	summon_duel.f1.pos = Vector2(240, Game.GROUND_Y)
+	summon_duel.f2.pos = Vector2(1040, Game.GROUND_Y)
+	summon_duel.f1.facing = 1
+	summon_duel.f2.facing = -1
+	summon_duel.spawn_entity(summon_duel.f1, call_timed)
+	summon_duel.spawn_entity(summon_duel.f2, call_timed)
+	var first_summon: Dictionary = summon_duel.entities[0]
+	var second_summon: Dictionary = summon_duel.entities[1]
+	first_summon.pos = Vector2(590, Game.GROUND_Y)
+	first_summon.pilot.pos = first_summon.pos
+	second_summon.pos = Vector2(690, Game.GROUND_Y)
+	second_summon.pilot.pos = second_summon.pos
+	summon_duel.update_focus(first_summon.pilot)
+	summon_duel.update_focus(second_summon.pilot)
+	fails += _ok("pilotos persistentes seleccionan solo invocaciones enemigas", first_summon.pilot.npc_focus.get("seq") == second_summon.seq and second_summon.pilot.npc_focus.get("seq") == first_summon.seq)
+	var owner_life := Vector2(summon_duel.f1.health, summon_duel.f2.health)
+	for i in range(150):
+		summon_duel._tick_entities()
+	fails += _ok("invocaciones IA combaten entre sí sin dañar al dueño", first_summon.hp + second_summon.hp < 700.0 and owner_life == Vector2(summon_duel.f1.health, summon_duel.f2.health))
+	summon_duel._start_round()
+	summon_duel.f1.pos = Vector2(240, Game.GROUND_Y)
+	summon_duel.f2.pos = Vector2(1040, Game.GROUND_Y)
+	summon_duel.f2.invuln = 100000
+	summon_duel.spawn_entity(summon_duel.f1, call_timed)
+	var timer_ally: Dictionary = summon_duel.entities[0]
+	for i in range(1199):
+		summon_duel._tick_entities()
+	fails += _ok("invocación IA persistente sigue viva antes de 20 segundos", timer_ally.life > 0 and summon_duel.entities.size() == 1 and not timer_ally.pilot.is_queued_for_deletion())
+	summon_duel._tick_entities()
+	summon_duel.spawn_entity(summon_duel.f1, call_timed)
+	fails += _ok("gólem persistente no expira a los 20s y nunca reemplaza al vivo", summon_duel.entities.size() == 1 and summon_duel.entities[0].seq == timer_ally.seq and timer_ally.life > 0)
+	summon_duel._damage_entity(timer_ally, 100000)
+	summon_duel._tick_entities()
+	fails += _ok("gólem persistente desaparece al morir", summon_duel.entities.is_empty() and timer_ally.pilot.is_queued_for_deletion())
+	summon_duel._start_round()
+	summon_duel.f1.pos = Vector2(300, Game.GROUND_Y)
+	summon_duel.f2.pos = Vector2(1050, Game.GROUND_Y)
+	summon_duel.f1.facing = 1
+	summon_duel.f2.facing = -1
+	var basic := timed.duplicate(true)
+	basic.spawn = {"entity": "clone", "fighter_ai": false, "invulnerable": true,
+		"duration": 300, "hp": 100, "w": 68, "h": 120, "interval": 12}
+	basic["id"] = "test_clone"
+	var call_clone := _atk(basic)
+	summon_duel.spawn_entity(summon_duel.f1, call_clone)
+	summon_duel.spawn_entity(summon_duel.f2, call_timed)
+	var basic_clone: Dictionary = summon_duel.entities[0]
+	var golem_defender: Dictionary = summon_duel.entities[1]
+	basic_clone.pos = Vector2(590, Game.GROUND_Y)
+	golem_defender.pos = Vector2(660, Game.GROUND_Y)
+	golem_defender.pilot.pos = golem_defender.pos
+	var rival_life: float = summon_duel.f2.health
+	summon_duel._tick_entities()
+	fails += _ok("clon básico prioriza y daña al gólem rival, no al luchador", basic_clone.get("target_seq", -1) == golem_defender.seq and golem_defender.hp < 350.0 and summon_duel.f2.health == rival_life)
+	summon_duel.update_focus(golem_defender.pilot)
+	fails += _ok("piloto evita una invocación explícitamente invulnerable", golem_defender.pilot.npc_focus.is_empty())
+	golem_defender.hp = 0
+	summon_duel._tick_entities()
+	fails += _ok("clon sin invocación enemiga vuelve al luchador principal", basic_clone.get("target_seq", -1) == -1)
+	summon_duel.free()
+
 	# Una lanza atraviesa muros y guardia. Pierce por sí solo conserva las reglas anteriores.
 	var duel = _new_fight()
 	var spear := _atk({"kind": "projectile", "ignore_guard": true, "damage": base.damage,
