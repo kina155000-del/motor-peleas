@@ -51,6 +51,9 @@ func fire(event: String, ctx: Dictionary) -> void:
 	if fight.tick_count != tick_marker:
 		tick_marker = fight.tick_count
 		actions_this_tick = 0
+	# Una forma elegida en el menú prevalece sobre una transformación automática
+	# de arranque; el resto de acciones de la regla y las fases durante lucha siguen normales.
+	var preserve_initial: bool = event == "round_start" and me.phase_id != "base"
 	for i in range(rules.size()):
 		var r: Dictionary = rules[i]
 		if r.on != event:
@@ -66,6 +69,8 @@ func fire(event: String, ctx: Dictionary) -> void:
 		if r.chance < 1.0 and fight.rng.randf() >= r.chance:
 			continue
 		for a in r["do"]:
+			if preserve_initial and a.act == "phase":
+				continue
 			if actions_this_tick >= MAX_ACTIONS_PER_TICK:
 				_violation("demasiadas acciones en un tick")
 				return

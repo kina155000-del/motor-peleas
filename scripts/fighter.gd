@@ -151,7 +151,7 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 
 ## Cambia de fase ("base" o una definida por el personaje). Devuelve false si no existe,
 ## ya está en ella o hay enfriamiento (3 s) para evitar cambios continuos.
-func set_phase(id: String) -> bool:
+func set_phase(id: String, spawning: bool = false) -> bool:
 	if id == phase_id or phase_lock > 0 or state == S.KO:
 		return false
 	if id != "base" and not base_data.get("phases", {}).has(id):
@@ -178,7 +178,7 @@ func set_phase(id: String) -> bool:
 		d["color"] = pd.color
 		d["phase_name"] = pd.name
 		data = d
-		var phase_skin := CharDB.get_skin_res(str(base_data.id), str(pd.get("skin_id", "default")))
+		var phase_skin := CharDB.get_skin_res(str(base_data.id), CharDB.phase_skin_id(base_data, id, str(base_skin.get("id", ""))))
 		if not phase_skin.is_empty():
 			skin = phase_skin
 	_reset_rig_pose()
@@ -202,14 +202,20 @@ func set_phase(id: String) -> bool:
 	phase_id = id
 	# La fase no impone overlays ni auras prefabricadas.
 	# Se conserva la apariencia, animación y efectos propios de la skin/personaje.
-	_snd("phase_change")
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
-	guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
-	flash = 10
-	var label: String = "BASE" if id == "base" else str(data.get("phase_name", id)).to_upper()
-	if fight != null:
-		fight.add_spark(Vector2(pos.x, pos.y - data.h * 0.6), data.color, 1.8, label)
-		fight.log_line("J%d cambia a fase %s" % [index, id])
+	if spawning:
+		# La fase de selección ya está activa, no es una transformación en combate.
+		guard_meter = float(data.slots.escudo.meter)
+		flash = 0
+		queue_redraw()
+	else:
+		_snd("phase_change")
+		guard_meter = minf(guard_meter, float(data.slots.escudo.meter))
+		flash = 10
+		var label: String = "BASE" if id == "base" else str(data.get("phase_name", id)).to_upper()
+		if fight != null:
+			fight.add_spark(Vector2(pos.x, pos.y - data.h * 0.6), data.color, 1.8, label)
+			fight.log_line("J%d cambia a fase %s" % [index, id])
 	return true
 
 

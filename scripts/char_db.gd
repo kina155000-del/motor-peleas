@@ -1520,6 +1520,13 @@ func skin_index(ch: Dictionary, skin_id: String) -> int:
 	return 0
 
 
+## La selección, la presentación y el luchador resuelven exactamente la misma skin.
+func phase_skin_id(ch: Dictionary, phase_id: String, selected_skin: String = "") -> String:
+	var phase: Dictionary = ch.get("phases", {}).get(phase_id, {})
+	var wanted := str(phase.get("skin_id", selected_skin))
+	return str(skin_spec(ch, wanted).id)
+
+
 ## Retrato de una skin (barato: solo carga una imagen). Cae al retrato del personaje.
 func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
 	var ch = characters.get(char_id, null)
