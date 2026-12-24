@@ -28,6 +28,7 @@ var announcer := true            # voz "<nombre> wins" al ganar (usa la voz del 
 var stage_id := "arena"          # id de escenario o "random"
 var match_seed := 0             # 0 = aleatoria en cada combate
 var ui_theme: Theme
+var tournament_excluded_ids: Array[String] = [] # selección local, independiente de la memoria IA
 var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
@@ -42,14 +43,30 @@ func _load_settings() -> void:
 		music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "effects", sfx_volume)), 0.0, 1.0)
 		voice_volume = clampf(float(cfg.get_value("audio", "voices", voice_volume)), 0.0, 1.0)
+		var excluded: Variant = cfg.get_value("tournament", "excluded_ids", [])
+		tournament_excluded_ids.clear()
+		if excluded is Array or excluded is PackedStringArray:
+			for id in excluded:
+				if id is String and not id.is_empty() and not tournament_excluded_ids.has(id):
+					tournament_excluded_ids.append(id)
 
 
-func save_settings() -> void:
+func save_tournament_exclusions(excluded: Array[String]) -> bool:
+	var before := tournament_excluded_ids.duplicate()
+	tournament_excluded_ids.assign(excluded)
+	if save_settings() != OK:
+		tournament_excluded_ids.assign(before)
+		return false
+	return true
+
+
+func save_settings() -> Error:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "effects", sfx_volume)
 	cfg.set_value("audio", "voices", voice_volume)
-	cfg.save("user://settings.cfg")
+	cfg.set_value("tournament", "excluded_ids", tournament_excluded_ids)
+	return cfg.save("user://settings.cfg")
 
 
 func goto(screen: String) -> void:

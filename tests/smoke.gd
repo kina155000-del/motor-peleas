@@ -3918,21 +3918,52 @@ func _custom_ko_visual_tests() -> int:
 	arena.f2.health = 0.0
 	arena._end_round()
 	var initial_pos: Vector2 = arena.f2.pos
-	var initial_frame: int = arena.f2.state_t
 	var winner_frame: int = arena.f1.anim_t
 	var initial_energy: float = arena.f2.energy
 	for i in range(15):
 		arena._physics_process(0.0)
-	fails += _ok("KO visual opcional: se anima solo la caída, sin simular movimiento", arena.f2.state_t > initial_frame and arena.f1.anim_t == winner_frame and arena.f2.pos == initial_pos and arena.f2.energy == initial_energy and arena.f2.health == 0.0 and arena.phase == "round_end")
+	fails += _ok("KO universal: avanza caída sin alterar lógica ni ganador", arena.f2._defeat_elapsed > 0 and arena.f1.anim_t == winner_frame and arena.f2.pos == initial_pos and arena.f2.energy == initial_energy and arena.f2.health == 0.0 and arena.phase == "round_end")
 	for i in range(500):
 		arena.f2.advance_result_ko_visual()
-	var last_frame: int = arena.f2.state_t
+	var final_transform: Transform2D = arena.f2.transform
 	arena.f2.advance_result_ko_visual()
-	fails += _ok("KO visual opcional: una sola reproducción y último cuadro fijo", arena.f2.state_t == last_frame and arena.f2._anim_frame(arena.f2.skin.anims.ko) == int(arena.f2.skin.anims.ko.frames) - 1)
+	var horizontal: bool = arena.f2._defeat_native or absf(final_transform.y.normalized().dot(Vector2.RIGHT))>0.99
+	fails += _ok("KO universal: pose horizontal fija, conserva KO nativo si procede", final_transform==arena.f2.transform and horizontal)
 	arena.phase_t = 1
 	arena._physics_process(0.0)
-	fails += _ok("KO visual opcional: no añade espera al menú de resultado", arena.phase == "match_end" and arena.overlay != null)
+	fails += _ok("KO universal: no añade espera al menú de resultado", arena.phase == "match_end" and arena.overlay != null)
 	arena.queue_free()
+	await get_tree().process_frame
+	var falling = _mk_fight("filo","arcano",984)
+	falling.set_physics_process(false)
+	var loser: Fighter = falling.f2
+	loser.skin=loser.skin.duplicate(true)
+	loser.skin.ko_result_animation=false
+	loser.pos=Vector2(800,250)
+	loser.flying=true
+	loser.health=0.0
+	loser.revive_used=true
+	falling.f1.sounds={}
+	loser.sounds={}
+	var winning: Transform2D = falling.f1.transform
+	falling._end_round()
+	for i in range(24):loser.advance_result_ko_visual()
+	var bottom := -INF
+	var bounds := loser._defeat_bounds
+	for point in [bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]:
+		var global_point: Vector2=loser.transform*point
+		bottom=maxf(bottom,global_point.y)
+	fails += _ok("KO universal: personaje aéreo sin KO propio cae y toca el suelo",loser._defeat_active and not loser._defeat_native and absf(loser.transform.y.normalized().dot(Vector2.RIGHT))>0.99 and absf(bottom-loser._defeat_floor.y)<0.05 and falling.f1.transform==winning)
+	falling._start_round()
+	fails += _ok("KO universal: nueva ronda recupera verticalidad",not loser._defeat_active and absf(loser.transform.y.normalized().dot(Vector2.DOWN))>0.99)
+	falling.phase="fight"
+	falling.f1.health=falling.f1.max_health*.25
+	falling.f2.health=falling.f2.max_health*.8
+	var alive_hp: float=falling.f1.health
+	falling._end_round()
+	for i in range(24):falling.f1.advance_result_ko_visual()
+	fails += _ok("KO universal: derrotado por tiempo también se tumba sin cambiar su salud",falling.f1._defeat_active and falling.f1.health==alive_hp and not falling.f2._defeat_active)
+	falling.queue_free()
 	await get_tree().process_frame
 	Game.rounds_to_win = old_rounds
 	return fails

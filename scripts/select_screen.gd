@@ -29,6 +29,14 @@ var stage_preview: TextureRect
 var stage_preview_title: Label
 var stage_preview_desc: Label
 var help_box: Control = null
+var exclusions_box: Control = null
+var exclusion_draft: Array[String] = []
+var exclusion_checks: Array[CheckBox] = []
+var exclusion_count: Label
+var exclusion_apply: Button
+var exclusion_scroll: ScrollContainer
+var exclusion_controls: Array[Control] = []
+var exclusion_cursor := 0
 var toast_lbl: Label
 var toast_t := 0
 var start_t := -1
@@ -180,7 +188,7 @@ func _value_button(cb: Callable) -> Button:
 
 func _menu_ids() -> Array:
 	if Game.mode == "ai_tournament":
-		return ["fight", "mode", "settings", "controls", "mods", "help", "exit"]
+		return ["fight", "mode", "exclusions", "settings", "controls", "mods", "help", "exit"]
 	var out := ["fight", "mode", "stage", "rounds", "time"]
 	if Game.mode == "ai_vs_ai":
 		out.append("fighter1")
@@ -287,7 +295,13 @@ func _stage_name() -> String:
 func _item_text(id: String) -> String:
 	match id:
 		"fight":
-			return "¡PREPARADOS!" if ready_flag[1] and ready_flag[2] else "PELEAR"
+			if ready_flag[1] and ready_flag[2]:
+				return "¡PREPARADOS!"
+			if Game.mode == "ai_tournament":
+				return "REANUDAR TORNEO" if AITraining.tournament.get("active", false) else "INICIAR TORNEO"
+			return "PELEAR"
+		"exclusions":
+			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
 		"mode": return "◀  %s  ▶" % MODE_NAMES[MODES.find(Game.mode)]
 		"stage": return "◀  MAPA: %s  ▶" % _stage_name()
 		"rounds": return "◀  %s  ▶" % ("UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1))
@@ -321,7 +335,7 @@ func _refresh() -> void:
 		v.portrait.set_character(ch, preview_skin, str(color_sel[p]))
 		if Game.mode == "ai_tournament":
 			v.name.text = "SELECCIÓN ALEATORIA"
-			v.meta.text = "TODOS LOS PERSONAJES · 1 ROUND"
+			v.meta.text = "%d PERSONAJES HABILITADOS · 1 RONDA" % AITraining.tournament_eligible(ids).size()
 		else:
 			v.name.text = "◀  %s  ▶" % ch.name
 			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else "MOD"]
@@ -381,6 +395,7 @@ func _refresh() -> void:
 	for i in range(items.size()):
 		var b: Button = items[i].button
 		b.text = _item_text(items[i].id)
+		b.disabled = items[i].id == "fight" and Game.mode == "ai_tournament" and AITraining.tournament_eligible(ids).size() < 2
 		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
 	if stage_preview != null:
 		var selected_stage := StageDB.get_stage(Game.stage_id) if Game.stage_id != "random" else StageDB.get_stage("isla_flotante")
@@ -457,6 +472,9 @@ func _next_phase(p: int, d: int) -> void:
 
 
 func _toggle_ready(p: int) -> void:
+	if Game.mode == "ai_tournament" and AITraining.tournament_eligible(_ids()).size() < 2:
+		_open_exclusions()
+		return
 	if p == 2 and cpu:
 		return
 	ready_flag[p] = not ready_flag[p]
@@ -617,6 +635,9 @@ func _change_item(id: String, d: int) -> void:
 func _press_item(id: String, p: int = 1) -> void:
 	match id:
 		"fight":
+			if Game.mode == "ai_tournament" and AITraining.tournament_eligible(_ids()).size() < 2:
+				_open_exclusions()
+				return
 			# El botón central PELEAR es una confirmación global: no deja al J2
 			# esperando una segunda pulsación accidental. Las tarjetas siguen
 			# permitiendo que cada jugador confirme su lado por separado.
@@ -626,6 +647,8 @@ func _press_item(id: String, p: int = 1) -> void:
 			ready_flag[2] = true
 			start_t = -1
 			_refresh()
+		"exclusions":
+			_open_exclusions()
 		"settings":
 			_store_selection()
 			Game.goto("settings")
@@ -644,6 +667,148 @@ func _press_item(id: String, p: int = 1) -> void:
 			get_tree().quit()
 		_:
 			_change_item(id, 1)
+
+
+## Lista desplazable, accesible por ratón, pantalla táctil, teclado y mando.
+func _open_exclusions() -> void:
+	if exclusions_box != null:
+		return
+	ready_flag[1] = false
+	start_t = -1
+	exclusion_draft.assign(Game.tournament_excluded_ids)
+	exclusion_checks.clear()
+	exclusion_controls.clear()
+	exclusion_cursor = 0
+	var bg := ColorRect.new()
+	bg.color = Color("#0a1020")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	exclusions_box = bg
+	add_child(bg)
+	var margin := UI.make_screen_margin(26)
+	bg.add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 12)
+	margin.add_child(page)
+	var title := UI.make_label("TORNEO IA · EXCLUIR PERSONAJES", 32, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(title)
+	var description := UI.make_label("Marca los personajes que NO quieres que peleen. No se borrará ningún personaje ni su aprendizaje.", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(description)
+	exclusion_count = UI.make_label("", 19, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	exclusion_count.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(exclusion_count)
+	exclusion_scroll = ScrollContainer.new()
+	exclusion_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	exclusion_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(exclusion_scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 5)
+	exclusion_scroll.add_child(list)
+	for id in _ids():
+		var check := CheckBox.new()
+		check.text = str(CharDB.get_character(id).get("name", id))
+		check.tooltip_text = check.text
+		check.clip_text = true
+		check.custom_minimum_size.y = 44
+		check.add_theme_font_size_override("font_size", 22)
+		check.button_pressed = exclusion_draft.has(id)
+		check.toggled.connect(_toggle_exclusion.bind(id))
+		list.add_child(check)
+		exclusion_checks.append(check)
+		exclusion_controls.append(check)
+	var buttons := HFlowContainer.new()
+	buttons.alignment = FlowContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("h_separation", 14)
+	buttons.add_theme_constant_override("v_separation", 6)
+	page.add_child(buttons)
+	var clear := UI.make_small_button("INCLUIR A TODOS", _clear_exclusions, Vector2(230, 52), 20)
+	var cancel := UI.make_small_button("CANCELAR", _close_exclusions, Vector2(200, 52), 20)
+	exclusion_apply = UI.make_small_button("APLICAR", _apply_exclusions, Vector2(230, 52), 20)
+	for button in [clear, cancel, exclusion_apply]:
+		buttons.add_child(button)
+		exclusion_controls.append(button)
+	var keys := UI.make_label("↑ ↓ elegir · A / Enter marcar · B / Esc cancelar", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(keys)
+	_update_exclusions()
+	exclusion_controls[0].grab_focus()
+
+
+func _toggle_exclusion(excluded: bool, id: String) -> void:
+	if excluded and not exclusion_draft.has(id):
+		exclusion_draft.append(id)
+	elif not excluded:
+		exclusion_draft.erase(id)
+	_update_exclusions()
+
+
+func _clear_exclusions() -> void:
+	exclusion_draft.clear()
+	for check in exclusion_checks:
+		check.set_pressed_no_signal(false)
+	_update_exclusions()
+
+
+func _update_exclusions() -> void:
+	var excluded := 0
+	var ids := _ids()
+	for id in ids:
+		if exclusion_draft.has(id):
+			excluded += 1
+	var remaining := ids.size() - excluded
+	exclusion_count.text = "%d habilitados · %d excluidos · mínimo 2 habilitados" % [remaining, excluded]
+	exclusion_count.add_theme_color_override("font_color", UI.C_YELLOW if remaining >= 2 else UI.C_RED)
+	exclusion_apply.disabled = remaining < 2
+
+
+func _apply_exclusions() -> void:
+	if exclusion_apply.disabled:
+		return
+	if not Game.save_tournament_exclusions(exclusion_draft):
+		exclusion_count.text = "No se pudieron guardar las exclusiones. Inténtalo de nuevo."
+		exclusion_count.add_theme_color_override("font_color", UI.C_RED)
+		return
+	_close_exclusions()
+
+
+func _close_exclusions() -> void:
+	if exclusions_box == null:
+		return
+	exclusions_box.queue_free()
+	exclusions_box = null
+	exclusion_controls.clear()
+	exclusion_checks.clear()
+	_refresh()
+
+
+func _exclusion_command(cmd: String) -> void:
+	if cmd in ["back", "menu"]:
+		_close_exclusions()
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if exclusion_controls.has(focus):
+		exclusion_cursor = exclusion_controls.find(focus)
+	if cmd in ["up", "down", "left", "right"]:
+		var step := -1 if cmd in ["up", "left"] else 1
+		for i in range(exclusion_controls.size()):
+			exclusion_cursor = posmod(exclusion_cursor + step, exclusion_controls.size())
+			var target: Control = exclusion_controls[exclusion_cursor]
+			if target is BaseButton and target.disabled:
+				continue
+			target.grab_focus()
+			if target is CheckBox:
+				exclusion_scroll.ensure_control_visible(target)
+			break
+	elif cmd == "accept":
+		var target: Control = exclusion_controls[exclusion_cursor]
+		if target is CheckBox:
+			target.button_pressed = not target.button_pressed
+		elif target == exclusion_apply:
+			_apply_exclusions()
+		elif target is Button and not target.disabled:
+			target.pressed.emit()
 
 
 func _show_help() -> void:
@@ -672,6 +837,9 @@ func _close_help() -> void:
 
 ## Una orden de un jugador: left, right, up, down, accept, back, menu, lb, rb.
 func _command(p: int, cmd: String) -> void:
+	if exclusions_box != null:
+		_exclusion_command(cmd)
+		return
 	if help_box != null:
 		if cmd == "back" or cmd == "accept":
 			_close_help()
@@ -804,6 +972,17 @@ func _key_input(event: InputEventKey) -> void:
 	var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	var p := 0
 	var cmd := ""
+	if exclusions_box != null:
+		match k:
+			KEY_UP: cmd = "up"
+			KEY_DOWN: cmd = "down"
+			KEY_LEFT: cmd = "left"
+			KEY_RIGHT: cmd = "right"
+			KEY_SPACE: cmd = "accept"
+		if cmd != "":
+			get_viewport().set_input_as_handled()
+			_exclusion_command(cmd)
+			return
 	if k == KEY_ESCAPE:
 		p = 1
 		cmd = "back"
@@ -831,7 +1010,7 @@ func _process(delta: float) -> void:
 		toast_t -= 1
 		if toast_t == 0:
 			_refresh()
-	if ready_flag[1] and ready_flag[2]:
+	if exclusions_box == null and ready_flag[1] and ready_flag[2]:
 		if start_t < 0:
 			start_t = 45
 			_toast("¡Preparados!", Color("#ffd166"), 60)
@@ -845,6 +1024,9 @@ func _process(delta: float) -> void:
 
 ## Botón atrás de Android (algunos mandos lo envían junto con B): nunca sale de golpe.
 func go_back() -> void:
+	if exclusions_box != null:
+		_close_exclusions()
+		return
 	if help_box != null:
 		_close_help()
 
@@ -877,7 +1059,7 @@ func _start_fight() -> void:
 		_refresh()
 		return
 	if Game.mode == "ai_tournament":
-		var pair: Dictionary = AITraining.start_tournament(ids)
+		var pair: Dictionary = AITraining.resume_tournament(ids)
 		if pair.is_empty():
 			_toast(AITraining.last_error, Color("#ff5a5a"), 180)
 			ready_flag[1] = false

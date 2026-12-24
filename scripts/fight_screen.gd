@@ -162,9 +162,7 @@ func _ready() -> void:
 		_abort_to_menu()
 		return
 	if Game.mode == "ai_tournament":
-		var saved_tournament: Dictionary = AITraining.tournament if AITraining != null else {}
-		if not bool(saved_tournament.get("active", false)):
-			saved_tournament = AITraining.start_tournament(ids) if AITraining != null else {}
+		var saved_tournament: Dictionary = AITraining.resume_tournament(ids) if AITraining != null else {}
 		if saved_tournament.is_empty():
 			push_error("No se pudo iniciar el torneo de IA: faltan personajes válidos.")
 			_abort_to_menu()
@@ -712,8 +710,8 @@ func _physics_process(_delta: float) -> void:
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
-			# Congelar toda la lógica. Solo una skin que lo solicita puede
-			# mostrar su caída KO sin retrasar las voces, la ronda ni el menú.
+			# Congelar toda la lógica. Los derrotados caen visualmente
+			# sin retrasar las voces, la ronda ni el menú.
 			f1.advance_result_ko_visual()
 			f2.advance_result_ko_visual()
 			# Relojes independientes: los diálogos ya empezaron con el rótulo.
@@ -2795,7 +2793,9 @@ func _end_round() -> void:
 		f.vel = Vector2.ZERO
 		if f.state != Fighter.S.KO:
 			f.state = Fighter.S.IDLE
-		f.sync_node() # una pose fija, sin animaciones de victoria/derrota
+		f.sync_node()
+		if f.state == Fighter.S.KO or (w != 0 and f.index != w):
+			f.begin_defeat_pose()
 		if f.runner != null:
 			f.runner.reset()
 		if sfx != null:
