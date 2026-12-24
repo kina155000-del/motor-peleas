@@ -80,6 +80,9 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	_update_read(me, foe, dist)
 	var flight_capable: bool = (me.data.id == "superman") or bool(me.data.get("flight", false))
 	var aerial_control: bool = flight_capable and me.flying
+	if me._using_heat() and me.attack.get("_copy_heat", false):
+		inp[str(Fighter.SLOT_ACT.get(me.slot_in_use, "ulti")) + "_hold"] = true
+		_set_direct_aim(inp, me, foe)
 	if flight_capable:
 		flight_cd = maxi(0, flight_cd - 1)
 		flight_gap = maxi(0, flight_gap - 1)

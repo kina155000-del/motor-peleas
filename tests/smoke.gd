@@ -449,6 +449,7 @@ func _ready() -> void:
 	fails += await _phase1_regression_tests()
 	fails += await _visual_tests()
 	fails += await _random_copy_tests()
+	fails += await _complex_copy_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -957,10 +958,73 @@ func _random_copy_tests() -> int:
 	CharDB._perms = saved_perms
 	fails += _ok("absorción: rechaza capacidad no autorizada", not errors.is_empty())
 	var restricted: Dictionary = r.data.slots.ulti.duplicate(true)
-	restricted["phase"] = "inexistente"
-	fails += _ok("absorción: no hereda transformaciones incompatibles ni copia recursiva", not k._can_copy_random(restricted) and not k._can_copy_random(original))
+	restricted["phase"] = "forma"
+	var recursive := restricted.duplicate(true)
+	recursive["_random_copy"] = true
+	fails += _ok("absorción: permite formas y bocado, rechaza copias recursivas", k._can_copy_random(restricted) and k._can_copy_random(original) and not k._can_copy_random(recursive))
 	k.base_data = original_data
 	k.data = original_data
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+
+func _complex_copy_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "metamorfo", 5539)
+	arena.set_physics_process(false)
+	var k: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	var k_orig := k.base_data
+	var r_orig := r.base_data
+	var k_skin := k.skin
+	k.base_data = k.base_data.duplicate(true)
+	k.base_data.permissions = ["phase", "visual", "time", "movement", "spawn", "heal"]
+	k.data = k.base_data
+	r.base_data = r.base_data.duplicate(true)
+	r.data = r.base_data
+	# Emula el contrato real de Optimus sin incluir archivos privados.
+	var rush: Dictionary = r.data.slots.ulti.duplicate(true)
+	rush.merge({"id": "truck", "kind": "melee", "startup": 39, "active": 54, "recovery": 39, "lunge": 20.0, "phase": "", "hitbox": Rect2(0, -158, 201, 158), "beam": false, "max_hits": 1}, true)
+	rush.erase("arc_slam")
+	r.data.slots.ulti = rush
+	for slot in ["ataque_1", "ataque_2", "ataque_3"]:
+		r.data.slots[slot]["phase"] = "inexistente"
+	r.base_data["scripts"] = [{"on": "cast", "slot": "ulti", "cond": {}, "every": 1, "chance": 1.0, "cooldown": 0, "do": [{"act": "timestop", "frames": 132}]}, {"on": "cast", "slot": "ataque_1", "cond": {}, "every": 1, "chance": 1.0, "cooldown": 0, "do": [{"act": "energy", "amount": 88.0}]}]
+	var spec := {"duration": 1800, "head": false}
+	fails += _ok("copia compleja: ulti de embestida disponible", k.copy_random_from(r, "ulti", spec) and k.borrowed_source_slot == "ulti" and k.data.slots.ulti.get("_copy_motion") == "copy_truck" and k.data.slots.ulti.lunge == 20.0)
+	k.pos = Vector2(430, Game.GROUND_Y)
+	r.pos = Vector2(670, Game.GROUND_Y)
+	k.start_attack("ulti")
+	fails += _ok("copia compleja: script de cast se remapea y congela rival sin importar otras ranuras", arena.freeze_t == 132 and arena.freezer == k and k.phase_protection >= 132 and k.energy < 88.0)
+	var old_pos: Vector2 = r.pos
+	var old_x: float = k.pos.x
+	for i in range(42):
+		arena._physics_process(0.0)
+	fails += _ok("copia compleja: movimiento de la embestida con rival congelado", r.pos == old_pos and k.pos.x > old_x)
+	arena._stop_timestop()
+	k.restore_copied_skill()
+	k.attack = null
+	k.state = Fighter.S.IDLE
+	# Reutiliza fases reales del Metamorfo para validar las transformaciones
+	# prestadas, y nombres de formas de Goku para la nueva paleta del aura.
+	r.base_data.id = "goku"
+	r.base_data["scripts"] = []
+	r.phase_id = "ssj1"
+	r.base_data.phases["god"] = r.base_data.phases.values()[0].duplicate(true)
+	r.data.slots.ulti = rush.duplicate(true)
+	r.data.slots.ulti["id"] = "form_change"
+	r.data.slots.ulti["phase"] = "god"
+	r.data.slots.ulti["lunge"] = 0.0
+	fails += _ok("copia compleja: aura SSJ capturada con cuerpo propio", k.copy_random_from(r, "ulti", spec) and k.borrowed_aura == Color("#ffd54d") and k.data.slots.ulti.get("_copy_phase") == "god" and k.copy_head_art.is_empty())
+	var base_speed: float = k.base_data.speed
+	fails += _ok("copia compleja: fase God válida, aura roja y skin propia", k.apply_borrowed_phase("god") and k.borrowed_phase_id == "god" and k.borrowed_aura == Color("#ff4e6b") and k.skin == k_skin)
+	k.restore_copied_skill()
+	fails += _ok("copia compleja: caducidad restaura aura, velocidad y protección", k.borrowed_aura.a == 0 and is_equal_approx(k.data.speed, base_speed) and k.borrowed_runner == null and k.phase_protection == 0)
+	k.base_data = k_orig
+	k.data = k_orig
+	r.base_data = r_orig
+	r.data = r_orig
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails

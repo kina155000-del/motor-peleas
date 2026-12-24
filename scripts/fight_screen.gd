@@ -906,6 +906,8 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f2.tick_frozen_visual()
 		if f1.carrying_arc():
 			f1.resolve_arc_slam()
+		elif f1._using_heat():
+			f1.resolve_krypton()
 		var h1 = _melee_check(f1, f2)
 		if h1 != null:
 			_apply_hit(f1, f2, h1, f1.facing, true)
@@ -914,6 +916,8 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f1.tick_frozen_visual()
 		if f2.carrying_arc():
 			f2.resolve_arc_slam()
+		elif f2._using_heat():
+			f2.resolve_krypton()
 		var h2 = _melee_check(f2, f1)
 		if h2 != null:
 			_apply_hit(f2, f1, h2, f2.facing, true)
@@ -988,7 +992,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	for actor in [f1, f2]:
 		if actor.carrying_arc():
 			actor.resolve_arc_slam()
-		elif actor.data.id == "superman":
+		elif actor.data.id == "superman" or actor._using_heat():
 			actor.resolve_krypton()
 	var h1 = _melee_check(f1, f2)
 	var h2 = _melee_check(f2, f1)
@@ -1211,6 +1215,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var hit_ev := ("ataque_2" if atk.get("_random_copy", false) else str(atk.get("slot", ""))) + "_hit"
 	play_sound(att, hit_ev if _event_sounds(att, hit_ev).has(hit_ev) else "hit")
 	play_sound(def, "hurt")
+	att.borrowed_hit(atk, def.combo_taken)
 	_try_absorb(att, def, atk, from_body)
 	fire(att, "hit", {"combo": def.combo_taken, "attack_id": str(atk.get("id", ""))})
 	fire(def, "hurt", {"combo": def.combo_taken, "attack_id": str(atk.get("id", ""))})
@@ -1955,8 +1960,8 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		return
 	var action: String = {Fighter.S.ATTACK: "attack", Fighter.S.WALK: "walk", Fighter.S.GUARD: "guard"}.get(pilot.state, "idle")
 	var key: String = str(e.spec.animations.get(action, e.atk.slot))
-	var art: Dictionary = e.owner.skin.get("entities", {})
-	e.anim = art.get(key, art.get(e.atk.slot))
+	var art: Dictionary = e.atk.get("_copy_entity_art", e.owner.skin.get("entities", {}))
+	e.anim = art.get(key, art.get(str(e.atk.get("_copy_source_slot", e.atk.slot))))
 	if pilot.state == Fighter.S.ATTACK:
 		e.t = pilot.atk_frame
 	if _melee_check(pilot, def) != null:

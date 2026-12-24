@@ -19,6 +19,8 @@ var tick_marker := -1
 var violations := 0
 var disabled := false
 var total_actions := 0
+var borrowed := false
+var borrowed_phase := "base"
 
 
 func _init(s, f, r: Array, id: String) -> void:
@@ -98,7 +100,7 @@ func _check(c: Dictionary, ctx: Dictionary) -> bool:
 		return false
 	if c.has("hp_gt") and not (ratio > c.hp_gt):
 		return false
-	if c.has("phase_is") and me.phase_id != c.phase_is:
+	if c.has("phase_is") and (borrowed_phase if borrowed else me.phase_id) != c.phase_is:
 		return false
 	if c.has("attack_id") and str(ctx.get("attack_id", "")) != c.attack_id:
 		return false
@@ -133,6 +135,26 @@ func _do(a: Dictionary) -> void:
 	if a.get("target", "self") == "enemy":
 		target = me.opp
 		if target == null:
+			return
+	if borrowed:
+		# Cada acción prestada conserva los permisos del receptor. El origen es
+		# una regla JSON ya validada; nunca se instala el script del rival.
+		var need: String = str(CharDB.SCRIPT_ACTIONS.get(a.act, ""))
+		if need != "" and not me.base_data.get("permissions", []).has(need):
+			return
+		if a.act == "phase":
+			if me.apply_borrowed_phase(str(a.to)):
+				borrowed_phase = str(a.to)
+			return
+		if a.act == "set_skin":
+			# La pose se selecciona en el repertorio visual de Kirby.
+			return
+		if a.act == "copy_skill":
+			# Reemplazo acotado de la misma habilidad, sin copiar scripts recursivamente.
+			if target == me:
+				me.borrowed_copy_action(int(a.duration))
+			return
+		if a.act == "disguise" and target == me:
 			return
 	match a.act:
 		"heal":
