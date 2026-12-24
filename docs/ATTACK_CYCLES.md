@@ -53,11 +53,22 @@ Una defensa puede activar `reflect_energy: true` en su archivo de escudo.
 Mientras mantiene guardia hacia el atacante y dispone de medidor, devuelve
 proyectiles de energía, electricidad y magia sin componente físico hacia el
 lanzador, y refleja los rayos de visión de calor (incluidas copias).
-El reflejo consume medidor según el daño y conserva el daño del proyectil;
-no refleja meteoritos, armas físicas, ataques inbloqueables ni un reflejo
+El reflejo consume medidor según el daño entrante y devuelve el daño
+base multiplicado por `reflect_damage_mult` (0–1; valor predeterminado 1).
+Por ejemplo, 0.25 devuelve el 25 % del daño base, tanto en proyectiles como
+en rayos; las resistencias y combos normales siguen aplicando.
+`reflect_delay_ticks` (0–60, por defecto 0) retiene el proyectil en el
+punto de reflexión y difiere el retorno del rayo. Seis ticks representan
+0.10 s a 60 Hz. La captura consume el medidor al instante y no daña al
+defensor; la devolución posterior respeta el final de la ronda.
+`reflect_angle_degrees` (0–45, por defecto 0) desvía el retorno entre la
+mitad de la apertura indicada y su valor completo, a ambos lados, con
+la semilla del combate. Tanto proyectiles como rayos pueden fallar; la
+trayectoria se fija al captar el ataque.
+La guardia no refleja meteoritos, armas físicas, ataques inbloqueables ni un reflejo
 previo. Los rayos se acortan visualmente en la guardia y regresan al origen.
 
-La explosión planetaria admite `blast_bonus` (0–300) como daño adicional fijo sobre el daño proporcional al máximo de vida rival, sin cambiar el radio.
+La explosión planetaria admite `blast_bonus` (-300–300) como ajuste fijo de daño sobre el daño proporcional al máximo de vida rival, sin cambiar el radio.
 
 
 ## Audio independiente por variante
@@ -70,5 +81,6 @@ aunque todavía no tenga clip. Los audios específicos se reproducen al
 lanzar el ataque realmente elegido; si faltan, se usa el evento genérico
 (`ataque_1` o `ulti`). La clave específica de la fase tiene prioridad,
 seguida de la específica base y luego la genérica. Se conserva el canal
-de ataque y la regla de no interrumpirlo salvo otro ataque del mismo
-luchador. Las copias aleatorias de Kirby conservan su sonido propio.
+de ataque: solo otro ataque del mismo luchador o su derrota interrumpen
+los clips. El diálogo de resultado es independiente. Las copias aleatorias
+de Kirby conservan su sonido propio.

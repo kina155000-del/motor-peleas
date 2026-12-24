@@ -24,6 +24,7 @@ var projectiles: Array = []
 var ultimate_fields: Array = []
 var meteor_impacts: Array = []
 var reflected_beams: Array = []
+var pending_reflected_beams: Array = []
 var snap_flash := 0
 var snap_defeated := 0
 var chrono_prison := false
@@ -297,6 +298,7 @@ func _start_round() -> void:
 	ultimate_fields.clear()
 	meteor_impacts.clear()
 	reflected_beams.clear()
+	pending_reflected_beams.clear()
 	snap_flash = 0
 	snap_defeated = 0
 	chrono_prison = false
@@ -767,7 +769,7 @@ func _physics_process(_delta: float) -> void:
 func start_timestop(who: Fighter, frames: int) -> void:
 	if freeze_t > 0 or phase != "fight":
 		return
-	if who.opp != null and (who.opp.status.has("ward") or who.opp.round_protection > 0):
+	if who.opp != null and (who.opp.status.has("ward") or who.opp.round_protection > 0 or who.opp.has_absolute_immunity()):
 		add_spark(Vector2(who.opp.pos.x, who.opp.pos.y - who.opp.data.h), Color("#ffd166"), 1.2, "BLOQUEADO")
 		log_line("tiempo detenido bloqueado por ward de J%d" % who.opp.index)
 		return
@@ -1128,7 +1130,7 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 func _can_reflect(defender: Fighter, atk: Dictionary, dir: int, beam: bool = false) -> bool:
 	if defender == null or defender.state != Fighter.S.GUARD or defender.facing != -dir:
 		return false
-	if defender.status.has("seal") or defender.invuln > 0 or defender.round_protection > 0 or defender.phase_protection > 0:
+	if defender.status.has("seal") or defender.invuln > 0 or defender.round_protection > 0 or defender.phase_protection > 0 or defender.has_absolute_immunity():
 		return false
 	if not bool(defender.data.slots.escudo.get("reflect_energy", false)) or atk.get("ignore_guard", false) or atk.get("_reflected", false):
 		return false
@@ -1148,8 +1150,11 @@ func _reflect_cost(atk: Dictionary) -> float:
 	return clampf(4.0 + damage * 0.12, 4.0, 36.0)
 
 
-func _reflected_attack(atk: Dictionary) -> Dictionary:
+func _reflected_attack(atk: Dictionary, defender: Fighter) -> Dictionary:
 	var result := atk.duplicate(true)
+	var factor := clampf(float(defender.data.slots.escudo.get("reflect_damage_mult", 1.0)), 0.0, 1.0)
+	for component in result.get("damage", []):
+		component.amount = float(component.amount) * factor
 	result["_reflected"] = true
 	result["id"] = "reflected_" + str(atk.get("id", "energy")).substr(0, 40)
 	result["slot"] = "escudo"
@@ -1174,6 +1179,19 @@ func _on_reflect(attacker: Fighter, defender: Fighter, atk: Dictionary, at: Vect
 			AITraining.observe_defense(defender, attacker, "parry")
 
 
+## La desviación se decide al capturar el ataque con la semilla del combate.
+## Cero conserva la trayectoria clásica; una apertura positiva evita volver
+## siempre por la misma línea, sin corregir mágicamente hacia el objetivo.
+func _reflection_direction(defender: Fighter, direction: Vector2) -> Vector2:
+	var opening := clampf(float(defender.data.slots.escudo.get("reflect_angle_degrees", 0.0)), 0.0, 45.0)
+	if opening <= 0.0:
+		return direction
+	var deviation := rng.randf_range(opening * 0.5, opening)
+	if rng.randi_range(0, 1) == 0:
+		deviation = -deviation
+	return direction.rotated(deg_to_rad(deviation))
+
+
 func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
 	if p.get("meteor", false) or p.get("uninterceptable", false):
 		return false
@@ -1189,9 +1207,11 @@ func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
 		direction = -velocity.normalized()
 	if direction.length_squared() < 0.01:
 		direction = Vector2(-p.dir, 0)
+	direction = _reflection_direction(defender, direction)
 	var speed := clampf(maxf(velocity.length(), 8.0), 8.0, 30.0)
 	p.owner = defender
-	p.atk = _reflected_attack(atk)
+	p.atk = _reflected_attack(atk, defender)
+	p.reflect_hold = int(defender.data.slots.escudo.get("reflect_delay_ticks", 0))
 	p.vel = direction * speed
 	p.speed = speed
 	p.dir = 1 if direction.x > 0.0 else -1
@@ -1228,19 +1248,72 @@ func beam_guard_intersection(attacker: Fighter, defender: Fighter, atk: Dictiona
 
 func reflect_beam(attacker: Fighter, defender: Fighter, atk: Dictionary, start: Vector2, at: Vector2) -> void:
 	_on_reflect(attacker, defender, atk, at)
+	var reflected := _reflected_attack(atk, defender)
+	var delay := int(defender.data.slots.escudo.get("reflect_delay_ticks", 0))
+	var angled := float(defender.data.slots.escudo.get("reflect_angle_degrees", 0.0)) > 0.0
+	var finish := start
+	if angled:
+		var direction := (start - at).normalized()
+		if direction.length_squared() < 0.01:
+			direction = Vector2(defender.facing, 0.0)
+		finish = at + _reflection_direction(defender, direction) * 1500.0
+	if delay > 0:
+		# Absorbe el impacto ahora y conserva una instantánea del rayo.
+		# Impacta al devolverlo, no al detectar la guardia.
+		if pending_reflected_beams.size() >= 32:
+			pending_reflected_beams.pop_front()
+		pending_reflected_beams.append({"attacker":attacker, "defender":defender, "atk":reflected,
+			"start":finish, "at":at, "source_pos":attacker.pos, "ready_tick":tick_count + delay, "angled":angled})
+		return
+	_return_reflected_beam(attacker, defender, reflected, finish, at, angled)
+
+
+func _return_reflected_beam(attacker: Fighter, defender: Fighter, reflected: Dictionary, start: Vector2, at: Vector2, angled: bool = false) -> void:
+	if attacker.state == Fighter.S.KO or defender.state == Fighter.S.KO or phase != "fight":
+		return
 	if reflected_beams.size() >= 12:
 		reflected_beams.pop_front()
-	reflected_beams.append({"start":at, "finish":start, "color":atk.color, "life":10, "max":10})
+	reflected_beams.append({"start":at, "finish":start, "color":reflected.color, "life":10, "max":10})
 	var dir := 1 if attacker.pos.x >= defender.pos.x else -1
-	var reflected := _reflected_attack(atk)
+	if angled:
+		# El rayo desviado puede fallar: mismo chequeo geométrico que el
+		# rayo original, sin daño directo si la línea no toca al oponente.
+		var contact := false
+		for part in attacker.hurtbox_parts():
+			var box: Rect2 = part.rect.grow(4.0)
+			var volume := AABB(Vector3(box.position.x,box.position.y,-1.0),Vector3(box.size.x,box.size.y,2.0))
+			if volume.intersects_segment(Vector3(at.x,at.y,0.0),Vector3(start.x,start.y,0.0)) != null:
+				contact = true
+				break
+		if not contact:
+			return
+		dir = 1 if start.x >= at.x else -1
 	_apply_hit(defender, attacker, reflected, dir, false)
+
+
+func _tick_pending_reflected_beams() -> void:
+	for bounce in pending_reflected_beams.duplicate():
+		var defender: Fighter = bounce.defender
+		var attacker: Fighter = bounce.attacker
+		if not is_instance_valid(defender) or not is_instance_valid(attacker) or defender.state == Fighter.S.KO or attacker.state == Fighter.S.KO or phase != "fight":
+			pending_reflected_beams.erase(bounce)
+			continue
+		if freeze_t > 0 and freezer != defender:
+			bounce.ready_tick += 1
+			continue
+		if tick_count < int(bounce.ready_tick):
+			continue
+		pending_reflected_beams.erase(bounce)
+		var angled := bool(bounce.get("angled", false))
+		var finish: Vector2 = bounce.start if angled else bounce.start + attacker.pos - bounce.source_pos
+		_return_reflected_beam(attacker, defender, bounce.atk, finish, bounce.at, angled)
 
 
 ## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
-	if def.round_protection > 0 or def.phase_protection > 0:
+	if def.round_protection > 0 or def.phase_protection > 0 or def.has_absolute_immunity():
 		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h * 0.6), Color.WHITE, 0.7, "INMUNE")
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
@@ -1424,7 +1497,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 
 ## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
-	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
+	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return 0.0
 	var mult: float = hex_power(att) * att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
@@ -1466,12 +1539,15 @@ func _event_sounds(who: Fighter, event: String, variant: String = "") -> Diction
 
 
 func play_sound(who: Fighter, event: String, variant: String = "") -> void:
-	if sfx != null and who != null:
+	# Proyectiles, invocaciones o callbacks tardíos no deben reactivar la
+	# voz de combate de un luchador KO. El diálogo de derrota se encola
+	# separadamente en _prepare_result_audio.
+	if sfx != null and who != null and who.state != Fighter.S.KO and phase not in ["round_end", "match_end"]:
 		sfx.play(_event_sounds(who, event, variant), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
-	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
+	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return
 	var t := "physical"
 	if kind == "burn":
@@ -1519,7 +1595,7 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 	var center := who.pos - Vector2(0, who.data.h * 0.55)
 	match str(a.get("ultimate_special", "")):
 		"chronoprison":
-			if rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			start_timestop(who, 240)
 			if freezer == who and freeze_t > 0:
@@ -1543,13 +1619,13 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 		"illusions":
 			spawn_entity(who, a)
 		"soul_drain":
-			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			spawn_entity(who, a)
 			rival.start_hit(120, Vector2.ZERO)
 			rival.vel = Vector2.ZERO
 		"mental_betrayal":
-			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			if rival.add_status("seal", 180, 1.0):
 				rival.guard_meter = 0.0
@@ -1563,6 +1639,9 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 			# El muñeco de práctica conserva su modo de vida infinita.
 			snap_flash = 24
 			if rival.training_dummy:
+				return
+			if rival.has_absolute_immunity():
+				add_spark(rival.pos - Vector2(0, rival.data.h * 0.6), Color.WHITE, 1.0, "INMUNE")
 				return
 			snap_defeated = rival.index
 			rival.revive_used = true
@@ -1709,6 +1788,7 @@ func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
 
 
 func _tick_projectiles() -> void:
+	_tick_pending_reflected_beams()
 	while projectiles.size() > MAX_PROJECTILES:
 		projectiles.pop_front()
 	var write_index := 0
@@ -1718,6 +1798,13 @@ func _tick_projectiles() -> void:
 			projectiles[write_index] = p
 			write_index += 1
 			continue
+		# Durante la captura por escudo no se mueve ni puede impactar.
+		if int(p.get("reflect_hold", 0)) > 0:
+			p.reflect_hold = int(p.reflect_hold) - 1
+			if p.reflect_hold > 0:
+				projectiles[write_index] = p
+				write_index += 1
+				continue
 		var homing := bool(p.get("homing", false))
 		if homing and p.owner.opp != null:
 			var target: Vector2 = p.owner.opp.hurtbox().get_center()
@@ -1755,7 +1842,7 @@ func _tick_projectiles() -> void:
 					_meteor_impact(p.pos, p, false)
 					alive = false
 				elif _reflect_projectile(p, def):
-					# El mismo proyectil regresa al lanzador, con dueño y daño válidos.
+					# El proyectil regresa con nuevo dueño y el factor de daño de la guardia.
 					alive = true
 				else:
 					var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
@@ -2712,13 +2799,19 @@ func _end_round() -> void:
 		if f.runner != null:
 			f.runner.reset()
 		if sfx != null:
-			sfx.finish_round_voices(f.get_instance_id())
+			# Incluye la derrota por tiempo y limpia cualquier voz tardía
+			# antes de iniciar el diálogo del resultado. No toca al ganador.
+			if f.state == Fighter.S.KO or (w != 0 and f.index != w):
+				sfx.stop_owner_voices(f.get_instance_id())
+			else:
+				sfx.finish_round_voices(f.get_instance_id())
 
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
 	reflected_beams.clear()
+	pending_reflected_beams.clear()
 	_clear_entities()
 	_stop_timestop()
 	sparks.clear()
@@ -2757,20 +2850,15 @@ func _end_round() -> void:
 func _prepare_result_audio(winner: int) -> void:
 	_stop_result_audio()
 	_result_audio_clock_only = DisplayServer.get_name() == "headless" or Game.voice_volume <= 0.001
-	if sfx == null:
+	# Una ronda intermedia (incluido doble KO) no es el resultado de la
+	# partida. Solo el punto decisivo encola victoria y derrota.
+	if sfx == null or winner == 0 or wins[winner - 1] < maxi(1, Game.rounds_to_win):
 		return
-	if winner != 0:
-		var victor: Fighter = f1 if winner == 1 else f2
-		var loser: Fighter = f2 if winner == 1 else f1
-		_enqueue_result_voice(victor, "win")
-		if loser.index != snap_defeated:
-			_enqueue_result_voice(loser, "ko")
-	elif f1.health <= 0.0 and f2.health <= 0.0:
-		# Empate por doble KO: no hay ganador, ambas derrotas son consecutivas.
-		if snap_defeated != 1:
-			_enqueue_result_voice(f1, "ko")
-		if snap_defeated != 2:
-			_enqueue_result_voice(f2, "ko")
+	var victor: Fighter = f1 if winner == 1 else f2
+	var loser: Fighter = f2 if winner == 1 else f1
+	_enqueue_result_voice(victor, "win")
+	if loser.index != snap_defeated:
+		_enqueue_result_voice(loser, "ko")
 
 
 func _enqueue_result_voice(who: Fighter, event: String) -> void:

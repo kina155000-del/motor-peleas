@@ -50,8 +50,9 @@ func prepare_one_shot(audio: AudioStream) -> AudioStream:
 		stream.loop = false
 	return stream
 
-## Cada sonido tiene su propio reproductor. Solo un nuevo ataque del mismo dueño
-## sustituye las voces de su ataque anterior, nunca un impacto o la animación.
+## Cada sonido tiene su propio reproductor. Un nuevo ataque del mismo dueño
+## sustituye las voces de su ataque anterior; una derrota también las corta.
+## Un impacto no letal o el final de la animación no las interrumpe.
 func play_custom_audio(audio: AudioStream, volume_db: float = 0.0, pitch: float = 1.0, owner_id: int = 0, mix_volume: float = -1.0, attack_audio: bool = false) -> void:
 	var channel_volume := Game.sfx_volume if mix_volume < 0.0 else mix_volume
 	if audio == null or channel_volume <= 0.001:
@@ -135,8 +136,8 @@ func has_active_attack_audio() -> bool:
 	return false
 
 
-## La ronda termina su lógica inmediatamente, pero deja que todas las voces
-## que ya estaban sonando (incluidos daño y KO) terminen por sí solas.
+## La ronda espera únicamente las voces de combate que sobreviven al
+## resultado. El derrotado se silencia en el instante del KO.
 func has_active_combat_audio() -> bool:
 	for voice in _protected_voices:
 		if is_instance_valid(voice) and voice.playing:
@@ -154,7 +155,7 @@ func finish_round_voices(owner_id: int) -> void:
 	_last_ms.erase(owner_id)
 
 
-## Limpieza explícita de propietario, por ejemplo al destruir el combate.
+## Silencio inmediato de un propietario al quedar KO o perder la ronda.
 func stop_owner_voices(owner_id: int) -> void:
 	if owner_id == 0:
 		return
@@ -225,7 +226,7 @@ func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int =
 	var attack_audio := cast_event or ATTACK_HIT_EVENTS.has(event) or cast_related
 	play_custom_audio(audio, 0.0, pitch, owner_id, channel_volume, attack_audio)
 
-## Compatibilidad: fin de ataque, daño o transformación no detienen voces.
+## Compatibilidad: fin de ataque, daño no letal o transformación no detienen voces.
 func stop_owner(_owner_id: int) -> void:
 	pass
 
