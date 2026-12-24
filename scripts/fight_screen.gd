@@ -745,7 +745,7 @@ func _physics_process(_delta: float) -> void:
 func start_timestop(who: Fighter, frames: int) -> void:
 	if freeze_t > 0 or phase != "fight":
 		return
-	if who.opp != null and who.opp.status.has("ward"):
+	if who.opp != null and (who.opp.status.has("ward") or who.opp.round_protection > 0):
 		add_spark(Vector2(who.opp.pos.x, who.opp.pos.y - who.opp.data.h), Color("#ffd166"), 1.2, "BLOQUEADO")
 		log_line("tiempo detenido bloqueado por ward de J%d" % who.opp.index)
 		return
@@ -976,6 +976,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		return
 	if freeze_t > 0:
 		_frozen_tick(in1, in2)
+		_tick_round_protection()
 		return
 	if freeze_lock > 0:
 		freeze_lock -= 1
@@ -1004,8 +1005,15 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_tick_entities()
 	_tick_hazards()
 	_tick_visual_fx()
+	_tick_round_protection()
 	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
 		_end_round()
+
+
+func _tick_round_protection() -> void:
+	for actor in [f1, f2]:
+		if actor.round_protection > 0:
+			actor.round_protection -= 1
 
 
 func _separate() -> void:
@@ -1066,7 +1074,7 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
-	if def.phase_protection > 0:
+	if def.round_protection > 0 or def.phase_protection > 0:
 		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h * 0.6), Color.WHITE, 0.7, "INMUNE")
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
@@ -1245,7 +1253,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 
 ## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
-	if def == null or def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
+	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
 		return 0.0
 	var mult: float = hex_power(att) * att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
@@ -1286,7 +1294,7 @@ func play_sound(who: Fighter, event: String) -> void:
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
-	if def.state == Fighter.S.KO or def.phase_protection > 0 or def.revive_grace > 0:
+	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
 		return
 	var t := "physical"
 	if kind == "burn":
@@ -1856,6 +1864,8 @@ func _tick_trap(e: Dictionary, def: Fighter) -> bool:
 
 ## El Hex se evalúa en el impacto. No acumula ni deja estados al salir.
 func inside_hex(actor: Fighter) -> bool:
+	if actor.round_protection > 0:
+		return false
 	for zone in entities:
 		if zone.spec.get("hex", false) and zone.life > 0 and zone.t >= zone.spec.arm and zone.owner.index != actor.index:
 			if entity_rect(zone).has_point(actor.pos - Vector2(0, actor.data.h * 0.5)):
@@ -1931,6 +1941,7 @@ func _setup_ally(e: Dictionary) -> void:
 		"jump": 14.0, "w": e.w, "h": e.h, "flight": false, "phases": {},
 		"hurtboxes": [], "slots": {"ataque_1": swing, "escudo": d.slots.escudo}}, true)
 	d.erase("revive")
+	d.erase("round_protection_ticks")
 	pilot.setup(d, e.owner.index)
 	pilot.fight = self
 	pilot.opp = e.owner.opp

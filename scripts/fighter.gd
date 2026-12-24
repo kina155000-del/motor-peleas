@@ -100,6 +100,8 @@ var revive_grace := 0
 var revive_at := -10000
 var phase_remaining := 0
 var phase_protection := 0
+# Independiente de fases/copias; consume exclusivamente ticks de combate.
+var round_protection := 0
 var flying := false
 var _lift_taps := 0
 var _drop_taps := 0
@@ -249,6 +251,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	npc_focus = {}
 	phase_remaining = 0
 	phase_protection = 0
+	round_protection = int(base_data.get("round_protection_ticks", 0))
 	revive_used = false
 	revive_grace = 0
 	revive_at = -10000
@@ -932,7 +935,7 @@ func _integrate() -> void:
 # ================================================================ efectos recibidos
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
-	if phase_protection > 0 or revive_grace > 0:
+	if round_protection > 0 or phase_protection > 0 or revive_grace > 0:
 		return
 	_carry = 0
 	counter_riposte = false
@@ -1644,7 +1647,7 @@ func restore_visual() -> void:
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
 func add_status(t: String, dur: int, k: float) -> bool:
-	if (phase_protection > 0 or revive_grace > 0) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
+	if (round_protection > 0 or phase_protection > 0 or revive_grace > 0) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
 		return false
 	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
 	if t == "cleanse":
@@ -2050,6 +2053,10 @@ func _draw() -> void:
 	# marcas de estado
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sx := -w * 0.4
+	if round_protection > 0:
+		draw_circle(Vector2(sx, -h - 14), 6, Color("#eaffea"))
+		draw_arc(Vector2(sx, -h - 14), 8, 0, TAU, 24, Color("#ffd166"), 1.5)
+		sx += 16.0
 	for t in status.keys():
 		var c := Color.WHITE
 		match t:

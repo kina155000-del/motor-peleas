@@ -137,6 +137,9 @@ func _do(a: Dictionary) -> void:
 		target = me.opp
 		if target == null:
 			return
+		# Protección inicial contra alteraciones hostiles directas, también sin impacto.
+		if target.round_protection > 0 and a.act in ["damage", "status", "knockback", "portal", "corrupt", "disguise", "visual_form", "set_skin", "copy_skill", "restore_visual"]:
+			return
 	if mirrored:
 		var permission := str(CharDB.SCRIPT_ACTIONS.get(a.act, ""))
 		if permission != "" and not me.base_data.get("permissions", []).has(permission):
