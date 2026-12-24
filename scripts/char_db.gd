@@ -985,6 +985,16 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	if a.has("copy_on_hit"):
+		var copy = a.copy_on_hit
+		if typeof(copy) != TYPE_DICTIONARY or kind != "melee" or out.max_hits != 1 or a.has("arc_slam"):
+			errors.append(label + ": copy_on_hit requiere un objeto y un golpe cuerpo a cuerpo único")
+		elif not _perms.has("phase"):
+			errors.append(label + ": copy_on_hit requiere el permiso phase")
+		elif bool(copy.get("head", false)) and not _perms.has("visual"):
+			errors.append(label + ": copy_on_hit.head requiere el permiso visual")
+		else:
+			out["copy_on_hit"] = {"duration": int(_num(copy, "duration", 1, 1800, 1800, label, errors, true)), "head": bool(copy.get("head", false))}
 	if a.has("arc_slam"):
 		var arc = a.arc_slam
 		if typeof(arc) != TYPE_DICTIONARY or kind != "melee" or out.beam or out.max_hits != 1:
@@ -1785,8 +1795,14 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			needed_perms["movement"] = true
 		if int(a.get("timestop", 0)) > 0:
 			needed_perms["time"] = true
-		if str(a.get("phase", "")) != "":
+		if str(a.get("phase", "")) != "" or a.has("copy_on_hit"):
 			needed_perms["phase"] = true
+		if bool(a.get("copy_on_hit", {}).get("head", false)):
+			needed_perms["visual"] = true
+		if a.has("copy_on_hit"):
+			for optional_perm in ["movement", "spawn", "time", "heal"]:
+				if ch.permissions.has(optional_perm):
+					needed_perms[optional_perm] = true
 		if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
 			out.append({"level": "info", "text": "%s no tiene coste ni enfriamiento: se podrá repetir sin límite" % slot})
 	# Permisos declarados y no usados / usados y no declarados
@@ -1977,6 +1993,8 @@ func _norm_cond(c, errors: Array) -> Dictionary:
 				out[k] = bool(c[k])
 			"phase_is":
 				out[k] = str(c[k]).substr(0, 24)
+			"attack_id":
+				out[k] = str(c[k]).substr(0, 64)
 			"has_status", "enemy_has_status":
 				out[k] = str(c[k]).substr(0, 16)
 			"var_gte":

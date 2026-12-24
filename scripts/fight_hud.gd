@@ -146,6 +146,10 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 	if f.phase_id != "base":
 		nm += "  ‹%s›" % str(f.data.get("phase_name", f.phase_id))
 	_text(nm, Vector2(px if not right else 720.0, 150), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
+	if f.randomized_copy and f.copied_slot_timer > 0:
+		var copy_name: String = str(f.data.slots[f.copied_slot].name)
+		var seconds := ceili(float(f.copied_slot_timer) / 60.0)
+		_text("COPIA: %s · %ds" % [copy_name, seconds], Vector2(px if not right else 720.0, 173), 17, Color("#ffe39c"), HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
 	# Combo
 	if f.combo_t > 0 and f.combo_display >= 2:
 		_text("%d HITS" % f.combo_display, Vector2(40 if not right else 840, 204), 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 400)

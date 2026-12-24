@@ -100,6 +100,8 @@ func _check(c: Dictionary, ctx: Dictionary) -> bool:
 		return false
 	if c.has("phase_is") and me.phase_id != c.phase_is:
 		return false
+	if c.has("attack_id") and str(ctx.get("attack_id", "")) != c.attack_id:
+		return false
 	if c.has("energy_gte") and me.energy < c.energy_gte:
 		return false
 	if c.has("combo_gte") and int(ctx.get("combo", 0)) < c.combo_gte:

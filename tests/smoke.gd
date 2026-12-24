@@ -448,6 +448,7 @@ func _ready() -> void:
 	fails += await _entity_tests()
 	fails += await _phase1_regression_tests()
 	fails += await _visual_tests()
+	fails += await _random_copy_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -885,6 +886,84 @@ func _run(fight, n: int, in1: Dictionary, in2: Dictionary) -> void:
 	for i in range(n):
 		fight._fight_tick(in1, in2)
 
+
+
+## Absorción opt-in: se prueba por la entrada normal de combate, no solo
+## sustituyendo un diccionario directamente.
+func _random_copy_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "arcano", 771)
+	arena.set_physics_process(false)
+	var k: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	var original_skin: Dictionary = k.skin
+	var original_data := k.base_data
+	k.base_data = k.base_data.duplicate(true)
+	k.base_data.permissions = ["phase", "visual", "movement", "spawn", "time", "heal"]
+	k.data = k.base_data
+	var original: Dictionary = k.data.slots.ulti.duplicate(true)
+	original["copy_on_hit"] = {"duration": 1800, "head": true}
+	original["cost"] = k.energy_max
+	original["cooldown"] = 260
+	k.data.slots.ulti = original
+	var enemy_id: String = r.data.slots.ulti.id
+	k.pos = Vector2(430, Game.GROUND_Y)
+	r.pos = Vector2(500, Game.GROUND_Y)
+	k.energy = k.energy_max
+	k.start_attack("ulti")
+	fails += _ok("absorción: no copia en lanzamiento sin impacto", not k.randomized_copy)
+	r.state = Fighter.S.GUARD
+	r.facing = -1
+	r.guard_frames = r.data.slots.escudo.parry_window + 1
+	arena._apply_hit(k, r, k.attack, 1, true)
+	fails += _ok("absorción: bloqueo no concede copia", not k.randomized_copy)
+	r.state = Fighter.S.IDLE
+	r.last_cast_slot = ""
+	arena._apply_hit(k, r, k.attack, 1, true)
+	fails += _ok("absorción: impacto elige habilidad sin último ataque y dura 1800 ticks", k.randomized_copy and k.copied_slot_timer == 1800 and k.data.slots.ulti.id.begins_with("copied_arcano_") and r.data.slots.ulti.id == enemy_id)
+	k._end_attack()
+	fails += _ok("absorción: mismo botón sin esperar energía ni cooldown del bocado", k.can_use("ulti") and k.energy < k.energy_max)
+	k.start_attack("ulti")
+	fails += _ok("absorción: lanza copia manteniendo el cuerpo propio", k.attack.get("_random_copy", false) and k.skin == original_skin)
+	k._end_attack()
+	for i in range(1799):
+		k.tick({})
+	fails += _ok("absorción: se mantiene hasta el último tick", k.randomized_copy and k.copied_slot_timer == 1)
+	k.tick({})
+	fails += _ok("absorción: restaura ataque exacto y retira accesorio al caducar", not k.randomized_copy and k.data.slots.ulti == original and k.copy_head_art.is_empty() and not k.cooldowns.has("ulti"))
+	var seen := {}
+	for seed_value in range(30):
+		arena.rng.seed = seed_value
+		k.copy_random_from(r, "ulti", original.copy_on_hit)
+		seen[k.data.slots.ulti.id] = true
+		k.restore_copied_skill()
+	fails += _ok("absorción: sortea todo el repertorio compatible con RNG del combate", seen.size() == 4)
+	# Accesorio modular real; sin cambiar piel, geometría ni el rival.
+	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color.RED)
+	var tex := ImageTexture.create_from_image(img)
+	var previous_skin: Dictionary = r.skin
+	r.skin = r.skin.duplicate(false)
+	r.skin["body_parts"] = [{"id": "helmet", "anims": {"idle": {"tex": tex, "fw": 24, "fh": 24}}}]
+	k.copy_random_from(r, "ulti", original.copy_on_hit)
+	fails += _ok("absorción: accesorio de la cabeza real, no disfraz completo", k.copy_head_art.get("tex") == tex and k.skin == original_skin and r.skin.body_parts[0].id == "helmet")
+	k.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("absorción: nueva ronda limpia la copia y el accesorio", not k.randomized_copy and k.copy_head_art.is_empty() and k.copied_slot == "")
+	r.skin = previous_skin
+	var saved_perms: Array = CharDB._perms
+	CharDB._perms = []
+	var errors: Array = []
+	CharDB._norm_attack({"kind": "melee", "damage": [{"type": "physical", "amount": 10}], "hitbox": {"x": 0, "y": -60, "w": 100, "h": 60}, "copy_on_hit": {"head": true}}, "ulti", errors)
+	CharDB._perms = saved_perms
+	fails += _ok("absorción: rechaza capacidad no autorizada", not errors.is_empty())
+	var restricted: Dictionary = r.data.slots.ulti.duplicate(true)
+	restricted["phase"] = "inexistente"
+	fails += _ok("absorción: no hereda transformaciones incompatibles ni copia recursiva", not k._can_copy_random(restricted) and not k._can_copy_random(original))
+	k.base_data = original_data
+	k.data = original_data
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
 
 
 func _visual_tests() -> int:
