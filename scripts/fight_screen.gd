@@ -966,18 +966,8 @@ const SWITCH_MARGIN := 24.0
 
 
 ## Distancia entre centros. Nunca sustituir opp (victoria, scripts y agarres).
-func update_focus(actor: Fighter) -> void:
-	if actor != f1 and actor != f2:
-		return
-	var previous: int = actor.npc_focus.get("seq", -1)
-	actor.npc_focus = {}
-	if entities.is_empty() or actor.opp == null or actor.state == Fighter.S.KO:
-		return
-	var origin := actor.pos - Vector2(0, actor.data.h * 0.5)
-	var opponent: Fighter = actor.opp
-	var best := origin.distance_to(opponent.pos - Vector2(0, opponent.data.h * 0.5))
-	if previous == -1:
-		best -= SWITCH_MARGIN
+func _summon_target(origin: Vector2, opponent: Fighter, previous: int, best: float = INF) -> Dictionary:
+	var chosen: Dictionary = {}
 	for e in entities:
 		if e.owner != opponent or e.kind not in ["summon", "clone"] or not _targetable(e) or e.hp <= 0 or e.life <= 0:
 			continue
@@ -988,7 +978,29 @@ func update_focus(actor: Fighter) -> void:
 			distance -= SWITCH_MARGIN
 		if distance < best:
 			best = distance
-			actor.npc_focus = e
+			chosen = e
+	return chosen
+
+
+func update_focus(actor: Fighter) -> void:
+	var previous: int = actor.npc_focus.get("seq", -1)
+	actor.npc_focus = {}
+	if entities.is_empty() or actor.opp == null or actor.state == Fighter.S.KO:
+		return
+	var origin := actor.pos - Vector2(0, actor.data.h * 0.5)
+	var opponent: Fighter = actor.opp
+	if actor != f1 and actor != f2:
+		# Un piloto es miembro del equipo de su dueño. Busca invocaciones
+		# enemigas dentro del radio antes de acercarse al luchador principal.
+		for e in entities:
+			if e.get("pilot", null) == actor and e.get("spec", {}).get("target_summons", true):
+				actor.npc_focus = _summon_target(origin, opponent, previous)
+				break
+		return
+	var best := origin.distance_to(opponent.pos - Vector2(0, opponent.data.h * 0.5))
+	if previous == -1:
+		best -= SWITCH_MARGIN
+	actor.npc_focus = _summon_target(origin, opponent, previous, best)
 
 
 func hit_npcs_with_ray(actor: Fighter, start: Vector2, end: Vector2, atk: Dictionary) -> void:
@@ -1804,6 +1816,7 @@ func _make_entity_room(who: Fighter) -> bool:
 			return false
 		if entities[victim].owner == who:
 			owned -= 1
+		_discard_entity(entities[victim])
 		entities.remove_at(victim)
 	return entities.size() < MAX_ENTITIES and owned < MAX_PER_OWNER
 
@@ -1840,7 +1853,9 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	if sp.get("persistent", false) and mine.size() >= sp.max_alive:
 		return
 	while mine.size() >= sp.max_alive:
-		entities.erase(mine.pop_front())
+		var expired: Dictionary = mine.pop_front()
+		_discard_entity(expired)
+		entities.erase(expired)
 	if not _make_entity_room(who):
 		return
 	_entity_seq += 1
@@ -2153,8 +2168,7 @@ func _tick_entities() -> void:
 			entities[write_index] = e
 			write_index += 1
 		else:
-			if e.has("pilot"):
-				e.pilot.queue_free()
+			_discard_entity(e)
 			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
 	entities.resize(write_index)
 	for actor in [f1, f2]:
@@ -2253,13 +2267,19 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 	e.cd = e.spec.interval
 
 
+func _discard_entity(e: Dictionary) -> void:
+	# Las referencias de foco pueden vivir hasta el siguiente tick.
+	e.life = 0
+	if e.has("pilot") and is_instance_valid(e.pilot):
+		e.pilot.queue_free()
+
+
 func _clear_entities() -> void:
 	for actor in [f1, f2]:
 		if actor != null:
 			actor.npc_focus = {}
 	for e in entities:
-		if e.has("pilot"):
-			e.pilot.queue_free()
+		_discard_entity(e)
 	entities.clear()
 
 
@@ -2309,8 +2329,16 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 	var key: String = str(e.spec.animations.get(action, e.atk.slot))
 	var art: Dictionary = e.atk.get("_copy_entity_art", e.owner.skin.get("entities", {}))
 	e.anim = art.get(key, art.get(str(e.atk.get("_copy_source_slot", e.atk.slot))))
-	if pilot.state == Fighter.S.ATTACK:
-		e.t = pilot.atk_frame
+	e["anim_t"] = pilot.atk_frame if pilot.state == Fighter.S.ATTACK else e.t
+	var target: Dictionary = pilot.npc_focus
+	if not target.is_empty() and target.owner == e.owner.opp and target.hp > 0.0 and target.life > 0 and _targetable(target):
+		if pilot.is_active() and pilot.atk_hits < pilot.attack.max_hits and (pilot.atk_hits == 0 or pilot.atk_frame - pilot.atk_last_hit >= pilot.attack.rehit):
+			var box := Combat.world_hitbox(pilot.pos, pilot.facing, pilot.attack.hitbox)
+			if box.intersects(entity_rect(target)):
+				pilot.atk_hits += 1
+				pilot.atk_last_hit = pilot.atk_frame
+				_damage_entity(target, _damage_sum(e.atk) * hex_power(pilot))
+		return
 	if _melee_check(pilot, def) != null:
 		pilot.atk_hits += 1
 		pilot.atk_last_hit = pilot.atk_frame
@@ -2322,17 +2350,28 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 		_tick_ally(e, def)
 		return
 	e.cd -= 1
-	e.dir = _dir_to(e, def)
 	if def.state == Fighter.S.KO:
 		return
-	var reach_x: float = e.w * 0.5 + def.data.w * 0.5 - 6.0
-	if absf(def.pos.x - e.pos.x) > reach_x:
+	var target: Dictionary = {}
+	if e.spec.get("target_summons", true):
+		target = _summon_target(entity_rect(e).get_center(), def, int(e.get("target_seq", -1)))
+	e["target_seq"] = int(target.get("seq", -1))
+	var target_pos: Vector2 = target.get("pos", def.pos)
+	var target_width: float = float(target.get("w", def.data.w))
+	e.dir = 1 if target_pos.x >= e.pos.x else -1
+	var reach_x: float = e.w * 0.5 + target_width * 0.5 - 6.0
+	if absf(target_pos.x - e.pos.x) > reach_x:
 		var next_x := clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		var step := ground_point(next_x, e.pos.y)
 		# Sobre un tramo sigue su altura; sobre un hueco cruza flotando, sin atascarse.
 		var destination := step if is_equal_approx(step.x, next_x) else Vector2(next_x, e.pos.y)
 		e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
 	if e.cd > 0:
+		return
+	if not target.is_empty():
+		if entity_rect(target).intersects(entity_rect(e).grow(14.0)):
+			_damage_entity(target, _damage_sum(e.atk) * hex_power(e.owner))
+			e.cd = e.spec.interval
 		return
 	if def.hurtbox_intersects(entity_rect(e).grow(14.0)):
 		var r := _apply_hit(e.owner, def, e.atk, e.dir, false)

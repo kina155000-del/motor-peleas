@@ -479,7 +479,7 @@ func _draw_entity(e: Dictionary) -> void:
 	if e.life < 60 and (e.life / 4) % 2 == 0:
 		fade = 0.45
 	if e.anim != null:
-		_draw_anim(e.anim, e.pos, e.dir, e.t, true, Color(2.0, 2.0, 2.0, fade) if e.flash > 0 else Color(1, 1, 1, fade))
+		_draw_anim(e.anim, e.pos, e.dir, int(e.get("anim_t", e.t)), true, Color(2.0, 2.0, 2.0, fade) if e.flash > 0 else Color(1, 1, 1, fade))
 		if e.kind == "barrier" or e.kind == "turret" or e.kind == "summon" or e.kind == "clone":
 			_hp_bar(e)
 		return

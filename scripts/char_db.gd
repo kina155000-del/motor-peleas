@@ -1158,6 +1158,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
 		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
 		"fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
+		"target_summons": ent in ["summon", "clone"] and bool(sp.get("target_summons", true)),
 		"invulnerable": ent in ["summon", "clone"] and not bool(sp.get("persistent", false)) and bool(sp.get("invulnerable", false)),
 		"animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
 		"duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
