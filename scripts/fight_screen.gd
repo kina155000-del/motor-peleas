@@ -13,6 +13,10 @@ const MAX_PARTICLES_PER_EFFECT := 64
 var f1: Fighter
 var f2: Fighter
 var projectiles: Array = []
+var ultimate_fields: Array = []
+var snap_flash := 0
+var snap_defeated := 0
+var chrono_prison := false
 var entities: Array = []      # torretas, muros, trampas, zonas e invocaciones
 var _entity_seq := 0
 var sparks: Array = []
@@ -280,6 +284,10 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
+	ultimate_fields.clear()
+	snap_flash = 0
+	snap_defeated = 0
+	chrono_prison = false
 	_stop_intro_audio()
 	_stop_result_audio()
 	if ai_lab_panel != null:
@@ -725,6 +733,8 @@ func _physics_process(_delta: float) -> void:
 			ai_skills[1] += 1
 		if ai_lab_stats != null:
 			ai_lab_stats.text = _ai_lab_stats_text()
+	if snap_flash > 0:
+		snap_flash -= 1
 	_tick_sparks()
 	_tick_particles()
 	_tick_auras()
@@ -750,6 +760,7 @@ func start_timestop(who: Fighter, frames: int) -> void:
 		log_line("tiempo detenido bloqueado por ward de J%d" % who.opp.index)
 		return
 	freeze_t = clampi(frames, 1, 1000000)
+	chrono_prison = false
 	freezer = who
 	# La detención no muestra un rótulo ni impone efectos visuales prefabricados.
 	msg = ""
@@ -892,6 +903,7 @@ func _tick_hazards() -> void:
 
 
 func _stop_timestop() -> void:
+	chrono_prison = false
 	if freeze_t > 0 or freezer != null:
 		freeze_lock = 0
 	freeze_t = 0
@@ -903,6 +915,9 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 	tick_count += 1
 	if freezer == f1:
 		f1.tick(in1)
+		if snap_defeated != 0:
+			_end_round()
+			return
 		f2.tick_frozen_visual()
 		if f1.carrying_arc():
 			f1.resolve_arc_slam()
@@ -913,6 +928,9 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 			_apply_hit(f1, f2, h1, f1.facing, true)
 	else:
 		f2.tick(in2)
+		if snap_defeated != 0:
+			_end_round()
+			return
 		f1.tick_frozen_visual()
 		if f2.carrying_arc():
 			f2.resolve_arc_slam()
@@ -921,6 +939,7 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		var h2 = _melee_check(f2, f1)
 		if h2 != null:
 			_apply_hit(f2, f1, h2, f2.facing, true)
+	_tick_ultimate_fields()
 	_tick_projectiles()
 	_tick_entities()
 	_tick_visual_fx()
@@ -987,8 +1006,17 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_carry_stage_platform(f1)
 	_carry_stage_platform(f2)
 	f1.tick(in1)
-	f2.tick(in2)
-	if Game.mode != "training":
+	if snap_defeated != 0:
+		_end_round()
+		return
+	if freeze_t > 0 and freezer == f1:
+		f2.tick_frozen_visual()
+	else:
+		f2.tick(in2)
+	if snap_defeated != 0:
+		_end_round()
+		return
+	if Game.mode != "training" and freeze_t == 0:
 		_separate()
 	for actor in [f1, f2]:
 		if actor.carrying_arc():
@@ -1001,6 +1029,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_apply_hit(f1, f2, h1, f1.facing, true)
 	if h2 != null:
 		_apply_hit(f2, f1, h2, f2.facing, true)
+	_tick_ultimate_fields()
 	_tick_projectiles()
 	_tick_entities()
 	_tick_hazards()
@@ -1045,7 +1074,7 @@ func _melee_check(att: Fighter, def: Fighter):
 	if not att.is_active():
 		return null
 	var a = att.attack
-	if a.kind != "melee" or bool(a.get("beam", false)):
+	if a.kind != "melee" or bool(a.get("beam", false)) or a.has("ultimate_special"):
 		return null
 	if att.atk_hits >= a.max_hits:
 		return null
@@ -1088,7 +1117,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var hit_pos := Vector2(def.pos.x, def.pos.y - def.data.h * 0.6)
 	# La penetración no anula invulnerabilidad ni resistencias.
 	var bypass := bool(atk.get("ignore_guard", false))
-	var blocking := not bypass and def.state == Fighter.S.GUARD and def.facing == -dir
+	var blocking := not bypass and def.state == Fighter.S.GUARD and not def.status.has("seal") and def.facing == -dir
 
 	if blocking:
 		if def.guard_frames <= guard.parry_window:
@@ -1205,6 +1234,11 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	for e in atk.effects:
 		def.add_status(e.type, e.duration, e.strength)
 	def.energy = minf(def.energy_max, def.energy + dmg * 0.06)
+	if atk.get("ultimate_special", "") == "soul_drain":
+		var stolen := minf(def.energy, 10.0)
+		def.energy -= stolen
+		att.energy = minf(att.energy_max, att.energy + stolen)
+		att.health = minf(att.max_health, att.health + dmg * 0.7)
 	att.energy = minf(att.energy_max, att.energy + float(atk.gain))
 	att.combo_display = def.combo_taken
 	att.combo_t = 90
@@ -1332,6 +1366,100 @@ func _append_projectile(projectile: Dictionary) -> bool:
 	return true
 
 
+## Poderes de definitiva declarativos, de alcance y duración acotados.
+func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
+	if phase != "fight" or who == null or who.opp == null or who.opp.state == Fighter.S.KO:
+		return
+	var rival: Fighter = who.opp
+	if ultimate_fields.size() >= 16:
+		ultimate_fields.pop_front()
+	var center := who.pos - Vector2(0, who.data.h * 0.55)
+	match str(a.get("ultimate_special", "")):
+		"chronoprison":
+			if rival.phase_protection > 0 or rival.revive_grace > 0:
+				return
+			start_timestop(who, 240)
+			if freezer == who and freeze_t > 0:
+				chrono_prison = true
+				rival.invuln = 0
+				rival.start_hit(2, Vector2.ZERO)
+				rival.vel = Vector2.ZERO
+				who.atk_connected = true
+				emit_shockwave(rival.pos - Vector2(0, rival.data.h * 0.5), Color("#65ff84"), 220, 40, 8)
+		"meteor_rain":
+			ultimate_fields.append({"kind":"meteor", "owner":who, "atk":a, "age":0, "life":144, "center":Vector2(640, 90), "done":false})
+		"planetary_blast":
+			ultimate_fields.append({"kind":"blast", "owner":who, "atk":a, "age":0, "life":32, "center":center, "done":false})
+			emit_shockwave(center, a.color, 560, 32, 20)
+			shake = maxf(shake, 19.0)
+		"illusions":
+			spawn_entity(who, a)
+		"soul_drain":
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+				return
+			spawn_entity(who, a)
+			rival.start_hit(120, Vector2.ZERO)
+			rival.vel = Vector2.ZERO
+		"mental_betrayal":
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+				return
+			if rival.add_status("seal", 180, 1.0):
+				rival.guard_meter = 0.0
+				rival.guard_break_t = 180
+				rival.start_hit(28, Vector2.ZERO)
+				damage_direct(who, rival, a.damage, [], true)
+				who.atk_connected = true
+				ultimate_fields.append({"kind":"mind", "owner":who, "atk":a, "age":0, "life":180, "center":rival.pos, "done":true})
+		"snap":
+			# La variante excepcional termina el asalto y no ejecuta resurrecciones.
+			# El muñeco de práctica conserva su modo de vida infinita.
+			snap_flash = 24
+			if rival.training_dummy:
+				return
+			snap_defeated = rival.index
+			rival.revive_used = true
+			rival.health = 0.0
+			rival.ko(-rival.facing)
+			rival.health = 0.0
+			who.atk_connected = true
+
+
+func _tick_ultimate_fields() -> void:
+	for field in ultimate_fields.duplicate():
+		var owner: Fighter = field.owner
+		if not is_instance_valid(owner) or owner.opp == null or phase != "fight":
+			ultimate_fields.erase(field)
+			continue
+		if freeze_t > 0 and owner != freezer:
+			continue
+		field.age += 1
+		field.life -= 1
+		var atk: Dictionary = field.atk
+		var rival: Fighter = owner.opp
+		if field.kind == "meteor" and field.age <= 100 and field.age % 7 == 1:
+			var i := int(field.age / 7)
+			var x := lerpf(80.0, 1200.0, float(i % 14) / 13.0)
+			if i % 4 == 0:
+				x = clampf(rival.pos.x + rng.randf_range(-65.0, 65.0), 40.0, 1240.0)
+			var p: Dictionary = atk.projectile
+			_append_projectile({"owner":owner, "atk":atk, "pos":Vector2(x, 115), "vel":Vector2(0, p.speed), "speed":p.speed, "life":p.lifetime, "w":p.w, "h":p.h, "dir":owner.facing, "color":p.color, "pierce":false, "hit":false, "ents":{}, "uninterceptable":true, "meteor":true, "anim":atk.get("_copy_projectile_anim", owner.skin.get("projectiles", {}).get(str(atk.get("visual_key", "ulti")), null)), "anim_t":0, "max_life":p.lifetime})
+		elif field.kind == "blast":
+			var radius := 560.0 * float(field.age) / 32.0
+			for i in range(projectiles.size() - 1, -1, -1):
+				var projectile: Dictionary = projectiles[i]
+				if projectile.owner == rival and projectile.pos.distance_to(field.center) <= radius:
+					projectiles.remove_at(i)
+			if not field.done and rival.hurtbox().get_center().distance_to(field.center) <= radius:
+				var strike := atk.duplicate(true)
+				strike.damage = [{"type":"energy", "amount":maxf(float(atk.damage[0].amount), rival.max_health * 0.34)}]
+				var direction := 1 if rival.pos.x >= owner.pos.x else -1
+				var hit_result := _apply_hit(owner, rival, strike, direction, false)
+				field.done = hit_result != "skip"
+				owner.atk_connected = field.done
+		if field.life <= 0:
+			ultimate_fields.erase(field)
+
+
 func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 	if who == null or not atk.has("projectile"):
 		return
@@ -1418,13 +1546,13 @@ func _tick_projectiles() -> void:
 		var alive: bool = p.life > 0 and (homing or (p.pos.x > -150.0 and p.pos.x < 1430.0))
 		var def: Fighter = p.owner.opp
 		if alive and phase == "fight":
-			alive = not _projectile_vs_entities(p)
+			alive = bool(p.get("uninterceptable", false)) or not _projectile_vs_entities(p)
 		if alive and not p.hit and phase == "fight":
 			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 			if def.hurtbox_intersects(box):
 				var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
 				if r != "skip":
-					if homing:
+					if homing or p.get("meteor", false):
 						emit_shockwave(p.pos, Color("#ffb336"), 48.0, 10, 4.0)
 						emit_particles(p.pos, Color("#ff8232"), 9, 16, 4.0)
 					if p.pierce:
@@ -1483,6 +1611,8 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
 	var x := entity_spawn_x(who, sp, dx, who.attack_aim if who.attack_aimed else Vector2.ZERO)
 	var kind: String = sp.entity
+	if atk.get("ultimate_special", "") == "soul_drain" and who.opp != null:
+		x = clampf(who.opp.pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	var placement := ground_point(x, who.pos.y)
 	if kind == "barrier" and sp.get("solid", false):
 		placement = _solid_block_placement(placement, sp)
@@ -1889,6 +2019,9 @@ func _tick_zone(e: Dictionary, def: Fighter) -> void:
 		var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
 		if r != "skip":
 			e.cd = e.spec.interval
+			if r == "hit" and e.atk.get("ultimate_special", "") == "soul_drain" and def.state != Fighter.S.KO:
+				def.stun = maxi(def.stun, min(120, int(e.life)))
+				def.vel = Vector2.ZERO
 
 
 func _tick_turret(e: Dictionary, def: Fighter) -> void:
@@ -2335,6 +2468,7 @@ func _end_round() -> void:
 
 	# Ningún objeto o efecto de la ronda anterior debe sobrevivir al cambio de asalto.
 	projectiles.clear()
+	ultimate_fields.clear()
 	_clear_entities()
 	_stop_timestop()
 	sparks.clear()
@@ -2379,11 +2513,14 @@ func _prepare_result_audio(winner: int) -> void:
 		var victor: Fighter = f1 if winner == 1 else f2
 		var loser: Fighter = f2 if winner == 1 else f1
 		_enqueue_result_voice(victor, "win")
-		_enqueue_result_voice(loser, "ko")
+		if loser.index != snap_defeated:
+			_enqueue_result_voice(loser, "ko")
 	elif f1.health <= 0.0 and f2.health <= 0.0:
 		# Empate por doble KO: no hay ganador, ambas derrotas son consecutivas.
-		_enqueue_result_voice(f1, "ko")
-		_enqueue_result_voice(f2, "ko")
+		if snap_defeated != 1:
+			_enqueue_result_voice(f1, "ko")
+		if snap_defeated != 2:
+			_enqueue_result_voice(f2, "ko")
 
 
 func _enqueue_result_voice(who: Fighter, event: String) -> void:

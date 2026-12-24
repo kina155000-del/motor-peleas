@@ -454,6 +454,7 @@ func _ready() -> void:
 	fails += await _round_protection_tests()
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
+	fails += await _ultimate_special_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -3973,8 +3974,101 @@ func _attack_cycle_tests() -> int:
 	var invalid_errors: Array = []
 	CharDB._norm_attack(invalid, "ataque_1", invalid_errors)
 	fails += _ok("ciclos: rechaza ciclos anidados", not invalid_errors.is_empty())
+	# Random mode selects from the first cast, including after a round reset.
+	var random_raw := raw.duplicate(true)
+	random_raw["cycle_mode"] = "random"
+	for i in range(2, 6):
+		var variant: Dictionary = raw.cycle[0].duplicate(true)
+		variant.id = "gem_%d" % i
+		random_raw.cycle.append(variant)
+	var random_errors: Array = []
+	var random_attack := CharDB._norm_attack(random_raw, "ulti", random_errors)
+	fails += _ok("gemas: modo aleatorio normaliza seis variantes", random_errors.is_empty() and random_attack.cycle.size() == 6 and random_attack.cycle_mode == "random")
+	d.base_data.slots.ulti = random_attack
+	arena.rng.seed = 1854
+	var first_casts := {}
+	for i in range(60):
+		d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+		first_casts[d.data.slots.ulti.id] = true
+	fails += _ok("gemas: aparecen las seis desde el primer uso tras reiniciar", first_casts.size() == 6)
+	var counts := {}
+	var repeated := false
+	var previous := ""
+	var locked := true
+	for i in range(120):
+		var expected: String = d.data.slots.ulti.id
+		d.state = Fighter.S.IDLE
+		d.energy = 100
+		d.start_attack("ulti")
+		locked = locked and d.attack.id == expected and d.last_cycle_attack.id == expected
+		counts[d.attack.id] = int(counts.get(d.attack.id, 0)) + 1
+		repeated = repeated or previous == d.attack.id
+		previous = d.attack.id
+	fails += _ok("gemas: sorteo independiente con repetición y ataque actual estable", counts.size() == 6 and repeated and locked)
+	fails += _ok("gemas: no altera las variantes base", d.base_data.slots.ulti.id == "cycle_a" and d.base_data.slots.ulti.cycle.size() == 6)
+	r.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	fails += _ok("gemas: imitación conserva modo aleatorio", r.begin_mirror(d, 1.15) and r.data.slots.ulti.get("cycle_mode", "") == "random")
+	var mirror_expected: float = float(r.data.slots.ulti.damage[0].amount)
+	r.start_attack("ulti")
+	fails += _ok("gemas: imitación conserva daño de la variante sorteada", is_equal_approx(float(r.attack.damage[0].amount), mirror_expected))
+	random_raw["cycle_mode"] = "bad"
+	var mode_errors: Array = []
+	CharDB._norm_attack(random_raw, "ulti", mode_errors)
+	fails += _ok("gemas: rechaza modo desconocido", not mode_errors.is_empty())
 	d.base_data = original
 	d.data = original
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+func _ultimate_special_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "titan", 8862)
+	arena.set_physics_process(false)
+	var x: Fighter = arena.f1
+	var y: Fighter = arena.f2
+	var old_perms := CharDB._perms
+	CharDB._perms = ["damage", "visual", "time", "spawn", "status", "heal"]
+	var raw := {"id":"special_blast","kind":"melee","damage":[{"type":"energy","amount":320}],"hitbox":{"x":-20,"y":-100,"w":100,"h":100},"ultimate_special":"planetary_blast","ignore_guard":true,"cost":100,"cycle_mode":"random","cycle_weights":[99,1],"cycle":[{"id":"special_snap","kind":"melee","damage":[{"type":"energy","amount":0}],"hitbox":{"x":-20,"y":-100,"w":100,"h":100},"ultimate_special":"snap","cost":100}]}
+	var errors: Array = []
+	var a := CharDB._norm_attack(raw, "ulti", errors)
+	fails += _ok("definitivas especiales: selector ponderado y permisos válidos", errors.is_empty() and a.cycle_weights == [99,1] and a.cycle[1].ultimate_special == "snap")
+	var roll_count := 0
+	arena.rng.seed = 23942
+	for i in range(10000):
+		if x._roll_cycle(a) == 1:
+			roll_count += 1
+	fails += _ok("definitivas especiales: variante excepcional 1% (10.000 sorteos)", roll_count >= 70 and roll_count <= 130)
+	var invalid := raw.duplicate(true)
+	invalid.cycle_weights = [99, -1]
+	var invalid_errors: Array = []
+	CharDB._norm_attack(invalid, "ulti", invalid_errors)
+	fails += _ok("definitivas especiales: rechaza pesos no positivos", not invalid_errors.is_empty())
+	CharDB._perms = []
+	var perm_errors: Array = []
+	CharDB._norm_attack(raw, "ulti", perm_errors)
+	fails += _ok("definitivas especiales: rechaza sin permiso damage/visual", not perm_errors.is_empty())
+	CharDB._perms = old_perms
+	# Detener el tiempo también anula bloqueo y posición del rival.
+	x.pos = Vector2(500, Game.GROUND_Y)
+	y.pos = Vector2(650, Game.GROUND_Y)
+	y.state = Fighter.S.GUARD
+	y.guard_frames = 0
+	arena.release_ultimate_special(x, {"ultimate_special":"chronoprison"})
+	var fixed := y.pos
+	fails += _ok("prisión cronológica: 240 cuadros exactos y rompe guardia", arena.freeze_t == 240 and arena.chrono_prison and y.state == Fighter.S.HIT)
+	for i in range(240):
+		arena.hitstop = 0
+		arena._fight_tick({}, {"move":1.0, "shield":true})
+	fails += _ok("prisión cronológica: inmóvil durante los cuatro segundos", y.pos.distance_to(fixed) < 0.01 and arena.freeze_t == 0 and not arena.chrono_prison)
+	# Chasquido: no revive, no diálogo KO, pero sí se mantiene la voz de victoria.
+	x.sounds = {"win":[_intro_wav(0.5)]}
+	y.sounds = {"ko":[_intro_wav(1.5)]}
+	arena.release_ultimate_special(x, a.cycle[1])
+	arena._end_round()
+	fails += _ok("chasquido: KO instantáneo con destello y victoria sin derrota", arena.snap_defeated == 2 and arena.snap_flash == 24 and y.health == 0.0 and y.revive_used and arena.phase == "round_end" and arena._result_audio_queue.is_empty() and is_equal_approx(arena._result_audio_length, 0.5))
+	arena._start_round()
+	fails += _ok("chasquido: limpia destello y supresión para próxima ronda", arena.snap_flash == 0 and arena.snap_defeated == 0 and arena.ultimate_fields.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails

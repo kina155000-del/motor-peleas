@@ -408,6 +408,13 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 				score -= 8.0
 		if absf(dy) > 105.0 and kind != "projectile":
 			score -= 28.0
+		var special := str(a.get("ultimate_special", ""))
+		if special in ["meteor_rain", "illusions", "soul_drain", "mental_betrayal", "snap"]:
+			score = 55.0 if not foe.state == Fighter.S.KO else -100.0
+		elif special == "planetary_blast":
+			score = 59.0 if dist < 520.0 else -38.0
+		elif special == "chronoprison":
+			score = 57.0 if dist < 275.0 else 22.0
 		score += minf(16.0, _damage_value(a) * 0.035)
 		# Explorar sólo ataques geométricamente viables; el historial de
 		# derrotas permite comparar alternativas nunca probadas sin elegir

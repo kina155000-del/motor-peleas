@@ -1,7 +1,11 @@
 # Ciclos declarativos de ataques
 
 Una habilidad de ataque puede incluir `cycle`, una lista de entre 1 y 7
-ataques completos adicionales, sin ciclos anidados. El primer lanzamiento
+ataques completos adicionales, sin ciclos anidados. El campo opcional
+`cycle_mode: "random"` elige una variante al azar desde el primer uso,
+con probabilidades iguales e independientes (puede repetir). Conserva el
+ataque elegido para que la IA consulte el alcance, coste y tipo reales.
+Sin ese campo, el modo predeterminado es ordenado. El primer lanzamiento
 usa la definición principal, y cada activación siguiente usa la próxima
 variante; vuelve al inicio después de la última. La barra, enfriamiento,
 IA y lanzamientos usan el ataque siguiente real, y la animación del
@@ -23,3 +27,22 @@ conservan el nombre de la ranura para compatibilidad con Audio Studio.
 Ejemplo: una definitiva puede recorrer seis gemas, cada una con daño,
 proyectil, efectos, teletransporte mediante reglas, o tiempo detenido
 propios, sin cambiar fase ni estadísticas del luchador.
+
+## Variantes ponderadas y definitivas especiales
+
+En modo aleatorio, `cycle_weights` es opcional: una lista de enteros
+positivos, uno por ataque (incluida la habilidad principal). La probabilidad
+es el peso dividido por la suma. Por ejemplo, seis pesos de 99 y un peso
+de 6 dan exactamente 1% a la séptima variante. El orden normal no cambia.
+
+`ultimate_special` está reservado a definitivas y valida permisos antes
+de cargar. Valores: `chronoprison` (240 ticks y guardia anulada),
+`meteor_rain` (proyectiles verticales escalonados), `planetary_blast`
+(onda radial y destrucción de proyectiles), `illusions` (clones con
+configuración spawn), `soul_drain` (zona centrada en el rival, daño,
+inmovilización y robo de energía), `mental_betrayal` (sello de guardia
+durante 180 ticks y daño directo), `snap` (fin inmediato del asalto,
+sin resurrección ni voz KO del rival, destello de arena). Las protecciones
+de combate se respetan salvo el KO excepcional del chasquido. El muñeco
+de práctica conserva vida infinita. El permiso damage + visual permite
+chasquido: solo debe concederse a paquetes de confianza.
