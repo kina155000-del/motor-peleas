@@ -56,6 +56,7 @@ const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "ti
 const FLIGHT_SPRITE_STATES := ["fly", "fly_move"]
 const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop", "fly", "fly_move"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
@@ -934,7 +935,7 @@ func _norm_effects(list, label: String, errors: Array) -> Array:
 	return out
 
 
-func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
+func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool = true) -> Dictionary:
 	var label := slot
 	var kind := str(a.get("kind", "melee"))
 	if kind != "melee" and kind != "projectile" and kind != "spawn":
@@ -989,6 +990,12 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	var visual_key := str(a.get("visual_key", ""))
+	if visual_key != "":
+		if not ATTACK_VARIANT_KEYS.has(visual_key):
+			errors.append(label + ": visual_key no reconocido")
+		else:
+			out["visual_key"] = visual_key
 	if a.has("mirror_stats"):
 		var mirror = a.mirror_stats
 		if typeof(mirror) != TYPE_DICTIONARY or slot != "ulti" or kind != "melee" or a.has("copy_on_hit") or a.has("arc_slam"):
@@ -1054,6 +1061,23 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array) -> Dictionary:
 			if not _perms.has("spawn"):
 				errors.append("%s usa 'spawn' pero el manifiesto no declara el permiso 'spawn'" % label)
 			out.spawn = _norm_spawn(sp, out, label, errors)
+	if a.has("cycle"):
+		var raw_cycle = a.cycle
+		if not allow_cycle or typeof(raw_cycle) != TYPE_ARRAY or raw_cycle.is_empty() or raw_cycle.size() > 7:
+			errors.append(label + ": cycle debe contener 1..7 variantes sin ciclos anidados")
+		else:
+			var options: Array = [out.duplicate(true)]
+			for variant in raw_cycle:
+				if typeof(variant) != TYPE_DICTIONARY:
+					errors.append(label + ": variante inválida")
+					continue
+				var normalized := _norm_attack(variant, slot, errors, false)
+				options.append(normalized)
+			for variant in options:
+				if variant.has("mirror_stats") or variant.has("copy_on_hit") or str(variant.get("phase", "")) != "":
+					errors.append(label + ": cycle no se combina con transformaciones ni absorción")
+			out["cycle"] = options
+			out["_cycle_index"] = 0
 	return out
 
 
@@ -1459,9 +1483,9 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.anchor = Vector2(clampf(_number_value(anc[0], 0.0, lb + " anchor", warnings), -200.0, 200.0), clampf(_number_value(anc[1], 0.0, lb + " anchor", warnings), -200.0, 200.0))
 			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
-			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS, lb + " attacks", false, warnings), true)
-			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
-			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
+			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS + ATTACK_VARIANT_KEYS, lb + " attacks", false, warnings), true)
+			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " projectiles", true, warnings), true)
+			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " entities", true, warnings), true)
 			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
 			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
 			if s.has("rig"):
@@ -1844,6 +1868,11 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			needed_perms["phase"] = true
 		if bool(a.get("copy_on_hit", {}).get("head", false)):
 			needed_perms["visual"] = true
+		for variant in a.get("cycle", []):
+			if variant.kind == "spawn": needed_perms["spawn"] = true
+			if int(variant.get("timestop", 0)) > 0: needed_perms["time"] = true
+			if float(variant.get("rewind", 0)) > 0: needed_perms["heal"] = true
+			if variant.has("arc_slam") or bool(variant.get("telekinesis", false)): needed_perms["movement"] = true
 		if a.has("mirror_stats"):
 			needed_perms["phase"] = true
 			needed_perms["visual"] = true
