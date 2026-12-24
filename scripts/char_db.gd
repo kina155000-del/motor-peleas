@@ -56,6 +56,12 @@ const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "ti
 const FLIGHT_SPRITE_STATES := ["fly", "fly_move"]
 const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop", "fly", "fly_move"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+const ULTIMATE_SPECIAL_PERMS := {
+	"chronoprison": ["time", "visual"], "meteor_rain": ["spawn", "visual"],
+	"planetary_blast": ["damage", "visual"], "illusions": ["spawn", "damage", "visual"],
+	"soul_drain": ["spawn", "damage", "heal", "status", "visual"],
+	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"]
+}
 const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
@@ -969,10 +975,10 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		"gain": _num(a, "gain", 0.0, 100.0, 7.0, label, errors),
 		"beam": bool(a.get("beam", false)),
 		"damage": dmg,
-		"ignore_guard": kind == "projectile" and a.get("ignore_guard") == true,
+		"ignore_guard": (kind == "projectile" or (slot == "ulti" and _perms.has("damage"))) and a.get("ignore_guard") == true,
 		"hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
 		"telekinesis": kind == "melee" and a.get("telekinesis") == true,
-		"timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
+		"timestop": int(_num(a, "timestop", 0, 240, 0, label, errors)),
 		"phase": str(a.get("phase", "")).substr(0, 24),
 		"counter": int(_num(a, "counter", 0, 60, 0, label, errors)),
 		"counter_mult": _num(a, "counter_mult", 1.0, 5.0, 2.0, label, errors),
@@ -990,6 +996,21 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	var special := str(a.get("ultimate_special", ""))
+	if special != "":
+		if slot != "ulti" or not ULTIMATE_SPECIAL_PERMS.has(special):
+			errors.append(label + ": ultimate_special inválido")
+		else:
+			for perm in ULTIMATE_SPECIAL_PERMS[special]:
+				if not _perms.has(perm):
+					errors.append(label + ": ultimate_special requiere " + perm)
+			if special in ["illusions", "soul_drain"] and kind != "spawn":
+				errors.append(label + ": la habilidad requiere kind spawn")
+			elif special not in ["illusions", "soul_drain", "meteor_rain"] and kind != "melee":
+				errors.append(label + ": la habilidad requiere kind melee")
+			elif special == "meteor_rain" and kind != "projectile":
+				errors.append(label + ": meteor_rain requiere kind projectile")
+			out["ultimate_special"] = special
 	var visual_key := str(a.get("visual_key", ""))
 	if visual_key != "":
 		if not ATTACK_VARIANT_KEYS.has(visual_key):
@@ -1061,6 +1082,10 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			if not _perms.has("spawn"):
 				errors.append("%s usa 'spawn' pero el manifiesto no declara el permiso 'spawn'" % label)
 			out.spawn = _norm_spawn(sp, out, label, errors)
+	if a.has("cycle_weights") and not a.has("cycle"):
+		errors.append(label + ": cycle_weights requiere cycle")
+	if a.has("cycle_mode") and (not a.has("cycle") or str(a.cycle_mode) not in ["ordered", "random"]):
+		errors.append(label + ": cycle_mode debe ser ordered o random y requiere cycle")
 	if a.has("cycle"):
 		var raw_cycle = a.cycle
 		if not allow_cycle or typeof(raw_cycle) != TYPE_ARRAY or raw_cycle.is_empty() or raw_cycle.size() > 7:
@@ -1078,6 +1103,20 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 					errors.append(label + ": cycle no se combina con transformaciones ni absorción")
 			out["cycle"] = options
 			out["_cycle_index"] = 0
+			out["cycle_mode"] = str(a.get("cycle_mode", "ordered"))
+			if a.has("cycle_weights"):
+				var weights = a.cycle_weights
+				if out.cycle_mode != "random" or typeof(weights) != TYPE_ARRAY or weights.size() != options.size():
+					errors.append(label + ": cycle_weights requiere una ponderación por variante aleatoria")
+				else:
+					var validated: Array = []
+					for weight in weights:
+						if typeof(weight) not in [TYPE_INT, TYPE_FLOAT] or float(weight) < 1 or float(weight) > 10000 or float(weight) != floorf(float(weight)):
+							errors.append(label + ": cycle_weights requiere enteros 1..10000")
+						else:
+							validated.append(int(weight))
+					if validated.size() == options.size():
+						out["cycle_weights"] = validated
 	return out
 
 
@@ -1868,6 +1907,9 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			needed_perms["phase"] = true
 		if bool(a.get("copy_on_hit", {}).get("head", false)):
 			needed_perms["visual"] = true
+		for special_attack in [a] + a.get("cycle", []):
+			for perm in ULTIMATE_SPECIAL_PERMS.get(str(special_attack.get("ultimate_special", "")), []):
+				needed_perms[perm] = true
 		for variant in a.get("cycle", []):
 			if variant.kind == "spawn": needed_perms["spawn"] = true
 			if int(variant.get("timestop", 0)) > 0: needed_perms["time"] = true

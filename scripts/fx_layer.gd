@@ -29,6 +29,38 @@ func _draw() -> void:
 	if fight.freeze_t > 0:
 		# Mantiene la señal ambiental del tiempo detenido sin dibujar cajas ni etiquetas sobre los luchadores.
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.25, 0.4, 0.8, 0.2))
+	# Portal celeste, onda cósmica y sello mental permanecen en el escenario.
+	for field in fight.ultimate_fields:
+		var age := float(field.age)
+		var opacity := minf(1.0, float(field.life) / 22.0)
+		match field.kind:
+			"meteor":
+				draw_set_transform(Vector2(640, 96), 0, Vector2(1.0, 0.115))
+				draw_circle(Vector2.ZERO, 560, Color("#1c2d70", opacity * 0.78))
+				for i in range(4):
+					var angle := age * 0.035 + i * TAU / 4.0
+					draw_arc(Vector2.ZERO, 555.0 - i * 36.0, angle, angle + 5.1, 80, Color("#59dbff", opacity * 0.8), 12.0 if i == 0 else 5.0, true)
+				draw_set_transform(Vector2.ZERO)
+			"blast":
+				var radius := maxf(1.0, 560.0 * age / 32.0)
+				draw_circle(field.center, radius, Color("#c671ff", opacity * 0.11))
+				draw_arc(field.center, radius, 0, TAU, 96, Color("#e5a9ff", opacity * 0.9), 17.0, true)
+				draw_arc(field.center, maxf(1.0, radius - 12.0), 0, TAU, 96, Color.WHITE, 3.5, true)
+			"mind":
+				var target: Fighter = field.owner.opp
+				var point := target.pos - Vector2(0, target.data.h + 10)
+				for i in range(3):
+					var angle := age * 0.07 + i * TAU / 3.0
+					draw_arc(point, 23.0 + i * 6.0, angle, angle + 3.7, 32, Color("#ffe55d", opacity), 3.0, true)
+	if fight.freeze_t > 0 and fight.freezer != null and fight.chrono_prison:
+		var prisoner: Fighter = fight.freezer.opp
+		var point := prisoner.pos - Vector2(0, prisoner.data.h * 0.5)
+		draw_set_transform(point, float(fight.tick_count) * 0.02, Vector2(0.75, 1.0))
+		draw_arc(Vector2.ZERO, prisoner.data.h * 0.57, 0, TAU, 72, Color("#68ff93", 0.8), 4.0, true)
+		for i in range(12):
+			var unit := Vector2.from_angle(float(i) * TAU / 12.0)
+			draw_line(unit * prisoner.data.h * 0.49, unit * prisoner.data.h * 0.57, Color("#ddffdb"), 3.0, true)
+		draw_set_transform(Vector2.ZERO)
 	for effect in fight.zone_shakes:
 		var ratio := float(effect.life) / float(effect.max)
 		var radius: float = effect.radius * (0.35 + 0.65 * ratio)
@@ -137,6 +169,9 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 720 - 42 * amount, 1280, 42 * amount), Color(0, 0, 0, 0.92))
 		if fight.cinematic_t > 24 and fight.cinematic_label != "":
 			draw_string(font, Vector2(360, 360), fight.cinematic_label, HORIZONTAL_ALIGNMENT_CENTER, 560, 32, Color("#ffd166"))
+	if fight.snap_flash > 0:
+		var alpha := clampf(float(fight.snap_flash) / 24.0, 0.0, 1.0)
+		draw_rect(Rect2(-20, -20, 1320, 760), Color(1.0, 0.98, 0.87, alpha))
 	if fight.debug:
 		for f in [fight.f1, fight.f2]:
 			for part in f.hurtbox_parts():

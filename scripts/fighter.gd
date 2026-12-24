@@ -209,6 +209,7 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		var phase_skin := CharDB.get_skin_res(str(base_data.id), CharDB.phase_skin_id(base_data, id, str(base_skin.get("id", ""))))
 		if not phase_skin.is_empty():
 			skin = phase_skin
+	_randomize_cycle_slots()
 	_reset_rig_pose()
 	# Cambiar el máximo conserva la proporción. La curación se declara en el personaje.
 	var next_max := float(data.health)
@@ -269,6 +270,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	_drive = Vector2.ZERO
 	restore_copied_skill()
 	data = base_data
+	_randomize_cycle_slots()
 	skin = base_skin
 	visual_level = 0
 	visual_style = ""
@@ -653,7 +655,7 @@ func _tick_free(inp: Dictionary) -> void:
 		state = S.WALK if on_ground else S.AIR
 		_snd("dash")
 		return
-	if on_ground and inp.get("shield", false) and guard_meter > 5.0:
+	if on_ground and inp.get("shield", false) and guard_meter > 5.0 and not status.has("seal"):
 		state = S.GUARD
 		guard_frames = 0
 		vel.x = 0.0
@@ -696,22 +698,59 @@ func _try_attacks() -> bool:
 	return false
 
 
+# Selecciona la próxima variante antes de que la IA o can_use consulten
+# su coste, alcance y tipo. Cada sorteo es independiente, incluida la primera.
+func _set_cycle_variant(slot: String, a: Dictionary, index_value: int) -> void:
+	var cycle: Array = a.cycle
+	var next_attack: Dictionary = cycle[index_value].duplicate(true)
+	next_attack["cycle"] = cycle
+	next_attack["_cycle_index"] = index_value
+	next_attack["cycle_mode"] = a.get("cycle_mode", "ordered")
+	if a.has("cycle_weights"):
+		next_attack["cycle_weights"] = a.cycle_weights
+	var next_data: Dictionary = data.duplicate(false)
+	var next_slots: Dictionary = data.slots.duplicate(false)
+	next_slots[slot] = next_attack
+	next_data["slots"] = next_slots
+	data = next_data
+
+
+func _roll_cycle(a: Dictionary) -> int:
+	var weights: Array = a.get("cycle_weights", [])
+	if weights.size() != a.cycle.size():
+		return fight.rng.randi_range(0, a.cycle.size() - 1) if fight != null else randi_range(0, a.cycle.size() - 1)
+	var total := 0
+	for weight in weights:
+		total += int(weight)
+	var roll: int = fight.rng.randi_range(1, total) if fight != null else randi_range(1, total)
+	for i in range(weights.size()):
+		roll -= int(weights[i])
+		if roll <= 0:
+			return i
+	return weights.size() - 1
+
+
+func _randomize_cycle_slots() -> void:
+	for slot in CharDB.ATTACK_SLOTS:
+		var a: Dictionary = data.slots.get(slot, {})
+		var options: Array = a.get("cycle", [])
+		if a.get("cycle_mode", "ordered") == "random" and not options.is_empty():
+			_set_cycle_variant(slot, a, _roll_cycle(a))
+
+
 func start_attack(slot: String) -> void:
 	var a: Dictionary = data.slots[slot].duplicate(true)
 	last_cycle_attack = {}
 	var cycle: Array = a.get("cycle", [])
 	if not cycle.is_empty():
 		var next_index := (int(a.get("_cycle_index", 0)) + 1) % cycle.size()
-		var next_attack: Dictionary = cycle[next_index].duplicate(true)
-		next_attack["cycle"] = cycle
-		next_attack["_cycle_index"] = next_index
-		var next_data: Dictionary = data.duplicate(false)
-		var next_slots: Dictionary = data.slots.duplicate(false)
-		next_slots[slot] = next_attack
-		next_data["slots"] = next_slots
-		data = next_data
+		if a.get("cycle_mode", "ordered") == "random":
+			next_index = _roll_cycle(a)
+		_set_cycle_variant(slot, a, next_index)
 		a.erase("cycle")
 		a.erase("_cycle_index")
+		a.erase("cycle_mode")
+		a.erase("cycle_weights")
 		last_cycle_attack = a.duplicate(true)
 	_heat_frame = -1
 	if slot == "ataque_1":
@@ -787,13 +826,15 @@ func _tick_attack() -> void:
 			add_status(e.type, e.duration, e.strength)
 		if float(a.get("rewind", 0.0)) > 0.0:
 			rewind_health(float(a.rewind), float(a.get("rewind_heal", 0.35)))
-		if a.get("timestop", 0) > 0:
+		if a.get("timestop", 0) > 0 and not a.has("ultimate_special"):
 			fight.start_timestop(self, a.timestop)
 		if a.get("_random_copy", false) and str(a.get("_copy_phase", "")) != "":
 			apply_borrowed_phase(str(a._copy_phase))
 		elif str(a.get("phase", "")) != "":
 			set_phase(str(a.phase))
-		if a.kind == "projectile":
+		if a.has("ultimate_special"):
+			fight.release_ultimate_special(self, a)
+		elif a.kind == "projectile":
 			fight.spawn_projectile(self, a)
 		elif a.kind == "spawn":
 			fight.spawn_entity(self, a)
@@ -850,7 +891,7 @@ func _tick_hit() -> void:
 func _tick_guard(inp: Dictionary) -> void:
 	guard_frames += 1
 	vel.x *= 0.8
-	if flying or not grounded() or not inp.get("shield", false) or guard_meter <= 0.0:
+	if flying or not grounded() or not inp.get("shield", false) or guard_meter <= 0.0 or status.has("seal"):
 		state = S.AIR if flying or not grounded() else S.IDLE
 		guard_frames = 0
 
@@ -1142,6 +1183,10 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 		var a: Dictionary = slots[slot]
 		var variants: Array = a.get("cycle", [])
 		for variant in variants:
+			for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(variant.get("ultimate_special", "")), []):
+				if not base_data.permissions.has(required):
+					variant.erase("ultimate_special")
+					break
 			for vh in variant.get("damage", []):
 				vh.amount = float(vh.amount) * mirror_factor
 			variant["gain"] = minf(115.0, float(variant.get("gain", 0.0)) * mirror_factor)
@@ -1153,8 +1198,13 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 			if variant.kind == "spawn" and not base_data.permissions.has("spawn"):
 				a.erase("cycle")
 				a.erase("_cycle_index")
+				a.erase("cycle_mode")
 		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
 		a.erase("mirror_stats")
+		for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):
+			if not base_data.permissions.has(required):
+				a.erase("ultimate_special")
+				break
 		for hit in a.get("damage", []):
 			hit.amount = float(hit.amount) * mirror_factor
 		a["gain"] = minf(115.0, float(a.get("gain", 0.0)) * mirror_factor)
@@ -1179,6 +1229,7 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 		shield.by[kind] = minf(1.0, float(shield.by[kind]) * mirror_factor)
 	d["slots"] = slots
 	data = d
+	_randomize_cycle_slots()
 	skin = form_skin
 	_reset_rig_pose()
 	phase_id = id
@@ -1275,6 +1326,9 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 		return false
 	if source_attack.kind == "spawn" and not base_data.get("permissions", []).has("spawn"):
 		return false
+	for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(source_attack.get("ultimate_special", "")), []):
+		if not base_data.permissions.has(required):
+			return false
 	if int(source_attack.get("timestop", 0)) > 0 and not base_data.get("permissions", []).has("time"):
 		return false
 	if str(source_attack.get("phase", "")) != "" and not base_data.get("permissions", []).has("phase"):
@@ -1285,6 +1339,8 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	var copied: Dictionary = source_attack.duplicate(true)
 	copied.erase("cycle")
 	copied.erase("_cycle_index")
+	copied.erase("cycle_mode")
+	copied.erase("cycle_weights")
 	copied["slot"] = destination_slot
 	copied["id"] = "copied_" + str(source.data.id) + "_" + str(source.last_cast_slot)
 	var next_data: Dictionary = data.duplicate(false)
@@ -1302,6 +1358,9 @@ func _can_copy_random(a: Dictionary) -> bool:
 	if a.is_empty() or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
 		return false
 	var perms: Array = base_data.get("permissions", [])
+	for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):
+		if not perms.has(required):
+			return false
 	if (a.has("arc_slam") or a.get("telekinesis", false)) and not perms.has("movement"):
 		return false
 	if int(a.get("timestop", 0)) > 0 and not perms.has("time"):
@@ -1339,6 +1398,8 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 	var copied: Dictionary = source_slots[source_slot].duplicate(true)
 	copied.erase("cycle")
 	copied.erase("_cycle_index")
+	copied.erase("cycle_mode")
+	copied.erase("cycle_weights")
 	restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
 	copied["slot"] = destination_slot
