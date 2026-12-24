@@ -30,3 +30,14 @@ En vuelo, el atacante fija la dirección al empezar la embestida. El rival puede
 Para sincronizar la animación, reserva los primeros `frames` ciclos de `recovery` para el arco. Con 54 y 38 quedan 16 ciclos para recuperarse del impacto. Si falla se omite el tramo del agarre. El ataque no debe ser un rayo ni un proyectil.
 
 En la raíz del proyecto, ejecuta `godot --headless --path . res://tests/arc_slam.tscn` para comprobar permisos, límites y aterrizajes con dos personajes integrados.
+
+
+## Agarre prolongado con vuelo final
+
+`arc_slam.hover_end: true` permite un transporte de hasta 360 ticks
+(modo clásico conserva el límite de 90). La víctima permanece agarrada
+durante `frames` ticks y cae aceleradamente hacia el suelo durante
+`drop_frames` (8–60). El atacante queda suspendido en el punto de
+lanzamiento si tiene vuelo. El daño se resuelve al aterrizar la víctima.
+Las skins pueden aportar `attacks.carry_hold` (bucle durante el transporte)
+y `attacks.carry_release` (lanzamiento sincronizado con la caída).

@@ -455,6 +455,7 @@ func _ready() -> void:
 	fails += await _absolute_phase_tests()
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
+	fails += await _hover_slam_tests()
 	fails += await _ultimate_special_tests()
 	fails += await _meteor_storm_tests()
 	fails += await _reflect_guard_tests()
@@ -4604,4 +4605,59 @@ func _bulk_delete_test() -> int:
 	await get_tree().process_frame
 	DirAccess.remove_absolute(original_a)
 	DirAccess.remove_absolute(original_b)
+	return fails
+
+
+func _hover_slam_tests() -> int:
+	var fails := 0
+	var prior := CharDB._perms
+	CharDB._perms = ["movement"]
+	var errors: Array = []
+	var raw := {"kind":"melee","damage":[{"type":"blunt","amount":120}],"startup":6,"active":7,"recovery":17,"hitbox":{"x":0,"y":-150,"w":110,"h":140},"arc_slam":{"frames":300,"height":300,"distance":300,"speed":20,"hover_end":true,"drop_frames":18}}
+	var skill := CharDB._norm_attack(raw,"ataque_3",errors)
+	fails += _ok("agarre de vuelo: admite 300 ticks solo en modo hover_end",errors.is_empty() and skill.arc_slam.frames==300 and skill.arc_slam.hover_end)
+	var legacy := raw.duplicate(true)
+	legacy.arc_slam.erase("hover_end")
+	var invalid: Array = []
+	CharDB._norm_attack(legacy,"ataque_3",invalid)
+	fails += _ok("agarre clásico: preserva límite de 90 ticks",not invalid.is_empty())
+	CharDB._perms = prior
+	var arena = _mk_fight("filo","arcano",924)
+	arena.set_physics_process(false)
+	for dir in [-1,1]:
+		arena._start_round()
+		arena.phase="fight"
+		arena.hitstop=0
+		var x: Fighter = arena.f1 if dir==1 else arena.f2
+		var y: Fighter = x.opp
+		x.data=x.data.duplicate(true)
+		x.data.flight=true
+		x.data.slots.ataque_3=skill
+		x.pos=Vector2(640-50*dir,Game.GROUND_Y)
+		y.pos=Vector2(640+35*dir,Game.GROUND_Y)
+		x.facing=dir
+		y.facing=-dir
+		x.start_attack("ataque_3")
+		for i in range(20):
+			arena.hitstop=0
+			arena._fight_tick({},{})
+			if x.carrying_arc():break
+		var hp:=y.health
+		var hold:=x.carrying_arc() and x._carry==1
+		for i in range(300):
+			arena.hitstop=0
+			arena._fight_tick({},{})
+			hold=hold and y.health==hp and x.carrying_arc()
+		fails += _ok("agarre de vuelo: sostiene cinco segundos sin daño "+str(dir),hold and x._carry==301 and x.pos.y<Game.GROUND_Y-100)
+		var release:=x.pos
+		for i in range(18):
+			arena.hitstop=0
+			arena._fight_tick({},{})
+		fails += _ok("agarre de vuelo: daño al caer y atacante queda en aire "+str(dir),not x.carrying_arc() and y.health<hp and x.flying and x.pos.distance_to(release)<0.2)
+		for i in range(10):
+			arena.hitstop=0
+			arena._fight_tick({},{})
+		fails += _ok("agarre de vuelo: suspensión permanece tras recuperación "+str(dir),x.flying and x.pos.distance_to(release)<0.2)
+	arena.queue_free()
+	await get_tree().process_frame
 	return fails

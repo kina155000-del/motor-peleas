@@ -63,6 +63,7 @@ const ULTIMATE_SPECIAL_PERMS := {
 	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"]
 }
 const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
+const CARRY_ANIM_KEYS := ["carry_hold", "carry_release"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
@@ -1084,8 +1085,11 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		elif not _perms.has("movement"):
 			errors.append(label + ": arc_slam requiere el permiso movement")
 		else:
+			var hover_end: bool = arc.get("hover_end") == true
 			out["arc_slam"] = {
-				"frames": int(_num(arc, "frames", 12, 90, 36, label, errors, true)),
+				"frames": int(_num(arc, "frames", 12, 360 if hover_end else 90, 36, label, errors, true)),
+				"hover_end": hover_end,
+				"drop_frames": int(_num(arc, "drop_frames", 8, 60, 18, label, errors, true)),
 				"height": _num(arc, "height", 30, 400, 220, label, errors, true),
 				"distance": _num(arc, "distance", 0, 600, 240, label, errors, true),
 				"speed": _num(arc, "speed", 0, 60, 32, label, errors, true),
@@ -1569,7 +1573,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.anchor = Vector2(clampf(_number_value(anc[0], 0.0, lb + " anchor", warnings), -200.0, 200.0), clampf(_number_value(anc[1], 0.0, lb + " anchor", warnings), -200.0, 200.0))
 			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
-			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS + ATTACK_VARIANT_KEYS, lb + " attacks", false, warnings), true)
+			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS + ATTACK_VARIANT_KEYS + CARRY_ANIM_KEYS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " entities", true, warnings), true)
 			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
