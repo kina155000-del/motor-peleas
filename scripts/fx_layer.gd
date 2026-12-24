@@ -271,6 +271,8 @@ func _draw_clone(e: Dictionary, fade: float) -> void:
 
 
 func _hp_bar(e: Dictionary) -> void:
+	if bool(e.get("spec", {}).get("invulnerable", false)):
+		return
 	var ratio := clampf(e.hp / float(e.spec.hp), 0.0, 1.0)
 	var w := maxf(36.0, e.w)
 	var top: float = e.pos.y - e.h - 12.0

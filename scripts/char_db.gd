@@ -1093,6 +1093,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
 		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
 		"fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
+		"invulnerable": ent in ["summon", "clone"] and not bool(sp.get("persistent", false)) and bool(sp.get("invulnerable", false)),
 		"animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
 		"duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
 		"x": _num(sp, "x", -100.0, 600.0, 120.0, lb, errors),
@@ -1258,7 +1259,7 @@ func _norm_hurtboxes(raw, width: float, height: float, label: String, errors: Ar
 
 ## Rig 2D declarativo: hasta 24 huesos, padre anterior y poses angulares por estado.
 func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
-	var out := {"bones": [], "poses": {}}
+	var out := {"bones": [], "poses": {}, "clips": {}}
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
 	var source = raw.get("bones", [])
@@ -1293,7 +1294,7 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 	if typeof(poses) == TYPE_DICTIONARY:
 		for state_name in poses.keys():
 			var state_key := str(state_name).to_lower()
-			if not ANIM_STATES.has(state_key) and state_key != "attack":
+			if not ANIM_STATES.has(state_key) and not ATTACK_SLOTS.has(state_key) and state_key != "attack":
 				warnings.append("%s.rig: pose desconocida '%s'" % [label, state_key])
 				continue
 			if typeof(poses[state_name]) != TYPE_ARRAY:
@@ -1308,6 +1309,38 @@ func _norm_rig(raw, label: String, warnings: Array) -> Dictionary:
 					degrees = clampf(_number_value(poses[state_name][source_index], fallback, label + ".rig pose", warnings), -180.0, 180.0)
 				angles.append(deg_to_rad(degrees))
 			out.poses[state_key] = angles
+	var clips = raw.get("clips", {})
+	if typeof(clips) == TYPE_DICTIONARY:
+		for state_key in clips:
+			if not ANIM_STATES.has(state_key) and not ATTACK_SLOTS.has(state_key) and state_key != "attack":
+				warnings.append("%s.rig: clip desconocido '%s'" % [label, state_key])
+				continue
+			var clip = clips[state_key]
+			if typeof(clip) != TYPE_DICTIONARY or typeof(clip.get("keys")) != TYPE_ARRAY or clip["keys"].size() < 2 or clip["keys"].size() > 32:
+				warnings.append("%s.rig: clip '%s' necesita 2..32 claves" % [label, state_key])
+				continue
+			var keys: Array = []
+			var previous := -1.0
+			for frame in clip["keys"]:
+				if typeof(frame) != TYPE_DICTIONARY or typeof(frame.get("angles")) != TYPE_ARRAY:
+					break
+				var at := _num(frame, "at", 0.0, 1.0, 0.0, label + ".rig clip", warnings, true)
+				if at <= previous:
+					break
+				previous = at
+				var angles: Array = []
+				for i in range(out.bones.size()):
+					var src: int = source_indices[i]
+					var deg := rad_to_deg(float(out.bones[i].angle))
+					if src < frame.angles.size():
+						deg = clampf(_number_value(frame.angles[src], deg, label + ".rig clip angle", warnings), -180.0, 180.0)
+					angles.append(deg_to_rad(deg))
+				var offset := Vector2(_num(frame, "x", -200, 200, 0, label + ".rig clip x", warnings, true), _num(frame, "y", -200, 200, 0, label + ".rig clip y", warnings, true))
+				keys.append({"at": at, "angles": angles, "offset": offset})
+			if keys.size() != clip["keys"].size() or keys[0].at != 0.0 or keys.back().at != 1.0:
+				warnings.append("%s.rig: clip '%s' debe cubrir 0..1 con claves crecientes" % [label, state_key])
+				continue
+			out.clips[state_key] = {"keys": keys, "ticks": int(_num(clip, "ticks", 1, 600, 60, label + ".rig clip ticks", warnings, true)), "loop": bool(clip.get("loop", false))}
 	return out
 
 
