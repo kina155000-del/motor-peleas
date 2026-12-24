@@ -122,6 +122,12 @@ func _draw() -> void:
 			_draw_anim(p.anim, p.pos, 1 if align else p.dir, int(p.get("anim_t", p.max_life - p.life)), false, Color.WHITE, angle)
 			continue
 		_draw_weapon_projectile(p)
+	for beam in fight.reflected_beams:
+		var alpha := float(beam.life) / float(beam.max)
+		draw_line(beam.start, beam.finish, Color(beam.color, alpha * 0.30), 22.0, true)
+		draw_line(beam.start, beam.finish, Color(beam.color, alpha), 8.0, true)
+		draw_line(beam.start, beam.finish, Color("#fff3ce", alpha), 2.8, true)
+		draw_circle(beam.start, 10.0 * alpha + 2.0, Color("#ffe0a1", alpha))
 	for wave in fight.shockwaves:
 		var ratio: float = float(wave.life) / float(wave.max)
 		var progress: float = 1.0 - ratio

@@ -23,6 +23,7 @@ var f2: Fighter
 var projectiles: Array = []
 var ultimate_fields: Array = []
 var meteor_impacts: Array = []
+var reflected_beams: Array = []
 var snap_flash := 0
 var snap_defeated := 0
 var chrono_prison := false
@@ -295,6 +296,7 @@ func _ready() -> void:
 func _start_round() -> void:
 	ultimate_fields.clear()
 	meteor_impacts.clear()
+	reflected_beams.clear()
 	snap_flash = 0
 	snap_defeated = 0
 	chrono_prison = false
@@ -1109,6 +1111,119 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 	hitstop = maxi(hitstop, mini(requested, 2))
 
 
+## Guardia especial: desvía energía enfrentada mientras conserva medidor.
+## No desvía armas físicas, meteoritos, ataques inbloqueables ni reflejos previos.
+func _can_reflect(defender: Fighter, atk: Dictionary, dir: int, beam: bool = false) -> bool:
+	if defender == null or defender.state != Fighter.S.GUARD or defender.facing != -dir:
+		return false
+	if defender.status.has("seal") or defender.invuln > 0 or defender.round_protection > 0 or defender.phase_protection > 0:
+		return false
+	if not bool(defender.data.slots.escudo.get("reflect_energy", false)) or atk.get("ignore_guard", false) or atk.get("_reflected", false):
+		return false
+	if not beam:
+		if str(atk.get("kind", "")) != "projectile" or atk.get("ultimate_special", "") == "meteor_rain" or atk.get("damage", []).is_empty():
+			return false
+		for hit in atk.damage:
+			if str(hit.get("type", "")) not in ["energy", "electric", "magic", "holy", "dark", "anti_magic", "psychic"]:
+				return false
+	return defender.guard_meter >= _reflect_cost(atk)
+
+
+func _reflect_cost(atk: Dictionary) -> float:
+	var damage := 0.0
+	for hit in atk.get("damage", []):
+		damage += float(hit.get("amount", 0.0))
+	return clampf(4.0 + damage * 0.12, 4.0, 36.0)
+
+
+func _reflected_attack(atk: Dictionary) -> Dictionary:
+	var result := atk.duplicate(true)
+	result["_reflected"] = true
+	result["id"] = "reflected_" + str(atk.get("id", "energy")).substr(0, 40)
+	result["slot"] = "escudo"
+	result["gain"] = 0.0
+	result["ignore_guard"] = false
+	result.erase("ultimate_special")
+	result.erase("copy_on_hit")
+	result.erase("cycle")
+	result.erase("cycle_weights")
+	return result
+
+
+func _on_reflect(attacker: Fighter, defender: Fighter, atk: Dictionary, at: Vector2) -> void:
+	defender.guard_meter = maxf(0.0, defender.guard_meter - _reflect_cost(atk))
+	add_spark(at, Color("#ffe3a0"), 0.95, "¡REFLEJO!")
+	emit_particles(at, Color("#fff2bd"), 8, 15, 3.5)
+	play_sound(defender, "parry")
+	fire(defender, "parry", {})
+	if AITraining != null:
+		AITraining.observe_attack(attacker, defender, str(atk.get("slot", attacker.slot_in_use)), 0.0, "parry")
+		if (brain != null and defender == f2) or (brain1 != null and defender == f1):
+			AITraining.observe_defense(defender, attacker, "parry")
+
+
+func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
+	if p.get("meteor", false) or p.get("uninterceptable", false):
+		return false
+	var atk: Dictionary = p.atk
+	if not _can_reflect(defender, atk, int(p.dir)):
+		return false
+	var attacker: Fighter = p.owner
+	var at: Vector2 = p.pos
+	_on_reflect(attacker, defender, atk, at)
+	var velocity: Vector2 = p.vel
+	var direction := (attacker.hurtbox().get_center() - at).normalized()
+	if direction.length_squared() < 0.01:
+		direction = -velocity.normalized()
+	if direction.length_squared() < 0.01:
+		direction = Vector2(-p.dir, 0)
+	var speed := clampf(maxf(velocity.length(), 8.0), 8.0, 30.0)
+	p.owner = defender
+	p.atk = _reflected_attack(atk)
+	p.vel = direction * speed
+	p.speed = speed
+	p.dir = 1 if direction.x > 0.0 else -1
+	p.life = maxi(int(p.life), 120)
+	p.max_life = maxi(int(p.get("max_life", p.life)), int(p.life))
+	p.pos = at + direction * 4.0
+	p.homing = false
+	p.steerable = false
+	p.ents = {}
+	p.hit = false
+	return true
+
+
+## Devuelve el punto real donde el rayo choca con la guardia. INF = no refleja.
+func beam_guard_intersection(attacker: Fighter, defender: Fighter, atk: Dictionary, start: Vector2, finish: Vector2) -> Vector2:
+	var direction := finish - start
+	var dir := 1 if direction.x > 0.0 else -1
+	if not _can_reflect(defender, atk, dir, true):
+		return Vector2.INF
+	var nearest := Vector2.INF
+	var min_distance := INF
+	for part in defender.hurtbox_parts():
+		var box: Rect2 = part.rect.grow(4.0)
+		var volume := AABB(Vector3(box.position.x, box.position.y, -1.0), Vector3(box.size.x, box.size.y, 2.0))
+		var hit = volume.intersects_segment(Vector3(start.x,start.y,0.0), Vector3(finish.x,finish.y,0.0))
+		if hit != null:
+			var point := Vector2(hit.x,hit.y)
+			var distance := start.distance_squared_to(point)
+			if distance < min_distance:
+				min_distance = distance
+				nearest = point
+	return nearest
+
+
+func reflect_beam(attacker: Fighter, defender: Fighter, atk: Dictionary, start: Vector2, at: Vector2) -> void:
+	_on_reflect(attacker, defender, atk, at)
+	if reflected_beams.size() >= 12:
+		reflected_beams.pop_front()
+	reflected_beams.append({"start":at, "finish":start, "color":atk.color, "life":10, "max":10})
+	var dir := 1 if attacker.pos.x >= defender.pos.x else -1
+	var reflected := _reflected_attack(atk)
+	_apply_hit(defender, attacker, reflected, dir, false)
+
+
 ## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
@@ -1461,7 +1576,7 @@ func _tick_ultimate_fields() -> void:
 					projectiles.remove_at(i)
 			if not field.done and rival.hurtbox().get_center().distance_to(field.center) <= radius:
 				var strike := atk.duplicate(true)
-				strike.damage = [{"type":"energy", "amount":maxf(float(atk.damage[0].amount), rival.max_health * 0.34)}]
+				strike.damage = [{"type":"energy", "amount":maxf(float(atk.damage[0].amount), rival.max_health * 0.34 + float(atk.get("blast_bonus", 0.0)))}]
 				var direction := 1 if rival.pos.x >= owner.pos.x else -1
 				var hit_result := _apply_hit(owner, rival, strike, direction, false)
 				field.done = hit_result != "skip"
@@ -1621,6 +1736,9 @@ func _tick_projectiles() -> void:
 				if is_meteor and not contact.is_empty() and tick_count - int(contact.last_tick) < METEOR_CONTACT_GAP:
 					_meteor_impact(p.pos, p, false)
 					alive = false
+				elif _reflect_projectile(p, def):
+					# El mismo proyectil regresa al lanzador, con dueño y daño válidos.
+					alive = true
 				else:
 					var r := _apply_hit(p.owner, def, p.atk, p.dir, false)
 					if r != "skip":
@@ -2456,6 +2574,7 @@ func _tick_expiring_effects(effects: Array) -> void:
 
 
 func _tick_visual_fx() -> void:
+	_tick_expiring_effects(reflected_beams)
 	_tick_expiring_effects(meteor_impacts)
 	_tick_shockwaves()
 	_tick_expiring_effects(afterimages)
@@ -2554,6 +2673,7 @@ func _end_round() -> void:
 	projectiles.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
+	reflected_beams.clear()
 	_clear_entities()
 	_stop_timestop()
 	sparks.clear()

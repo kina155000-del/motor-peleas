@@ -456,6 +456,7 @@ func _ready() -> void:
 	fails += await _attack_cycle_tests()
 	fails += await _ultimate_special_tests()
 	fails += await _meteor_storm_tests()
+	fails += await _reflect_guard_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -4131,6 +4132,57 @@ func _meteor_storm_tests() -> int:
 	fails += _ok("tormenta: una sola colisión dañina por intervalo; no daño instantáneo apilado", y.health < initial_health and initial_health-y.health <= 132.1 and contact.last_tick == arena.tick_count)
 	arena._start_round()
 	fails += _ok("tormenta: nueva ronda elimina meteoritos, portal e impactos", arena.ultimate_fields.is_empty() and arena.projectiles.is_empty() and arena.meteor_impacts.is_empty())
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+func _reflect_guard_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "titan", 5190)
+	arena.set_physics_process(false)
+	var x: Fighter = arena.f1
+	var y: Fighter = arena.f2
+	x.pos = Vector2(350, Game.GROUND_Y)
+	y.pos = Vector2(650, Game.GROUND_Y)
+	x.facing = 1
+	y.facing = -1
+	y.data = y.data.duplicate(true)
+	y.data.slots.escudo = CharDB._norm_guard({"reflect_energy":true,"meter":145,"mitigation":0.85},"escudo",[])
+	y.guard_meter = 145.0
+	y.state = Fighter.S.GUARD
+	y.guard_frames = 20
+	var energy := CharDB._norm_attack({"kind":"projectile","id":"bolt","damage":[{"type":"energy","amount":80}],"projectile":{"w":40,"h":40,"speed":16,"lifetime":60}}, "ataque_2", [])
+	var physical := CharDB._norm_attack({"kind":"projectile","id":"bullet","damage":[{"type":"pierce","amount":80}],"projectile":{"w":20,"h":20,"speed":16,"lifetime":60}}, "ataque_2", [])
+	var p := {"owner":x,"atk":energy,"pos":y.hurtbox().get_center()-Vector2(16,0),"vel":Vector2(16,0),"dir":1,"w":40.0,"h":40.0,"life":60,"max_life":60,"pierce":false,"hit":false,"ents":{},"color":Color.CYAN,"anim":null,"anim_t":0}
+	var y_hp := y.health
+	var x_hp := x.health
+	arena.projectiles.append(p)
+	arena._tick_projectiles()
+	fails += _ok("guardia reflectante: cambia dueño y dirección sin daño a quien bloquea", arena.projectiles.size() == 1 and p.owner == y and p.vel.x < 0 and p.atk._reflected and y.health == y_hp and y.guard_meter < 145.0)
+	for i in range(30):
+		arena._tick_projectiles()
+	fails += _ok("guardia reflectante: proyectil devuelto daña al atacante", x.health < x_hp and arena.projectiles.is_empty())
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	fails += _ok("guardia reflectante: no refleja munición física ni rebotes previos", not arena._can_reflect(y, physical, 1) and not arena._can_reflect(y, p.atk, 1))
+	var unstoppable := energy.duplicate(true)
+	unstoppable.ignore_guard = true
+	fails += _ok("guardia reflectante: no rompe ataques inbloqueables ni meteoritos", not arena._can_reflect(y, unstoppable, 1) and not arena._reflect_projectile({"meteor":true,"atk":energy}, y))
+	x.state = Fighter.S.IDLE
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	var from := x.hurtbox().get_center()
+	var end := from + Vector2(1500,0)
+	var intersection: Vector2 = arena.beam_guard_intersection(x,y,energy,from,end)
+	var before := x.health
+	fails += _ok("guardia reflectante: intersección de rayo real", intersection.is_finite() and intersection.x < y.pos.x)
+	if intersection.is_finite():
+		arena.reflect_beam(x,y,energy,from,intersection)
+	fails += _ok("guardia reflectante: rayo devuelto con trayectoria y daño", arena.reflected_beams.size()==1 and x.health<before and y.health==y_hp)
+	y.guard_meter = 1.0
+	fails += _ok("guardia reflectante: exige medidor suficiente", not arena._can_reflect(y,energy,1))
+	arena._start_round()
+	fails += _ok("guardia reflectante: sin rastros tras cambiar ronda",arena.reflected_beams.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails
