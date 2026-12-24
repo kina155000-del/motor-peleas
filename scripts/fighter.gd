@@ -116,6 +116,8 @@ var _lift_start := Vector2.ZERO
 var _arc_drive := Vector2.ZERO
 var _arc_end := Vector2.ZERO
 var _arc_victim_start := Vector2.ZERO
+var _arc_hover_point := Vector2.ZERO
+var _arc_drop_start := Vector2.ZERO
 var jump_buf := 0
 var drop_through_t := 0
 var air_jumps := 0          # saltos en el aire ya usados (máximo 1: doble salto)
@@ -143,6 +145,7 @@ var state_t := 0                  # ticks desde el último cambio de estado (par
 var _last_state := -1
 var _last_slot := ""
 var _attack_anim := false
+var _carry_anim := 0
 var _flight_sprite := false
 var _flight_visual_lean := 0.0
 var attack1_is_kick := false
@@ -1841,6 +1844,7 @@ func _tick_status() -> void:
 ## Animación de sprites que corresponde al estado actual, o null si hay que usar formas.
 func _current_anim(allow_fallback: bool = true):
 	_attack_anim = false
+	_carry_anim = 0
 	_flight_sprite = false
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
@@ -1863,6 +1867,12 @@ func _current_anim(allow_fallback: bool = true):
 	var selected = null
 	match state:
 		S.ATTACK:
+			if attack != null and _carry > 0 and attack.get("arc_slam", {}).get("hover_end", false):
+				var carrying := _carry <= int(attack.arc_slam.frames)
+				selected = skin.attacks.get("carry_hold" if carrying else "carry_release", null)
+				if selected != null:
+					_carry_anim = 1 if carrying else 2
+					return selected
 			if attack != null and attack.get("_random_copy", false):
 				# Mantener el cuerpo de Kirby; no volver a reproducir la absorción.
 				var motion: String = str(attack.get("_copy_motion", "copy_cast"))
@@ -1909,6 +1919,11 @@ func _anim_frame(a: Dictionary) -> int:
 	var n: int = a.frames
 	if n <= 1:
 		return 0
+	if _carry_anim == 1:
+		return int(float(_carry) * float(a.fps) / 60.0) % n
+	if _carry_anim == 2 and attack != null:
+		var progress := float(_carry - int(attack.arc_slam.frames) - 1) / maxf(1.0, float(attack.arc_slam.drop_frames))
+		return clampi(int(progress * n), 0, n - 1)
 	if _attack_anim and attack != null:
 		# el ataque reparte sus cuadros a lo largo de startup + active + recovery
 		var total := maxf(1.0, float(attack.get("startup", 0) + attack.get("active", 0) + attack.get("recovery", 0)))
@@ -2811,6 +2826,9 @@ func begin_arc_slam() -> void:
 	_arc_victim_start = opp.pos
 	var target_x: float = fight.stage_spawn_x(pos.x + facing * (attack.arc_slam.distance + 50.0))
 	_arc_end = Vector2(target_x, fight.stage_spawn_y(target_x))
+	if attack.arc_slam.get("hover_end", false):
+		var hover_x := clampf(target_x - facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+		_arc_hover_point = Vector2(hover_x, maxf(182.0, minf(_lift_start.y, _arc_end.y - float(attack.arc_slam.height))))
 	flying = false
 	opp.flying = false
 	vel = Vector2.ZERO
@@ -2822,6 +2840,9 @@ func resolve_arc_slam() -> void:
 		_carry = 0
 		return
 	var arc: Dictionary = attack.arc_slam
+	if arc.get("hover_end", false):
+		_resolve_hover_slam(arc)
+		return
 	var t := float(_carry) / float(arc.frames)
 	var lift := minf(arc.height, maxf(0.0, minf(_lift_start.y, _arc_end.y) - 174.0))
 	var end_x := clampf(_arc_end.x - facing * 50.0, Game.STAGE_LEFT, Game.STAGE_RIGHT)
@@ -2844,6 +2865,46 @@ func resolve_arc_slam() -> void:
 		fight._apply_hit(self, opp, attack, facing, false)
 		fight.emit_shockwave(opp.pos, attack.color, 174.0, 20, 6)
 		fight.emit_particles(opp.pos, Color("#deae85"), 24, 25, 6.0, 0.35, 4.0)
+
+
+## Transporte prolongado: mantiene la presa durante frames ticks, luego
+## lanza a la víctima al suelo y el luchador permanece en vuelo.
+func _resolve_hover_slam(arc: Dictionary) -> void:
+	var old_pos := pos
+	var old_opp: Vector2 = opp.pos
+	if _carry <= int(arc.frames):
+		var t := clampf(float(_carry) / float(arc.frames), 0.0, 1.0)
+		var ascend := smoothstep(0.0, 0.25, t)
+		var travel := smoothstep(0.08, 1.0, t)
+		pos = Vector2(lerpf(_lift_start.x, _arc_hover_point.x, travel), lerpf(_lift_start.y, _arc_hover_point.y, ascend))
+		var grip := Vector2(clampf(pos.x + facing * 48.0, Game.STAGE_LEFT, Game.STAGE_RIGHT), pos.y)
+		opp.pos = _arc_victim_start.lerp(grip, smoothstep(0.0, 0.08, t))
+		fight.resolve_solid_motion(self, old_pos)
+		fight.resolve_solid_motion(opp, old_opp)
+		if _carry == int(arc.frames):
+			_arc_hover_point = pos
+			_arc_drop_start = opp.pos
+			var land_x: float = fight.stage_spawn_x(opp.pos.x + facing * 35.0)
+			_arc_end = Vector2(land_x, fight.stage_spawn_y(land_x))
+	else:
+		var t := clampf(float(_carry-int(arc.frames)) / float(arc.drop_frames), 0.0, 1.0)
+		pos = _arc_hover_point
+		opp.pos = _arc_drop_start.lerp(_arc_end, t*t)
+		fight.resolve_solid_motion(self, old_pos)
+		fight.resolve_solid_motion(opp, old_opp)
+	opp.vel = Vector2.ZERO
+	opp.stun = 4
+	vel = Vector2.ZERO
+	sync_node()
+	opp.sync_node()
+	_carry += 1
+	if _carry > int(arc.frames) + int(arc.drop_frames):
+		_carry = 0
+		flying = bool(data.get("flight", false)) or form_character_id() == "superman"
+		_drive = Vector2.ZERO
+		fight._apply_hit(self, opp, attack, facing, false)
+		fight.emit_shockwave(opp.pos, attack.color, 180.0, 20, 6)
+		fight.emit_particles(opp.pos, Color("#f5e3b3"), 24, 25, 6.0, 0.35, 4.0)
 
 
 func begin_lift() -> void:
