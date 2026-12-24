@@ -565,6 +565,7 @@ func _ready() -> void:
 	fails += await _initial_phase_selection_tests()
 	fails += await _intro_sequence_tests()
 	fails += await _attack_audio_tests()
+	fails += await _ko_audio_edge_tests()
 	fails += await _variant_audio_tests()
 	fails += await _result_audio_tests()
 	fails += await _ai_music_lifecycle_tests()
@@ -3562,20 +3563,32 @@ func _attack_audio_tests() -> int:
 	AudioManager.play(effects, "hurt", 1.0, owner1)
 	AudioManager.play(effects, "hurt", 1.0, owner2)
 	fails += _ok("audio de ataques: enfriamiento de efectos es independiente por luchador", AudioManager.played == count + 2)
-	# El final de ronda conserva la voz activa (y no bloquea las mecánicas de KO).
-	# Aquí no hay voces de resultado; su secuencia se prueba por separado.
-	arena.f2.sounds = {}
+	# KO real: detener inmediatamente ataque, daño y cualquier voz del
+	# derrotado, antes de _end_round. El vencedor sigue sonando.
+	var rival_hurt := AudioManager._create_custom_voice(clip, 0.0, 1.0, owner2, 0.1, false)
+	arena.f2.sounds = {"ataque_1":[clip],"hurt":[clip],"ulti_hit":[clip]}
 	arena.f2.health = 0.0
+	arena.f2.revive_used = true
+	arena.f2.ko(-1)
+	fails += _ok("audio de KO: corta la frase y todos los efectos del derrotado en el mismo tick", not rival.playing and not rival_hurt.playing and AudioManager.active_attack_voice_count(owner2) == 0 and next.playing and hurt.playing)
+	var after_ko := AudioManager.played
+	arena.play_sound(arena.f2, "hurt")
+	arena.play_sound(arena.f2, "ulti_hit")
+	fails += _ok("audio de KO: callbacks tardíos no reinician la voz del derrotado", AudioManager.played == after_ko)
+	arena.f2.sounds = {}
 	arena._end_round()
-	fails += _ok("audio de ataques: KO deja sonar la última habilidad y los efectos", arena.phase == "round_end" and arena.f2.state == Fighter.S.KO and next.playing and rival.playing and hurt.playing and AudioManager.has_active_combat_audio())
+	fails += _ok("audio de KO: conserva solo las voces activas del ganador", arena.phase == "round_end" and arena.f2.state == Fighter.S.KO and next.playing and not rival.playing and hurt.playing and AudioManager.has_active_combat_audio())
 	arena.phase_t = 1
 	arena._physics_process(0.0)
 	fails += _ok("audio de ataques: el fin automático de ronda espera el audio real", arena.phase == "round_end" and arena.phase_t == 0 and arena.round_no == 1)
 	next.finished.emit()
-	rival.finished.emit()
 	hurt.finished.emit()
 	arena._physics_process(0.0)
 	fails += _ok("audio de ataques: siguiente ronda comienza cuando finalizan las voces", arena.round_no == 2 and arena.phase == "intro" and not AudioManager.has_active_combat_audio())
+	arena.f2.sounds = {"ataque_1":[clip]}
+	var new_round_plays := AudioManager.played
+	arena.play_sound(arena.f2, "ataque_1")
+	fails += _ok("audio de KO: siguiente ronda restaura el audio del luchador", AudioManager.played == new_round_plays + 1)
 	# Un cambio explícito de escena sí limpia todo; no se arrastran voces.
 	AudioManager._create_custom_voice(clip, 0.0, 1.0, owner1, 0.1, true)
 	arena.queue_free()
@@ -3656,7 +3669,9 @@ func _result_audio_tests() -> int:
 	actual.f1.health = actual.f1.max_health * 0.2
 	actual.f2.health = actual.f2.max_health * 0.8
 	actual.timer_frames = 0
+	var timeout_voice := AudioManager._create_custom_voice(_intro_wav(5.0), 0.0, 1.0, actual.f1.get_instance_id(), 0.1, true)
 	actual._end_round()
+	fails += _ok("resultado: derrota por tiempo corta la voz anterior del perdedor", not timeout_voice.playing and AudioManager.active_attack_voice_count(actual.f1.get_instance_id()) == 0)
 	# En headless el primer clip se simuló; reiniciar únicamente este caso
 	# para validar el camino real del reproductor y sus señales finished.
 	actual._prepare_result_audio(2)
@@ -4235,7 +4250,7 @@ func _reflect_guard_tests() -> int:
 	var x_hp := x.health
 	arena.projectiles.append(p)
 	arena._tick_projectiles()
-	fails += _ok("guardia reflectante: cambia dueño y dirección sin daño a quien bloquea", arena.projectiles.size() == 1 and p.owner == y and p.vel.x < 0 and p.atk._reflected and y.health == y_hp and y.guard_meter < 145.0)
+	fails += _ok("guardia reflectante: cambia dueño y dirección sin daño a quien bloquea", arena.projectiles.size() == 1 and p.owner == y and p.vel.x < 0 and p.atk._reflected and p.atk.damage[0].amount==80 and y.health == y_hp and y.guard_meter < 145.0)
 	for i in range(30):
 		arena._tick_projectiles()
 	fails += _ok("guardia reflectante: proyectil devuelto daña al atacante", x.health < x_hp and arena.projectiles.is_empty())
@@ -4256,10 +4271,102 @@ func _reflect_guard_tests() -> int:
 	if intersection.is_finite():
 		arena.reflect_beam(x,y,energy,from,intersection)
 	fails += _ok("guardia reflectante: rayo devuelto con trayectoria y daño", arena.reflected_beams.size()==1 and x.health<before and y.health==y_hp)
+	# Configuración débil: el proyectil conserva su fuente original y
+	# únicamente la copia que vuelve lleva una cuarta parte del daño.
+	x.state = Fighter.S.IDLE
+	x.combo_taken = 0
+	x.invuln = 0
+	x.data = x.data.duplicate(true)
+	x.data.resist = {}
+	x.data.immune = []
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	y.data.slots.escudo = CharDB._norm_guard({"reflect_energy":true,"reflect_damage_mult":0.25,"meter":145},"escudo",[])
+	var mixed := energy.duplicate(true)
+	mixed.damage = [{"type":"energy","amount":80},{"type":"magic","amount":40}]
+	var reflected: Dictionary = arena._reflected_attack(mixed,y)
+	fails += _ok("reflejo 25%: escala cada componente sin modificar la fuente", reflected.damage[0].amount==20 and reflected.damage[1].amount==10 and mixed.damage[0].amount==80 and mixed.damage[1].amount==40)
+	var q := {"owner":x,"atk":energy,"pos":y.hurtbox().get_center()-Vector2(16,0),"vel":Vector2(16,0),"dir":1,"w":40.0,"h":40.0,"life":60,"max_life":60,"pierce":false,"hit":false,"ents":{},"color":Color.CYAN,"anim":null,"anim_t":0}
+	arena.projectiles.append(q)
+	arena._tick_projectiles()
+	fails += _ok("reflejo 25%: proyectil real vuelve a 20 de daño", q.owner==y and q.atk.damage[0].amount==20 and energy.damage[0].amount==80)
+	for i in range(30): arena._tick_projectiles()
+	x.state = Fighter.S.IDLE
+	x.combo_taken = 0
+	x.invuln = 0
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	var hp_beam := x.health
+	arena.reflect_beam(x,y,energy,from,intersection)
+	fails += _ok("reflejo 25%: rayo real retorna una cuarta parte", is_equal_approx(hp_beam-x.health,20.0))
+	x.state = Fighter.S.IDLE
+	x.combo_taken = 0
+	x.invuln = 0
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	y.data.slots.escudo.reflect_delay_ticks = 6
+	var held := {"owner":x,"atk":energy,"pos":y.hurtbox().get_center()-Vector2(16,0),"vel":Vector2(16,0),"dir":1,"w":40.0,"h":40.0,"life":60,"max_life":60,"pierce":false,"hit":false,"ents":{},"color":Color.CYAN,"anim":null,"anim_t":0}
+	arena.projectiles.append(held)
+	arena._tick_projectiles()
+	var hold_pos: Vector2 = held.pos
+	var hold_health := x.health
+	fails += _ok("reflejo demorado: retención de seis ticks sin daño", held.owner==y and held.reflect_hold==6 and held.atk.damage[0].amount==20)
+	var stationary := true
+	for i in range(5):
+		arena.tick_count += 1
+		arena._tick_projectiles()
+		stationary = stationary and held.pos==hold_pos and x.health==hold_health
+	fails += _ok("reflejo demorado: proyectil inmóvil durante los primeros cinco ticks", stationary and held.reflect_hold==1)
+	arena.tick_count += 1
+	arena._tick_projectiles()
+	fails += _ok("reflejo demorado: proyectil regresa exactamente al sexto tick", held.reflect_hold==0 and held.pos!=hold_pos)
+	arena.projectiles.clear()
+	x.state = Fighter.S.IDLE
+	x.combo_taken = 0
+	x.invuln = 0
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	var beam_hp := x.health
+	arena.reflect_beam(x,y,energy,from,intersection)
+	var still: bool = x.health == beam_hp and arena.pending_reflected_beams.size()==1
+	for i in range(5):
+		arena.tick_count += 1
+		arena._tick_projectiles()
+		still = still and x.health == beam_hp
+	fails += _ok("reflejo demorado: rayo espera los primeros cinco ticks", still and arena.pending_reflected_beams.size()==1)
+	arena.tick_count += 1
+	arena._tick_projectiles()
+	fails += _ok("reflejo demorado: rayo retorna 25% exactamente al sexto tick", is_equal_approx(beam_hp-x.health,20.0) and arena.pending_reflected_beams.is_empty())
+	# Desvío configurado: con una separación grande el rayo rebota fuera
+	# de las cajas del atacante y no le inflige daño invisible.
+	x.pos = Vector2(230,Game.GROUND_Y)
+	y.pos = Vector2(1030,Game.GROUND_Y)
+	x.state = Fighter.S.IDLE
+	x.combo_taken = 0
+	x.invuln = 0
+	y.state = Fighter.S.GUARD
+	y.guard_meter = 145.0
+	y.data.slots.escudo.reflect_angle_degrees = 24.0
+	y.data.slots.escudo.reflect_delay_ticks = 6
+	var origin: Vector2 = y.hurtbox().get_center()
+	var source: Vector2 = x.hurtbox().get_center()
+	var angled_p := {"owner":x,"atk":energy,"pos":origin,"vel":Vector2(16,0),"dir":1,"w":40.0,"h":40.0,"life":60,"max_life":60,"pierce":false,"hit":false,"ents":{},"color":Color.CYAN,"anim":null,"anim_t":0}
+	var reflected_ok: bool = arena._reflect_projectile(angled_p,y)
+	var offset := absf(rad_to_deg((source-origin).angle_to(angled_p.vel)))
+	fails += _ok("reflejo angular: proyectil desviado entre 12 y 24 grados sin autoapuntar", reflected_ok and offset>=11.99 and offset<=24.01 and angled_p.reflect_hold==6 and not angled_p.homing)
+	var angular_hp := x.health
+	arena.reflect_beam(x,y,energy,source,origin)
+	var bounce: Dictionary = arena.pending_reflected_beams[0]
+	var beam_offset := absf(rad_to_deg((source-origin).angle_to(bounce.start-origin)))
+	for i in range(6):
+		arena.tick_count += 1
+		arena._tick_projectiles()
+	fails += _ok("reflejo angular: rayo visible en otra dirección y puede fallar", beam_offset>=11.99 and beam_offset<=24.01 and x.health==angular_hp and arena.reflected_beams.back().finish==bounce.start)
+	arena.reflect_beam(x,y,energy,source,origin)
 	y.guard_meter = 1.0
 	fails += _ok("guardia reflectante: exige medidor suficiente", not arena._can_reflect(y,energy,1))
 	arena._start_round()
-	fails += _ok("guardia reflectante: sin rastros tras cambiar ronda",arena.reflected_beams.is_empty())
+	fails += _ok("guardia reflectante: sin rastros tras cambiar ronda",arena.reflected_beams.is_empty() and arena.pending_reflected_beams.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails
@@ -4323,4 +4430,42 @@ func _variant_audio_tests() -> int:
 	await get_tree().process_frame
 	CharDB.remove_user("t_variant_audio")
 	Game.sfx_volume = original_volume
+	return fails
+
+
+func _ko_audio_edge_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "arcano", 850)
+	arena.set_physics_process(false)
+	var x: Fighter = arena.f1
+	var y: Fighter = arena.f2
+	var clip := _intro_wav(8.0, false)
+	AudioManager.stop_all_custom_audio()
+	var xvoice := AudioManager._create_custom_voice(clip, 0.0, 1.0, x.get_instance_id(), 0.1, true)
+	var yvoice := AudioManager._create_custom_voice(clip, 0.0, 1.0, y.get_instance_id(), 0.1, true)
+	# Muerte real por impacto, sin renacer.
+	y.health = 1.0
+	y.revive_used = true
+	var hit := x.data.slots.ataque_1.duplicate(true) as Dictionary
+	hit.damage = [{"type":"physical", "amount":1000.0}]
+	hit.ignore_guard = true
+	fails += _ok("audio KO: golpe letal corta voz sin esperar resultado", arena._apply_hit(x,y,hit,1,false)=="hit" and y.state==Fighter.S.KO and not yvoice.playing and xvoice.playing)
+	x.health = 0.0
+	x.revive_used = true
+	x.ko(-1)
+	fails += _ok("audio KO: doble muerte silencia ambos", not xvoice.playing and AudioManager.active_custom_voice_count()==0)
+	arena._end_round()
+	arena.queue_free()
+	await get_tree().process_frame
+	var revive_arena = _mk_fight("filo", "arcano", 851)
+	revive_arena.set_physics_process(false)
+	var r: Fighter = revive_arena.f1
+	r.base_data = r.base_data.duplicate(true)
+	r.base_data.revive = {"chance":1.0,"fraction":0.5,"grace":30}
+	var revive_voice := AudioManager._create_custom_voice(clip, 0.0, 1.0, r.get_instance_id(), 0.1, true)
+	r.health = 0.0
+	r.ko(1)
+	fails += _ok("audio KO: resurrección exitosa no silencia al luchador vivo", r.state!=Fighter.S.KO and r.health>0.0 and revive_voice.playing)
+	revive_arena.queue_free()
+	await get_tree().process_frame
 	return fails

@@ -1057,6 +1057,10 @@ func ko(dir: int) -> void:
 		# La voz de derrota se despacha en el intermedio, después de la victoria.
 		fight.fire(self, "ko", {})
 	state = S.KO
+	# El KO definitivo corta incluso una frase a mitad. La resurrección
+	# retorna antes de llegar aquí y su voz de revive se conserva.
+	if fight != null and fight.sfx != null:
+		fight.sfx.stop_owner_voices(get_instance_id())
 	attack = null
 	if randomized_copy:
 		restore_copied_skill()
