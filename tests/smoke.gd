@@ -3259,19 +3259,17 @@ func _result_audio_tests() -> int:
 	fails += _ok("resultado: KO no reproduce antes de la voz ganadora", AudioManager.played == played_before and arena.f2.state == Fighter.S.KO)
 	var previous := AudioManager._create_custom_voice(_intro_wav(8.0), 0.0, 1.0, arena.f1.get_instance_id(), 0.1, true)
 	arena._end_round()
-	fails += _ok("resultado: el orden usa ganador y KO de la fase del perdedor, sin bucles", arena._result_audio_queue.size() == 2 and is_equal_approx(arena._result_audio_queue[0].get_length(), 3.0) and is_equal_approx(arena._result_audio_queue[1].get_length(), 4.0) and arena._result_audio_queue[0].loop_mode == AudioStreamWAV.LOOP_DISABLED and arena._result_audio_queue[1].loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	fails += _ok("resultado: nombre y primera voz empiezan en el mismo tick del KO", arena._result_audio_started and arena._result_audio_ticks == 180 and arena.msg.contains(str(arena.f1.data.name).to_upper()) and arena.msg_t == 75 and arena.overlay == null and previous.playing)
+	fails += _ok("resultado: el orden usa ganador y KO de la fase del perdedor, sin bucles", arena._result_audio_queue.size() == 1 and is_equal_approx(arena._result_audio_length, 3.0) and is_equal_approx(arena._result_audio_queue[0].get_length(), 4.0) and arena._result_audio_queue[0].loop_mode == AudioStreamWAV.LOOP_DISABLED)
 	arena.phase_t = 1
 	arena._physics_process(0.0)
-	fails += _ok("resultado: espera que el ataque anterior termine antes de las voces", not arena._result_audio_started and arena.overlay == null and previous.playing)
-	previous.finished.emit()
-	arena._physics_process(0.0)
+	fails += _ok("resultado: no espera al ataque anterior para avanzar los diálogos ni lo corta", arena._result_audio_ticks == 179 and arena.overlay == null and previous.playing)
 	var frame_1: int = arena.f1.anim_t
 	var frame_2: int = arena.f2.anim_t
-	fails += _ok("resultado: comienza la voz ganadora, todavía sin menú", arena._result_audio_ticks == 180 and arena._result_audio_queue.size() == 1 and arena.overlay == null)
 	arena._toggle_pause()
 	arena.go_back()
 	fails += _ok("resultado: no permite abrir menú ni saltar audio con pausa/atrás", not get_tree().paused and arena.overlay == null)
-	for i in range(179):
+	for i in range(178):
 		arena._physics_process(0.0)
 	fails += _ok("resultado: durante toda la victoria el perdedor espera", arena._result_audio_ticks == 1 and arena._result_audio_queue.size() == 1 and arena.overlay == null)
 	arena._physics_process(0.0)
@@ -3279,6 +3277,9 @@ func _result_audio_tests() -> int:
 	for i in range(239):
 		arena._physics_process(0.0)
 	fails += _ok("resultado: derrota completa sin avance de animaciones", arena._result_audio_ticks == 1 and arena.f1.anim_t == frame_1 and arena.f2.anim_t == frame_2 and arena.overlay == null and AudioManager._music.playing)
+	arena._physics_process(0.0)
+	fails += _ok("resultado: diálogos completos aunque siga el ataque anterior; menú aún oculto", arena._result_audio_ticks == 0 and arena.phase == "round_end" and arena.overlay == null and previous.playing)
+	previous.finished.emit()
 	arena._physics_process(0.0)
 	fails += _ok("resultado: menú aparece solo después de ambos audios y música continúa", arena.phase == "match_end" and arena.overlay != null and AudioManager._music.playing and AudioManager._music.stream == music_stream and AudioManager.played == played_before + 3)
 	arena.queue_free()
@@ -3296,9 +3297,12 @@ func _result_audio_tests() -> int:
 	actual.f2.health = actual.f2.max_health * 0.8
 	actual.timer_frames = 0
 	actual._end_round()
+	# En headless el primer clip se simuló; reiniciar únicamente este caso
+	# para validar el camino real del reproductor y sus señales finished.
+	actual._prepare_result_audio(2)
 	actual._result_audio_clock_only = false
 	actual.phase_t = 0
-	actual._physics_process(0.0)
+	actual._tick_result_audio()
 	var first: AudioStreamPlayer = actual._result_audio_player
 	var first_id := first.get_instance_id()
 	var started := Time.get_ticks_msec()
@@ -3323,7 +3327,6 @@ func _result_audio_tests() -> int:
 	silent.f2.health = 0.0
 	silent._end_round()
 	silent.phase_t = 0
-	silent._physics_process(0.0)
 	fails += _ok("resultado: si falta victoria se reproduce solo la derrota", silent._result_audio_ticks == 60 and silent._result_audio_queue.is_empty() and silent.overlay == null)
 	for i in range(60):
 		silent._physics_process(0.0)
@@ -3344,7 +3347,7 @@ func _result_audio_tests() -> int:
 	draw.f2.health = 0.0
 	draw._end_round()
 	draw.phase_t = 0
-	fails += _ok("resultado: doble KO en empate no reproduce victoria", draw.wins == [0, 0] and draw._result_audio_queue.size() == 2 and is_equal_approx(draw._result_audio_queue[0].get_length(), 0.2) and is_equal_approx(draw._result_audio_queue[1].get_length(), 0.3))
+	fails += _ok("resultado: doble KO en empate no reproduce victoria", draw.wins == [0, 0] and draw._result_audio_queue.size() == 1 and is_equal_approx(draw._result_audio_length, 0.2) and is_equal_approx(draw._result_audio_queue[0].get_length(), 0.3))
 	for i in range(31):
 		draw._physics_process(0.0)
 	fails += _ok("resultado: siguiente ronda conserva música y espera ambos KO", draw.phase == "intro" and draw.round_no == 2 and draw.wins == [0, 0] and AudioManager.has_battle_music() and AudioManager._music.stream == draw_music)
@@ -3426,7 +3429,7 @@ func _ai_music_lifecycle_tests() -> int:
 	first.f2.revive_used = true
 	var active := AudioManager._create_custom_voice(_intro_wav(5.0), 0.0, 1.0, first.f1.get_instance_id(), 0.1, true)
 	first._end_round()
-	fails += _ok("música IA: KO calla inmediatamente la canción, conserva voces y resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.size() == 2 and first.phase == "round_end")
+	fails += _ok("música IA: KO calla inmediatamente la canción, conserva voces y resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.size() == 1 and first._result_audio_started and first._result_audio_ticks == 15 and first.phase == "round_end")
 	first._begin_battle_music(first._battle_music_stream, 1)
 	fails += _ok("música IA: una llamada diferida tras el KO no revive la pista", not AudioManager.has_battle_music())
 	active.finished.emit()
