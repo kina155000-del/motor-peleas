@@ -62,7 +62,15 @@ func _notification(what: int) -> void:
 
 func _run_smoke() -> void:
 	var ok := Smoke.run()
-	get_tree().quit(0 if ok else 1)
+	_open(OS.get_user_data_dir().path_join("audio-studio-smoke/fixture.CHA"))
+	var found := {}
+	for i in range(events.item_count):
+		var key := str(events.get_item_metadata(i))
+		if key in Archive.VARIANT_EVENTS:
+			found[key] = events.get_item_text(i)
+	var variants_ok := found.size() == 7 and str(found.get("ulti_7", "")).contains("Gema 7") and str(found.get("ulti_7", "")).contains("sin audio")
+	print("AUDIO STUDIO UI seven named empty slots: ", variants_ok)
+	get_tree().quit(0 if ok and variants_ok else 1)
 
 func _button(text: String, callable: Callable) -> Button:
 	var b := Button.new()
@@ -331,6 +339,8 @@ func _phase_selected(index: int) -> void:
 	_refresh_events()
 
 func _event_label(event: String) -> String:
+	if event in Archive.VARIANT_EVENTS:
+		return "Ataque específico · " + str(doc.variant_labels(selected_phase).get(event, event))
 	var label: String = LABELS.get(event,event)
 	var move := event.trim_suffix("_hit")
 	if move in ["ataque_1","ataque_2","ataque_3","ulti"]:
@@ -348,7 +358,7 @@ func _refresh_events() -> void:
 	player.stop()
 	events.clear()
 	var music := mode.selected == doc.phase_count()+1
-	var keys: Array = ["music"] if music else Archive.EVENTS
+	var keys: Array = ["music"] if music else Archive.EVENTS + doc.variant_labels(selected_phase).keys()
 	for key in keys:
 		var own: Array = doc.own_refs(selected_phase,key)
 		var effective: Array = doc.refs(selected_phase,key)
