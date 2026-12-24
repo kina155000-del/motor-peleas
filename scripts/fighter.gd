@@ -50,6 +50,9 @@ var last_cast_slot := ""
 var copied_slot := ""
 var copied_slot_timer := 0
 var copied_slot_original: Dictionary = {}
+var randomized_copy := false
+var copy_head_art: Dictionary = {}
+var copied_source_name := ""
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -677,11 +680,11 @@ func start_attack(slot: String) -> void:
 	# real del mismo luchador (incluido un combo o una nueva definitiva).
 	if fight != null and fight.sfx != null:
 		fight.sfx.begin_attack_audio(get_instance_id())
-	_snd(slot)
+	_snd("ataque_2" if a.get("_random_copy", false) else slot)
 	_snd("attack_charge")
-	if slot == "ulti":
+	if slot == "ulti" and not a.get("_random_copy", false):
 		_snd("ultimate_charge")
-	fight.fire(self, "cast", {"slot": slot})
+	fight.fire(self, "cast", {"slot": slot, "attack_id": str(a.id)})
 	if grounded():
 		vel.x = 0.0
 	if opp != null and (grounded() or not npc_focus.is_empty()):
@@ -702,7 +705,7 @@ func _tick_attack() -> void:
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
 	if atk_frame == a.startup + 1:
 		_snd("attack_release")
-		if slot_in_use == "ulti":
+		if slot_in_use == "ulti" and not a.get("_random_copy", false):
 			_snd("ultimate_release")
 		if a.kind == "projectile":
 			_snd("projectile_spawn")
@@ -743,7 +746,10 @@ func _end_attack() -> void:
 	counter_riposte = false
 	counter_mult_active = 1.0
 	if attack != null:
-		cooldowns[slot_in_use] = float(attack.get("cooldown", 0.0))
+		# El bocado no hereda su propio enfriamiento en la ranura copiada;
+		# una habilidad ya caducada tampoco altera el nuevo bocado.
+		if not (randomized_copy and copied_slot == slot_in_use and attack.has("copy_on_hit")) and not (attack.get("_random_copy", false) and not randomized_copy):
+			cooldowns[slot_in_use] = float(attack.get("cooldown", 0.0))
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
 		# después de que termine la animación de lanzamiento.
 		if not atk_connected and str(attack.get("kind", "melee")) != "projectile" and fight != null and AITraining != null:
@@ -929,6 +935,8 @@ func ko(dir: int) -> void:
 		fight.fire(self, "ko", {})
 	state = S.KO
 	attack = null
+	if randomized_copy:
+		restore_copied_skill()
 	vel = Vector2(dir * 6.0, -8.0)
 
 
@@ -982,6 +990,111 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	return true
 
 
+## Copia solo datos ya validados del repertorio activo; nunca scripts ajenos.
+func _can_copy_random(a: Dictionary) -> bool:
+	if a.is_empty() or a.has("copy_on_hit") or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
+		return false
+	# Las habilidades dependientes de una transformación propia no se pueden
+	# ejecutar de forma fiel en otro cuerpo.
+	if str(a.get("phase", "")) != "" or str(a.get("id", "")) == "sky_slam":
+		return false
+	var perms: Array = base_data.get("permissions", [])
+	if (a.has("arc_slam") or a.get("telekinesis", false)) and not perms.has("movement"):
+		return false
+	if int(a.get("timestop", 0)) > 0 and not perms.has("time"):
+		return false
+	if float(a.get("rewind", 0.0)) > 0.0 and not perms.has("heal"):
+		return false
+	if a.get("kind", "") == "spawn" and (not perms.has("spawn") or bool(a.get("spawn", {}).get("fighter_ai", false))):
+		return false
+	return a.get("kind", "") in ["melee", "projectile", "spawn"]
+
+
+func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionary) -> bool:
+	if source == null or source == self or fight == null or state == S.KO or randomized_copy or not CharDB.ATTACK_SLOTS.has(destination_slot):
+		return false
+	if not base_data.get("permissions", []).has("phase") or not data.slots.has(destination_slot):
+		return false
+	var choices: Array[String] = []
+	for slot in CharDB.ATTACK_SLOTS:
+		if _can_copy_random(source.data.slots.get(slot, {})):
+			choices.append(slot)
+	if choices.is_empty():
+		return false
+	var source_slot: String = choices[fight.rng.randi_range(0, choices.size() - 1)]
+	var copied: Dictionary = source.data.slots[source_slot].duplicate(true)
+	restore_copied_skill()
+	copied_slot_original = {destination_slot: data.slots[destination_slot]}
+	copied["slot"] = destination_slot
+	copied["id"] = "copied_" + str(source.data.id) + "_" + source_slot
+	copied["_random_copy"] = true
+	# Se pagó el coste del bocado; la copia no necesita volver a llenar la barra.
+	# Las ultis costosas mantienen al menos dos segundos entre usos.
+	copied["cooldown"] = maxi(int(copied.cooldown), 120 if float(copied.cost) > 0.0 else 0)
+	copied["cost"] = 0.0
+	if copied.kind == "spawn":
+		copied.spawn["persistent"] = false
+		copied["_copy_entity_anim"] = source.skin.get("entities", {}).get(source_slot, null)
+	if copied.kind == "projectile":
+		copied["_copy_projectile_anim"] = source.skin.get("projectiles", {}).get(source_slot, null)
+	var next_data: Dictionary = data.duplicate(false)
+	var next_slots: Dictionary = data.slots.duplicate(false)
+	next_slots[destination_slot] = copied
+	next_data["slots"] = next_slots
+	data = next_data
+	copied_slot = destination_slot
+	copied_slot_timer = clampi(int(spec.get("duration", 1800)), 1, 1800)
+	randomized_copy = true
+	copied_source_name = str(source.data.name)
+	cooldowns.erase(destination_slot)
+	if spec.get("head", false) and base_data.get("permissions", []).has("visual"):
+		copy_head_art = _copy_head_from(source)
+	fight.add_spark(pos + Vector2(0, -data.h * 0.9), copied.color, 1.0, "COPIA: " + str(copied.name))
+	queue_redraw()
+	return true
+
+
+## Usa un accesorio modular real si existe. Con hojas planas, muestra solo
+## la parte superior de la cabeza indicada por las hurtboxes (no el cuerpo).
+## En texturas paginadas solo se utiliza una tesela que contiene el recorte.
+func _copy_head_from(source: Fighter) -> Dictionary:
+	for part in source.skin.get("body_parts", []):
+		var pid := str(part.get("id", "")).to_lower()
+		if not ("head" in pid or "helmet" in pid or "hat" in pid or "crown" in pid or "cabeza" in pid or "casco" in pid or "corona" in pid):
+			continue
+		var a: Dictionary = part.get("anims", {}).get("idle", {})
+		if not a.is_empty() and a.get("tex") != null:
+			var portion := Rect2(0, 0, a.fw, a.fh if ("hat" in pid or "crown" in pid or "corona" in pid) else a.fh * 0.7)
+			if Rect2(Vector2.ZERO, a.tex.get_size()).encloses(portion):
+				return {"tex": a.tex, "region": portion, "tint": source.skin.get("tint", Color.WHITE)}
+	var a: Dictionary = source.skin.get("anims", {}).get("idle", {})
+	if a.is_empty() or a.get("tex") == null:
+		return {}
+	var sc := float(source.skin.get("scale", 1.0))
+	var anchor: Vector2 = source.skin.get("anchor", Vector2.ZERO)
+	if sc <= 0.0:
+		return {}
+	var boxes: Array = source.skin.get("hurtboxes", []) if source.skin.get("hurtboxes_custom", false) else source.data.get("hurtboxes", [])
+	for hb in boxes:
+		if str(hb.get("part", "")) != "head":
+			continue
+		var region := Rect2((float(hb.x) - anchor.x) / sc + float(a.fw) * 0.5, (float(hb.y) - anchor.y) / sc + float(a.fh), float(hb.w) / sc, float(hb.h) * 0.68 / sc)
+		region = region.intersection(Rect2(0, 0, a.fw, a.fh))
+		region = region.intersection(Rect2(Vector2.ZERO, a.tex.get_size()))
+		if region.size.x >= 4 and region.size.y >= 4:
+			return {"tex": a.tex, "region": region, "tint": source.skin.get("tint", Color.WHITE)}
+	return {}
+
+
+func _draw_copied_head(w: float, h: float) -> void:
+	if copy_head_art.is_empty() or state == S.KO:
+		return
+	var region: Rect2 = copy_head_art.region
+	var size := region.size * minf(w * 0.63 / region.size.x, h * 0.34 / region.size.y)
+	var bob := sin(float(anim_t) * 0.13) * 1.5
+	draw_texture_rect_region(copy_head_art.tex, Rect2(Vector2(-size.x * 0.5, -h - size.y * 0.58 + bob), size), region, copy_head_art.tint)
+
+
 func restore_copied_skill() -> void:
 	if copied_slot != "" and copied_slot_original.has(copied_slot):
 		var next_data: Dictionary = data.duplicate(false)
@@ -989,6 +1102,11 @@ func restore_copied_skill() -> void:
 		next_slots[copied_slot] = copied_slot_original[copied_slot]
 		next_data["slots"] = next_slots
 		data = next_data
+	if randomized_copy:
+		cooldowns.erase(copied_slot)
+	randomized_copy = false
+	copied_source_name = ""
+	copy_head_art = {}
 	copied_slot = ""
 	copied_slot_timer = 0
 	copied_slot_original.clear()
@@ -1126,6 +1244,13 @@ func _current_anim(allow_fallback: bool = true):
 	var selected = null
 	match state:
 		S.ATTACK:
+			if attack != null and attack.get("_random_copy", false):
+				# Mantener el cuerpo de Kirby; no volver a reproducir la absorción.
+				selected = skin.attacks.get("ataque_2", an.get("attack", null))
+				if selected != null:
+					_attack_anim = true
+					return selected
+				return an.get("idle", null)
 			if flying and attack != null and skin.get("air_attacks", {}).has(slot_in_use):
 				_attack_anim = true
 				return skin.air_attacks[slot_in_use]
@@ -1387,6 +1512,7 @@ func _draw() -> void:
 	else:
 		_draw_shape(col, w, h)
 	_draw_body_parts(w, h)
+	_draw_copied_head(w, h)
 	if _heat_frame >= 0 and _using_heat():
 		_draw_heat()
 	if visual_level > 0 or visual_style != "":

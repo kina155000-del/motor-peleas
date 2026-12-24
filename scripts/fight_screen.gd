@@ -1152,6 +1152,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		att.combo_display += 1
 		att.combo_t = 90
 		add_spark(hit_pos, atk.color, 0.9, "PRUEBA")
+		_try_absorb(att, def, atk, from_body)
 		return "hit"
 	if raw <= 0.01:
 		add_spark(hit_pos, Color("#aaaaaa"), 0.7, "INMUNE")
@@ -1207,14 +1208,21 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	if c == Color.WHITE and atk.damage.size() > 0:
 		c = Color("#ffd166")
 	add_spark(hit_pos, c, 0.9 + dmg / 250.0, "%d" % int(round(dmg)))
-	var hit_ev := str(atk.get("slot", "")) + "_hit"
+	var hit_ev := ("ataque_2" if atk.get("_random_copy", false) else str(atk.get("slot", ""))) + "_hit"
 	play_sound(att, hit_ev if _event_sounds(att, hit_ev).has(hit_ev) else "hit")
 	play_sound(def, "hurt")
-	fire(att, "hit", {"combo": def.combo_taken})
-	fire(def, "hurt", {"combo": def.combo_taken})
+	_try_absorb(att, def, atk, from_body)
+	fire(att, "hit", {"combo": def.combo_taken, "attack_id": str(atk.get("id", ""))})
+	fire(def, "hurt", {"combo": def.combo_taken, "attack_id": str(atk.get("id", ""))})
 	if def.health <= 0.0:
 		def.ko(dir)
 	return "hit"
+
+
+## Solo un impacto corporal real y no bloqueado puede conceder la copia.
+func _try_absorb(att: Fighter, def: Fighter, atk: Dictionary, from_body: bool) -> void:
+	if from_body and att != null and att.opp == def and atk.has("copy_on_hit"):
+		att.copy_random_from(def, str(atk.get("slot", "")), atk.copy_on_hit)
 
 
 # ================================================================ scripts de mods y depuración
@@ -1343,7 +1351,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 			"steerable": bool(p.get("steerable", false)),
 			"turn_rate": float(p.get("turn_rate", 0.08)),
 			"hit": false, "ents": {},
-			"anim": who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null),
+			"anim": atk.get("_copy_projectile_anim", who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null)),
 			"anim_t": 0, "max_life": life,
 		})
 
@@ -1513,7 +1521,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"melee_cd": 0,
 		"flash": 0,
 		"color": sp.color,
-		"anim": who.skin.get("entities", {}).get(str(atk.get("slot", "")), null),
+		"anim": atk.get("_copy_entity_anim", who.skin.get("entities", {}).get(str(atk.get("slot", "")), null)),
 	})
 	if sp.get("fighter_ai", false):
 		_setup_ally(entities.back())
