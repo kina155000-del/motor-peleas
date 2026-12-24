@@ -982,6 +982,30 @@ func _summon_target(origin: Vector2, opponent: Fighter, previous: int, best: flo
 	return chosen
 
 
+func _companion_target(e: Dictionary, opponent: Fighter, previous: int) -> Dictionary:
+	var policy := str(e.spec.get("ai", {}).get("target", "summons_first"))
+	if not e.spec.get("target_summons", true) or policy == "fighter":
+		return {}
+	var origin := entity_rect(e).get_center()
+	var best := origin.distance_to(opponent.hurtbox().get_center()) if policy == "nearest" else INF
+	return _summon_target(origin, opponent, previous, best)
+
+
+func _companion_action(e: Dictionary, def: Fighter, target: Dictionary, near: bool, mode: String) -> String:
+	if not e.has("brain"):
+		e["brain"] = NpcBrain.new(7919 + int(e.seq))
+	var origin := entity_rect(e).get_center()
+	var goal := entity_rect(target).get_center() if not target.is_empty() else def.hurtbox().get_center()
+	var opponent: Fighter = target.get("pilot", def)
+	var threat := opponent.state == Fighter.S.ATTACK and origin.distance_to(goal) < 215.0
+	var context := {"distance": origin.distance_to(goal), "near": near, "mode": mode,
+		"hp_ratio": float(e.hp) / maxf(1.0, float(e.spec.hp)),
+		"owner_distance": e.pos.distance_to(e.owner.pos),
+		"airborne": goal.y < origin.y - 70.0, "threat": threat,
+		"can_guard": not bool(e.spec.get("invulnerable", false))}
+	return e.brain.companion_action(e.spec.get("ai", {}), context, e.owner, opponent)
+
+
 func update_focus(actor: Fighter) -> void:
 	var previous: int = actor.npc_focus.get("seq", -1)
 	actor.npc_focus = {}
@@ -994,7 +1018,7 @@ func update_focus(actor: Fighter) -> void:
 		# enemigas dentro del radio antes de acercarse al luchador principal.
 		for e in entities:
 			if e.get("pilot", null) == actor and e.get("spec", {}).get("target_summons", true):
-				actor.npc_focus = _summon_target(origin, opponent, previous)
+				actor.npc_focus = _companion_target(e, opponent, previous)
 				break
 		return
 	var best := origin.distance_to(opponent.pos - Vector2(0, opponent.data.h * 0.5))
@@ -2004,6 +2028,8 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"color": sp.color,
 		"anim": atk.get("_copy_entity_anim", who.skin.get("entities", {}).get(str(atk.get("visual_key", atk.get("slot", ""))), who.skin.get("entities", {}).get(str(atk.get("slot", "")), null))),
 	})
+	if kind in ["summon", "clone"]:
+		entities.back()["brain"] = NpcBrain.new(7919 + _entity_seq)
 	if sp.get("fighter_ai", false):
 		_setup_ally(entities.back())
 	add_spark(placement - Vector2(0, 10.0), sp.color, 0.7, "")
@@ -2209,6 +2235,8 @@ func _damage_entity(e: Dictionary, amount: float) -> void:
 			amount *= 0.65 if inside_hex(pilot) else 0.3
 		else:
 			pilot.start_hit(8, Vector2(-e.dir * 2, -1))
+	elif e.get("ai_guard", false):
+		amount *= 0.7
 	e.hp -= amount
 	e.flash = 4
 	add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.6), Color("#cccccc"), 0.5, "%d" % int(round(amount)))
@@ -2440,6 +2468,19 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 	var pilot: Fighter = e.pilot
 	pilot.health = e.hp
 	var input: Dictionary = e.brain.think(pilot, def)
+	if e.spec.get("ai", {}).get("mode", "engine") == "custom":
+		var focus: Dictionary = pilot.npc_focus
+		var goal: Vector2 = focus.get("pos", def.pos)
+		var delta := goal - pilot.pos
+		var near: bool = absf(delta.x) <= pilot.reach("ataque_1") and absf(delta.y) <= e.h
+		var action := _companion_action(e, def, focus, near, "melee")
+		input = {}
+		match action:
+			"attack": input["a1"] = true
+			"approach": input["move"] = signf(delta.x)
+			"retreat": input["move"] = -signf(delta.x)
+			"guard": input["shield"] = true
+			"follow_owner": input["move"] = signf(e.owner.pos.x - pilot.pos.x)
 	pilot.record_input(input)
 	pilot.tick(input)
 	e.pos = pilot.pos
@@ -2471,9 +2512,9 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 ## toca el primer obstáculo real; sus pulsos usan el intervalo normal de la entidad.
 func _summon_ray_art(e: Dictionary, state_name: String, age: int) -> void:
 	var art: Dictionary = e.atk.get("_copy_entity_art", e.owner.skin.get("entities", {}))
-	var fallback := str(e.atk.get("_copy_source_slot", e.atk.slot))
+	var fallback := str(e.atk.get("_copy_source_slot", e.atk.get("visual_key", e.atk.slot)))
 	var key := str(e.spec.animations.get(state_name, fallback))
-	e.anim = art.get(key, art.get(fallback))
+	e.anim = art.get(key, art.get(fallback, e.get("anim", null)))
 	e["anim_t"] = age
 
 
@@ -2585,13 +2626,12 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 		_summon_ray_art(e, "idle", int(e.t))
 		return
 	var ray: Dictionary = e.spec.ray
-	var target: Dictionary = {}
-	if e.spec.get("target_summons", true):
-		target = _summon_target(entity_rect(e).get_center(), def, int(e.get("target_seq", -1)))
+	var target := _companion_target(e, def, int(e.get("target_seq", -1)))
 	e["target_seq"] = int(target.get("seq", -1))
 	var target_pos := _ray_target_point(def, target)
 	var direction := 1 if target_pos.x > e.pos.x else (-1 if target_pos.x < e.pos.x else int(e.dir))
 	e.dir = direction
+	e["ai_guard"] = false
 	var mode := str(e.get("ray_mode", "idle"))
 	var remaining := int(e.get("ray_remaining", 0))
 	if mode == "cooldown":
@@ -2600,13 +2640,13 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 			mode = "idle"
 			e["ray_melee_remaining"] = 0
 	if mode == "idle":
+		var action := _companion_action(e, def, target, false, "ray_ready")
 		var mouth: Vector2 = e.pos + Vector2(direction * float(ray.origin_x), float(ray.origin_y))
-		if mouth.distance_to(target_pos) <= float(e.spec.range) - 12.0:
+		if action in ["ray", "attack"] and mouth.distance_to(target_pos) <= float(e.spec.range) - 12.0:
 			mode = "charge"
 			remaining = int(ray.charge)
 		else:
-			_step_ray_summon(e, direction * float(e.spec.speed))
-			_summon_ray_art(e, "walk", int(e.t))
+			_companion_move_or_guard(e, action, direction)
 	# Keep the muzzle in front of the character, not inside/behind the target.
 	# Advance or retreat only as needed; do not postpone the charged ray.
 	if mode in ["charge", "fire"] and float(ray.get("min_distance", 0.0)) > 0.0:
@@ -2667,10 +2707,30 @@ func _tick_summon_ray(e: Dictionary, def: Fighter) -> void:
 			mode = "cooldown"
 			remaining = int(ray.cooldown)
 	elif mode == "cooldown":
-		if not _ray_summon_melee(e, def, target, remaining):
-			_summon_ray_art(e, "idle", int(e.t))
+		var reach := float(ray.get("melee", {}).get("reach", 0.0))
+		var box := entity_rect(e).grow(reach)
+		var near := entity_rect(target).intersects(box) if not target.is_empty() else def.hurtbox_intersects(box)
+		var action := _companion_action(e, def, target, near, "ray_cooldown")
+		var continuing := int(e.get("ray_melee_remaining", 0)) > 0
+		if not ((action == "attack" or continuing) and _ray_summon_melee(e, def, target, remaining)):
+			_companion_move_or_guard(e, action, direction)
 	e["ray_mode"] = mode
 	e["ray_remaining"] = remaining
+
+
+func _companion_move_or_guard(e: Dictionary, action: String, direction: int) -> void:
+	e["ai_guard"] = action == "guard"
+	var dx := 0.0
+	match action:
+		"approach", "ray": dx = direction * float(e.spec.speed)
+		"retreat": dx = -direction * float(e.spec.speed)
+		"follow_owner":
+			var gap: float = e.owner.pos.x - e.pos.x
+			if absf(gap) > 45.0:
+				dx = signf(gap) * minf(float(e.spec.speed), absf(gap) - 45.0)
+	if dx != 0.0:
+		_step_ray_summon(e, dx)
+	_summon_ray_art(e, "walk" if dx != 0.0 else ("guard" if e.ai_guard else "idle"), int(e.t))
 
 
 func _tick_summon(e: Dictionary, def: Fighter) -> void:
@@ -2683,31 +2743,28 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 	e.cd -= 1
 	if def.state == Fighter.S.KO:
 		return
-	var target: Dictionary = {}
-	if e.spec.get("target_summons", true):
-		target = _summon_target(entity_rect(e).get_center(), def, int(e.get("target_seq", -1)))
+	var target := _companion_target(e, def, int(e.get("target_seq", -1)))
 	e["target_seq"] = int(target.get("seq", -1))
 	var target_pos: Vector2 = target.get("pos", def.pos)
 	var target_width: float = float(target.get("w", def.data.w))
 	e.dir = 1 if target_pos.x >= e.pos.x else -1
 	var reach_x: float = e.w * 0.5 + target_width * 0.5 - 6.0
-	if absf(target_pos.x - e.pos.x) > reach_x:
-		var next_x := clampf(e.pos.x + e.dir * e.spec.speed, Game.STAGE_LEFT, Game.STAGE_RIGHT)
-		var step := ground_point(next_x, e.pos.y)
-		# Sobre un tramo sigue su altura; sobre un hueco cruza flotando, sin atascarse.
-		var destination := step if is_equal_approx(step.x, next_x) else Vector2(next_x, e.pos.y)
-		e.pos = _sweep_solid_body(e.pos, destination, e.w, e.h)
-	if e.cd > 0:
+	var near := absf(target_pos.x - e.pos.x) <= reach_x or (entity_rect(target).intersects(entity_rect(e).grow(14.0)) if not target.is_empty() else def.hurtbox_intersects(entity_rect(e).grow(14.0)))
+	var action := _companion_action(e, def, target, near, "melee")
+	_companion_move_or_guard(e, action, e.dir)
+	if e.cd > 0 or action not in ["attack", "approach"]:
 		return
 	if not target.is_empty():
 		if entity_rect(target).intersects(entity_rect(e).grow(14.0)):
 			_damage_entity(target, _damage_sum(e.atk) * hex_power(e.owner))
 			e.cd = e.spec.interval
+			_summon_ray_art(e, "attack", 0)
 		return
 	if def.hurtbox_intersects(entity_rect(e).grow(14.0)):
 		var r := _apply_hit(e.owner, def, e.atk, e.dir, false)
 		if r != "skip":
 			e.cd = e.spec.interval
+			_summon_ray_art(e, "attack", 0)
 
 
 ## Los ataques cuerpo a cuerpo del rival dañan muros, torretas e invocaciones.

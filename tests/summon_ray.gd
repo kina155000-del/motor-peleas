@@ -129,6 +129,63 @@ func _ready():
 		ok("ray hits real modular hurtbox "+str(dir),h.ray_contact)
 		y.data.hurtboxes=[]
 	a._start_round()
+	# All lightweight companions share NpcBrain even if older packages omit ai.
+	CharDB._perms=["spawn"];err.clear()
+	var vanilla_raw:=raw.duplicate(true)
+	vanilla_raw.id="default_companion"
+	vanilla_raw.spawn.erase("ray")
+	vanilla_raw.spawn.arm=0
+	var vanilla:=CharDB._norm_attack(vanilla_raw,"ulti",err)
+	ok("old package gets default engine AI",err.is_empty() and vanilla.spawn.ai.mode=="engine" and vanilla.spawn.ai.rules.is_empty())
+	var custom_raw:=vanilla_raw.duplicate(true)
+	custom_raw.id="custom_companion"
+	custom_raw.spawn.ai={"mode":"custom","target":"fighter","rules":[{"when":"near","distance":100,"action":"retreat"},{"when":"always","action":"wait"}]}
+	var custom:=CharDB._norm_attack(custom_raw,"ulti",err)
+	ok("valid custom package profile",err.is_empty() and custom.spawn.ai.rules.size()==2 and custom.spawn.ai.target=="fighter")
+	var invalid:=custom_raw.duplicate(true)
+	invalid.spawn.ai.rules=[{"when":"always","action":"execute_code"}]
+	CharDB._norm_attack(invalid,"ulti",err)
+	ok("custom AI rejects arbitrary actions",not err.is_empty())
+	CharDB._perms=prior
+	a._start_round();a.phase="fight"
+	x.pos=Vector2(250,Game.GROUND_Y);y.pos=Vector2(1000,Game.GROUND_Y);x.facing=1;y.facing=-1
+	a.spawn_entity(x,vanilla);a.spawn_entity(x,custom)
+	var engine_ally:Dictionary=a.entities[0]
+	var custom_ally:Dictionary=a.entities[1]
+	var engine_start:Vector2=engine_ally.pos
+	var custom_start:Vector2=custom_ally.pos
+	for i in range(12):a.tick_count+=1;a._tick_entities()
+	ok("default shared brain approaches automatically",engine_ally.brain is NpcBrain and engine_ally.pos.x>engine_start.x)
+	ok("custom wait overrides shared approach",custom_ally.brain is NpcBrain and custom_ally.pos==custom_start)
+	y.pos=custom_ally.pos+Vector2(65,0)
+	a.tick_count+=1;a._tick_entities()
+	ok("custom near rule takes priority and retreats",custom_ally.pos.x<custom_start.x)
+	# Target only fighter even when hostile summon is closer.
+	a.spawn_entity(y,vanilla)
+	var enemy_ally:Dictionary=a.entities.back()
+	enemy_ally.pos=custom_ally.pos+Vector2(20,0)
+	a.tick_count+=1;a._tick_entities()
+	ok("custom target policy excludes hostile summons",custom_ally.target_seq==-1)
+	# No profile summons still select and fight enemy companions.
+	engine_ally.pos=enemy_ally.pos+Vector2(-40,0)
+	engine_ally.cd=0
+	a.tick_count+=1;a._tick_entities()
+	ok("default AI attacks hostile companions",engine_ally.target_seq==enemy_ally.seq and enemy_ally.hp<500)
+	a._start_round()
+	# Custom declared rules also work with a full Fighter-backed companion.
+	CharDB._perms=["spawn"];err.clear()
+	var pilot_raw:=custom_raw.duplicate(true)
+	pilot_raw.id="custom_pilot"
+	pilot_raw.spawn.fighter_ai=true
+	var pilot_attack:=CharDB._norm_attack(pilot_raw,"ulti",err)
+	CharDB._perms=prior
+	x.pos=Vector2(300,Game.GROUND_Y);y.pos=Vector2(1000,Game.GROUND_Y);x.facing=1;y.facing=-1
+	a.spawn_entity(x,pilot_attack)
+	var controlled:Dictionary=a.entities[0]
+	var initial:Vector2=controlled.pos
+	for i in range(12):a.tick_count+=1;a._tick_entities()
+	ok("custom rule controls full pilot",err.is_empty() and controlled.has("pilot") and controlled.pos.distance_to(initial)<1.0)
+	a._start_round()
 	print("SUMMON RAY FAILS ",failures)
 	a.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if failures==0 else 1)
