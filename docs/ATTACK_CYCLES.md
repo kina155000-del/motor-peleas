@@ -46,3 +46,15 @@ sin resurrección ni voz KO del rival, destello de arena). Las protecciones
 de combate se respetan salvo el KO excepcional del chasquido. El muñeco
 de práctica conserva vida infinita. El permiso damage + visual permite
 chasquido: solo debe concederse a paquetes de confianza.
+
+## Guardia reflectante
+
+Una defensa puede activar `reflect_energy: true` en su archivo de escudo.
+Mientras mantiene guardia hacia el atacante y dispone de medidor, devuelve
+proyectiles de energía, electricidad y magia sin componente físico hacia el
+lanzador, y refleja los rayos de visión de calor (incluidas copias).
+El reflejo consume medidor según el daño y conserva el daño del proyectil;
+no refleja meteoritos, armas físicas, ataques inbloqueables ni un reflejo
+previo. Los rayos se acortan visualmente en la guardia y regresan al origen.
+
+La explosión planetaria admite `blast_bonus` (0–300) como daño adicional fijo sobre el daño proporcional al máximo de vida rival, sin cambiar el radio.

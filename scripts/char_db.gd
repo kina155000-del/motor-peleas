@@ -1011,6 +1011,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			elif special == "meteor_rain" and kind != "projectile":
 				errors.append(label + ": meteor_rain requiere kind projectile")
 			out["ultimate_special"] = special
+			if special == "planetary_blast":
+				out["blast_bonus"] = _num(a, "blast_bonus", 0.0, 300.0, 0.0, label, errors)
 	var visual_key := str(a.get("visual_key", ""))
 	if visual_key != "":
 		if not ATTACK_VARIANT_KEYS.has(visual_key):
@@ -1198,6 +1200,7 @@ func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"id": str(g.get("id", slot)),
 		"name": str(g.get("name", "Guardia")).substr(0, 32),
 		"kind": "guard",
+		"reflect_energy": g.get("reflect_energy") == true,
 		"mitigation": _num(g, "mitigation", 0.0, 1.0, 0.6, slot, errors),
 		"by": by,
 		"parry_window": int(_num(g, "parry_window", 0, 20, 6, slot, errors)),

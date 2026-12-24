@@ -1190,6 +1190,8 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 			for vh in variant.get("damage", []):
 				vh.amount = float(vh.amount) * mirror_factor
 			variant["gain"] = minf(115.0, float(variant.get("gain", 0.0)) * mirror_factor)
+			if variant.has("blast_bonus"):
+				variant.blast_bonus = float(variant.blast_bonus) * mirror_factor
 			if not base_data.permissions.has("time"): variant["timestop"] = 0
 			if not base_data.permissions.has("heal"): variant["rewind"] = 0.0
 			if not base_data.permissions.has("movement"):
@@ -1208,6 +1210,8 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 		for hit in a.get("damage", []):
 			hit.amount = float(hit.amount) * mirror_factor
 		a["gain"] = minf(115.0, float(a.get("gain", 0.0)) * mirror_factor)
+		if a.has("blast_bonus"):
+			a.blast_bonus = float(a.blast_bonus) * mirror_factor
 		if not base_data.permissions.has("phase"):
 			a["phase"] = ""
 		if not base_data.permissions.has("time"):
@@ -2756,6 +2760,12 @@ func _draw_heat() -> void:
 	var pulse := 0.82 + 0.18 * sin(float(anim_t) * 0.7)
 	var start := Vector2(2.0, _heat_eye_y())
 	var finish := start + local_dir * 1500.0
+	if fight != null and opp != null:
+		var world_start := pos + Vector2(6.0 * facing, _heat_eye_y())
+		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, world_start, world_start + world_dir * 1500.0)
+		if reflect_at.is_finite():
+			var delta := reflect_at - pos
+			finish = Vector2(delta.x * facing, delta.y)
 	draw_line(start, finish, Color(1.0, 0.02, 0.05, 0.20 * pulse), 18.0, true)
 	draw_line(start, finish, Color("#ff1536"), 7.0, true)
 	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
@@ -2830,6 +2840,11 @@ func resolve_krypton() -> void:
 	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:
 		var start := pos + Vector2(6.0 * facing, _heat_eye_y())
 		var end := start + _heat_world_direction() * 1500.0
+		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, start, end)
+		if reflect_at.is_finite():
+			fight.hit_npcs_with_ray(self, start, reflect_at, attack)
+			fight.reflect_beam(self, opp, attack, start, reflect_at)
+			return
 		fight.hit_npcs_with_ray(self, start, end, attack)
 		for part in opp.hurtbox_parts():
 			var box: Rect2 = part.rect
