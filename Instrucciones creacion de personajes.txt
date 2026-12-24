@@ -1525,7 +1525,7 @@ el formato o el comportamiento.
 FIN DEL ANEXO TÉCNICO
 
 ======================================================================
-21. ESPECIFICACIÓN TÉCNICA AMPLIADA — CONTRASTADA CON EL MOTOR
+23. ESPECIFICACIÓN TÉCNICA AMPLIADA — CONTRASTADA CON EL MOTOR
 ======================================================================
 
 Esta sección complementa las veinte secciones anteriores y prevalece cuando
@@ -1534,7 +1534,7 @@ contrastado con scripts/char_db.gd, scripts/fighter.gd,
 scripts/fight_screen.gd y los datos de personajes integrados. No se deben
 inventar propiedades adicionales.
 
-21.1. IDENTIFICADORES, ARCHIVOS Y NORMALIZACIÓN
+23.1. IDENTIFICADORES, ARCHIVOS Y NORMALIZACIÓN
 
 - manifest.json debe estar en la raíz del paquete o dentro de una única
   carpeta raíz admitida por el importador.
@@ -1554,7 +1554,7 @@ inventar propiedades adicionales.
 - Las rutas se resuelven dentro del paquete; no son rutas del sistema ni
   rutas web. Las rutas declaradas deben usar la capitalización exacta.
 
-21.2. ESTADÍSTICAS EXACTAS
+23.2. ESTADÍSTICAS EXACTAS
 
 En character.json, "stats" reconoce:
 - health: vida máxima, rango recomendado 1–5000 (ver 0.1); respaldo 1000.
@@ -1576,7 +1576,7 @@ Combat reconoce como inmunes. Escribir únicamente tipos de daño existentes
 en scripts/combat.gd y comprobarlos contra los personajes de referencia.
 No declarar una inmunidad esperando que sea un estado o un efecto.
 
-21.3. COSTE DE ENERGÍA, CARGA, GANANCIA Y ULTI (IMPORTANTE)
+23.3. COSTE DE ENERGÍA, CARGA, GANANCIA Y ULTI (IMPORTANTE)
 
 Cada JSON de ataque (incluida una habilidad que no sea la ulti) puede definir:
 - "cost": energía que se paga al iniciar el movimiento. Rango validado 0–300;
@@ -1686,7 +1686,7 @@ Un cost 150 no se podrá ejecutar con solo 100 de energía. Nunca prometer
 que el coste se escala automáticamente con energy_max: cost es un número
 absoluto.
 
-21.4. ESQUEMA EXACTO DE ATAQUE
+23.4. ESQUEMA EXACTO DE ATAQUE
 
 Campos normalizados de ataque:
 - id: identificador del movimiento; por defecto usa el nombre de la ranura.
@@ -1725,7 +1725,7 @@ projectile crea un proyectil independiente; un ataque spawn crea una entidad.
 La animación attacks.<ranura> es la pose corporal; projectiles.<ranura> es
 la hoja del proyectil; entities.<ranura> es la hoja de la entidad.
 
-21.5. ESQUEMA EXACTO DE PROYECTIL
+23.5. ESQUEMA EXACTO DE PROYECTIL
 
 Dentro de "projectile":
 - speed: 1–30.
@@ -1747,7 +1747,7 @@ proyectil de torreta. Los proyectiles pueden apuntarse con el stick derecho
 cuando la habilidad y su configuración de guiado lo admiten. No confundir
 la dirección visual del sprite con la trayectoria física.
 
-21.6. ESQUEMA EXACTO DE SPAWN Y ENTIDADES
+23.6. ESQUEMA EXACTO DE SPAWN Y ENTIDADES
 
 "spawn.entity" admite:
 - turret: dispara proyectiles al rival en rango; requiere projectile.
@@ -1787,7 +1787,7 @@ Una habilidad con count mayor que max_alive se limita a max_alive. Las
 entidades persistentes no son proyectiles y no deben declararse en
 projectiles.<ranura>.
 
-21.7. DEFENSA Y ESCUDO: MECÁNICA SEPARADA
+23.7. DEFENSA Y ESCUDO: MECÁNICA SEPARADA
 
 defenses/escudo.json admite:
 - id y name.
@@ -1812,7 +1812,7 @@ prioridad sobre el escudo procedural y effects.shield. code_visual.guard
 o rig.poses.guard pueden representar una postura sin esfera. No añadir una
 burbuja de escudo en el sprite si el personaje solo debe levantar los brazos.
 
-21.8. SISTEMAS VISUALES COMPLETOS: CINCO MODOS
+23.8. SISTEMAS VISUALES COMPLETOS: CINCO MODOS
 
 visual_mode admite exactamente:
 - assets: hojas de sprites de skin.
@@ -1860,7 +1860,7 @@ stickman:
 - usarlo cuando se quiera la identidad minimalista del stickman, no como
   sustituto de un rig articulado personalizado.
 
-21.9. SKINS, MAPAS DE ANIMACIÓN Y VALIDACIÓN DE HOJAS
+23.9. SKINS, MAPAS DE ANIMACIÓN Y VALIDACIÓN DE HOJAS
 
 Cada skin admite:
 id, name, color, tint, portrait, scale, anchor, sprites, attacks,
@@ -1895,7 +1895,7 @@ Los recursos faltantes o inválidos suelen generar avisos y fallback, no
 errores de estructura. Por eso hay que revisar warnings de importación y
 no confundir "el personaje se pudo importar" con "todos sus assets cargaron".
 
-21.10. RETRATO, COLOR Y APARIENCIA
+23.10. RETRATO, COLOR Y APARIENCIA
 
 - portrait de character.json es la imagen general; una skin puede sobrescribir
   portrait con su propia ruta.
@@ -1909,7 +1909,7 @@ no confundir "el personaje se pudo importar" con "todos sus assets cargaron".
 - scale modifica el tamaño visual, no las estadísticas de combate.
 - anchor desplaza el dibujo visual, no el hurtbox.
 
-21.11. AUDIO: EVENTOS Y LIMITACIONES REALES
+23.11. AUDIO: EVENTOS Y LIMITACIONES REALES
 
 character.json reconoce "sounds" y "music".
 Los eventos permitidos son exactamente:
@@ -1932,7 +1932,7 @@ proyectil. Se utiliza el evento de la ranura (por ejemplo ataque_2) para
 lanzamiento y ataque_2_hit para impacto. Si varios orbes de una habilidad
 requieren sonidos diferentes por subobjeto, hace falta ampliar el motor.
 
-21.12. REGLAS JSON: EVENTOS, CONDICIONES Y PERMISOS
+23.12. REGLAS JSON: EVENTOS, CONDICIONES Y PERMISOS
 
 character.json puede listar hasta 32 rutas en "scripts". Cada archivo debe
 ser JSON con {"rules":[...]}.
@@ -1980,7 +1980,7 @@ regen. No mezclar estados de control con tipos de daño. La lista de tipos
 de daño se obtiene de scripts/combat.gd; la lista de estados se valida en
 la lógica de Fighter/ScriptRunner.
 
-21.13. FASES Y CAMBIOS DE PERSONAJE
+23.13. FASES Y CAMBIOS DE PERSONAJE
 
 character.json puede declarar "phases" como lista de hasta 16 fases además
 de base. Cada fase admite id, name, color, skin_id, stats y slots.
@@ -1998,7 +1998,7 @@ de base. Cada fase admite id, name, color, skin_id, stats y slots.
 - Probar el ciclo completo, cambios de fase consecutivos, muerte y reinicio
   de ronda. Los ataques y fases deben referirse a ids existentes.
 
-21.14. ESCENARIOS Y ENTORNO
+23.14. ESCENARIOS Y ENTORNO
 
 character.json puede listar rutas de escenario mediante "stages"; máximo
 16 por paquete. Cada archivo se normaliza con StageDB.normalize. El esquema
@@ -2010,7 +2010,7 @@ campo de plataforma o una interacción que StageDB no normalice. Los cambios
 ambientales por reglas necesitan permiso environment; spawn_structure
 necesita spawn.
 
-21.15. ORDEN DE CONSTRUCCIÓN Y VALIDACIÓN DEL PAQUETE
+23.15. ORDEN DE CONSTRUCCIÓN Y VALIDACIÓN DEL PAQUETE
 
 Secuencia técnica obligatoria:
 1. Crear la carpeta con manifest.json y character.json.
@@ -2033,7 +2033,7 @@ Secuencia técnica obligatoria:
     exportación Android y PC; no dar por buena una exportación por el mero
     hecho de que el JSON importe.
 
-21.16. MATRIZ MÍNIMA DE PRUEBAS PARA CADA HABILIDAD
+23.16. MATRIZ MÍNIMA DE PRUEBAS PARA CADA HABILIDAD
 
 Para cada ranura:
 - Prueba con energía 0, energía menor que cost y energía exactamente igual
@@ -2052,7 +2052,7 @@ Para cada ranura:
   el combate.
 - Comprobar la ranura equivalente en cada fase.
 
-21.17. DIFERENCIA ENTRE SOPORTE ACTUAL Y EXTENSIONES FUTURAS
+23.17. DIFERENCIA ENTRE SOPORTE ACTUAL Y EXTENSIONES FUTURAS
 
 El motor no ejecuta scripts GDScript externos, shaders ni código nativo
 dentro de un .CHA. code_visual, rig, reglas y escenarios son estructuras
@@ -2067,7 +2067,7 @@ Las texturas no alteran hitboxes ni daño. Los recursos visuales/sonoros no
 crean por sí solos mecánicas. Toda capacidad nueva requiere implementación,
 validación, pruebas y documentación.
 
-21.19. PIEZAS CORPORALES MODULARES Y ANIMACIONES INDEPENDIENTES
+23.19. PIEZAS CORPORALES MODULARES Y ANIMACIONES INDEPENDIENTES
 
 Una skin puede declarar "body_parts" como lista de hasta 16 piezas visuales.
 Cada pieza tiene id, bone, attach, x, y, w, h, pivot_x, pivot_y, rotation,
@@ -2096,7 +2096,7 @@ hurtbox sigue automáticamente el hueso. Las hitboxes anatómicas y la
 separación física son sistemas distintos. Ejemplo completo:
 docs/MODULAR_BODY_PARTS.md.
 
-21.18. HITBOXES ANATÓMICAS POR PARTE DEL CUERPO
+23.18. HITBOXES ANATÓMICAS POR PARTE DEL CUERPO
 
 Cada personaje puede declarar "hurtboxes" en la raíz de character.json.
 Cada elemento es un rectángulo independiente con:
@@ -2125,7 +2125,7 @@ combate (F3); se muestran los rectángulos y sus nombres.
 Referencia completa y ejemplo JSON: docs/ANATOMICAL_HURTBOXES.md.
 
 ======================================================================
-22. LISTA FINAL DE AUDITORÍA DE AUTORÍA
+23.20. LISTA FINAL DE AUDITORÍA DE AUTORÍA
 ======================================================================
 
 [ ] El id del personaje cumple el patrón exacto y no está duplicado.
@@ -2149,5 +2149,450 @@ Referencia completa y ejemplo JSON: docs/ANATOMICAL_HURTBOXES.md.
 [ ] Los escenarios pasan StageDB.normalize.
 [ ] El personaje funciona con IA, en combates largos y en Android/PC.
 [ ] El test headless y las compilaciones de CI terminan correctamente.
+
+
+
+======================================================================
+24. MECÁNICAS AVANZADAS Y REFERENCIA DEL VALIDADOR
+======================================================================
+Esta sección complementa y prevalece sobre los anexos anteriores cuando
+exista una discrepancia. Referencia: scripts/char_db.gd y scripts/fighter.gd
+en main, consultados el 23-12-2026. Los límites corresponden al validador,
+no garantizan que toda combinación sea jugable.
+
+24.1. character.json
+- description: texto opcional, máximo 300 caracteres, por defecto vacío.
+- flight: booleano, false por defecto; requiere permiso movement para
+  activarse. Preparar estados visuales fly y fly_move.
+- revive: objeto opcional, requiere heal. chance: 0..1 (0);
+  fraction: 0.01..1 (0.25), fracción de vida restaurada;
+  grace: entero 0..120 (45), periodo de gracia en ticks.
+  Ejemplo: "revive": {"chance":1,"fraction":0.25,"grace":45}.
+
+24.2. Ataques
+- beam: booleano, false por defecto.
+- ignore_guard: booleano, false; solo se habilita en projectile.
+- telekinesis: booleano, false; solo melee, requiere movement.
+- copy_on_hit: objeto opcional, exige phase, melee de un solo golpe
+  (max_hits=1), incompatible con arc_slam.
+  duration: entero 1..1800, por defecto 1800 ticks (30 s a 60 Hz).
+  head: booleano, false; true exige visual. Para Kirby sin cosmético:
+  "copy_on_hit":{"duration":1800,"head":false}
+  Este fragmento debe integrarse en un ataque melee válido con daño,
+  hitbox y los demás campos obligatorios.
+- arc_slam: objeto, requiere movement, melee de un golpe, sin beam.
+  frames 12..90 (36), height 30..400 (220), distance 0..600 (240),
+  speed 0..60 (32). No combinar con copy_on_hit.
+
+24.3. projectile (campos adicionales)
+- homing_ticks: entero 0..600 (0), duración de seguimiento.
+- barrel_gap: número 0..60 (0), separación de bocas.
+- align_velocity: booleano false, alineación visual con velocidad.
+- steerable: booleano false; turn_rate: número 0..0.5 (0.08).
+- burst_count: entero 1..24 (1); spread_degrees: 0..60 (0).
+Ejemplo parcial: "projectile":{"speed":10,"lifetime":80,
+"homing_ticks":60,"align_velocity":true,"burst_count":3,
+"spread_degrees":15,"barrel_gap":10}.
+
+24.4. spawn (campos adicionales)
+Requiere spawn. entity admite turret, barrier, trap, zone, summon.
+- hex: booleano false, solo zone; fuerza h=w y ancho mínimo 60.
+- persistent: booleano false, solo barrier o summon.
+- solid: solo barrier, por defecto toma persistent.
+- stackable: solo barrier, por defecto toma solid (o persistent);
+  se desactiva si solid es false.
+- fighter_ai: booleano false, solo summon persistente.
+- animations: objeto opcional, vacío por defecto; el validador lo copia.
+- max_alive: entero 1..50 (1); count: entero 1..20 (1), limitado
+  además por max_alive. duration: entero 20..900 (300).
+Ejemplo parcial de Hex: "spawn":{"entity":"zone","hex":true,
+"w":300,"duration":600}. Añadir daño y resto del ataque según esquema.
+Ejemplo de muro: "spawn":{"entity":"barrier","persistent":true,
+"solid":true,"stackable":true,"hp":300,"max_alive":3}.
+Ejemplo de invocación: "spawn":{"entity":"summon","persistent":true,
+"fighter_ai":true,"max_alive":1}.
+
+24.5. Copia de habilidades y compatibilidad
+El runtime contiene copia aleatoria, ejecución prestada, restauración,
+copia de fase/aura y adaptación de movimientos. Los movimientos de copia
+reconocidos por el código son copy_truck, copy_charge, copy_slash,
+copy_beam, copy_grab, copy_transform y copy_cast. No confundir nombres
+internos de funciones con claves JSON públicas. No se garantiza que una
+habilidad nueva o una ulti con lógica especial sea copiable sin pruebas.
+Verificar activación, coste, enfriamiento, expiración, restauración de
+estadísticas, fases, aura, animaciones y ausencia de cosméticos cuando
+head=false. Copiar estadísticas completas o mejorarlas no equivale a
+copy_on_hit: verificar el mecanismo específico antes de diseñar a Ditto.
+
+24.6. Recursos y pruebas
+Formatos de imagen reconocidos: png, webp, jpg, jpeg, svg.
+Audio: ogg, wav, mp3. Probar vuelo, KO, daño, ataques aéreos, skins,
+revivir, telequinesis, Hex, entidades persistentes y copia de ultis.
+No declarar como probado aquello que solo se ha inspeccionado en código.
+Los campos internos normalizados no son automáticamente una API de autoría.
+
+24.7. Índice de normalización generado desde el código
+Las líneas siguientes reproducen las declaraciones de campos y límites
+detectadas estáticamente en char_db.gd. Son referencia de implementación,
+no un esquema JSON independiente: respetar el contexto de cada función,
+las condiciones, permisos y validaciones adicionales del código.
+
+326 | func inspect_cha | if r.ok and characters.has(r.character.id) and characters[r.character.id].source == "builtin":
+385 | func import_cha | if characters.has(id) and characters[id].source == "builtin":
+409 | func import_cha | return {"ok": true, "character": characters.get(id, r.character) if reload_after else r.character, "warnings": r.warnings, "error": ""}
+414 | func remove_user | if not characters.has(id) or characters[id].source != "user":
+465 | func load_cha_file | return r if r.has("ok") else _err("Paquete incompatible")
+615 | func _norm_code_visual | if typeof(spec) != TYPE_DICTIONARY or typeof(spec.get("frames", null)) != TYPE_ARRAY:
+624 | func _norm_code_visual | var parts = frame.get("parts", []) if typeof(frame) == TYPE_DICTIONARY else frame
+632 | func _norm_code_visual | var kind := str(part.get("type", "")).to_lower()
+633 | func _norm_code_visual | if not ["rect", "circle", "line", "polygon"].has(kind):
+636 | func _norm_code_visual | var item := {"type": kind, "color": _color(part.get("color", "#ffffff"), Color.WHITE)}
+655 | func _norm_code_visual | var pts = part.get("points", [])
+671 | func _norm_code_visual | "fps": _num(spec, "fps", 1.0, 60.0, 8.0, "code_visual." + state, errors),
+672 | func _norm_code_visual | "loop": bool(spec.get("loop", LOOP_STATES.has(state))),
+699 | func _build | var rawp = man.get("permissions", [])
+714 | func _build | var raw_stats = cj.get("stats", {})
+720 | func _build | "name": str(cj.get("name", man.name)).substr(0, 32),
+721 | func _build | "description": str(cj.get("description", "")).substr(0, 300),
+722 | func _build | "author": str(man.get("author", "—")).substr(0, 40),
+724 | func _build | "color": _color(cj.get("color", ""), Color("#5aa9ff")),
+725 | func _build | "health": _num(stats, "health", 1.0, 5000.0, 1000.0, "stats", errors),
+726 | func _build | "speed": _num(stats, "speed", 0.1, 12.0, 5.0, "stats", errors),
+727 | func _build | "jump": _num(stats, "jump", 0.0, 22.0, 15.0, "stats", errors),
+728 | func _build | "energy_max": _num(stats, "energy_max", 1.0, 300.0, 100.0, "stats", errors),
+729 | func _build | "w": _num(stats, "width", 4.0, 140.0, 58.0, "stats", errors),
+730 | func _build | "h": _num(stats, "height", 4.0, 220.0, 120.0, "stats", errors),
+745 | func _build | "flight": bool(cj.get("flight", false)) and perms.has("movement"),
+746 | func _build | "customizable_color": bool(cj.get("customizable_color", false)),
+747 | func _build | "visual_mode": str(cj.get("visual_mode", man.get("visual_mode", "assets"))).to_lower(),
+752 | func _build | if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
+755 | func _build | var revival = cj.get("revive", {})
+758 | func _build | elif not revival.is_empty() and not perms.has("heal"):
+762 | func _build | "chance": _num(revival, "chance", 0, 1, 0, "revive", errors, true),
+763 | func _build | "fraction": _num(revival, "fraction", 0.01, 1, 0.25, "revive", errors, true),
+764 | func _build | "grace": int(_num(revival, "grace", 0, 120, 45, "revive", errors, true)),
+766 | func _build | ch.hurtboxes = _norm_hurtboxes(cj.get("hurtboxes", null), ch.w, ch.h, id, errors)
+767 | func _build | ch.code_visual = _norm_code_visual(cj.get("code_visual", {}), errors)
+768 | func _build | var res = cj.get("resistances", {})
+772 | func _build | var imm = cj.get("immunities", [])
+777 | func _build | var slot_map = cj.get("slots", {})
+794 | func _build | ch.sounds = _norm_sounds(cj.get("sounds", {}), pack, warnings, sound_budget)
+795 | func _build | var raw_ph = cj.get("phases", [])
+797 | func _build | if not perms.has("phase"):
+808 | func _build | var pid := str(ph.get("id", ""))
+809 | func _build | if prx.search(pid) == null or pid == "base" or ch.phases.has(pid):
+812 | func _build | var pst = ph.get("stats", {})
+815 | func _build | if ph.get("flight", false) and not perms.has("movement"):
+817 | func _build | var phase_width := _num(pst, "width", 4.0, 140.0, ch.w, "fase " + pid, errors)
+818 | func _build | var phase_height := _num(pst, "height", 4.0, 220.0, ch.h, "fase " + pid, errors)
+820 | func _build | "name": str(ph.get("name", pid)).substr(0, 24),
+821 | func _build | "color": _color(ph.get("color", ""), ch.color),
+822 | func _build | "speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
+823 | func _build | "jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
+824 | func _build | "health": _num(pst, "health", 1.0, 5000.0, ch.health, "fase " + pid, errors),
+827 | func _build | "hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), phase_width, phase_height, id + " fase " + pid, errors),
+828 | func _build | "flight": bool(ph.get("flight", ch.flight)) and perms.has("movement"),
+829 | func _build | "protection_ticks": int(_num(ph, "protection_ticks", 0, 3600, 0, "fase " + pid, errors, true)),
+830 | func _build | "duration": int(_num(ph, "duration", 0, 36000, 0, "fase " + pid, errors, true)),
+831 | func _build | "skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
+834 | func _build | var psl = ph.get("slots", {})
+851 | func _build | var overrides := _norm_sounds(ph.get("sounds", {}), pack, warnings, sound_budget)
+859 | func _build | var tgt: String = str(sl.get("phase", ""))
+860 | func _build | if tgt != "" and tgt != "base" and not ch.phases.has(tgt):
+861 | func _build | errors.append("%s: la fase '%s' no existe" % [sl.get("id", "?"), tgt])
+863 | func _build | var script_files = cj.get("scripts", [])
+880 | func _build | var stage_files = cj.get("stages", [])
+902 | func _build | var ppath := str(cj.get("portrait", "assets/portraits/profile.png"))
+911 | func _build | var mus := str(cj.get("music", ""))
+923 | func _norm_effects | if typeof(e) != TYPE_DICTIONARY or not e.has("type"):
+928 | func _norm_effects | "duration": int(_num(e, "duration", 1, 900, 60, label + " efecto", errors)),
+929 | func _norm_effects | "strength": _num(e, "strength", 0.0, 50.0, 1.0, label + " efecto", errors),
+936 | func _norm_attack | var kind := str(a.get("kind", "melee"))
+940 | func _norm_attack | var sp = a.get("spawn", null)
+941 | func _norm_attack | var no_damage_ok: bool = kind == "spawn" and typeof(sp) == TYPE_DICTIONARY and str(sp.get("entity", "")) == "barrier"
+944 | func _norm_attack | var raw = a.get("damage", [])
+948 | func _norm_attack | if typeof(e) != TYPE_DICTIONARY or not e.has("type"):
+951 | func _norm_attack | dmg.append({"type": str(e.type), "amount": _num(e, "amount", 0.0, max_dmg, 0.0, label + " daño", errors)})
+956 | func _norm_attack | "id": str(a.get("id", slot)),
+958 | func _norm_attack | "name": str(a.get("name", slot)).substr(0, 32),
+960 | func _norm_attack | "startup": int(_num(a, "startup", 1, 120, 8, label, errors)),
+961 | func _norm_attack | "active": int(_num(a, "active", 1, 60, 3, label, errors)),
+962 | func _norm_attack | "recovery": int(_num(a, "recovery", 1, 180, 12, label, errors)),
+963 | func _norm_attack | "cooldown": int(_num(a, "cooldown", 0, 1800, 0, label, errors)),
+964 | func _norm_attack | "cost": _num(a, "cost", 0.0, 300.0, 0.0, label, errors),
+965 | func _norm_attack | "gain": _num(a, "gain", 0.0, 100.0, 7.0, label, errors),
+966 | func _norm_attack | "beam": bool(a.get("beam", false)),
+968 | func _norm_attack | "ignore_guard": kind == "projectile" and a.get("ignore_guard") == true,
+969 | func _norm_attack | "hitstun": int(_num(a, "hitstun", 4, 120, 16, label, errors)),
+970 | func _norm_attack | "telekinesis": kind == "melee" and a.get("telekinesis") == true,
+971 | func _norm_attack | "timestop": int(_num(a, "timestop", 0, 180, 0, label, errors)),
+972 | func _norm_attack | "phase": str(a.get("phase", "")).substr(0, 24),
+973 | func _norm_attack | "counter": int(_num(a, "counter", 0, 60, 0, label, errors)),
+974 | func _norm_attack | "counter_mult": _num(a, "counter_mult", 1.0, 5.0, 2.0, label, errors),
+975 | func _norm_attack | "rewind": _num(a, "rewind", 0.0, 6.0, 0.0, label, errors),
+976 | func _norm_attack | "rewind_heal": _num(a, "rewind_heal", 0.0, 1.0, 0.35, label, errors),
+977 | func _norm_attack | "hitstop": int(_num(a, "hitstop", 0, 30, 6, label, errors)),
+978 | func _norm_attack | "lunge": _num(a, "lunge", -20.0, 20.0, 0.0, label, errors),
+979 | func _norm_attack | "max_hits": int(_num(a, "max_hits", 1, 12, 1, label, errors)),
+980 | func _norm_attack | "rehit": int(_num(a, "rehit", 1, 60, 8, label, errors)),
+981 | func _norm_attack | "effects": _norm_effects(a.get("effects", []), label, errors),
+982 | func _norm_attack | "self_effects": _norm_effects(a.get("self_effects", []), label, errors),
+987 | func _norm_attack | "color": _color(a.get("color", ""), Color("#ffffff")),
+989 | func _norm_attack | if a.has("copy_on_hit"):
+991 | func _norm_attack | if typeof(copy) != TYPE_DICTIONARY or kind != "melee" or out.max_hits != 1 or a.has("arc_slam"):
+993 | func _norm_attack | elif not _perms.has("phase"):
+995 | func _norm_attack | elif bool(copy.get("head", false)) and not _perms.has("visual"):
+998 | func _norm_attack | out["copy_on_hit"] = {"duration": int(_num(copy, "duration", 1, 1800, 1800, label, errors, true)), "head": bool(copy.get("head", false))}
+999 | func _norm_attack | if a.has("arc_slam"):
+1003 | func _norm_attack | elif not _perms.has("movement"):
+1007 | func _norm_attack | "frames": int(_num(arc, "frames", 12, 90, 36, label, errors, true)),
+1008 | func _norm_attack | "height": _num(arc, "height", 30, 400, 220, label, errors, true),
+1009 | func _norm_attack | "distance": _num(arc, "distance", 0, 600, 240, label, errors, true),
+1010 | func _norm_attack | "speed": _num(arc, "speed", 0, 60, 32, label, errors, true),
+1012 | func _norm_attack | if out.phase != "" and not _perms.has("phase"):
+1014 | func _norm_attack | if out.rewind > 0.0 and not _perms.has("heal"):
+1016 | func _norm_attack | if out.telekinesis and not _perms.has("movement"):
+1018 | func _norm_attack | if out.timestop > 0 and not _perms.has("time"):
+1020 | func _norm_attack | var kb = a.get("knockback", {})
+1022 | func _norm_attack | out.knockback = Vector2(_num(kb, "x", -25.0, 25.0, 4.0, label + " knockback", errors), _num(kb, "y", -25.0, 25.0, -3.0, label + " knockback", errors))
+1024 | func _norm_attack | var hb = a.get("hitbox", null)
+1029 | func _norm_attack | _num(hb, "x", -400.0, 400.0, 20.0, label + " hitbox", errors),
+1030 | func _norm_attack | _num(hb, "y", -400.0, 50.0, -100.0, label + " hitbox", errors),
+1031 | func _norm_attack | _num(hb, "w", 4.0, 400.0, 80.0, label + " hitbox", errors),
+1032 | func _norm_attack | _num(hb, "h", 4.0, 400.0, 50.0, label + " hitbox", errors))
+1034 | func _norm_attack | var pj = a.get("projectile", null)
+1043 | func _norm_attack | if not _perms.has("spawn"):
+1051 | func _norm_projectile | "speed": _num(pj, "speed", 1.0, 30.0, 10.0, label + " proyectil", errors),
+1052 | func _norm_projectile | "lifetime": int(_num(pj, "lifetime", 1, 300, 80, label + " proyectil", errors)),
+1053 | func _norm_projectile | "w": _num(pj, "w", 4.0, 240.0, 30.0, label + " proyectil", errors),
+1054 | func _norm_projectile | "h": _num(pj, "h", 4.0, 240.0, 30.0, label + " proyectil", errors),
+1055 | func _norm_projectile | "spawn_x": _num(pj, "spawn_x", -100.0, 200.0, 50.0, label + " proyectil", errors),
+1056 | func _norm_projectile | "spawn_y": _num(pj, "spawn_y", -250.0, 0.0, -80.0, label + " proyectil", errors),
+1057 | func _norm_projectile | "vy": _num(pj, "vy", -10.0, 10.0, 0.0, label + " proyectil", errors),
+1058 | func _norm_projectile | "pierce": bool(pj.get("pierce", false)),
+1059 | func _norm_projectile | "burst_count": int(_num(pj, "burst_count", 1, 24, 1, label + " proyectil", errors, true)),
+1060 | func _norm_projectile | "spread_degrees": _num(pj, "spread_degrees", 0.0, 60.0, 0.0, label + " proyectil", errors, true),
+1061 | func _norm_projectile | "homing_ticks": int(_num(pj, "homing_ticks", 0, 600, 0, label, errors)),
+1062 | func _norm_projectile | "barrel_gap": _num(pj, "barrel_gap", 0, 60, 0, label, errors),
+1063 | func _norm_projectile | "align_velocity": bool(pj.get("align_velocity", false)),
+1064 | func _norm_projectile | "steerable": bool(pj.get("steerable", false)),
+1065 | func _norm_projectile | "turn_rate": _num(pj, "turn_rate", 0.0, 0.5, 0.08, label + " proyectil", errors),
+1066 | func _norm_projectile | "color": _color(pj.get("color", ""), fallback),
+1074 | func _norm_spawn | var ent := str(sp.get("entity", ""))
+1080 | func _norm_spawn | "hex": ent == "zone" and sp.get("hex") == true,
+1081 | func _norm_spawn | "solid": ent == "barrier" and bool(sp.get("solid", sp.get("persistent", false))),
+1082 | func _norm_spawn | "stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
+1083 | func _norm_spawn | "persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
+1084 | func _norm_spawn | "fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
+1085 | func _norm_spawn | "animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
+1086 | func _norm_spawn | "duration": int(_num(sp, "duration", 20, 900, 300, lb, errors)),
+1087 | func _norm_spawn | "x": _num(sp, "x", -100.0, 600.0, 120.0, lb, errors),
+1088 | func _norm_spawn | "w": _num(sp, "w", 10.0, 400.0, 60.0, lb, errors),
+1089 | func _norm_spawn | "h": _num(sp, "h", 6.0, 300.0, 80.0, lb, errors),
+1090 | func _norm_spawn | "hp": _num(sp, "hp", 1.0, 2000.0, 150.0, lb, errors),
+1091 | func _norm_spawn | "interval": int(_num(sp, "interval", 5, 180, 40, lb, errors)),
+1092 | func _norm_spawn | "arm": int(_num(sp, "arm", 0, 300, 20, lb, errors)),
+1093 | func _norm_spawn | "range": _num(sp, "range", 100.0, 900.0, 500.0, lb, errors),
+1094 | func _norm_spawn | "speed": _num(sp, "speed", 0.5, 12.0, 3.0, lb, errors),
+1095 | func _norm_spawn | "max_alive": int(_num(sp, "max_alive", 1, 50, 1, lb, errors, true)),
+1096 | func _norm_spawn | "count": int(_num(sp, "count", 1, 20, 1, lb, errors, true)),
+1097 | func _norm_spawn | "spread": _num(sp, "spread", 20.0, 300.0, 80.0, lb, errors),
+1099 | func _norm_spawn | "color": _color(sp.get("color", ""), atk.color),
+1102 | func _norm_spawn | var pj = sp.get("projectile", null)
+1118 | func _norm_guard | var raw = g.get("mitigation_by", {})
+1123 | func _norm_guard | "id": str(g.get("id", slot)),
+1124 | func _norm_guard | "name": str(g.get("name", "Guardia")).substr(0, 32),
+1126 | func _norm_guard | "mitigation": _num(g, "mitigation", 0.0, 1.0, 0.6, slot, errors),
+1128 | func _norm_guard | "parry_window": int(_num(g, "parry_window", 0, 20, 6, slot, errors)),
+1129 | func _norm_guard | "meter": _num(g, "meter", 20.0, 300.0, 100.0, slot, errors),
+1130 | func _norm_guard | "regen": _num(g, "regen", 0.0, 2.0, 0.4, slot, errors),
+1131 | func _norm_guard | "color": _color(g.get("color", ""), Color("#8fd3ff")),
+1164 | func _norm_anim | var file := str(a.get("file", ""))
+1168 | func _norm_anim | var frames := int(_num(a, "frames", 1, MAX_FRAMES, 1, label, tmp))
+1169 | func _norm_anim | var fps := _num(a, "fps", 1, 60, 8, label, tmp)
+1171 | func _norm_anim | return {"file": file, "frames": frames, "fps": fps, "loop": bool(a.get("loop", loop_default))}
+1231 | func _norm_hurtboxes | var name := str(part.get("part", "part_%d" % i)).to_lower()
+1238 | func _norm_hurtboxes | "x": _num(part, "x", -160.0, 160.0, -width * 0.5, prefix, errors),
+1239 | func _norm_hurtboxes | "y": _num(part, "y", -260.0, 40.0, -height, prefix, errors),
+1240 | func _norm_hurtboxes | "w": _num(part, "w", 2.0, 180.0, width, prefix, errors),
+1241 | func _norm_hurtboxes | "h": _num(part, "h", 2.0, 260.0, height, prefix, errors),
+1253 | func _norm_rig | var source = raw.get("bones", [])
+1265 | func _norm_rig | var parent := int(clampf(_number_value(bone.get("parent", -1), -1.0, label + ".rig parent", warnings), -1000000.0, 1000000.0))
+1271 | func _norm_rig | "name": str(bone.get("name", "bone_%d" % i)).substr(0, 24),
+1273 | func _norm_rig | "attach": clampf(_number_value(bone.get("attach", 1.0), 1.0, label + ".rig attach", warnings), 0.0, 1.0),
+1274 | func _norm_rig | "length": _num(bone, "length", 4.0, 240.0, 24.0, label + ".rig bone", warnings),
+1275 | func _norm_rig | "width": _num(bone, "width", 1.0, 32.0, 6.0, label + ".rig bone", warnings),
+1276 | func _norm_rig | "angle": deg_to_rad(clampf(_number_value(bone.get("angle", 0.0), 0.0, label + ".rig angle", warnings), -180.0, 180.0)),
+1281 | func _norm_rig | var poses = raw.get("poses", {})
+1285 | func _norm_rig | if not ANIM_STATES.has(state_key) and state_key != "attack":
+1316 | func _norm_body_parts | var pid := str(part.get("id", "part_%d" % i)).to_lower()
+1320 | func _norm_body_parts | var bone := int(clampf(_number_value(part.get("bone", -1), -1.0, label + ".body_parts bone", warnings), -1000000.0, 1000000.0))
+1328 | func _norm_body_parts | "attach": _num(part, "attach", 0.0, 1.0, 1.0, plabel, warnings, true),
+1329 | func _norm_body_parts | "x": _num(part, "x", -300.0, 300.0, 0.0, plabel, warnings, true),
+1330 | func _norm_body_parts | "y": _num(part, "y", -300.0, 80.0, -60.0, plabel, warnings, true),
+1331 | func _norm_body_parts | "w": _num(part, "w", 2.0, 300.0, 24.0, plabel, warnings, true),
+1332 | func _norm_body_parts | "h": _num(part, "h", 2.0, 300.0, 24.0, plabel, warnings, true),
+1333 | func _norm_body_parts | "pivot_x": _num(part, "pivot_x", -300.0, 300.0, 0.0, plabel, warnings, true),
+1334 | func _norm_body_parts | "pivot_y": _num(part, "pivot_y", -300.0, 300.0, 0.0, plabel, warnings, true),
+1335 | func _norm_body_parts | "rotation": deg_to_rad(_num(part, "rotation", -180.0, 180.0, 0.0, plabel, warnings, true)),
+1336 | func _norm_body_parts | "scale": _num(part, "scale", 0.1, 4.0, 1.0, plabel, warnings, true),
+1337 | func _norm_body_parts | "z_index": int(_num(part, "z_index", -20.0, 20.0, 0.0, plabel, warnings, true)),
+1338 | func _norm_body_parts | "color": _color(part.get("color", ""), Color.WHITE),
+1339 | func _norm_body_parts | "anims": _norm_anim_map(pack, part.get("sprites", {}), ANIM_STATES + ATTACK_SLOTS + ["attack"], plabel + " sprites", false, warnings),
+1352 | func _norm_skins | var raw = cj.get("skins", [])
+1360 | func _norm_skins | var sid := str(s.get("id", ""))
+1370 | func _norm_skins | "name": str(s.get("name", sid)).substr(0, 24),
+1371 | func _norm_skins | "color": _color(s.get("color", ""), ch.color),
+1372 | func _norm_skins | "tint": _color(s.get("tint", ""), Color.WHITE),
+1377 | func _norm_skins | "anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false,
+1380 | func _norm_skins | var bid := str(s.get("base", ""))
+1389 | func _norm_skins | skin.ko_result_animation = bool(o.get("ko_result_animation", false))
+1405 | func _norm_skins | if s.has("ko_result_animation"):
+1406 | func _norm_skins | skin.ko_result_animation = s.get("ko_result_animation") == true
+1407 | func _norm_skins | var pr := str(s.get("portrait", ""))
+1411 | func _norm_skins | skin.scale = _num(s, "scale", 0.25, 4.0, skin.scale, lb, tmp)
+1413 | func _norm_skins | var anc = s.get("anchor", null)
+1416 | func _norm_skins | skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
+1417 | func _norm_skins | skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
+1418 | func _norm_skins | skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS, lb + " attacks", false, warnings), true)
+1419 | func _norm_skins | skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
+1420 | func _norm_skins | skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
+1421 | func _norm_skins | skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
+1422 | func _norm_skins | skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
+1423 | func _norm_skins | if s.has("rig"):
+1425 | func _norm_skins | if s.has("body_parts"):
+1427 | func _norm_skins | if s.has("body_parts_hide_base"):
+1432 | func _norm_skins | var body_bone := int(body_part.get("bone", -1))
+1433 | func _norm_skins | if body_bone >= skin.rig.get("bones", []).size():
+1435 | func _norm_skins | if s.has("hurtboxes"):
+1441 | func _norm_skins | "scale": 1.0, "anchor": Vector2.ZERO, "anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "rig": {}, "body_parts": [], "body_parts_hide_base": false, "hurtboxes": ch.get("hurtboxes", []).duplicate(true), "hurtboxes_custom": false})
+1494 | func _open_pack | var ref: Dictionary = ch.get("pack_ref", {})
+1517 | func _open_pack | return ZipPack.new(z, names, sizes, str(ref.get("prefix", "")))
+1536 | func phase_skin_id | var phase: Dictionary = ch.get("phases", {}).get(phase_id, {})
+1537 | func phase_skin_id | var wanted := str(phase.get("skin_id", selected_skin))
+1551 | func get_portrait | if spec.portrait != "" and spec.portrait != ch.get("portrait_path", ""):
+1587 | func draw_frame | if not a.has("pages"):
+1632 | func _load_anim | if data.get("tex") == null:
+1664 | func get_skin_res | "scale": spec.scale, "anchor": spec.anchor, "ko_result_animation": bool(spec.get("ko_result_animation", false)), "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],
+1665 | func get_skin_res | "hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
+1677 | func get_skin_res | for part_spec in spec.get("body_parts", []):
+1680 | func get_skin_res | for state_key in part_spec.get("anims", {}).keys():
+1692 | func get_skin_res | has_part_sprites = has_part_sprites or not body_part.get("anims", {}).is_empty()
+1737 | func preflight_character_resources | var warnings: Array = skin.get("warnings", []).duplicate()
+1743 | func preflight_character_resources | "has_sprites": bool(skin.get("has_sprites", false)),
+1756 | func diagnose | for w in ch.get("build_warnings", []):
+1760 | func diagnose | if ch.get("flight", false):
+1762 | func diagnose | if ch.has("revive"):
+1764 | func diagnose | for form in ch.get("phases", {}).values():
+1766 | func diagnose | if form.get("flight", false):
+1769 | func diagnose | if move.get("kind", "") == "spawn":
+1771 | func diagnose | if move.has("arc_slam"):
+1773 | func diagnose | if int(move.get("timestop", 0)) > 0:
+1775 | func diagnose | if str(move.get("phase", "")) != "":
+1785 | func diagnose | if float(a.get("cost", 0.0)) > energy_max:
+1788 | func diagnose | for e in a.get("damage", []):
+1791 | func diagnose | if total * maxf(1.0, float(a.get("max_hits", 1))) > rec * 4.0:
+1792 | func diagnose | out.append({"level": "warn", "text": "%s puede infligir %d de daño por uso; revisa el balance (recomendado hasta %d por golpe)" % [slot, int(total * maxf(1.0, float(a.get("max_hits", 1)))), int(rec)]})
+1793 | func diagnose | if str(a.get("kind", "melee")) == "spawn":
+1795 | func diagnose | if a.has("arc_slam"):
+1797 | func diagnose | if int(a.get("timestop", 0)) > 0:
+1799 | func diagnose | if str(a.get("phase", "")) != "" or a.has("copy_on_hit"):
+1801 | func diagnose | if bool(a.get("copy_on_hit", {}).get("head", false)):
+1803 | func diagnose | if a.has("copy_on_hit"):
+1807 | func diagnose | if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
+1811 | func diagnose | for act in rule.get("do", []):
+1812 | func diagnose | var need: String = str(SCRIPT_ACTIONS.get(str(act.get("act", "")), ""))
+1828 | func diagnose | for w in skin.get("warnings", []):
+1831 | func diagnose | if mode == "assets" and not skin.get("has_sprites", false):
+1838 | func diagnose | if not skin.attacks.has(slot) and not skin.anims.has("attack"):
+1842 | func diagnose | if str(a2.get("kind", "")) == "projectile" and skin.get("has_sprites", false) and not skin.projectiles.has(slot):
+1844 | func diagnose | if str(a2.get("kind", "")) == "spawn" and skin.get("has_sprites", false) and not skin.entities.has(slot) and not a2.get("spawn", {}).get("hex", false):
+1945 | func _norm_rules | if typeof(data) != TYPE_DICTIONARY or typeof(data.get("rules", null)) != TYPE_ARRAY:
+1956 | func _norm_rules | var on := str(r.get("on", ""))
+1962 | func _norm_rules | "slot": str(r.get("slot", "")),
+1963 | func _norm_rules | "every": int(_num(r, "every", 5, 3600, 30, "script", errors)),
+1964 | func _norm_rules | "chance": _num(r, "chance", 0.0, 1.0, 1.0, "script", errors),
+1965 | func _norm_rules | "cooldown": int(_num(r, "cooldown", 0, 7200, 0, "script", errors)),
+1966 | func _norm_rules | "cond": _norm_cond(r.get("if", {}), errors),
+1971 | func _norm_rules | var acts = r.get("do", [])
+2013 | func _norm_action | if typeof(a) != TYPE_DICTIONARY or not a.has("act"):
+2024 | func _norm_action | var tgt := str(a.get("target", "self"))
+2032 | func _norm_action | out["amount"] = _num(a, "amount", 0.0, 300.0, 10.0, lab, errors)
+2034 | func _norm_action | out["amount"] = _num(a, "amount", -100.0, 100.0, 10.0, lab, errors)
+2036 | func _norm_action | out["type"] = str(a.get("type", "magic")).substr(0, 16)
+2037 | func _norm_action | out["amount"] = _num(a, "amount", 0.0, 300.0, 10.0, lab, errors)
+2039 | func _norm_action | out["type"] = str(a.get("type", "regen")).substr(0, 16)
+2040 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 900, 60, lab, errors))
+2041 | func _norm_action | out["strength"] = _num(a, "strength", 0.0, 5.0, 1.0, lab, errors)
+2043 | func _norm_action | out["x"] = _num(a, "x", -20.0, 20.0, 5.0, lab, errors)
+2044 | func _norm_action | out["y"] = _num(a, "y", -20.0, 20.0, -3.0, lab, errors)
+2046 | func _norm_action | var mode := str(a.get("mode", "offset"))
+2051 | func _norm_action | out["x"] = _num(a, "x", -400.0, 400.0, 100.0, lab, errors)
+2053 | func _norm_action | out["to"] = str(a.get("to", "base")).substr(0, 24)
+2055 | func _norm_action | out["frames"] = int(_num(a, "frames", 10, 180, 60, lab, errors))
+2057 | func _norm_action | out["name"] = str(a.get("name", "v")).substr(0, 16)
+2058 | func _norm_action | out["amount"] = _num(a, "amount", -50.0, 50.0, 1.0, lab, errors)
+2060 | func _norm_action | out["amount"] = _num(a, "amount", 0.0, 1.0, 0.5, lab, errors)
+2062 | func _norm_action | out["amount"] = _num(a, "amount", 0.0, 1.0, 0.5, lab, errors)
+2063 | func _norm_action | out["radius"] = _num(a, "radius", 20.0, 900.0, 260.0, lab, errors)
+2065 | func _norm_action | var theme := str(a.get("theme", "night"))
+2066 | func _norm_action | if not ["night", "sunset", "storm", "void", "forest"].has(theme):
+2071 | func _norm_action | out["radius"] = _num(a, "radius", 20.0, 900.0, 240.0, lab, errors)
+2072 | func _norm_action | out["strength"] = _num(a, "strength", 1.0, 24.0, 8.0, lab, errors)
+2073 | func _norm_action | out["frames"] = int(_num(a, "frames", 1, 180, 36, lab, errors))
+2075 | func _norm_action | out["radius"] = _num(a, "radius", 20.0, 900.0, 240.0, lab, errors)
+2077 | func _norm_action | out["w"] = _num(a, "w", 20.0, 400.0, 100.0, lab, errors)
+2078 | func _norm_action | out["h"] = _num(a, "h", 20.0, 300.0, 120.0, lab, errors)
+2079 | func _norm_action | out["hp"] = _num(a, "hp", 1.0, 2000.0, 300.0, lab, errors)
+2080 | func _norm_action | out["duration"] = int(_num(a, "duration", 30, 900, 480, lab, errors))
+2082 | func _norm_action | var shock_color := str(a.get("color", "#9fe8ff"))
+2087 | func _norm_action | out["radius"] = _num(a, "radius", 16.0, 360.0, 140.0, lab, errors, true)
+2088 | func _norm_action | out["duration"] = int(_num(a, "duration", 4, 90, 24, lab, errors, true))
+2089 | func _norm_action | out["thickness"] = _num(a, "thickness", 2.0, 40.0, 8.0, lab, errors, true)
+2090 | func _norm_action | out["offset_x"] = _num(a, "offset_x", -500.0, 500.0, 0.0, lab, errors)
+2091 | func _norm_action | out["offset_y"] = _num(a, "offset_y", -500.0, 500.0, -60.0, lab, errors)
+2093 | func _norm_action | var aura_color := str(a.get("color", "#9fe8ff"))
+2098 | func _norm_action | out["radius"] = _num(a, "radius", 12.0, 180.0, 54.0, lab, errors, true)
+2099 | func _norm_action | out["intensity"] = _num(a, "intensity", 0.05, 0.9, 0.55, lab, errors, true)
+2100 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+2101 | func _norm_action | out["pulse"] = _num(a, "pulse", 0.0, 0.5, 0.08, lab, errors, true)
+2103 | func _norm_action | var particle_color := str(a.get("color", "#9fe8ff"))
+2108 | func _norm_action | out["count"] = int(_num(a, "count", 1, 64, 16, lab, errors, true))
+2109 | func _norm_action | out["life"] = int(_num(a, "life", 2, 180, 36, lab, errors, true))
+2110 | func _norm_action | out["speed"] = _num(a, "speed", 0.0, 24.0, 3.0, lab, errors, true)
+2111 | func _norm_action | out["gravity"] = _num(a, "gravity", -1.5, 1.5, 0.08, lab, errors, true)
+2112 | func _norm_action | out["size"] = _num(a, "size", 0.5, 12.0, 3.0, lab, errors, true)
+2113 | func _norm_action | out["spread"] = _num(a, "spread", 0.0, TAU, TAU, lab, errors, true)
+2114 | func _norm_action | out["offset_x"] = _num(a, "offset_x", -500.0, 500.0, 0.0, lab, errors)
+2115 | func _norm_action | out["offset_y"] = _num(a, "offset_y", -500.0, 500.0, -60.0, lab, errors)
+2117 | func _norm_action | var event_kind := str(a.get("event", "burst"))
+2118 | func _norm_action | if not ["ring", "burst", "lightning", "smoke", "shards", "glitch"].has(event_kind):
+2121 | func _norm_action | var event_color := str(a.get("color", "#9fe8ff"))
+2127 | func _norm_action | out["size"] = _num(a, "size", 8.0, 220.0, 64.0, lab, errors)
+2128 | func _norm_action | out["duration"] = int(_num(a, "duration", 4, 180, 36, lab, errors, true))
+2129 | func _norm_action | out["offset_x"] = _num(a, "offset_x", -500.0, 500.0, 0.0, lab, errors)
+2130 | func _norm_action | out["offset_y"] = _num(a, "offset_y", -500.0, 500.0, -60.0, lab, errors)
+2132 | func _norm_action | var form_style := str(a.get("style", "aura"))
+2133 | func _norm_action | if not ["aura", "glitch", "shadow", "fire", "ice", "electric", "normal"].has(form_style):
+2136 | func _norm_action | var tint_text := str(a.get("tint", "#a78bfa"))
+2142 | func _norm_action | out["scale"] = _num(a, "scale", 0.5, 1.8, 1.0, lab, errors, true)
+2143 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+2145 | func _norm_action | var copy_slot := str(a.get("slot", "ulti"))
+2150 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
+2152 | func _norm_action | var skin_id := str(a.get("skin", "default"))
+2159 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
+2161 | func _norm_action | var corrupt_style := str(a.get("style", "digital"))
+2162 | func _norm_action | if not ["digital", "dark", "infected", "ice", "stone"].has(corrupt_style):
+2166 | func _norm_action | out["level"] = int(_num(a, "level", 1, 3, 1, lab, errors, true))
+2167 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 3600, 300, lab, errors, true))
+2169 | func _norm_action | out["duration"] = int(_num(a, "duration", 1, 1800, 300, lab, errors, true))
+2173 | func _norm_action | out["count"] = int(_num(a, "count", 1, 8, 4, lab, errors, true))
+2174 | func _norm_action | out["duration"] = int(_num(a, "duration", 6, 60, 24, lab, errors, true))
+2175 | func _norm_action | var trail_color := str(a.get("color", "#9fe8ff"))
+2181 | func _norm_action | var portal_mode := str(a.get("mode", "behind_enemy"))
+2182 | func _norm_action | if not ["behind_enemy", "offset"].has(portal_mode):
+2186 | func _norm_action | out["x"] = _num(a, "x", -400.0, 400.0, 140.0, lab, errors)
+2188 | func _norm_action | out["frames"] = int(_num(a, "frames", 10, 240, 90, lab, errors, true))
+2189 | func _norm_action | out["title"] = str(a.get("title", "¡TRANSFORMACIÓN!")).substr(0, 32)
 
 FIN DE LA ESPECIFICACIÓN AMPLIADA.
