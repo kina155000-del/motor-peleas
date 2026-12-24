@@ -35,32 +35,44 @@ func _draw() -> void:
 		var opacity := minf(1.0, float(field.life) / 22.0)
 		match field.kind:
 			"meteor":
-				draw_set_transform(Vector2(640, 96), 0, Vector2(1.0, 0.115))
-				draw_circle(Vector2.ZERO, 560, Color("#1c2d70", opacity * 0.78))
-				for i in range(4):
-					var angle := age * 0.035 + i * TAU / 4.0
-					draw_arc(Vector2.ZERO, 555.0 - i * 36.0, angle, angle + 5.1, 80, Color("#59dbff", opacity * 0.8), 12.0 if i == 0 else 5.0, true)
-				draw_set_transform(Vector2.ZERO)
+				_draw_cosmic_portal(field, age, opacity)
 			"blast":
-				var radius := maxf(1.0, 560.0 * age / 32.0)
-				draw_circle(field.center, radius, Color("#c671ff", opacity * 0.11))
-				draw_arc(field.center, radius, 0, TAU, 96, Color("#e5a9ff", opacity * 0.9), 17.0, true)
-				draw_arc(field.center, maxf(1.0, radius - 12.0), 0, TAU, 96, Color.WHITE, 3.5, true)
+				_draw_planetary_wave(field, age, opacity)
 			"mind":
 				var target: Fighter = field.owner.opp
-				var point := target.pos - Vector2(0, target.data.h + 10)
+				var point := target.pos - Vector2(0, target.data.h + 14)
+				draw_circle(point, 44.0, Color("#efba37", opacity * 0.13))
 				for i in range(3):
-					var angle := age * 0.07 + i * TAU / 3.0
-					draw_arc(point, 23.0 + i * 6.0, angle, angle + 3.7, 32, Color("#ffe55d", opacity), 3.0, true)
+					var angle := age * (0.045 + i * 0.013) * (-1.0 if i == 1 else 1.0) + i * TAU / 3.0
+					draw_arc(point, 22.0 + i * 8.0, angle, angle + 4.4, 40, Color("#ffe55d", opacity * 0.88), 2.8, true)
+					draw_arc(point, 25.0 + i * 8.0, angle + 0.4, angle + 2.6, 32, Color("#fff5c0", opacity * 0.7), 1.5, true)
+				for i in range(4):
+					var angle := age * 0.065 + float(i) * TAU / 4.0
+					var dir := Vector2.from_angle(angle)
+					var side := dir.orthogonal()
+					var at := point + dir * 42.0
+					draw_colored_polygon(PackedVector2Array([at + dir * 7, at + side * 5, at - dir * 7, at - side * 5]), Color("#fbd372", opacity))
 	if fight.freeze_t > 0 and fight.freezer != null and fight.chrono_prison:
 		var prisoner: Fighter = fight.freezer.opp
 		var point := prisoner.pos - Vector2(0, prisoner.data.h * 0.5)
-		draw_set_transform(point, float(fight.tick_count) * 0.02, Vector2(0.75, 1.0))
-		draw_arc(Vector2.ZERO, prisoner.data.h * 0.57, 0, TAU, 72, Color("#68ff93", 0.8), 4.0, true)
+		var radius := float(prisoner.data.h) * 0.59
+		var t := float(fight.freeze_t)
+		draw_set_transform(point, 0.0, Vector2(0.83, 1.0))
+		draw_circle(Vector2.ZERO, radius, Color("#1c6f49", 0.15))
+		draw_arc(Vector2.ZERO, radius + 3, 0.0, TAU, 72, Color("#62ff91", 0.28), 13, true)
+		draw_arc(Vector2.ZERO, radius, 0, TAU, 72, Color("#a1ffbf", 0.92), 3.5, true)
+		draw_arc(Vector2.ZERO, radius * 0.77, -PI * 0.5, -PI * 0.5 + TAU * t / 240.0, 72, Color("#e9ffdf"), 4, true)
 		for i in range(12):
 			var unit := Vector2.from_angle(float(i) * TAU / 12.0)
-			draw_line(unit * prisoner.data.h * 0.49, unit * prisoner.data.h * 0.57, Color("#ddffdb"), 3.0, true)
+			var notch := 0.76 if i % 3 == 0 else 0.84
+			draw_line(unit * radius * notch, unit * radius * 0.94, Color("#b9ffd3"), 3.0 if i % 3 == 0 else 1.8, true)
 		draw_set_transform(Vector2.ZERO)
+		for k in range(3):
+			var ang := t * 0.035 + k * TAU / 3.0
+			draw_set_transform(point + Vector2(0, (k - 1) * radius * 0.54), sin(ang) * 0.12, Vector2(1.0, 0.27))
+			draw_arc(Vector2.ZERO, radius * 0.9, ang, ang + 4.3, 48, Color("#75ffac", 0.5), 5, true)
+			draw_arc(Vector2.ZERO, radius * 0.9, ang + 0.5, ang + 2.0, 30, Color("#d7ffe2", 0.9), 2, true)
+			draw_set_transform(Vector2.ZERO)
 	for effect in fight.zone_shakes:
 		var ratio := float(effect.life) / float(effect.max)
 		var radius: float = effect.radius * (0.35 + 0.65 * ratio)
@@ -98,7 +110,12 @@ func _draw() -> void:
 				var tint := Color("#65d9ff") if viewer == fight.f1 else Color("#ff8078")
 				draw_line(marker + Vector2(-7, -6), marker, tint, 3.0)
 				draw_line(marker + Vector2(7, -6), marker, tint, 3.0)
+	for impact in fight.meteor_impacts:
+		_draw_meteor_impact(impact)
 	for p in fight.projectiles:
+		if p.get("meteor", false):
+			_draw_meteor(p)
+			continue
 		if p.anim != null:
 			var align := bool(p.get("align_velocity", false))
 			var angle: float = p.vel.angle() if align else 0.0
@@ -247,6 +264,115 @@ func _draw_hazards() -> void:
 					draw_line(Vector2(x, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt * 0.8), Color(col, 0.6), 2.0)
 				else:
 					draw_colored_polygon(PackedVector2Array([Vector2(x - 6, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt), Vector2(x + 6, Game.GROUND_Y - 4.0)]), Color(col, 0.75))
+
+
+## Borde de portal y oleaje cósmico. Todo es 2D; no hay shaders ni
+## modelos 3D, y la geometría está acotada también en Android Lite.
+func _draw_cosmic_portal(field: Dictionary, age: float, opacity: float) -> void:
+	var half_width := float(field.get("width", 1120.0)) * 0.51
+	var open_amount := smoothstep(0.0, 10.0, age)
+	var alpha := opacity * open_amount
+	var point: Vector2 = field.center
+	draw_rect(Rect2(0, 0, 1280, 720), Color("#15325b", alpha * 0.10))
+	draw_set_transform(point, 0.0, Vector2(maxf(0.05, open_amount), 0.13))
+	draw_circle(Vector2.ZERO, half_width * 1.05, Color("#356de5", alpha * 0.16))
+	draw_circle(Vector2.ZERO, half_width, Color("#172447", alpha * 0.94))
+	draw_circle(Vector2.ZERO, half_width * 0.83, Color("#292452", alpha * 0.82))
+	draw_circle(Vector2.ZERO, half_width * 0.51, Color("#10182e", alpha * 0.94))
+	for i in range(6):
+		var radius := half_width * (1.0 - i * 0.13)
+		var angle := age * (0.019 + i * 0.004) * (-1.0 if i % 2 else 1.0) + float(i) * 1.1
+		draw_arc(Vector2.ZERO, radius, angle, angle + 5.25, 80, Color("#417ce3", alpha * (0.40 + 0.08 * float(i % 3))), 21.0 if i < 2 else 12.0, true)
+		draw_arc(Vector2.ZERO, radius, angle + 0.2, angle + 4.8, 80, Color("#71e6ff", alpha * 0.95), 4.5 if i < 2 else 2.4, true)
+		draw_arc(Vector2.ZERO, radius, angle + 0.7, angle + 1.9, 40, Color("#ddfbff", alpha), 6.0, true)
+	draw_set_transform(Vector2.ZERO)
+	# Estrellas pequeñas en el plano real para que no se deformen con la elipse.
+	for i in range(26):
+		var angle := float(i) * 2.39996 + age * 0.009
+		var r := half_width * (0.16 + 0.76 * fposmod(float(i) * 0.61803, 1.0))
+		var at := point + Vector2(cos(angle) * r * open_amount, sin(angle) * r * 0.115)
+		var pulse := 0.4 + 0.6 * absf(sin(age * 0.07 + float(i) * 2.17))
+		draw_circle(at, 1.1 + 2.1 * pulse, Color("#c5f3ff", alpha * pulse))
+		if i % 5 == 0:
+			draw_line(at - Vector2(5, 0), at + Vector2(5, 0), Color("#91e7ff", alpha * pulse), 1.0, true)
+			draw_line(at - Vector2(0, 4), at + Vector2(0, 4), Color("#e4fbff", alpha * pulse), 1.0, true)
+
+
+func _draw_meteor(p: Dictionary) -> void:
+	var size := float(p.get("meteor_scale", 1.0))
+	var angle: float = p.vel.angle() - PI * 0.5
+	var seed_value := int(p.get("meteor_seed", 0))
+	var t := float(p.get("anim_t", 0))
+	var pulse := sin(t * 0.31 + float(seed_value)) * 0.12
+	var drift := sin(t * 0.18 + float(seed_value) * 0.7) * 8.0
+	draw_set_transform(p.pos, angle, Vector2.ONE * size)
+	# Cola larga de plasma, sin ocultar el núcleo de roca.
+	draw_colored_polygon(PackedVector2Array([Vector2(-37, -8), Vector2(-24, -62), Vector2(drift - 5, -139), Vector2(23, -58), Vector2(38, -4), Vector2(15, 23), Vector2(-20, 22)]), Color("#245fd7", 0.24 + pulse))
+	draw_colored_polygon(PackedVector2Array([Vector2(-23, -6), Vector2(-14, -49), Vector2(drift, -115), Vector2(13, -52), Vector2(25, -8), Vector2(8, 13), Vector2(-10, 14)]), Color("#29b4ff", 0.49))
+	draw_colored_polygon(PackedVector2Array([Vector2(-11, -9), Vector2(-5, -43), Vector2(drift, -80), Vector2(6, -47), Vector2(15, -9)]), Color("#d5fbff", 0.72))
+	draw_circle(Vector2.ZERO, 32, Color("#48b6ff", 0.18))
+	draw_set_transform(Vector2.ZERO)
+	if p.anim != null:
+		var a: Dictionary = p.anim
+		var n := maxi(1, int(a.frames))
+		var fr := int(t * float(a.fps) / 60.0) % n
+		var fw := float(a.fw) * size
+		var fh := float(a.fh) * size
+		draw_set_transform(p.pos, angle, Vector2.ONE)
+		CharDB.draw_frame(self, a, fr, Rect2(-fw * 0.5, -fh * 0.5, fw, fh), Color.WHITE)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_set_transform(p.pos, angle, Vector2.ONE * size)
+		var points := PackedVector2Array([Vector2(-28,-9),Vector2(-15,-27),Vector2(15,-26),Vector2(29,-6),Vector2(21,23),Vector2(-7,29),Vector2(-27,12)])
+		draw_colored_polygon(points, Color("#484764"))
+		draw_polyline(PackedVector2Array([points[0],points[1],points[2],points[3],points[4],points[5],points[6],points[0]]), Color("#9be9ff"), 2.4, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(-15,-26),Vector2(15,-26),Vector2(10,-2),Vector2(-10,5),Vector2(-27,-8)]), Color("#858ba8"))
+		draw_line(Vector2(10,-2), Vector2(-10,5), Color("#ffc182"), 3.0, true)
+		draw_set_transform(Vector2.ZERO)
+
+
+func _draw_meteor_impact(impact: Dictionary) -> void:
+	var ratio := float(impact.life) / float(impact.max)
+	var age := 1.0 - ratio
+	var s := float(impact.scale)
+	var at: Vector2 = impact.pos
+	var ground: bool = impact.floor
+	var radius := (9.0 + age * 71.0) * s
+	var seed_value := float(impact.seed)
+	draw_set_transform(at, 0.0, Vector2(1.0, 0.35 if ground else 1.0))
+	draw_circle(Vector2.ZERO, radius * 0.7, Color("#367cff", ratio * 0.18))
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 32, Color("#72d9ff", ratio * 0.85), 2.6 + ratio * 5.0, true)
+	draw_arc(Vector2.ZERO, radius * 0.72, 0, TAU, 32, Color("#ffc16b", ratio * 0.85), 2.1, true)
+	draw_set_transform(Vector2.ZERO)
+	if ratio > 0.65:
+		draw_circle(at - Vector2(0, 7.0 if ground else 0.0), 22.0 * s * ratio, Color("#fff4ca", (ratio - 0.6) * 2.0))
+	for i in range(6):
+		var theta := float(i) * TAU / 6.0 + seed_value * 1.7
+		var dir := Vector2.from_angle(theta)
+		if ground:
+			dir.y = -absf(dir.y)
+		var at_shard := at + dir * radius * 0.85 + Vector2(0, -38.0 * sin(age * PI) if ground else 0.0)
+		var side := dir.orthogonal()
+		var r := (3.0 + 2.0 * float(i % 3)) * s * ratio
+		draw_colored_polygon(PackedVector2Array([at_shard + dir * r * 1.8, at_shard + side * r, at_shard - dir * r, at_shard - side * r]), Color("#53627d", ratio))
+		draw_line(at_shard - side * r, at_shard + dir * r * 1.8, Color("#c1edff", ratio), 1.5, true)
+
+
+func _draw_planetary_wave(field: Dictionary, age: float, opacity: float) -> void:
+	var radius := maxf(1.0, 560.0 * age / 32.0)
+	var center: Vector2 = field.center
+	draw_circle(center, radius, Color("#8436cc", opacity * 0.10))
+	draw_arc(center, radius, 0, TAU, 100, Color("#6c3ad2", opacity * 0.4), 42.0 * opacity + 6.0, true)
+	draw_arc(center, radius, 0, TAU, 100, Color("#d58aff", opacity * 0.95), 13.0, true)
+	draw_arc(center, maxf(1.0, radius - 12.0), 0, TAU, 100, Color("#fff0ff", opacity), 3.0, true)
+	for i in range(12):
+		var ang := float(i) * TAU / 12.0 + age * 0.025
+		var unit := Vector2.from_angle(ang)
+		var side := unit.orthogonal()
+		var edge := center + unit * radius
+		var tail := center + unit * maxf(0.0, radius - 61.0)
+		draw_colored_polygon(PackedVector2Array([tail, edge + side * 10, edge + unit * 29, edge - side * 8]), Color("#d9a6ff", opacity * 0.54))
+		draw_line(tail, edge + unit * 16, Color("#fff0ff", opacity * 0.86), 2.0, true)
 
 
 func _draw_weapon_projectile(p: Dictionary) -> void:
