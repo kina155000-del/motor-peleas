@@ -53,6 +53,16 @@ var copied_slot_original: Dictionary = {}
 var randomized_copy := false
 var copy_head_art: Dictionary = {}
 var copied_source_name := ""
+var borrowed_runner = null
+var borrowed_started := false
+var borrowed_source: Dictionary = {}
+var borrowed_source_slot := ""
+var borrowed_attack_id := ""
+var borrowed_stats: Dictionary = {}
+var borrowed_phase_t := 0
+var borrowed_aura := Color.TRANSPARENT
+var borrowed_phase_id := "base"
+var borrowed_protection := false
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -560,6 +570,18 @@ func tick(inp: Dictionary) -> void:
 		energy = minf(energy_max, energy + energy_max * 0.00025)
 	if runner != null and state != S.KO:
 		runner.tick()
+	if borrowed_runner != null and borrowed_started and state != S.KO:
+		borrowed_runner.tick()
+	if borrowed_phase_t > 0:
+		borrowed_phase_t -= 1
+		if borrowed_phase_t == 0:
+			_restore_borrowed_stats()
+			borrowed_phase_id = "base"
+			borrowed_aura = Color.TRANSPARENT
+			if borrowed_runner != null:
+				borrowed_runner.borrowed_phase = "base"
+	if _using_heat() and attack.get("_copy_heat", false):
+		_heat_hold = bool(inp.get(str(SLOT_ACT.get(slot_in_use, "ulti")) + "_hold", inp.get(str(SLOT_ACT.get(slot_in_use, "ulti")), false)))
 	for s in cooldowns.keys():
 		if cooldowns[s] > 0:
 			cooldowns[s] -= 1
@@ -685,6 +707,12 @@ func start_attack(slot: String) -> void:
 	if slot == "ulti" and not a.get("_random_copy", false):
 		_snd("ultimate_charge")
 	fight.fire(self, "cast", {"slot": slot, "attack_id": str(a.id)})
+	if a.get("_random_copy", false) and borrowed_runner != null:
+		borrowed_started = true
+		borrowed_runner.fire("cast", {"slot": borrowed_source_slot, "attack_id": borrowed_attack_id})
+		if a.get("_copy_motion", "") == "copy_truck" and fight.freezer == self:
+			phase_protection = maxi(phase_protection, int(a.startup + a.active + a.recovery))
+			borrowed_protection = true
 	if grounded():
 		vel.x = 0.0
 	if opp != null and (grounded() or not npc_focus.is_empty()):
@@ -692,7 +720,7 @@ func start_attack(slot: String) -> void:
 
 
 func _tick_attack() -> void:
-	if data.id == "superman" and slot_in_use == "ataque_2":
+	if _using_heat():
 		_tick_heat()
 		return
 	if _carry > 0:
@@ -717,7 +745,9 @@ func _tick_attack() -> void:
 			rewind_health(float(a.rewind), float(a.get("rewind_heal", 0.35)))
 		if a.get("timestop", 0) > 0:
 			fight.start_timestop(self, a.timestop)
-		if str(a.get("phase", "")) != "":
+		if a.get("_random_copy", false) and str(a.get("_copy_phase", "")) != "":
+			apply_borrowed_phase(str(a._copy_phase))
+		elif str(a.get("phase", "")) != "":
 			set_phase(str(a.phase))
 		if a.kind == "projectile":
 			fight.spawn_projectile(self, a)
@@ -748,7 +778,7 @@ func _end_attack() -> void:
 	if attack != null:
 		# El bocado no hereda su propio enfriamiento en la ranura copiada;
 		# una habilidad ya caducada tampoco altera el nuevo bocado.
-		if not (randomized_copy and copied_slot == slot_in_use and attack.has("copy_on_hit")) and not (attack.get("_random_copy", false) and not randomized_copy):
+		if not (randomized_copy and copied_slot == slot_in_use and attack.has("copy_on_hit")) and not (attack.get("_random_copy", false) and (not randomized_copy or str(attack.id) != str(data.slots.get(slot_in_use, {}).get("id", "")))):
 			cooldowns[slot_in_use] = float(attack.get("cooldown", 0.0))
 		# Solo penaliza fallos confirmados de CPU; un proyectil puede impactar
 		# después de que termine la animación de lanzamiento.
@@ -992,11 +1022,7 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 
 ## Copia solo datos ya validados del repertorio activo; nunca scripts ajenos.
 func _can_copy_random(a: Dictionary) -> bool:
-	if a.is_empty() or a.has("copy_on_hit") or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
-		return false
-	# Las habilidades dependientes de una transformación propia no se pueden
-	# ejecutar de forma fiel en otro cuerpo.
-	if str(a.get("phase", "")) != "" or str(a.get("id", "")) == "sky_slam":
+	if a.is_empty() or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
 		return false
 	var perms: Array = base_data.get("permissions", [])
 	if (a.has("arc_slam") or a.get("telekinesis", false)) and not perms.has("movement"):
@@ -1005,36 +1031,82 @@ func _can_copy_random(a: Dictionary) -> bool:
 		return false
 	if float(a.get("rewind", 0.0)) > 0.0 and not perms.has("heal"):
 		return false
-	if a.get("kind", "") == "spawn" and (not perms.has("spawn") or bool(a.get("spawn", {}).get("fighter_ai", false))):
+	if a.get("kind", "") == "spawn" and not perms.has("spawn"):
+		return false
+	if (a.has("copy_on_hit") or str(a.get("phase", "")) != "") and not perms.has("phase"):
 		return false
 	return a.get("kind", "") in ["melee", "projectile", "spawn"]
 
 
-func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionary) -> bool:
-	if source == null or source == self or fight == null or state == S.KO or randomized_copy or not CharDB.ATTACK_SLOTS.has(destination_slot):
+func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionary, forced_slot: String = "", replace_active: bool = false) -> bool:
+	if source == null or source == self or fight == null or state == S.KO or not CharDB.ATTACK_SLOTS.has(destination_slot):
+		return false
+	if randomized_copy and not replace_active and (attack == null or not attack.get("_random_copy", false) or not attack.has("copy_on_hit")):
 		return false
 	if not base_data.get("permissions", []).has("phase") or not data.slots.has(destination_slot):
 		return false
 	var choices: Array[String] = []
+	var source_slots: Dictionary = source.data.slots.duplicate(false)
+	# Si absorbe a otro Kirby, su botón prestado representa la habilidad
+	# original de absorción, no una cadena recursiva de copias temporales.
+	if source.randomized_copy and source.copied_slot_original.has(source.copied_slot):
+		source_slots[source.copied_slot] = source.copied_slot_original[source.copied_slot]
 	for slot in CharDB.ATTACK_SLOTS:
-		if _can_copy_random(source.data.slots.get(slot, {})):
+		var candidate: Dictionary = source_slots.get(slot, {})
+		var target_phase := str(candidate.get("phase", ""))
+		if _can_copy_random(candidate) and (target_phase in ["", "base"] or source.base_data.get("phases", {}).has(target_phase)):
 			choices.append(slot)
 	if choices.is_empty():
 		return false
-	var source_slot: String = choices[fight.rng.randi_range(0, choices.size() - 1)]
-	var copied: Dictionary = source.data.slots[source_slot].duplicate(true)
+	var source_slot: String = forced_slot if choices.has(forced_slot) else choices[fight.rng.randi_range(0, choices.size() - 1)]
+	var copied: Dictionary = source_slots[source_slot].duplicate(true)
 	restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
 	copied["slot"] = destination_slot
 	copied["id"] = "copied_" + str(source.data.id) + "_" + source_slot
 	copied["_random_copy"] = true
+	borrowed_source_slot = source_slot
+	borrowed_attack_id = str(source_slots[source_slot].id)
+	borrowed_source = source.base_data.duplicate(false)
+	borrowed_phase_id = source.phase_id
+	borrowed_aura = _phase_copy_color(source.data.id, source.phase_id, source.data.get("color", Color.WHITE))
+	if source.phase_id != "base" and str(source.data.id) != "goku":
+		for aura in fight.auras:
+			if aura.owner == source:
+				borrowed_aura = aura.color
+				break
+	var rules := _borrowed_rules(source.base_data.get("scripts", []), source_slot, source_slots[source_slot])
+	borrowed_runner = ScriptRunner.new(fight, self, rules, str(source.data.id))
+	borrowed_runner.borrowed = true
+	borrowed_runner.borrowed_phase = source.phase_id
+	if str(copied.get("phase", "")) != "":
+		copied["_copy_phase"] = str(copied.phase)
+		copied["phase"] = ""
+	if str(source.data.id) == "superman" and borrowed_attack_id == "sky_slam":
+		copied["arc_slam"] = {"frames": 32, "height": 186.0, "distance": 0.0, "speed": 32.0}
+	if str(source.data.id) == "superman" and source_slot == "ataque_2":
+		copied["_copy_heat"] = true
+	copied["_copy_motion"] = _borrowed_motion(copied, borrowed_attack_id)
+	# Los scripts de embestida se invocan con el slot original; la colisión
+	# de ataques ordinarios se adapta en vertical al tamaño del nuevo cuerpo.
+	if copied.kind == "melee" and copied._copy_motion != "copy_truck":
+		var ratio := clampf(float(data.h) / maxf(float(source.data.h), 1.0), 0.25, 4.0)
+		var hb: Rect2 = copied.hitbox
+		copied.hitbox = Rect2(hb.position.x, hb.position.y * ratio, hb.size.x, maxf(4.0, hb.size.y * ratio))
+	if copied.kind == "projectile":
+		var ratio := clampf(float(data.h) / maxf(float(source.data.h), 1.0), 0.25, 4.0)
+		copied.projectile.spawn_y *= ratio
 	# Se pagó el coste del bocado; la copia no necesita volver a llenar la barra.
 	# Las ultis costosas mantienen al menos dos segundos entre usos.
 	copied["cooldown"] = maxi(int(copied.cooldown), 120 if float(copied.cost) > 0.0 else 0)
 	copied["cost"] = 0.0
+	if copied.has("copy_on_hit"):
+		copied.copy_on_hit["head"] = bool(spec.get("head", false))
 	if copied.kind == "spawn":
 		copied.spawn["persistent"] = false
 		copied["_copy_entity_anim"] = source.skin.get("entities", {}).get(source_slot, null)
+		copied["_copy_entity_art"] = source.skin.get("entities", {}).duplicate(false)
+		copied["_copy_source_slot"] = source_slot
 	if copied.kind == "projectile":
 		copied["_copy_projectile_anim"] = source.skin.get("projectiles", {}).get(source_slot, null)
 	var next_data: Dictionary = data.duplicate(false)
@@ -1052,6 +1124,168 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 	fight.add_spark(pos + Vector2(0, -data.h * 0.9), copied.color, 1.0, "COPIA: " + str(copied.name))
 	queue_redraw()
 	return true
+
+
+## Solo se trasladan reglas acotadas relacionadas con la ranura copiada.
+## Las reglas de tick deben depender de variables/estados de esa habilidad,
+## no de pasivas incondicionales ni de rasgos permanentes del oponente.
+func _borrowed_rules(source_rules: Array, source_slot: String, a: Dictionary) -> Array:
+	var out: Array = []
+	var vars_used := {}
+	var effects := {}
+	for effect in a.get("effects", []) + a.get("self_effects", []):
+		effects[str(effect.type)] = true
+	for rule in source_rules:
+		var cond: Dictionary = rule.get("cond", {})
+		if rule.get("slot", "") not in ["", source_slot] or (cond.has("attack_id") and cond.attack_id != a.id):
+			continue
+		if rule.on not in ["cast", "hit"]:
+			continue
+		out.append(rule.duplicate(true))
+		for action in rule.get("do", []):
+			if action.act == "add_var":
+				vars_used[str(action.name)] = true
+			if action.act == "status":
+				effects[str(action.type)] = true
+	# Dependencias transitivas para combos/cuentas atrás de la habilidad.
+	for pass_index in range(source_rules.size()):
+		var added := false
+		for rule in source_rules:
+			if rule.on != "tick" or rule.get("slot", "") not in ["", source_slot] or out.has(rule):
+				continue
+			var cond: Dictionary = rule.get("cond", {})
+			var target_phase := str(a.get("phase", ""))
+			var related: bool = (cond.has("var_gte") and vars_used.has(str(cond.var_gte[0]))) or (cond.has("has_status") and effects.has(str(cond.has_status))) or (cond.has("enemy_has_status") and effects.has(str(cond.enemy_has_status))) or (target_phase != "" and cond.get("phase_is", "") == target_phase)
+			if not related:
+				continue
+			out.append(rule.duplicate(true))
+			added = true
+			for action in rule.get("do", []):
+				if action.act == "add_var":
+					vars_used[str(action.name)] = true
+				if action.act == "status":
+					effects[str(action.type)] = true
+		if not added:
+			break
+	return out
+
+
+func borrowed_copy_action(duration: int) -> void:
+	if not randomized_copy or opp == null or borrowed_runner == null:
+		return
+	# El cambio ocupa la misma ranura y nunca amplía el tiempo restante.
+	var remaining := mini(copied_slot_timer, duration)
+	if remaining > 0:
+		copy_random_from(opp, copied_slot, {"duration": remaining, "head": false}, str(opp.last_cast_slot), true)
+
+
+func borrowed_hit(atk: Dictionary, combo: int) -> void:
+	if atk.get("_random_copy", false) and randomized_copy and borrowed_runner != null and str(atk.id) == str(data.slots.get(copied_slot, {}).get("id", "")):
+		borrowed_runner.fire("hit", {"slot": borrowed_source_slot, "attack_id": borrowed_attack_id, "combo": combo})
+
+
+func _borrowed_motion(a: Dictionary, source_id: String) -> String:
+	if source_id == "truck" or (float(a.get("lunge", 0.0)) >= 15.0 and int(a.get("active", 0)) >= 30):
+		return "copy_truck"
+	if a.has("arc_slam"):
+		return "copy_grab"
+	if a.get("_copy_heat", false) or a.get("beam", false):
+		return "copy_beam"
+	if str(a.get("_copy_phase", "")) != "":
+		return "copy_transform"
+	if a.kind in ["projectile", "spawn"]:
+		return "copy_cast"
+	for d in a.get("damage", []):
+		if str(d.type) == "slash":
+			return "copy_slash"
+	return "copy_charge"
+
+
+func _phase_copy_color(source_id: String, phase: String, fallback: Color) -> Color:
+	if phase == "base":
+		return Color.TRANSPARENT
+	if source_id == "goku":
+		match phase:
+			"ssj1": return Color("#ffd54d")
+			"god": return Color("#ff4e6b")
+			"blue": return Color("#47cbff")
+			"ultra": return Color("#d5e9ff")
+	return fallback if fallback != Color.WHITE else Color("#aee5ff")
+
+
+## Una forma prestada aporta prestaciones y protección proporcionales,
+## sin sustituir el cuerpo, la skin ni los demás botones de Kirby.
+func apply_borrowed_phase(id: String) -> bool:
+	if not randomized_copy or not base_data.get("permissions", []).has("phase"):
+		return false
+	if id == "base":
+		_restore_borrowed_stats()
+		borrowed_phase_id = "base"
+		borrowed_aura = Color.TRANSPARENT
+		if borrowed_runner != null:
+			borrowed_runner.borrowed_phase = "base"
+		return true
+	var form: Dictionary = borrowed_source.get("phases", {}).get(id, {})
+	if form.is_empty():
+		return false
+	_restore_borrowed_stats()
+	borrowed_stats = {"speed": data.speed, "jump": data.jump, "flight": data.get("flight", false), "health": data.health, "max_health": max_health}
+	var next_data := data.duplicate(false)
+	next_data.speed = clampf(float(data.speed) * float(form.speed) / maxf(float(borrowed_source.speed), 0.1), 0.1, 12.0)
+	next_data.jump = clampf(float(data.jump) * float(form.jump) / maxf(float(borrowed_source.jump), 1.0), 0.0, 22.0)
+	next_data.flight = bool(form.get("flight", false)) and base_data.get("permissions", []).has("movement")
+	var next_max := clampf(max_health * float(form.get("health", borrowed_source.health)) / maxf(float(borrowed_source.health), 1.0), 1.0, 5000.0)
+	health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * next_max
+	max_health = next_max
+	next_data.health = next_max
+	data = next_data
+	if int(form.get("protection_ticks", 0)) > 0:
+		phase_protection = maxi(phase_protection, mini(copied_slot_timer, int(form.get("protection_ticks", 0))))
+		borrowed_protection = true
+	borrowed_phase_t = mini(copied_slot_timer, int(form.get("duration", 0))) if int(form.get("duration", 0)) > 0 else copied_slot_timer
+	borrowed_phase_id = id
+	borrowed_aura = _phase_copy_color(str(borrowed_source.id), id, form.get("color", Color.WHITE))
+	if borrowed_runner != null:
+		borrowed_runner.borrowed_phase = id
+	return true
+
+
+func _restore_borrowed_stats() -> void:
+	if borrowed_stats.is_empty():
+		return
+	var next_data := data.duplicate(false)
+	for key in ["speed", "jump", "flight", "health"]:
+		next_data[key] = borrowed_stats[key]
+	health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * float(borrowed_stats.max_health)
+	max_health = float(borrowed_stats.max_health)
+	data = next_data
+	if not data.flight:
+		flying = false
+	borrowed_stats.clear()
+	borrowed_phase_t = 0
+
+
+func _draw_borrowed_aura(w: float, h: float) -> void:
+	if borrowed_aura.a <= 0 or state == S.KO or not randomized_copy:
+		return
+	# Llamas 2D de energía alrededor del cuerpo propio; color de la fase
+	# capturada. No se extraen ni dibujan el cabello o la piel del rival.
+	var points := PackedVector2Array()
+	var center := Vector2(0, -h * 0.53)
+	for i in range(40):
+		var angle := TAU * float(i) / 40.0
+		var flame := 1.0 + 0.16 * sin(float(i) * 3.4 + anim_t * 0.22)
+		var ry := h * (0.80 if sin(angle) < 0 else 0.56)
+		points.append(center + Vector2(cos(angle) * w * 0.96, sin(angle) * ry) * flame)
+	draw_colored_polygon(points, Color(borrowed_aura, 0.18))
+	var outline := points.duplicate()
+	outline.append(points[0])
+	draw_polyline(outline, Color(borrowed_aura, 0.76), 3.0, true)
+	for i in range(9):
+		var t := fposmod(float(i) / 9.0 + float(anim_t) * 0.017, 1.0)
+		var x := sin(float(i) * 2.4 + anim_t * 0.07) * w * 0.85
+		var y := -h * 1.2 * t
+		draw_line(Vector2(x, y + 9), Vector2(x * 0.94, y - 4), Color(borrowed_aura, 0.9 * (1.0 - t)), 2.5, true)
 
 
 ## Usa un accesorio modular real si existe. Con hojas planas, muestra solo
@@ -1096,6 +1330,17 @@ func _draw_copied_head(w: float, h: float) -> void:
 
 
 func restore_copied_skill() -> void:
+	_restore_borrowed_stats()
+	if borrowed_protection:
+		phase_protection = 0
+	borrowed_protection = false
+	borrowed_runner = null
+	borrowed_started = false
+	borrowed_source = {}
+	borrowed_source_slot = ""
+	borrowed_attack_id = ""
+	borrowed_phase_id = "base"
+	borrowed_aura = Color.TRANSPARENT
 	if copied_slot != "" and copied_slot_original.has(copied_slot):
 		var next_data: Dictionary = data.duplicate(false)
 		var next_slots: Dictionary = data.slots.duplicate(false)
@@ -1246,7 +1491,9 @@ func _current_anim(allow_fallback: bool = true):
 		S.ATTACK:
 			if attack != null and attack.get("_random_copy", false):
 				# Mantener el cuerpo de Kirby; no volver a reproducir la absorción.
-				selected = skin.attacks.get("ataque_2", an.get("attack", null))
+				var motion: String = str(attack.get("_copy_motion", "copy_cast"))
+				var fallback_slot: String = {"copy_charge": "ataque_1", "copy_slash": "ataque_3", "copy_grab": "ataque_3", "copy_truck": "ataque_1"}.get(motion, "ataque_2")
+				selected = skin.attacks.get(motion, skin.attacks.get(fallback_slot, an.get("attack", null)))
 				if selected != null:
 					_attack_anim = true
 					return selected
@@ -1488,6 +1735,7 @@ func _draw() -> void:
 	if status.has("slow"):
 		col = col.lerp(Color("#7fc8ff"), 0.3)
 
+	_draw_borrowed_aura(w, h)
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
 	if bool(skin.get("body_parts_hide_base", false)):
@@ -2072,14 +2320,18 @@ func _flight_input(inp: Dictionary) -> void:
 
 
 func _using_heat() -> bool:
-	return data.id == "superman" and state == S.ATTACK and attack != null and slot_in_use == "ataque_2"
+	return state == S.ATTACK and attack != null and ((data.id == "superman" and slot_in_use == "ataque_2") or bool(attack.get("_copy_heat", false)))
+
+
+func _heat_eye_y() -> float:
+	return -float(data.h) * 0.68 if attack != null and attack.get("_copy_heat", false) else -148.0
 
 
 func _heat_world_direction() -> Vector2:
 	if aim_input.length() > 0.08:
 		return aim_input
 	if not npc_focus.is_empty():
-		return (fight.entity_rect(npc_focus).get_center() - pos - Vector2(6.0 * facing, -148.0)).normalized()
+		return (fight.entity_rect(npc_focus).get_center() - pos - Vector2(6.0 * facing, _heat_eye_y())).normalized()
 	return Vector2(facing, 0.0)
 
 
@@ -2093,10 +2345,11 @@ func _tick_heat() -> void:
 			return
 		_heat_frame = 0
 	else:
-		if not _heat_hold or energy < 0.5:
+		if not _heat_hold or (not attack.get("_copy_heat", false) and energy < 0.5) or (attack.get("_copy_heat", false) and (not randomized_copy or _heat_frame >= 120)):
 			_end_attack()
 			return
-		energy -= 0.5
+		if not attack.get("_copy_heat", false):
+			energy -= 0.5
 		_heat_frame += 1
 		atk_frame = attack.startup + 1 + (_heat_frame % 9)
 	if absf(aim_input.x) > 0.08:
@@ -2109,12 +2362,12 @@ func _draw_heat() -> void:
 	if local_dir.length_squared() < 0.01:
 		local_dir = Vector2(1.0, 0.0)
 	var pulse := 0.82 + 0.18 * sin(float(anim_t) * 0.7)
-	var start := Vector2(2.0, -148.0)
+	var start := Vector2(2.0, _heat_eye_y())
 	var finish := start + local_dir * 1500.0
 	draw_line(start, finish, Color(1.0, 0.02, 0.05, 0.20 * pulse), 18.0, true)
 	draw_line(start, finish, Color("#ff1536"), 7.0, true)
 	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
-	for eye in [Vector2(2.0, -148.0), Vector2(11.0, -148.0)]:
+	for eye in [Vector2(2.0, _heat_eye_y()), Vector2(11.0, _heat_eye_y())]:
 		draw_circle(eye, 5.0 + pulse, Color(1.0, 0.12, 0.06, 0.85))
 
 
@@ -2183,7 +2436,7 @@ func resolve_krypton() -> void:
 	if fight == null or opp == null:
 		return
 	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:
-		var start := pos + Vector2(6.0 * facing, -148.0)
+		var start := pos + Vector2(6.0 * facing, _heat_eye_y())
 		var end := start + _heat_world_direction() * 1500.0
 		fight.hit_npcs_with_ray(self, start, end, attack)
 		for part in opp.hurtbox_parts():

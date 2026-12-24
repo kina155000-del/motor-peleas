@@ -56,6 +56,7 @@ const ANIM_STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "ti
 const FLIGHT_SPRITE_STATES := ["fly", "fly_move"]
 const LOOP_STATES := ["idle", "walk", "air", "guard", "timestop", "fly", "fly_move"]
 const ATTACK_SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
+const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
 	"jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo",
 	"ataque_1", "ataque_2", "ataque_3", "ulti",
@@ -1414,7 +1415,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				skin.anchor = Vector2(clampf(_number_value(anc[0], 0.0, lb + " anchor", warnings), -200.0, 200.0), clampf(_number_value(anc[1], 0.0, lb + " anchor", warnings), -200.0, 200.0))
 			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
-			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS, lb + " attacks", false, warnings), true)
+			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS, lb + " entities", true, warnings), true)
 			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
@@ -1800,7 +1801,7 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 		if bool(a.get("copy_on_hit", {}).get("head", false)):
 			needed_perms["visual"] = true
 		if a.has("copy_on_hit"):
-			for optional_perm in ["movement", "spawn", "time", "heal"]:
+			for optional_perm in ["movement", "spawn", "time", "heal", "damage", "status", "environment", "visual"]:
 				if ch.permissions.has(optional_perm):
 					needed_perms[optional_perm] = true
 		if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
