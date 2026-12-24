@@ -948,7 +948,7 @@ func update_focus(actor: Fighter) -> void:
 	if previous == -1:
 		best -= SWITCH_MARGIN
 	for e in entities:
-		if e.owner != opponent or e.kind not in ["summon", "clone"] or e.hp <= 0 or e.life <= 0:
+		if e.owner != opponent or e.kind not in ["summon", "clone"] or not _targetable(e) or e.hp <= 0 or e.life <= 0:
 			continue
 		var distance := origin.distance_to(entity_rect(e).get_center())
 		if distance > NPC_RADIUS:
@@ -962,7 +962,7 @@ func update_focus(actor: Fighter) -> void:
 
 func hit_npcs_with_ray(actor: Fighter, start: Vector2, end: Vector2, atk: Dictionary) -> void:
 	for e in entities:
-		if e.owner == actor.opp and e.kind in ["summon", "clone"] and e.hp > 0:
+		if e.owner == actor.opp and e.kind in ["summon", "clone"] and _targetable(e) and e.hp > 0:
 			var bounds := entity_rect(e).grow(4.0)
 			if bounds.has_point(start) or _sweep_point(start, end - start, bounds).x != INF:
 				_damage_entity(e, _damage_sum(atk))
@@ -1721,7 +1721,7 @@ func resolve_solid_motion(f: Fighter, origin: Vector2) -> void:
 
 
 func _targetable(e: Dictionary) -> bool:
-	return e.kind == "barrier" or e.kind == "turret" or e.kind == "summon" or e.kind == "clone"
+	return not bool(e.get("spec", {}).get("invulnerable", false)) and e.kind in ["barrier", "turret", "summon", "clone"]
 
 
 func _damage_sum(atk: Dictionary) -> float:
@@ -1732,6 +1732,8 @@ func _damage_sum(atk: Dictionary) -> float:
 
 
 func _damage_entity(e: Dictionary, amount: float) -> void:
+	if bool(e.get("spec", {}).get("invulnerable", false)):
+		return
 	if e.has("pilot"):
 		var pilot: Fighter = e.pilot
 		if pilot.state == Fighter.S.GUARD and pilot.guard_meter > 0:

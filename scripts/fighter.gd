@@ -150,6 +150,7 @@ var _rig_angles: Array[float] = []
 var _rig_from: Array[float] = []
 var _rig_to: Array[float] = []
 var _rig_transition_t := 8
+var _rig_offset := Vector2.ZERO
 const RIG_TRANSITION_FRAMES := 8
 
 var combo_display := 0
@@ -841,6 +842,14 @@ func _tick_guard(inp: Dictionary) -> void:
 ## regeneración, enfriamientos ni espera extra para los audios/menú.
 func advance_result_ko_visual() -> void:
 	if state != S.KO or not bool(skin.get("ko_result_animation", false)):
+		return
+	var clip := _rig_clip()
+	if not clip.is_empty() and not clip.loop:
+		if state_t < int(clip.ticks):
+			state_t += 1
+			anim_t += 1
+			_tick_rig_transition()
+			queue_redraw()
 		return
 	var a: Dictionary = skin.get("anims", {}).get("ko", {})
 	if a.is_empty() or bool(a.get("loop", true)):
@@ -1787,6 +1796,22 @@ func _anim_frame(a: Dictionary) -> int:
 	return mini(int(t), n - 1)
 
 
+func _rig_state_key() -> String:
+	match state:
+		S.WALK: return "walk"
+		S.AIR: return "air"
+		S.ATTACK: return slot_in_use if slot_in_use != "" else "attack"
+		S.HIT: return "hit"
+		S.GUARD: return "guard"
+		S.KO: return "ko"
+	return "idle"
+
+
+func _rig_clip() -> Dictionary:
+	var clips: Dictionary = skin.get("rig", {}).get("clips", {})
+	return clips.get(_rig_state_key(), clips.get("attack", {}) if state == S.ATTACK else {})
+
+
 func _rig_pose_for_state() -> Array[float]:
 	var rig: Dictionary = skin.get("rig", {})
 	var bones: Array = rig.get("bones", [])
@@ -1795,7 +1820,7 @@ func _rig_pose_for_state() -> Array[float]:
 	match state:
 		S.WALK: pose_key = "walk"
 		S.AIR: pose_key = "air"
-		S.ATTACK: pose_key = "attack"
+		S.ATTACK: pose_key = slot_in_use if poses.has(slot_in_use) else "attack"
 		S.HIT: pose_key = "hit"
 		S.GUARD: pose_key = "guard"
 		S.KO: pose_key = "ko"
@@ -1808,6 +1833,7 @@ func _rig_pose_for_state() -> Array[float]:
 
 
 func _reset_rig_pose() -> void:
+	_rig_offset = Vector2.ZERO
 	_rig_angles = _rig_pose_for_state()
 	_rig_from = _rig_angles.duplicate()
 	_rig_to = _rig_angles.duplicate()
@@ -1828,6 +1854,28 @@ func _begin_rig_transition() -> void:
 
 
 func _tick_rig_transition() -> void:
+	var clip := _rig_clip()
+	if not clip.is_empty():
+		var keys: Array = clip["keys"]
+		var pct := float(state_t) / maxf(1.0, float(clip.ticks))
+		if state == S.ATTACK and attack != null:
+			pct = float(atk_frame) / maxf(1.0, float(attack.startup + attack.active + attack.recovery))
+		pct = fposmod(pct, 1.0) if clip.loop else clampf(pct, 0.0, 1.0)
+		var left: Dictionary = keys[0]
+		var right: Dictionary = keys.back()
+		for i in range(1, keys.size()):
+			if pct <= float(keys[i].at):
+				left = keys[i - 1]
+				right = keys[i]
+				break
+		var blend := clampf((pct - float(left.at)) / maxf(0.001, float(right.at) - float(left.at)), 0.0, 1.0)
+		_rig_angles.clear()
+		for i in range(left.angles.size()):
+			_rig_angles.append(lerp_angle(float(left.angles[i]), float(right.angles[i]), blend))
+		_rig_offset = left.offset.lerp(right.offset, blend)
+		_rig_transition_t = RIG_TRANSITION_FRAMES
+		return
+	_rig_offset = Vector2.ZERO
 	if _rig_transition_t >= RIG_TRANSITION_FRAMES or _rig_to.is_empty():
 		return
 	_rig_transition_t += 1
@@ -1848,7 +1896,7 @@ func _draw_rig(w: float, h: float, tint: Color) -> bool:
 	for i in range(bones.size()):
 		var bone: Dictionary = bones[i]
 		var parent := int(bone.get("parent", -1))
-		var start := Vector2(0.0, -h * 0.55) if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
+		var start := Vector2(0.0, -h * 0.55) + _rig_offset if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
 		var base_angle: float = float(_rig_angles[i]) if i < _rig_angles.size() else float(bone.get("angle", 0.0))
 		var angle := base_angle + (directions[parent] if parent >= 0 else 0.0)
 		var finish := start + Vector2.DOWN.rotated(angle) * float(bone.get("length", 24.0))
@@ -1914,7 +1962,7 @@ func _draw_body_parts(w: float, h: float) -> void:
 	for i in range(bones.size()):
 		var bone: Dictionary = bones[i]
 		var parent := int(bone.get("parent", -1))
-		var start := Vector2(0.0, -h * 0.55) if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
+		var start := Vector2(0.0, -h * 0.55) + _rig_offset if parent < 0 else starts[parent].lerp(ends[parent], float(bone.get("attach", 1.0)))
 		var angle := (float(_rig_angles[i]) if i < _rig_angles.size() else float(bone.get("angle", 0.0))) + (directions[parent] if parent >= 0 else 0.0)
 		starts.append(start)
 		ends.append(start + Vector2.DOWN.rotated(angle) * float(bone.get("length", 24.0)))
@@ -1949,8 +1997,11 @@ func _draw_body_parts(w: float, h: float) -> void:
 			draw_set_transform(anchor, angle + float(part.get("rotation", 0.0)), Vector2(scale_value, scale_value))
 			if not anim.is_empty() and anim.get("tex") != null:
 				var frame_count := maxi(1, int(anim.get("frames", 1)))
-				var frame := int(float(anim_t) * float(anim.get("fps", 8.0)) / 60.0)
-				frame = frame % frame_count if bool(anim.get("loop", true)) else mini(frame, frame_count - 1)
+				var frame := int(float(state_t) * float(anim.get("fps", 8.0)) / 60.0)
+				if state == S.ATTACK and attack != null and anims.has(pose_key):
+					frame = clampi(int(float(atk_frame) / maxf(1.0, float(attack.startup + attack.active + attack.recovery)) * frame_count), 0, frame_count - 1)
+				else:
+					frame = frame % frame_count if bool(anim.get("loop", true)) else mini(frame, frame_count - 1)
 				var fw := float(anim.get("fw", anim.tex.get_width() / frame_count))
 				var fh := float(anim.get("fh", anim.tex.get_height()))
 				var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)

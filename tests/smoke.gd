@@ -452,6 +452,7 @@ func _ready() -> void:
 	fails += await _complex_copy_tests()
 	fails += await _mirror_stats_tests()
 	fails += await _round_protection_tests()
+	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -3886,6 +3887,52 @@ func _round_protection_tests() -> int:
 	fails += _ok("protección inicial: se reinicia cada ronda, recupera escudo al 80%", d.round_protection == 1200 and is_equal_approx(d.data.slots.escudo.mitigation, 0.8))
 	d.base_data = base
 	d.data = base
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+func _animated_rig_invulnerable_summons_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("ingeniero", "filo", 303)
+	arena.set_physics_process(false)
+	var p: Fighter = arena.f1
+	var enemy: Fighter = arena.f2
+	var warnings: Array = []
+	var rig := CharDB._norm_rig({"bones":[{"name":"root","parent":-1,"length":44,"width":8},{"name":"arm","parent":0,"length":24,"width":5}],"clips":{"ataque_1":{"ticks":30,"keys":[{"at":0,"angles":[0,0]},{"at":0.5,"angles":[0,-90],"x":5},{"at":1,"angles":[0,0]}]},"ko":{"ticks":20,"keys":[{"at":0,"angles":[0,0]},{"at":1,"angles":[90,45],"y":30}]}}}, "test", warnings)
+	fails += _ok("rig animado: normaliza clips por ranura", warnings.is_empty() and rig.clips.size() == 2)
+	p.skin = p.skin.duplicate(true)
+	p.skin["rig"] = rig
+	p.skin["ko_result_animation"] = true
+	p.start_attack("ataque_1")
+	p.atk_frame = int((p.attack.startup + p.attack.active + p.attack.recovery) * 0.5)
+	p.sync_node()
+	fails += _ok("rig animado: interpola articulaciones y raíz según progreso del ataque", p._rig_angles.size() == 2 and absf(p._rig_angles[1] + PI / 2.0) < 0.1 and p._rig_offset.x > 4.5)
+	p.state = Fighter.S.KO
+	p.sync_node()
+	for i in range(20):
+		p.advance_result_ko_visual()
+	fails += _ok("rig animado: KO declarativo avanza hasta último cuadro", p.state_t == 20 and is_equal_approx(p._rig_offset.y, 30.0))
+	p.state = Fighter.S.IDLE
+	var attack: Dictionary = p.data.slots.ataque_1.duplicate(true)
+	var errors: Array = []
+	attack.id = "horde_test"
+	attack["spawn"] = CharDB._norm_spawn({"entity":"summon","count":8,"max_alive":8,"duration":600,"invulnerable":true,"w":38,"h":42,"hp":100,"interval":42,"arm":0,"speed":3,"x":100,"spread":38},attack,"test",errors)
+	arena.spawn_entity(p, attack)
+	fails += _ok("invocaciones inmunes: ocho entidades temporales válidas", errors.is_empty() and arena.entities.size() == 8 and attack.spawn.invulnerable)
+	var protected := true
+	for e in arena.entities:
+		arena._damage_entity(e, 1000000)
+		protected = protected and e.hp == 100 and not arena._targetable(e)
+	fails += _ok("invocaciones inmunes: no reciben daño ni se seleccionan como objetivo", protected)
+	enemy.pos = arena.entities[0].pos
+	enemy.sync_node()
+	arena.update_focus(enemy)
+	fails += _ok("invocaciones inmunes: el rival conserva el objetivo de combate", enemy.npc_focus.is_empty())
+	for i in range(599):
+		arena._tick_entities()
+	fails += _ok("invocaciones inmunes: sobreviven 599 ticks aun atacando", arena.entities.size() == 8)
+	arena._tick_entities()
+	fails += _ok("invocaciones inmunes: desaparecen en tick 600", arena.entities.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails
