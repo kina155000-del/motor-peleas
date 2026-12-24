@@ -837,6 +837,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"hurtboxes": _norm_hurtboxes(ph.get("hurtboxes", cj.get("hurtboxes", null)), phase_width, phase_height, id + " fase " + pid, errors),
 					"flight": bool(ph.get("flight", ch.flight)) and perms.has("movement"),
 					"protection_ticks": int(_num(ph, "protection_ticks", 0, 3600, 0, "fase " + pid, errors, true)),
+					"absolute_immunity": ph.get("absolute_immunity") == true,
 					"duration": int(_num(ph, "duration", 0, 36000, 0, "fase " + pid, errors, true)),
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},

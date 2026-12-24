@@ -984,6 +984,13 @@ func _integrate() -> void:
 				state = S.IDLE
 	var pit_edges := fight != null and bool(fight.stage.get("pit_edges", false))
 	if pit_edges and pos.y > float(fight.stage.get("fall_y", 850.0)) and state != S.KO:
+		if has_absolute_immunity():
+			pos.x = fight.stage_spawn_x(pos.x)
+			pos.y = fight.stage_spawn_y(pos.x)
+			vel = Vector2.ZERO
+			state = S.IDLE
+			sync_node()
+			return
 		health = 0.0
 		ko(-facing)
 		return
@@ -1001,8 +1008,21 @@ func _integrate() -> void:
 
 # ================================================================ efectos recibidos
 
+## Una fase puede declarar inmunidad absoluta durante toda su vigencia,
+## incluidos ataques que normalmente saltan protecciones. También se hereda
+## por las copias de forma, pero nunca al volver a la forma base.
+func has_absolute_immunity() -> bool:
+	if phase_id != "base":
+		var source: Dictionary = mirror_source if mirror_active else base_data
+		if source.get("phases", {}).get(phase_id, {}).get("absolute_immunity", false):
+			return true
+	if randomized_copy and borrowed_phase_id != "base" and borrowed_phase_t > 0:
+		return bool(borrowed_source.get("phases", {}).get(borrowed_phase_id, {}).get("absolute_immunity", false))
+	return false
+
+
 func start_hit(stun_frames: int, v: Vector2) -> void:
-	if round_protection > 0 or phase_protection > 0 or revive_grace > 0:
+	if round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity():
 		return
 	_carry = 0
 	counter_riposte = false
@@ -1759,7 +1779,7 @@ func restore_visual() -> void:
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
 func add_status(t: String, dur: int, k: float) -> bool:
-	if (round_protection > 0 or phase_protection > 0 or revive_grace > 0) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
+	if (round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity()) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
 		return false
 	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
 	if t == "cleanse":

@@ -26,3 +26,13 @@ La mitigación de la guardia base se declara en la habilidad de tipo
 `guard` con `"mitigation": 0.8` (80%). Las transformaciones completas
 mediante `mirror_stats` siguen copiando las estadísticas del rival y
 aplicando su factor, independientemente de la protección inicial.
+
+
+## Inmunidad absoluta de una fase
+
+Una fase puede declarar `absolute_immunity: true` para bloquear todo daño
+mientras permanezca activa, incluso el chasquido excepcional y caídas fuera
+de escenario (el luchador se recoloca con su vida intacta). El campo es
+opcional; otras fases y protecciones mantienen su comportamiento previo.
+Para Creativo de Steve usamos duración y protección de 3600 ticks (60 s),
+más inmunidad absoluta. Al volver a la forma base se pierde la inmunidad.

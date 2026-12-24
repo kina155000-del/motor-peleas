@@ -769,7 +769,7 @@ func _physics_process(_delta: float) -> void:
 func start_timestop(who: Fighter, frames: int) -> void:
 	if freeze_t > 0 or phase != "fight":
 		return
-	if who.opp != null and (who.opp.status.has("ward") or who.opp.round_protection > 0):
+	if who.opp != null and (who.opp.status.has("ward") or who.opp.round_protection > 0 or who.opp.has_absolute_immunity()):
 		add_spark(Vector2(who.opp.pos.x, who.opp.pos.y - who.opp.data.h), Color("#ffd166"), 1.2, "BLOQUEADO")
 		log_line("tiempo detenido bloqueado por ward de J%d" % who.opp.index)
 		return
@@ -1130,7 +1130,7 @@ func _impact_pause(requested: int, parry: bool = false) -> void:
 func _can_reflect(defender: Fighter, atk: Dictionary, dir: int, beam: bool = false) -> bool:
 	if defender == null or defender.state != Fighter.S.GUARD or defender.facing != -dir:
 		return false
-	if defender.status.has("seal") or defender.invuln > 0 or defender.round_protection > 0 or defender.phase_protection > 0:
+	if defender.status.has("seal") or defender.invuln > 0 or defender.round_protection > 0 or defender.phase_protection > 0 or defender.has_absolute_immunity():
 		return false
 	if not bool(defender.data.slots.escudo.get("reflect_energy", false)) or atk.get("ignore_guard", false) or atk.get("_reflected", false):
 		return false
@@ -1313,7 +1313,7 @@ func _tick_pending_reflected_beams() -> void:
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
-	if def.round_protection > 0 or def.phase_protection > 0:
+	if def.round_protection > 0 or def.phase_protection > 0 or def.has_absolute_immunity():
 		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h * 0.6), Color.WHITE, 0.7, "INMUNE")
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "immune")
@@ -1497,7 +1497,7 @@ func fire(f, event: String, ctx: Dictionary) -> void:
 
 ## Daño directo (scripts de mods): respeta resistencias, inmunidades y los estados might/armor.
 func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: bool) -> float:
-	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
+	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return 0.0
 	var mult: float = hex_power(att) * att.out_mult() if att != null else 1.0
 	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
@@ -1547,7 +1547,7 @@ func play_sound(who: Fighter, event: String, variant: String = "") -> void:
 
 
 func dot_damage(def: Fighter, amount: float, kind: String) -> void:
-	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0:
+	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return
 	var t := "physical"
 	if kind == "burn":
@@ -1595,7 +1595,7 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 	var center := who.pos - Vector2(0, who.data.h * 0.55)
 	match str(a.get("ultimate_special", "")):
 		"chronoprison":
-			if rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			start_timestop(who, 240)
 			if freezer == who and freeze_t > 0:
@@ -1619,13 +1619,13 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 		"illusions":
 			spawn_entity(who, a)
 		"soul_drain":
-			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			spawn_entity(who, a)
 			rival.start_hit(120, Vector2.ZERO)
 			rival.vel = Vector2.ZERO
 		"mental_betrayal":
-			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0:
+			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
 			if rival.add_status("seal", 180, 1.0):
 				rival.guard_meter = 0.0
@@ -1639,6 +1639,9 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 			# El muñeco de práctica conserva su modo de vida infinita.
 			snap_flash = 24
 			if rival.training_dummy:
+				return
+			if rival.has_absolute_immunity():
+				add_spark(rival.pos - Vector2(0, rival.data.h * 0.6), Color.WHITE, 1.0, "INMUNE")
 				return
 			snap_defeated = rival.index
 			rival.revive_used = true
@@ -2847,20 +2850,15 @@ func _end_round() -> void:
 func _prepare_result_audio(winner: int) -> void:
 	_stop_result_audio()
 	_result_audio_clock_only = DisplayServer.get_name() == "headless" or Game.voice_volume <= 0.001
-	if sfx == null:
+	# Una ronda intermedia (incluido doble KO) no es el resultado de la
+	# partida. Solo el punto decisivo encola victoria y derrota.
+	if sfx == null or winner == 0 or wins[winner - 1] < maxi(1, Game.rounds_to_win):
 		return
-	if winner != 0:
-		var victor: Fighter = f1 if winner == 1 else f2
-		var loser: Fighter = f2 if winner == 1 else f1
-		_enqueue_result_voice(victor, "win")
-		if loser.index != snap_defeated:
-			_enqueue_result_voice(loser, "ko")
-	elif f1.health <= 0.0 and f2.health <= 0.0:
-		# Empate por doble KO: no hay ganador, ambas derrotas son consecutivas.
-		if snap_defeated != 1:
-			_enqueue_result_voice(f1, "ko")
-		if snap_defeated != 2:
-			_enqueue_result_voice(f2, "ko")
+	var victor: Fighter = f1 if winner == 1 else f2
+	var loser: Fighter = f2 if winner == 1 else f1
+	_enqueue_result_voice(victor, "win")
+	if loser.index != snap_defeated:
+		_enqueue_result_voice(loser, "ko")
 
 
 func _enqueue_result_voice(who: Fighter, event: String) -> void:

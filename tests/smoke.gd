@@ -452,6 +452,7 @@ func _ready() -> void:
 	fails += await _complex_copy_tests()
 	fails += await _mirror_stats_tests()
 	fails += await _round_protection_tests()
+	fails += await _absolute_phase_tests()
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
 	fails += await _ultimate_special_tests()
@@ -568,6 +569,7 @@ func _ready() -> void:
 	fails += await _ko_audio_edge_tests()
 	fails += await _variant_audio_tests()
 	fails += await _result_audio_tests()
+	fails += await _final_round_audio_tests()
 	fails += await _ai_music_lifecycle_tests()
 	fails += await _custom_ko_visual_tests()
 
@@ -3709,7 +3711,7 @@ func _result_audio_tests() -> int:
 	silent.queue_free()
 	await get_tree().process_frame
 
-	# Empate por doble KO: dos voces de derrota, sin ganador ni doble conteo.
+	# Empate por doble KO: todavía no hay resultado de la partida.
 	Game.rounds_to_win = 2
 	var draw = _mk_fight("arcano", "filo", 246)
 	draw.set_physics_process(false)
@@ -3722,10 +3724,9 @@ func _result_audio_tests() -> int:
 	draw.f2.health = 0.0
 	draw._end_round()
 	draw.phase_t = 0
-	fails += _ok("resultado: doble KO en empate no reproduce victoria", draw.wins == [0, 0] and draw._result_audio_queue.size() == 1 and is_equal_approx(draw._result_audio_length, 0.2) and is_equal_approx(draw._result_audio_queue[0].get_length(), 0.3))
-	for i in range(31):
-		draw._physics_process(0.0)
-	fails += _ok("resultado: siguiente ronda conserva música y espera ambos KO", draw.phase == "intro" and draw.round_no == 2 and draw.wins == [0, 0] and AudioManager.has_battle_music() and AudioManager._music.stream == draw_music)
+	fails += _ok("resultado: doble KO intermedio no reproduce ninguna frase", draw.wins == [0, 0] and draw._result_audio_queue.is_empty() and draw._result_audio_ticks==0)
+	draw._physics_process(0.0)
+	fails += _ok("resultado: siguiente ronda conserva música sin esperar frases intermedias", draw.phase == "intro" and draw.round_no == 2 and draw.wins == [0, 0] and AudioManager.has_battle_music() and AudioManager._music.stream == draw_music)
 	draw.queue_free()
 	await get_tree().process_frame
 	Game.rounds_to_win = 1
@@ -3804,7 +3805,7 @@ func _ai_music_lifecycle_tests() -> int:
 	first.f2.revive_used = true
 	var active := AudioManager._create_custom_voice(_intro_wav(5.0), 0.0, 1.0, first.f1.get_instance_id(), 0.1, true)
 	first._end_round()
-	fails += _ok("música IA: KO calla inmediatamente la canción, conserva voces y resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.size() == 1 and first._result_audio_started and first._result_audio_ticks == 15 and first.phase == "round_end")
+	fails += _ok("música IA: KO intermedio calla canción sin frases de resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.is_empty() and first._result_audio_started and first._result_audio_ticks == 0 and first.phase == "round_end")
 	first._begin_battle_music(first._battle_music_stream, 1)
 	fails += _ok("música IA: una llamada diferida tras el KO no revive la pista", not AudioManager.has_battle_music())
 	active.finished.emit()
@@ -4117,6 +4118,8 @@ func _attack_cycle_tests() -> int:
 
 func _ultimate_special_tests() -> int:
 	var fails := 0
+	var previous_rounds := Game.rounds_to_win
+	Game.rounds_to_win = 1
 	var arena = _mk_fight("filo", "titan", 8862)
 	arena.set_physics_process(false)
 	var x: Fighter = arena.f1
@@ -4165,6 +4168,7 @@ func _ultimate_special_tests() -> int:
 	fails += _ok("chasquido: limpia destello y supresión para próxima ronda", arena.snap_flash == 0 and arena.snap_defeated == 0 and arena.ultimate_fields.is_empty())
 	arena.queue_free()
 	await get_tree().process_frame
+	Game.rounds_to_win = previous_rounds
 	return fails
 
 func _meteor_storm_tests() -> int:
@@ -4468,4 +4472,88 @@ func _ko_audio_edge_tests() -> int:
 	fails += _ok("audio KO: resurrección exitosa no silencia al luchador vivo", r.state!=Fighter.S.KO and r.health>0.0 and revive_voice.playing)
 	revive_arena.queue_free()
 	await get_tree().process_frame
+	return fails
+
+
+func _absolute_phase_tests() -> int:
+	var fails := 0
+	var rr := _import_variant("t_absolute_phase", func(files):
+		var m: Dictionary = JSON.parse_string(files["manifest.json"].get_string_from_utf8())
+		if not m.permissions.has("phase"): m.permissions.append("phase")
+		files["manifest.json"] = JSON.stringify(m).to_utf8_buffer()
+		_edit_cj(files, func(cj):
+			cj.phases = [{"id":"creative","duration":3600,"protection_ticks":3600,"absolute_immunity":true}]
+		)
+	)
+	fails += _ok("inmunidad absoluta: se importa como fase declarativa", rr.ok and rr.character.phases.creative.absolute_immunity and rr.character.phases.creative.protection_ticks==3600)
+	var arena = _mk_fight("t_absolute_phase","filo",863)
+	arena.set_physics_process(false)
+	var d: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	d.set_phase("creative")
+	var hp := d.health
+	var hit: Dictionary = r.data.slots.ataque_1.duplicate(true)
+	hit.damage = [{"type":"physical","amount":1000.0}]
+	hit.ignore_guard = true
+	var protected := d.has_absolute_immunity() and d.phase_remaining==3600 and d.phase_protection==3600
+	protected = protected and arena._apply_hit(r,d,hit,-1,false)=="immune" and arena.damage_direct(r,d,hit.damage,[],false)==0.0
+	arena.dot_damage(d,1000,"poison")
+	arena.release_ultimate_special(r,{"ultimate_special":"snap"})
+	arena.start_timestop(r,240)
+	fails += _ok("inmunidad absoluta: golpes, daño directo, veneno, chasquido y tiempo no dañan", protected and d.health==hp and arena.snap_defeated==0 and d.state!=Fighter.S.KO and arena.freeze_t==0)
+	var old_stage: Dictionary = arena.stage
+	arena.stage = old_stage.duplicate(true)
+	arena.stage["pit_edges"] = true
+	arena.stage["fall_y"] = 850.0
+	d.pos = Vector2(Game.STAGE_LEFT - 30.0, 900.0)
+	d.flying = false
+	d._integrate()
+	fails += _ok("inmunidad absoluta: caída fuera de arena recoloca sin perder vida", d.health==hp and d.state!=Fighter.S.KO and d.pos.y<850.0)
+	arena.stage = old_stage
+	for i in range(3599):
+		d.tick({})
+	fails += _ok("inmunidad absoluta: último tick de Creativo intacto", d.phase_id=="creative" and d.phase_remaining==1 and d.has_absolute_immunity() and arena._apply_hit(r,d,hit,-1,false)=="immune" and d.health==hp)
+	d.tick({})
+	fails += _ok("inmunidad absoluta: al salir vuelve a recibir daño", d.phase_id=="base" and not d.has_absolute_immunity() and d.phase_protection==0 and arena._apply_hit(r,d,hit,-1,false)=="hit" and d.health<hp)
+	arena.queue_free()
+	await get_tree().process_frame
+	CharDB.remove_user("t_absolute_phase")
+	return fails
+
+
+func _final_round_audio_tests() -> int:
+	var fails := 0
+	var old_rounds := Game.rounds_to_win
+	Game.rounds_to_win = 2
+	var arena = _mk_fight("filo","arcano",864)
+	arena.set_physics_process(false)
+	arena.f1.sounds = {"win":[_intro_wav(1.0)],"ko":[_intro_wav(1.5)]}
+	arena.f2.sounds = {"win":[_intro_wav(2.0)],"ko":[_intro_wav(2.5)]}
+	var before := AudioManager.played
+	arena.f2.health=0.0
+	arena.f2.revive_used=true
+	arena._end_round()
+	fails += _ok("solo final: primera victoria sin frases",arena.wins==[1,0] and arena._result_audio_queue.is_empty() and arena._result_audio_ticks==0 and AudioManager.played==before)
+	arena.phase_t=0
+	arena._physics_process(0.0)
+	arena.phase="fight"
+	arena.f1.health=0.0
+	arena.f1.revive_used=true
+	arena._end_round()
+	fails += _ok("solo final: empate de rondas sin frases",arena.wins==[1,1] and arena._result_audio_queue.is_empty() and arena._result_audio_ticks==0 and AudioManager.played==before)
+	arena.phase_t=0
+	arena._physics_process(0.0)
+	arena.phase="fight"
+	arena.f1.health=0.0
+	arena.f1.revive_used=true
+	arena._end_round()
+	fails += _ok("solo final: ronda decisiva inicia victoria de J2 y luego derrota de J1", arena.wins==[1,2] and arena._result_audio_ticks==120 and arena._result_audio_queue.size()==1 and is_equal_approx(arena._result_audio_queue[0].get_length(),1.5) and AudioManager.played==before+1)
+	arena.phase_t=0
+	for i in range(120):arena._physics_process(0.0)
+	fails += _ok("solo final: espera toda la victoria e inicia derrota", arena._result_audio_ticks==90 and arena.overlay==null and AudioManager.played==before+2)
+	for i in range(90):arena._physics_process(0.0)
+	fails += _ok("solo final: menú después de ambas voces",arena.phase=="match_end" and arena.overlay!=null)
+	arena.queue_free()
+	await get_tree().process_frame
+	Game.rounds_to_win=old_rounds
 	return fails
