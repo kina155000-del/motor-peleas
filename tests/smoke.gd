@@ -562,6 +562,7 @@ func _ready() -> void:
 		print("pantalla ", s, " ok")
 
 	fails += await _folder_import_test()
+	fails += await _bulk_delete_test()
 	fails += await _permission_prompt_tests()
 	fails += await _initial_phase_selection_tests()
 	fails += await _intro_sequence_tests()
@@ -4556,4 +4557,51 @@ func _final_round_audio_tests() -> int:
 	arena.queue_free()
 	await get_tree().process_frame
 	Game.rounds_to_win=old_rounds
+	return fails
+
+
+func _bulk_delete_test() -> int:
+	var fails := 0
+	var original_a := "user://bulk_original_a.CHA"
+	var original_b := "user://bulk_original_b.CHA"
+	_make_cha(original_a,"t_bulk_del_a",func(_files): pass)
+	_make_cha(original_b,"t_bulk_del_b",func(_files): pass)
+	var a := CharDB.import_cha(original_a)
+	var b := CharDB.import_cha(original_b)
+	var broken := CharDB.USER_DIR.path_join("t_bulk_bad.cha")
+	var handle := FileAccess.open(broken,FileAccess.WRITE)
+	if handle != null:
+		handle.store_string("not a character")
+		handle.close()
+	var before := CharDB.user_package_files()
+	var builtins := CharDB.ids().filter(func(id):return CharDB.get_character(id).source=="builtin")
+	fails += _ok("borrado masivo: encuentra todas las copias internas incluso defectuosas", a.ok and b.ok and before.has("t_bulk_del_a.cha") and before.has("t_bulk_del_b.cha") and before.has("t_bulk_bad.cha"))
+	var screen = load("res://scripts/mods_screen.gd").new()
+	add_child(screen)
+	await get_tree().process_frame
+	fails += _ok("borrado masivo: botón visible y disponible", screen.delete_all_btn.visible and not screen.delete_all_btn.disabled and screen.delete_all_btn.text.contains(str(before.size())))
+	screen.delete_all_btn.pressed.emit()
+	await get_tree().process_frame
+	fails += _ok("borrado masivo: abrir confirmación no elimina nada", is_instance_valid(screen.confirm_box) and CharDB.user_package_files()==before)
+	var cancel: Button = screen.confirm_box.find_child("CancelDelete",true,false)
+	fails += _ok("borrado masivo: cancelar está enfocado por defecto", cancel != null and cancel.has_focus())
+	if cancel != null:cancel.pressed.emit()
+	await get_tree().process_frame
+	fails += _ok("borrado masivo: cancelar conserva las copias", screen.confirm_box==null and CharDB.user_package_files()==before)
+	# Prueba solo sobre nuestras tres copias, sin tocar otros paquetes del
+	# perfil en que se ejecute la suite. El botón envía la lista completa.
+	var result := CharDB.remove_user_packages(PackedStringArray(["t_bulk_del_a.cha","t_bulk_del_b.cha","t_bulk_bad.cha","../bulk_original_a.CHA"]))
+	var after := CharDB.user_package_files()
+	var all_others := true
+	for f in before:
+		if f not in ["t_bulk_del_a.cha","t_bulk_del_b.cha","t_bulk_bad.cha"]:
+			all_others = all_others and after.has(f)
+	fails += _ok("borrado masivo: quita las copias confirmadas y rechaza rutas externas",result.removed==3 and result.failed.size()==1 and CharDB.get_character("t_bulk_del_a")==null and CharDB.get_character("t_bulk_del_b")==null and not after.has("t_bulk_bad.cha") and all_others)
+	fails += _ok("borrado masivo: originales e integrados intactos", FileAccess.file_exists(original_a) and FileAccess.file_exists(original_b) and builtins.all(func(id):return CharDB.get_character(id)!=null and CharDB.get_character(id).source=="builtin"))
+	screen._rebuild()
+	fails += _ok("borrado masivo: contador y página se actualizan", screen.delete_all_btn.text.contains(str(after.size())) and screen.delete_all_btn.disabled==after.is_empty())
+	screen.queue_free()
+	await get_tree().process_frame
+	DirAccess.remove_absolute(original_a)
+	DirAccess.remove_absolute(original_b)
 	return fails
