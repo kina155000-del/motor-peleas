@@ -47,6 +47,7 @@ var visual_scale := 1.0
 var visual_original_skin: Dictionary = {}
 var disguise_timer := 0
 var last_cast_slot := ""
+var last_cycle_attack: Dictionary = {}
 var copied_slot := ""
 var copied_slot_timer := 0
 var copied_slot_original: Dictionary = {}
@@ -276,6 +277,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	phase_id = "base"
 	phase_lock = 0
 	last_cast_slot = ""
+	last_cycle_attack = {}
 	restore_visual()
 	if runner != null:
 		runner.reset()
@@ -696,6 +698,21 @@ func _try_attacks() -> bool:
 
 func start_attack(slot: String) -> void:
 	var a: Dictionary = data.slots[slot].duplicate(true)
+	last_cycle_attack = {}
+	var cycle: Array = a.get("cycle", [])
+	if not cycle.is_empty():
+		var next_index := (int(a.get("_cycle_index", 0)) + 1) % cycle.size()
+		var next_attack: Dictionary = cycle[next_index].duplicate(true)
+		next_attack["cycle"] = cycle
+		next_attack["_cycle_index"] = next_index
+		var next_data: Dictionary = data.duplicate(false)
+		var next_slots: Dictionary = data.slots.duplicate(false)
+		next_slots[slot] = next_attack
+		next_data["slots"] = next_slots
+		data = next_data
+		a.erase("cycle")
+		a.erase("_cycle_index")
+		last_cycle_attack = a.duplicate(true)
 	_heat_frame = -1
 	if slot == "ataque_1":
 		attack1_is_kick = _attack1_next_kick
@@ -1123,6 +1140,19 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 	var slots: Dictionary = source_form.slots.duplicate(true)
 	for slot in CharDB.ATTACK_SLOTS:
 		var a: Dictionary = slots[slot]
+		var variants: Array = a.get("cycle", [])
+		for variant in variants:
+			for vh in variant.get("damage", []):
+				vh.amount = float(vh.amount) * mirror_factor
+			variant["gain"] = minf(115.0, float(variant.get("gain", 0.0)) * mirror_factor)
+			if not base_data.permissions.has("time"): variant["timestop"] = 0
+			if not base_data.permissions.has("heal"): variant["rewind"] = 0.0
+			if not base_data.permissions.has("movement"):
+				variant.erase("arc_slam")
+				variant["telekinesis"] = false
+			if variant.kind == "spawn" and not base_data.permissions.has("spawn"):
+				a.erase("cycle")
+				a.erase("_cycle_index")
 		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
 		a.erase("mirror_stats")
 		for hit in a.get("damage", []):
@@ -1240,7 +1270,7 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 		return false
 	if not CharDB.ATTACK_SLOTS.has(destination_slot):
 		return false
-	var source_attack: Dictionary = source.data.slots[source.last_cast_slot]
+	var source_attack: Dictionary = source.last_cycle_attack if not source.last_cycle_attack.is_empty() else source.data.slots[source.last_cast_slot]
 	if source_attack.has("arc_slam") and not base_data.get("permissions", []).has("movement"):
 		return false
 	if source_attack.kind == "spawn" and not base_data.get("permissions", []).has("spawn"):
@@ -1252,7 +1282,9 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	if copied_slot != "":
 		restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
-	var copied: Dictionary = source.data.slots[source.last_cast_slot].duplicate(true)
+	var copied: Dictionary = source_attack.duplicate(true)
+	copied.erase("cycle")
+	copied.erase("_cycle_index")
 	copied["slot"] = destination_slot
 	copied["id"] = "copied_" + str(source.data.id) + "_" + str(source.last_cast_slot)
 	var next_data: Dictionary = data.duplicate(false)
@@ -1305,6 +1337,8 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 		return false
 	var source_slot: String = forced_slot if choices.has(forced_slot) else choices[fight.rng.randi_range(0, choices.size() - 1)]
 	var copied: Dictionary = source_slots[source_slot].duplicate(true)
+	copied.erase("cycle")
+	copied.erase("_cycle_index")
 	restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
 	copied["slot"] = destination_slot
@@ -1349,11 +1383,11 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 		copied.copy_on_hit["head"] = bool(spec.get("head", false))
 	if copied.kind == "spawn":
 		copied.spawn["persistent"] = false
-		copied["_copy_entity_anim"] = source.skin.get("entities", {}).get(source_slot, null)
+		copied["_copy_entity_anim"] = source.skin.get("entities", {}).get(str(source_slots[source_slot].get("visual_key", source_slot)), source.skin.get("entities", {}).get(source_slot, null))
 		copied["_copy_entity_art"] = source.skin.get("entities", {}).duplicate(false)
 		copied["_copy_source_slot"] = source_slot
 	if copied.kind == "projectile":
-		copied["_copy_projectile_anim"] = source.skin.get("projectiles", {}).get(source_slot, null)
+		copied["_copy_projectile_anim"] = source.skin.get("projectiles", {}).get(str(source_slots[source_slot].get("visual_key", source_slot)), source.skin.get("projectiles", {}).get(source_slot, null))
 	var next_data: Dictionary = data.duplicate(false)
 	var next_slots: Dictionary = data.slots.duplicate(false)
 	next_slots[destination_slot] = copied
@@ -1752,8 +1786,8 @@ func _current_anim(allow_fallback: bool = true):
 			if flying and attack != null and skin.get("air_attacks", {}).has(slot_in_use):
 				_attack_anim = true
 				return skin.air_attacks[slot_in_use]
-			selected = null
-			if slot_in_use == "ataque_1":
+			selected = skin.attacks.get(str(attack.get("visual_key", "")), null) if attack != null else null
+			if selected == null and slot_in_use == "ataque_1":
 				var alt_key := "ataque_1_patada" if attack1_is_kick else "ataque_1_puno"
 				selected = skin.attacks.get(alt_key, null)
 			if selected == null:

@@ -453,6 +453,7 @@ func _ready() -> void:
 	fails += await _mirror_stats_tests()
 	fails += await _round_protection_tests()
 	fails += await _animated_rig_invulnerable_summons_tests()
+	fails += await _attack_cycle_tests()
 	fails += await _asset_tests()
 	fails += await _mod_tests()
 	fails += await _stage_tests()
@@ -3933,6 +3934,47 @@ func _animated_rig_invulnerable_summons_tests() -> int:
 	fails += _ok("invocaciones inmunes: sobreviven 599 ticks aun atacando", arena.entities.size() == 8)
 	arena._tick_entities()
 	fails += _ok("invocaciones inmunes: desaparecen en tick 600", arena.entities.is_empty())
+	arena.queue_free()
+	await get_tree().process_frame
+	return fails
+
+func _attack_cycle_tests() -> int:
+	var fails := 0
+	var arena = _mk_fight("filo", "titan", 407)
+	arena.set_physics_process(false)
+	var d: Fighter = arena.f1
+	var r: Fighter = arena.f2
+	var raw := {"id":"cycle_a", "kind":"melee", "damage":[{"type":"physical","amount":30}], "hitbox":{"x":0,"y":-90,"w":60,"h":45}, "visual_key":"ataque_1_puno", "cycle":[{"id":"cycle_b","kind":"melee","damage":[{"type":"physical","amount":60}],"hitbox":{"x":0,"y":-90,"w":95,"h":45},"visual_key":"ataque_1_patada"}]}
+	var errors: Array = []
+	var normalized := CharDB._norm_attack(raw, "ataque_1", errors)
+	fails += _ok("ciclos: variantes válidas con ranura y arte propio", errors.is_empty() and normalized.cycle.size() == 2 and normalized.cycle[1].slot == "ataque_1")
+	var original := d.base_data
+	d.base_data = original.duplicate(true)
+	d.base_data.slots.ataque_1 = normalized
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	d.start_attack("ataque_1")
+	fails += _ok("ciclos: primer ataque no cambia al avanzar la próxima ranura", d.attack.id == "cycle_a" and d.data.slots.ataque_1.id == "cycle_b" and d.attack.damage[0].amount == 30)
+	d.state = Fighter.S.IDLE
+	d.start_attack("ataque_1")
+	fails += _ok("ciclos: segundo ataque y vuelta al primero", d.attack.id == "cycle_b" and d.data.slots.ataque_1.id == "cycle_a" and d.attack.damage[0].amount == 60 and d.last_cycle_attack.id == "cycle_b")
+	fails += _ok("ciclos: no se modifica la definición original", d.base_data.slots.ataque_1.id == "cycle_a" and d.base_data.slots.ataque_1.cycle[1].damage[0].amount == 60)
+	d.reset_round(Vector2(430, Game.GROUND_Y), 1)
+	fails += _ok("ciclos: restablece el orden por ronda", d.data.slots.ataque_1.id == "cycle_a")
+	r.base_data = r.base_data.duplicate(true)
+	r.base_data.permissions = ["phase", "visual", "movement", "spawn", "time", "heal"]
+	r.reset_round(Vector2(850, Game.GROUND_Y), -1)
+	fails += _ok("ciclos: copia completa puede imitar el repertorio", r.begin_mirror(d, 1.15) and r.data.slots.ataque_1.has("cycle"))
+	r.start_attack("ataque_1")
+	r.state = Fighter.S.IDLE
+	r.start_attack("ataque_1")
+	fails += _ok("ciclos: Ditto aplica factor también a la segunda variante", is_equal_approx(float(r.attack.damage[0].amount),69.0) and is_equal_approx(float(d.data.slots.ataque_1.cycle[1].damage[0].amount),60.0))
+	var invalid := raw.duplicate(true)
+	invalid.cycle[0]["cycle"] = [raw.cycle[0].duplicate(true)]
+	var invalid_errors: Array = []
+	CharDB._norm_attack(invalid, "ataque_1", invalid_errors)
+	fails += _ok("ciclos: rechaza ciclos anidados", not invalid_errors.is_empty())
+	d.base_data = original
+	d.data = original
 	arena.queue_free()
 	await get_tree().process_frame
 	return fails

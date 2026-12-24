@@ -1364,7 +1364,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 			"steerable": bool(p.get("steerable", false)),
 			"turn_rate": float(p.get("turn_rate", 0.08)),
 			"hit": false, "ents": {},
-			"anim": atk.get("_copy_projectile_anim", who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null)),
+			"anim": atk.get("_copy_projectile_anim", who.skin.get("projectiles", {}).get(str(atk.get("visual_key", atk.get("slot", ""))), who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null))),
 			"anim_t": 0, "max_life": life,
 		})
 
@@ -1534,7 +1534,7 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		"melee_cd": 0,
 		"flash": 0,
 		"color": sp.color,
-		"anim": atk.get("_copy_entity_anim", who.skin.get("entities", {}).get(str(atk.get("slot", "")), null)),
+		"anim": atk.get("_copy_entity_anim", who.skin.get("entities", {}).get(str(atk.get("visual_key", atk.get("slot", ""))), who.skin.get("entities", {}).get(str(atk.get("slot", "")), null))),
 	})
 	if sp.get("fighter_ai", false):
 		_setup_ally(entities.back())
