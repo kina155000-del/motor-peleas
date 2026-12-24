@@ -179,6 +179,15 @@ func _ready() -> void:
 		return
 	resource_warnings.append_array(preflight_1.get("warnings", []))
 	resource_warnings.append_array(preflight_2.get("warnings", []))
+	for choice in [[c1, Game.p1_phase, Game.p1_skin], [c2, Game.p2_phase, Game.p2_skin]]:
+		var selected_skin := CharDB.phase_skin_id(choice[0], str(choice[1]), str(choice[2]))
+		if selected_skin != str(CharDB.skin_spec(choice[0], str(choice[2])).id):
+			var phase_preflight := CharDB.preflight_character_resources(str(choice[0].id), selected_skin)
+			resource_warnings.append_array(phase_preflight.get("warnings", []))
+			if not phase_preflight.get("ok", false):
+				push_error("No se puede iniciar la fase: %s" % str(phase_preflight.get("errors", [])))
+				_abort_to_menu()
+				return
 
 	sfx = AudioManager
 
@@ -304,9 +313,9 @@ func _start_round() -> void:
 	# La fase inicial elegida en selección se aplica después de cada reset de ronda.
 	var initial_phase_1 := str(Game.p1_phase)
 	var initial_phase_2 := str(Game.p2_phase)
-	if initial_phase_1 != "base" and not f1.set_phase(initial_phase_1):
+	if initial_phase_1 != "base" and not f1.set_phase(initial_phase_1, true):
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_1, f1.base_data.name])
-	if initial_phase_2 != "base" and not f2.set_phase(initial_phase_2):
+	if initial_phase_2 != "base" and not f2.set_phase(initial_phase_2, true):
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_2, f2.base_data.name])
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
@@ -383,13 +392,13 @@ func _show_versus_intro() -> void:
 	right_edge.size = Vector2(8, 720)
 	right.add_child(right_edge)
 	var portrait1 := PortraitView.new()
-	portrait1.set_character(f1.data, Game.p1_skin, Game.p1_color)
+	portrait1.set_character(f1.data, str(f1.skin.get("id", "")), Game.p1_color)
 	portrait1.position = Vector2(105, 58)
 	portrait1.size = Vector2(440, 450)
 	portrait1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(portrait1)
 	var portrait2 := PortraitView.new()
-	portrait2.set_character(f2.data, Game.p2_skin, Game.p2_color)
+	portrait2.set_character(f2.data, str(f2.skin.get("id", "")), Game.p2_color)
 	portrait2.position = Vector2(105, 58)
 	portrait2.size = Vector2(440, 450)
 	portrait2.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -553,6 +553,7 @@ func _ready() -> void:
 
 	fails += await _folder_import_test()
 	fails += await _permission_prompt_tests()
+	fails += await _initial_phase_selection_tests()
 	fails += await _intro_sequence_tests()
 	fails += await _attack_audio_tests()
 	fails += await _result_audio_tests()
@@ -3032,6 +3033,89 @@ func _intro_wav(seconds: float, looping: bool = false) -> AudioStreamWAV:
 		audio.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		audio.loop_end = samples.size()
 	return audio
+
+
+## Ejercita los botones reales de selección y la transición real a la arena.
+func _initial_phase_selection_tests() -> int:
+	var fails := 0
+	var old_main = Game.main
+	var old_mode := Game.mode
+	var old_ids := [Game.p1_id, Game.p2_id]
+	var old_skins := [Game.p1_skin, Game.p2_skin]
+	var old_phases := [Game.p1_phase, Game.p2_phase]
+	var old_colors := [Game.p1_color, Game.p2_color]
+	var old_intro := Game.show_vs_intro
+	Game.mode = "npc"
+	Game.p1_id = "metamorfo"
+	Game.p2_id = "metamorfo"
+	Game.p1_skin = ""
+	Game.p2_skin = ""
+	Game.p1_phase = "base"
+	Game.p2_phase = "base"
+	Game.show_vs_intro = true
+	var scene = load("res://scripts/main.gd").new()
+	add_child(scene)
+	var sel = scene.current
+	sel.set_process(false)
+	sel.views[1].phase.pressed.emit() # BASE -> ABISMO
+	sel.views[1].phase.pressed.emit() # ABISMO -> IGNICIÓN
+	sel.cursor[1] = sel._menu_ids().find("rival")
+	sel._command(1, "lb") # BASE -> TEMPESTAD para la CPU desde el mando
+	var ch: Dictionary = CharDB.get_character("metamorfo")
+	fails += _ok("fase: selección independiente con clic y mando, retratos correctos", sel.phase_sel[1] == "ignicion" and sel.phase_sel[2] == "tempestad" and sel.views[1].portrait.color == CharDB.skin_spec(ch, "ignicion").color and sel.views[2].portrait.color == CharDB.skin_spec(ch, "tempestad").color)
+	sel._store_selection()
+	fails += _ok("fase: ambas elecciones guardadas", Game.p1_phase == "ignicion" and Game.p2_phase == "tempestad")
+	sel._press_item("fight", 1)
+	for i in range(45):
+		sel._process(0.0)
+	# Esperar la transición mediante frames del árbol, incluidos los tweens
+	# en ejecución headless, no el reloj de pared.
+	for i in range(600):
+		if scene.current_name == "fight" and scene.current.f1 != null and scene.current.f2 != null:
+			break
+		await get_tree().process_frame
+	var arena = scene.current
+	if scene.current_name != "fight" or arena.f1 == null or arena.f2 == null:
+		fails += _ok("fase: transición real de selección a arena", false)
+	else:
+		arena.set_physics_process(false)
+		fails += _ok("fase: ambos nacen en la forma elegida antes del combate", arena.f1.phase_id == "ignicion" and arena.f2.phase_id == "tempestad" and arena.f1.skin.id == "ignicion" and arena.f2.skin.id == "tempestad" and arena.f1.data.slots.ataque_1.id == "garra_solar" and arena.f2.data.slots.ataque_1.id == "lanza_ciclon")
+		fails += _ok("fase: vida y escudo máximos propios, sin transformación al aparecer", arena.f1.health == arena.f1.data.health and arena.f2.health == arena.f2.data.health and arena.f1.guard_meter == arena.f1.data.slots.escudo.meter and arena.f2.guard_meter == arena.f2.data.slots.escudo.meter and arena.f1.flash == 0 and arena.f2.flash == 0)
+		var preview_colors: Array = []
+		for card in arena.versus_cards:
+			for child in card.get_children():
+				if child is PortraitView:
+					preview_colors.append(child.color)
+		fails += _ok("fase: pantalla VS muestra las formas reales", preview_colors == [CharDB.skin_spec(ch, "ignicion").color, CharDB.skin_spec(ch, "tempestad").color])
+		var rule := {"on": "round_start", "slot": "", "every": 1, "chance": 1.0, "cooldown": 0, "cond": {}, "do": [{"act": "phase", "to": "base"}, {"act": "energy", "amount": 15.0}]}
+		arena.f1.runner = ScriptRunner.new(arena, arena.f1, [rule], "fase_prueba")
+		arena.f1.phase_remaining = 45
+		arena.f2.phase_remaining = 80
+		arena.f1.sounds = {}
+		arena.f2.sounds = {}
+		for i in range(600):
+			if arena.phase == "fight":
+				break
+			arena._physics_process(0.0)
+		fails += _ok("fase: presentación y cuenta no consumen duración ni reinician la forma; scripts conservan otras acciones", arena.phase == "fight" and arena.f1.phase_id == "ignicion" and arena.f2.phase_id == "tempestad" and arena.f1.phase_remaining == 45 and arena.f2.phase_remaining == 80 and arena.f1.energy == 15.0)
+		fails += _ok("fase: transformación normal sigue permitida después de empezar", arena.f1.set_phase("base") and arena.f1.phase_id == "base")
+		arena.round_no = 2
+		arena._start_round()
+		fails += _ok("fase: siguiente ronda restaura las dos formas seleccionadas", arena.f1.phase_id == "ignicion" and arena.f2.phase_id == "tempestad")
+	scene.queue_free()
+	await get_tree().process_frame
+	Game.main = old_main
+	Game.mode = old_mode
+	Game.p1_id = old_ids[0]
+	Game.p2_id = old_ids[1]
+	Game.p1_skin = old_skins[0]
+	Game.p2_skin = old_skins[1]
+	Game.p1_phase = old_phases[0]
+	Game.p2_phase = old_phases[1]
+	Game.p1_color = old_colors[0]
+	Game.p2_color = old_colors[1]
+	Game.show_vs_intro = old_intro
+	return fails
 
 
 func _intro_sequence_tests() -> int:

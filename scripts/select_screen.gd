@@ -20,7 +20,7 @@ var cpu := false
 var views := {}
 var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el de la skin)
 var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
-var row := {1: 0, 2: 0}               # fila de la tarjeta: 0 luchador, 1 skin, 2 color, 3 listo
+var row := {1: 0, 2: 0}               # 0 luchador, 1 skin, 2 color, 3 fase, 4 listo
 var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
 var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
@@ -316,19 +316,21 @@ func _refresh() -> void:
 		phase_sel[p] = _valid_phase(ch, str(phase_sel[p]))
 		var phase_options := _phase_ids(ch)
 		var is_cpu: bool = Game.mode in ["ai_vs_ai", "ai_tournament"] or (p == 2 and cpu)
-		v.portrait.set_character(ch, skin.id, str(color_sel[p]))
+		var phase_id: String = "base" if Game.mode == "ai_tournament" else str(phase_sel[p])
+		var preview_skin: String = CharDB.phase_skin_id(ch, phase_id, skin.id)
+		v.portrait.set_character(ch, preview_skin, str(color_sel[p]))
 		if Game.mode == "ai_tournament":
 			v.name.text = "SELECCIÓN ALEATORIA"
 			v.meta.text = "TODOS LOS PERSONAJES · 1 ROUND"
 		else:
 			v.name.text = "◀  %s  ▶" % ch.name
-			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.health), "INTEGRADO" if ch.source == "builtin" else "MOD"]
+			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else "MOD"]
 		if Game.mode in ["ai_vs_ai", "ai_tournament"]:
 			v.head.text = "CPU %d" % p
 		else:
 			v.head.text = "CPU" if is_cpu else "JUGADOR %d" % p
 		if is_cpu:
-			v.pad.text = "Rival aleatorio en cada ronda" if Game.mode == "ai_tournament" else "Se elige en el menú central"
+			v.pad.text = "Rival aleatorio en cada ronda" if Game.mode == "ai_tournament" else ("RIVAL en menú · L1/R1 fase" if p == 2 else "Se elige en el menú central")
 		elif cursor[p] >= 0:
 			v.pad.text = "En el menú central · B para volver"
 		elif _has_pad(p):
@@ -340,15 +342,15 @@ func _refresh() -> void:
 			var mini_view: PortraitView = v.minis[i]
 			mini_view.set_character(CharDB.get_character(ids[j]), "", "")
 			mini_view.modulate = Color.WHITE if i == STRIP / 2 else Color(1, 1, 1, 0.35)
-		v.skin.text = "◀  %s  ▶" % skin.name
+		v.skin.text = "◀  %s  ▶" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
 		v.skin.disabled = ch.skins.size() <= 1
 		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
 		var custom: bool = SWATCHES.find(str(color_sel[p])) < 0
 		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
 		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
 		v.color.disabled = not ch.customizable_color
-		v.phase.text = "FASE INICIAL: %s" % _phase_label(ch, str(phase_sel[p]))
-		v.phase.disabled = phase_options.size() <= 1
+		v.phase.text = "FASE INICIAL: %s" % _phase_label(ch, phase_id) if Game.mode != "ai_tournament" else "FASE INICIAL: BASE (TORNEO)"
+		v.phase.disabled = Game.mode == "ai_tournament" or phase_options.size() <= 1
 		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
@@ -363,7 +365,7 @@ func _refresh() -> void:
 			v.color.disabled = false
 		var buttons: Array = [v.name, v.skin, v.color, v.phase, v.ready_btn]
 		var marked: int = ([1, 2, 4][mixer[p].row] if mixing else row[p])
-		for i in range(4):
+		for i in range(buttons.size()):
 			var b: Button = buttons[i]
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 				b.remove_theme_stylebox_override(st)
@@ -443,7 +445,7 @@ func _next_color(p: int, d: int) -> void:
 
 
 func _next_phase(p: int, d: int) -> void:
-	if _locked(p):
+	if _locked(p) or Game.mode == "ai_tournament":
 		return
 	var ch: Dictionary = CharDB.get_character(_ids()[idx[p]])
 	var options := _phase_ids(ch)
@@ -470,7 +472,7 @@ func _row_enabled(p: int, i: int) -> bool:
 	if i == 2:
 		return CharDB.get_character(_ids()[idx[p]]).customizable_color
 	if i == 3:
-		return _phase_ids(CharDB.get_character(_ids()[idx[p]])).size() > 1
+		return Game.mode != "ai_tournament" and _phase_ids(CharDB.get_character(_ids()[idx[p]])).size() > 1
 	return true
 
 
@@ -537,8 +539,8 @@ func _tap_row(p: int, i: int) -> void:
 	if p == 2 and cpu and i != 3:
 		return
 	if not mixer[p].is_empty():
-		if i >= 1 and i <= 3:
-			mixer[p].row = i - 1
+		if i in [1, 2, 4]:
+			mixer[p].row = [1, 2, 4].find(i)
 			_mixer_command(p, "right")
 	elif i == 0:
 		_move(p, 1)
@@ -625,6 +627,7 @@ func _press_item(id: String, p: int = 1) -> void:
 			start_t = -1
 			_refresh()
 		"settings":
+			_store_selection()
 			Game.goto("settings")
 		"controls":
 			_open_controls()
@@ -680,6 +683,9 @@ func _command(p: int, cmd: String) -> void:
 			"down": cursor[p] = posmod(cursor[p] + 1, items.size())
 			"left": _change_item(id, -1)
 			"right": _change_item(id, 1)
+			"lb", "rb":
+				if id == "rival" or id == "fighter1":
+					_next_phase(2 if id == "rival" else 1, -1 if cmd == "lb" else 1)
 			"accept":
 				_press_item(id, p)
 				return
@@ -851,8 +857,8 @@ func _store_selection() -> void:
 	Game.p2_skin = _skins_of(2)[skin_i[2]].id
 	Game.p1_color = str(color_sel[1])
 	Game.p2_color = str(color_sel[2])
-	Game.p1_phase = str(phase_sel[1])
-	Game.p2_phase = str(phase_sel[2])
+	Game.p1_phase = _valid_phase(CharDB.get_character(Game.p1_id), str(phase_sel[1]))
+	Game.p2_phase = _valid_phase(CharDB.get_character(Game.p2_id), str(phase_sel[2]))
 
 
 func _open_controls() -> void:
