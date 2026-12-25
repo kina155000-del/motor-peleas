@@ -1040,6 +1040,25 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	# Rayo continuo genérico: solo el nuevo objeto habilita esta ruta.
+	# Los rayos antiguos conservan sus controladores y sus tiempos.
+	if a.has("beam_config"):
+		var raw_beam = a.beam_config
+		if typeof(raw_beam) != TYPE_DICTIONARY or kind != "melee" or typeof(a.get("beam")) != TYPE_BOOL or not out.beam:
+			errors.append(label + ": beam_config requiere un objeto, kind melee y beam: true")
+		elif a.has("arc_slam") or a.has("copy_on_hit") or a.has("mirror_stats") or a.has("ultimate_special") or out.telekinesis:
+			errors.append(label + ": beam_config no se combina con agarre, absorción, copia total ni telequinesis/especiales")
+		else:
+			out["beam_config"] = {
+				"origin_x": _num(raw_beam, "origin_x", 0.0, 400.0, 20.0, label + " beam_config", errors, true),
+				"origin_y": _num(raw_beam, "origin_y", -400.0, 40.0, -90.0, label + " beam_config", errors, true),
+				"range": _num(raw_beam, "range", 20.0, 2000.0, 1400.0, label + " beam_config", errors, true),
+				"thickness": _num(raw_beam, "thickness", 2.0, 100.0, 18.0, label + " beam_config", errors, true),
+				"interval": int(_num(raw_beam, "interval", 1, 180, 15, label + " beam_config", errors, true)),
+			}
+			out.active = int(_num(a, "active", 1, 180, 60, label, errors, true))
+			out.max_hits = int(_num(a, "max_hits", 1, 12, 1, label, errors, true))
+			out.rehit = int(_num(a, "rehit", 1, 180, 8, label, errors, true))
 	var special := str(a.get("ultimate_special", ""))
 	if special != "":
 		if slot != "ulti" or not ULTIMATE_SPECIAL_PERMS.has(special):
@@ -1120,7 +1139,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 	if kind == "melee":
 		var hb = a.get("hitbox", null)
 		if typeof(hb) != TYPE_DICTIONARY:
-			errors.append("%s: falta 'hitbox'" % label)
+			if not out.has("beam_config"):
+				errors.append("%s: falta 'hitbox'" % label)
 		else:
 			out.hitbox = Rect2(
 				_num(hb, "x", -400.0, 400.0, 20.0, label + " hitbox", errors),

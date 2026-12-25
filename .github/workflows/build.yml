@@ -190,6 +190,16 @@ jobs:
           grep -Fx "GUARD ANCHOR FAILS 0" guard-anchor.log
           if grep -E "SCRIPT ERROR|Parse Error" guard-anchor.log; then exit 1; fi
 
+      - name: Regresión de rayos continuos de luchadores
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-continuous-beam"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/continuous_beam.tscn 2>&1 | tee continuous-beam.log
+          grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
+          if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -224,6 +234,7 @@ jobs:
             ai-matchups.log
             tournament-exclusions.log
             guard-anchor.log
+            continuous-beam.log
             import.log
           if-no-files-found: ignore
 
@@ -637,6 +648,16 @@ jobs:
           grep -Fx "GUARD ANCHOR FAILS 0" guard-anchor.log
           if grep -E "SCRIPT ERROR|Parse Error" guard-anchor.log; then exit 1; fi
 
+      - name: Regresión de rayos continuos de luchadores
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-continuous-beam"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/continuous_beam.tscn 2>&1 | tee continuous-beam.log
+          grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
+          if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -670,6 +691,7 @@ jobs:
             ai-matchups.log
             tournament-exclusions.log
             guard-anchor.log
+            continuous-beam.log
             smoke.log
           if-no-files-found: ignore
 

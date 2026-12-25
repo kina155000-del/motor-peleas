@@ -2208,6 +2208,16 @@ no garantizan que toda combinación sea jugable.
 
 24.2. Ataques
 - beam: booleano, false por defecto.
+- beam_config: objeto opcional que habilita rayos continuos genéricos; requiere
+  kind melee y beam true. origin_x (0..400), origin_y (-400..40) desde los
+  pies, range (20..2000), thickness (2..100), interval (1..180 ticks).
+  Admite active 1..180, max_hits 1..12 y rehit 1..180. Pulsa al primer
+  frame activo y cada max(interval, rehit) cuadros hasta max_hits intentos.
+  Dibuja una línea continua del color del ataque, apuntando al rival/NPC o
+  joystick, deteniéndose en el primer objetivo/obstáculo. Respeta escudos,
+  reflejos, hitstop, KO e interrupción. Por ejemplo active:90, interval:15,
+  rehit:15, max_hits:6 da 1.5 s de emisión en tiempo activo y 6 pulsos.
+  No es un proyectil; hitbox es opcional. Ver docs/CONTINUOUS_BEAMS.md.
 - ignore_guard: booleano, false; solo se habilita en projectile.
 - telekinesis: booleano, false; solo melee, requiere movement.
 - copy_on_hit: objeto opcional, exige phase, melee de un solo golpe
