@@ -44,6 +44,20 @@ static func _fixture() -> Dictionary:
 	for i in range(2, 8):
 		variant_add(ulti, i)
 	files["attacks/ulti.json"] = JSON.stringify(ulti).to_utf8_buffer()
+	var punch: Dictionary = JSON.parse_string(files["attacks/ataque_1.json"].get_string_from_utf8())
+	punch.visual_key = "ataque_1_puno_1"
+	punch.name = "Puño 1"
+	punch.cycle = []
+	punch.cycle_mode = "ordered_bonus"
+	punch.cycle_bonus_chance = 0.10
+	for i in range(2, 6):
+		var fist := punch.duplicate(true)
+		for key in ["cycle", "cycle_mode", "cycle_bonus_chance"]: fist.erase(key)
+		fist.id = "punch_%d" % i
+		fist.visual_key = "ataque_1_puno_%d" % i if i < 5 else "ataque_1_cuatro_punos"
+		fist.name = "Puño %d" % i if i < 5 else "Cuatro puños"
+		punch.cycle.append(fist)
+	files["attacks/ataque_1.json"] = JSON.stringify(punch).to_utf8_buffer()
 	files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
 	files["character.json"] = JSON.stringify(c).to_utf8_buffer()
 	files["defenses/escudo.json"] = JSON.stringify({"id":"escudo","name":"Defensa","mitigation":0.6,"parry_window":6,"meter":100,"regen":0.4}).to_utf8_buffer()
@@ -92,7 +106,11 @@ static func run() -> bool:
 	ok = _expect(m.open_document(steve) and m.refs(0,"hit").size()==1,"Steve embedded ZIP and phase inheritance") and ok
 	ok = _expect(m.open_document(cha),"CHA input") and ok
 	var labels := m.variant_labels(-1)
-	ok = _expect(labels.size()==7 and labels.get("ulti_7")=="Gema 7" and m.refs(-1,"ulti_7").is_empty(),"seven named, empty ultimate audio slots") and ok
+	ok = _expect(labels.size()==12 and labels.get("ulti_7")=="Gema 7" and m.refs(-1,"ulti_7").is_empty(),"seven named, empty ultimate audio slots") and ok
+	var fist_slots := true
+	for i in range(1, 5):
+		fist_slots = fist_slots and labels.get("ataque_1_puno_%d" % i) == "Puño %d" % i and m.refs(-1,"ataque_1_puno_%d" % i).is_empty()
+	ok = _expect(fist_slots and labels.get("ataque_1_cuatro_punos") == "Cuatro puños" and m.refs(-1,"ataque_1_cuatro_punos").is_empty(),"five independent fist slots") and ok
 
 	var wav := root.path_join("new.wav")
 	_write(wav,_wav())
@@ -107,7 +125,7 @@ static func run() -> bool:
 	var roundtrip := true
 	for key in labels:
 		roundtrip = roundtrip and m.refs(-1,key).size()==1 and m.audio_for(m.refs(-1,key)[0])!=null
-	ok = _expect(roundtrip,"roundtrip all seven variant audios") and ok
+	ok = _expect(roundtrip,"roundtrip all twelve variant audios") and ok
 
 	var preserved := true
 	for path in data:

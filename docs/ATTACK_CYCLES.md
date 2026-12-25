@@ -11,6 +11,34 @@ variante; vuelve al inicio después de la última. La barra, enfriamiento,
 IA y lanzamientos usan el ataque siguiente real, y la animación del
 ataque en curso no cambia al avanzar la ranura. Se reinicia por ronda.
 
+### Orden fijo con variante extra aleatoria
+
+`cycle_mode: "ordered_bonus"` mantiene un recorrido normal y reserva el
+último ataque de `cycle` como **bonificación**. Requiere al menos dos ataques
+normales y una bonificación. La definición principal es el normal 1; en
+la lista `cycle` se colocan los siguientes normales y, al final, el extra.
+`cycle_bonus_chance` es obligatorio, numérico entre 0 y 1 (por ejemplo 0.10,
+10%). No puede combinarse con `cycle_weights`.
+
+En la primera oferta y tras cada lanzamiento real, el motor sortea una vez
+si ofrecer el extra. Si no sale, ofrece el siguiente normal. Lanzar el
+extra no consume el normal pendiente, aunque salga dos veces consecutivas.
+Consultar coste, alcance, IA o barra no vuelve a sortear. Por ejemplo,
+con secuencia normal 1→2→3→4 y bonificación B puede salir
+1→2→B→3→B→B→4→1. El orden arranca en 1 en cada ronda, salvo que se sortee
+B al comienzo. La semilla determina todos los sorteos.
+
+Cada ataque tiene sus propios datos completos: `visual_key`, daño,
+coste, hitbox, animación y sonido. Para cuatro puños individuales y un
+golpe de cuatro brazos simultáneos, utilizar estas claves, en orden:
+`ataque_1_puno_1`, `ataque_1_puno_2`, `ataque_1_puno_3`,
+`ataque_1_puno_4`, `ataque_1_cuatro_punos`. Character Studio ofrece sus
+ranuras de sprites y sonidos y admite `visual_key`, `cycle`,
+`cycle_mode`, `cycle_bonus_chance` y `cycle_weights` en opciones
+avanzadas del ataque. Audio Studio muestra las cinco ranuras por separado.
+Las copias individuales conservan la variante concreta, una imitación
+completa posee su propio orden y bonificación.
+
 Cada variante se valida como una habilidad de la misma ranura, incluidas
 sus capacidades protegidas. No combina transformaciones de fase, copia
 al impactar ni transformación completa con un ciclo. Los mecanismos
@@ -19,7 +47,8 @@ completa conserva el ciclo con sus estadísticas aumentadas.
 
 `visual_key` selecciona una animación y asset de proyectil/entidad
 independientes para la habilidad actual. Claves admitidas:
-`ataque_1_puno`, `ataque_1_patada`, `ulti_1` … `ulti_8`; pueden declararse
+`ataque_1_puno`, `ataque_1_patada`, `ataque_1_puno_1` …
+`ataque_1_puno_4`, `ataque_1_cuatro_punos`, `ulti_1` … `ulti_8`; pueden declararse
 en las tablas `attacks`, `projectiles` y `entities` de una skin. Si falta
 el recurso de una variante, se usa el de su ranura. Los eventos de audio
 conservan el nombre de la ranura para compatibilidad con Audio Studio.
@@ -74,7 +103,8 @@ La explosión planetaria admite `blast_bonus` (-300–300) como ajuste fijo de d
 ## Audio independiente por variante
 
 En `character.json`, el objeto `sounds` admite las claves de `visual_key`
-(`ataque_1_puno`, `ataque_1_patada`, `ulti_1`…`ulti_8`). Cada una
+(`ataque_1_puno`, `ataque_1_patada`, `ataque_1_puno_1`…
+`ataque_1_puno_4`, `ataque_1_cuatro_punos`, `ulti_1`…`ulti_8`). Cada una
 acepta una ruta de audio o hasta ocho variantes, igual que los eventos
 normales. Audio Studio muestra cada variante declarada por su nombre,
 aunque todavía no tenga clip. Los audios específicos se reproducen al
