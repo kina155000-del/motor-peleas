@@ -26,6 +26,8 @@ Si no existen ambos secretos, la compilación continúa y publica los ejecutable
 Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Release* con:
 
 - `FightClash.apk` → instalar en Android (permitir "instalar apps desconocidas").
+- `FightClash-LowEnd.apk` → versión ligera para móviles.
+- `FightClash-AndroidTV.apk` → Android TV / Google TV, API 21 o superior y ARM de 32 o 64 bits (compatible con OpenGL ES 3.0). Aparece en el lanzador de la TV; conecta un mando Bluetooth/USB para jugar. Tiene ID propio (`com.kina.motorpeleas.tv`) y mantiene sus partidas y personajes por separado; no sustituye ninguna APK móvil.
 - `FightClash-Windows.zip` / `FightClash-Linux.zip` → versiones para PC.
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
@@ -53,7 +55,7 @@ En Windows PowerShell, convierte el archivo con:
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("fightclash-release.keystore")) | Set-Clipboard
 ```
 
-Las APK anteriores se generaron con claves temporales distintas; Android no las puede actualizar con la nueva firma. Desinstala la versión anterior una vez e instala la nueva APK. Desde entonces, ambas variantes de APK se firman con la misma keystore persistente y CI verifica la firma, la huella SHA-256 del certificado, el identificador de paquete y el número de versión.
+Las APK anteriores se generaron con claves temporales distintas; Android no las puede actualizar con la nueva firma. Desinstala la versión anterior una vez e instala la nueva APK. Desde entonces, las tres variantes de APK se firman con la misma keystore persistente y CI verifica la firma, la huella SHA-256 del certificado, el identificador de paquete y el número de versión.
 
 ## Fight Clash Audio Studio (Windows)
 
@@ -458,7 +460,7 @@ La descarga `Fusionador-Memorias-IA.zip` contiene un ejecutable autónomo de Win
 - La herramienta valida dimensiones, contadores, números finitos y paquetes ZIP, omite duplicados exactos y combina los agregados con procedencia superpuesta de manera conservadora para no sumar dos veces toda la historia compartida. Conserva los pesos de las redes originales y distribuye las experiencias entre todas las fuentes y a lo largo de su historial, sin priorizar únicamente las recientes.
 - La salida se guarda de forma atómica, no sobrescribe los archivos de origen, y puede importarse en el menú Ajustes de Fight Clash. Mantiene compatibilidad con las versiones de memoria 1 y 2.
 
-La compilación verifica el ZIP del fusionador después de extraerlo, ejecuta la versión de Windows sobre las memorias reales y comprueba la importación de la salida con Godot. Además, comprueba que las APK normal y Lite incluyan los archivos de entrenamiento íntegros; si falta alguna memoria no se publica el APK.
+La compilación verifica el ZIP del fusionador después de extraerlo, ejecuta la versión de Windows sobre las memorias reales y comprueba la importación de la salida con Godot. Además, comprueba que las APK normal, Lite y TV incluyan los archivos de entrenamiento íntegros; si falta alguna memoria no se publica el APK.
 
 ## Contraataque y revisión (campos de ataque)
 
