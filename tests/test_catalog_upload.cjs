@@ -4,7 +4,7 @@ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const context={module:{exports:{}},TextDecoder,TextEncoder,DataView,Uint8Array,Set,Map,Promise,Error,btoa,atob,URL,crypto:crypto.webcrypto,fetch:()=>{throw Error('unexpected network')}};
 vm.runInNewContext(script,context,{filename:'catalog-script.js'});
-const {safeFilename,safeEntry,checkZip,uploadBatch,safeDownload,packagePath,listPackages,deleteBatch,encryptVault,decryptVault}=context.module.exports;
+const {safeFilename,safeEntry,checkZip,uploadBatch,safeDownload,packagePath,listPackages,deleteBatch,encryptVault,decryptVault,validToken,verifyAccess}=context.module.exports;
 function fixture(names=['manifest.json','character.json']){
  const local=Buffer.alloc(4);local.writeUInt32LE(0x04034b50);
  const rows=names.map(name=>{
@@ -123,3 +123,66 @@ test('vault encrypts token with unique salt and IV, unlocks with correct secret 
 });
 
 test('malformed token rejected without making API requests',async()=>{const m=mock();await assert.rejects(listPackages('not-a-token',m.fetcher),/token granular/);await assert.rejects(deleteBatch([entry('character-packs/a.CHA')],'not-a-token',()=>{},m.fetcher),/token granular/);assert.equal(m.log.length,0);});
+
+function accessMock(status=201,auth=200,pat=token,blobSHA=SHA(9)){
+ const calls=[];
+ const fetcher=async(url,opts)=>{
+  assert.equal(opts.headers.Authorization,'Bearer '+pat);
+  assert.equal(opts.redirect,'error');
+  assert.equal(opts.credentials,'omit');
+  calls.push({url,method:opts.method,body:opts.body});
+  const ok=json=>({ok:true,status:200,json:async()=>json});
+  if(url==='https://api.github.com/user'){
+   if(auth!==200)return {ok:false,status:auth};
+   return ok({login:'test-owner'});
+  }
+  const p=url.split('/motor-peleas')[1];
+  if(p==='/git/ref/heads/main')return ok({object:{sha:SHA(1)}});
+  if(p==='/git/commits/'+SHA(1))return ok({tree:{sha:SHA(2)}});
+  if(p==='/git/trees/'+SHA(2)+'?recursive=1')return ok({truncated:false,tree:[entry('character-packs/README.md',SHA(9)),entry('character-packs/Test.CHA',SHA(3))]});
+  if(p==='/git/blobs/'+SHA(9))return ok({sha:SHA(9),encoding:'base64',content:'dGVz\ndA=='});
+  if(p==='/git/blobs'){
+   assert.deepEqual(JSON.parse(opts.body),{content:'dGVzdA==',encoding:'base64'});
+   if(status!==201)return {ok:false,status};
+   return ok({sha:blobSHA});
+  }
+  throw Error('Unexpected request '+url);
+ };
+ return {calls,fetcher};
+}
+test('token parser recognizes both personal token types and whitespace from paste',()=>{
+ assert.equal(validToken(' Bearer '+token+'\n'),token);
+ assert.equal(validToken('ghp_TESTClassic123'),'ghp_TESTClassic123');
+ assert.throws(()=>validToken('https://github.com/settings/tokens'),/no reconocido/);
+});
+test('access verifies identity, main and a real write permission without changing refs',async()=>{
+ const m=accessMock(),phases=[];
+ const a=await verifyAccess(' Bearer '+token+'\n',x=>phases.push(x),m.fetcher);
+ assert.equal(a.login,'test-owner');assert.equal(a.packages.length,1);assert.equal(a.token,token);
+ assert.equal(phases.length,3);
+ assert.deepEqual(m.calls.filter(x=>x.method!=='GET').map(x=>x.url),['https://api.github.com/repos/kina155000-del/motor-peleas/git/blobs']);
+});
+test('public read alone is not considered successful authentication: write denial or wrong SHA',async()=>{
+ for(const status of [403,404,429]){
+  const m=accessMock(status);
+  await assert.rejects(verifyAccess(token,()=>{},m.fetcher),new RegExp('GitHub respondió '+status));
+  assert.equal(m.calls.some(x=>x.method==='PATCH'),false);
+ }
+ const m=accessMock(201,200,token,SHA(7));
+ await assert.rejects(verifyAccess(token,()=>{},m.fetcher),/confirmar el permiso/);
+});
+test('expired token fails at identity with useful diagnostic',async()=>{
+ const m=accessMock(201,401);
+ await assert.rejects(verifyAccess(token,()=>{},m.fetcher),/inválido, caducado o revocado/);
+ assert.equal(m.calls.length,1);
+});
+test('classic PAT follows same verification and encrypt/decrypt flow',async()=>{
+ const classic='ghp_TESTClassic123',m=accessMock(201,200,classic);
+ assert.equal((await verifyAccess(classic,()=>{},m.fetcher)).login,'test-owner');
+ const v=await encryptVault(classic,'mock long password');
+ assert.equal(await decryptVault(v,'mock long password'),classic);
+ assert.ok(!v.includes(classic));
+});
+test('network errors never display the token or send to another host',async()=>{
+ await assert.rejects(verifyAccess(token,()=>{},async()=>{throw Error(token);}),e=>/No se pudo conectar/.test(e.message)&&!e.message.includes(token));
+});
