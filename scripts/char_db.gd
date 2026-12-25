@@ -62,7 +62,7 @@ const ULTIMATE_SPECIAL_PERMS := {
 	"soul_drain": ["spawn", "damage", "heal", "status", "visual"],
 	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"], "serious_punch": ["damage", "visual"]
 }
-const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
+const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CARRY_ANIM_KEYS := ["carry_hold", "carry_release"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
@@ -1139,8 +1139,13 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			out.spawn = _norm_spawn(sp, out, label, errors)
 	if a.has("cycle_weights") and not a.has("cycle"):
 		errors.append(label + ": cycle_weights requiere cycle")
-	if a.has("cycle_mode") and (not a.has("cycle") or str(a.cycle_mode) not in ["ordered", "random"]):
-		errors.append(label + ": cycle_mode debe ser ordered o random y requiere cycle")
+	var mode := str(a.get("cycle_mode", "ordered"))
+	if a.has("cycle_mode") and (not a.has("cycle") or mode not in ["ordered", "random", "ordered_bonus"]):
+		errors.append(label + ": cycle_mode debe ser ordered, random u ordered_bonus y requiere cycle")
+	if a.has("cycle_bonus_chance") and (mode != "ordered_bonus" or not a.has("cycle")):
+		errors.append(label + ": cycle_bonus_chance requiere cycle_mode ordered_bonus")
+	if mode == "ordered_bonus" and not a.has("cycle_bonus_chance"):
+		errors.append(label + ": ordered_bonus requiere cycle_bonus_chance (0..1)")
 	if a.has("cycle"):
 		var raw_cycle = a.cycle
 		if not allow_cycle or typeof(raw_cycle) != TYPE_ARRAY or raw_cycle.is_empty() or raw_cycle.size() > 7:
@@ -1158,7 +1163,18 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 					errors.append(label + ": cycle no se combina con transformaciones ni absorción")
 			out["cycle"] = options
 			out["_cycle_index"] = 0
-			out["cycle_mode"] = str(a.get("cycle_mode", "ordered"))
+			out["cycle_mode"] = mode
+			if mode == "ordered_bonus":
+				# The primary and preceding variants are normal; the last is
+				# the bonus. The next normal index is independent of the offer.
+				if options.size() < 3:
+					errors.append(label + ": ordered_bonus requiere al menos dos ataques normales y uno extra al final")
+				var chance = a.get("cycle_bonus_chance", null)
+				if typeof(chance) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(chance)) or float(chance) < 0.0 or float(chance) > 1.0:
+					errors.append(label + ": cycle_bonus_chance debe ser un número 0..1")
+				else:
+					out["cycle_bonus_chance"] = float(chance)
+				out["_cycle_normal_index"] = 0
 			if a.has("cycle_weights"):
 				var weights = a.cycle_weights
 				if out.cycle_mode != "random" or typeof(weights) != TYPE_ARRAY or weights.size() != options.size():

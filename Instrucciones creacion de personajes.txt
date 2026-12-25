@@ -2195,6 +2195,25 @@ no garantizan que toda combinación sea jugable.
   temporal durante el ataque, sin modificar el escenario, se restaura
   al terminar, cancelar o interrumpir.
 
+- cycle: lista de 1..7 ataques adicionales completos. La definición
+  principal es la primera variante. No admite ciclos anidados ni se
+  combina con cambio de fase, absorción o mirror_stats.
+  cycle_mode: ordered (por defecto), random (pesos opcionales) u
+  ordered_bonus. En ordered_bonus se requieren al menos dos normales
+  y un extra al final de cycle, con cycle_bonus_chance numérico 0..1.
+  El extra se ofrece al inicio y después de cada lanzamiento con
+  probabilidad independiente; si sale, no avanza el cursor normal.
+  El coste, alcance, IA, animación y audio de la oferta corresponden
+  a la variante realmente seleccionada. No se vuelve a sortear al
+  consultar la ranura. No admite cycle_weights en ordered_bonus.
+- visual_key: ataques con assets/audio propios: ataque_1_puno,
+  ataque_1_patada, ataque_1_puno_1..ataque_1_puno_4,
+  ataque_1_cuatro_punos, ulti_1..ulti_8. Se pueden usar en attacks,
+  projectiles, entities de la skin y sounds del personaje.
+  Audio Studio muestra ranuras declaradas incluso sin audio, y
+  Character Studio admite estas claves en sprites/audio y el ciclo
+  en opciones avanzadas. Ver docs/ATTACK_CYCLES.md.
+
 24.3. projectile (campos adicionales)
 - homing_ticks: entero 0..600 (0), duración de seguimiento.
 - barrel_gap: número 0..60 (0), separación de bocas.

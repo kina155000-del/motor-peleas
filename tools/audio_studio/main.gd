@@ -68,8 +68,13 @@ func _run_smoke() -> void:
 		var key := str(events.get_item_metadata(i))
 		if key in Archive.VARIANT_EVENTS:
 			found[key] = events.get_item_text(i)
-	var variants_ok := found.size() == 7 and str(found.get("ulti_7", "")).contains("Gema 7") and str(found.get("ulti_7", "")).contains("sin audio")
-	print("AUDIO STUDIO UI seven named empty slots: ", variants_ok)
+	var variants_ok := found.size() == 12 and str(found.get("ulti_7", "")).contains("Gema 7") and str(found.get("ulti_7", "")).contains("sin audio")
+	for i in range(1, 5):
+		var text := str(found.get("ataque_1_puno_%d" % i, ""))
+		variants_ok = variants_ok and text.contains("Puño %d" % i) and text.contains("sin audio")
+	var bonus_text := str(found.get("ataque_1_cuatro_punos", ""))
+	variants_ok = variants_ok and bonus_text.contains("Cuatro puños") and bonus_text.contains("sin audio")
+	print("AUDIO STUDIO UI twelve named empty slots: ", variants_ok)
 	get_tree().quit(0 if ok and variants_ok else 1)
 
 func _button(text: String, callable: Callable) -> Button:

@@ -1190,6 +1190,10 @@ func _reflected_attack(atk: Dictionary, defender: Fighter) -> Dictionary:
 	result.erase("copy_on_hit")
 	result.erase("cycle")
 	result.erase("cycle_weights")
+	result.erase("cycle_mode")
+	result.erase("_cycle_index")
+	result.erase("cycle_bonus_chance")
+	result.erase("_cycle_normal_index")
 	return result
 
 

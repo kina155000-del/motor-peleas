@@ -4,8 +4,11 @@ extends Control
 
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
-const SPRITE_KEYS := STATES + SLOTS
-const AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
+const VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
+const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS
+const CYCLE_KEYS := ["visual_key", "cycle", "cycle_mode", "cycle_weights", "cycle_bonus_chance"]
+const BASE_AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
+const AUDIO_EVENTS := BASE_AUDIO_EVENTS + VARIANT_KEYS
 const PERMISSIONS := ["spawn", "heal", "damage", "status", "movement", "environment", "visual", "phase", "time"]
 const WORK_DIR := "user://FightClashCharacterStudio"
 const API_VERSION := 1
@@ -57,6 +60,27 @@ func _run_smoke_test() -> void:
 	profile.id = "studio_smoke"
 	profile.name = "Studio Smoke"
 	profile.visual_mode = "code"
+	# Build a real ordered-bonus package through the advanced editor and
+	# exercise its save/load path before sending it to the game importer.
+	var fist: Dictionary = attacks.ataque_1.duplicate(true)
+	fist.visual_key = "ataque_1_puno_1"
+	fist.cycle_mode = "ordered_bonus"
+	fist.cycle_bonus_chance = 0.10
+	fist.cycle = []
+	for i in range(2, 6):
+		var variant: Dictionary = _default_attacks().ataque_1
+		variant.id = "fist_%d" % i
+		variant.name = "Puño %d" % i
+		variant.visual_key = "ataque_1_puno_%d" % i if i < 5 else "ataque_1_cuatro_punos"
+		fist.cycle.append(variant)
+	attacks.ataque_1 = fist
+	selected_slot = "ataque_1"
+	_load_attack_fields()
+	_save_attack_fields()
+	if attacks.ataque_1.get("cycle_mode") != "ordered_bonus" or attacks.ataque_1.get("cycle_bonus_chance") != 0.10 or attacks.ataque_1.get("cycle", []).size() != 4 or not SPRITE_KEYS.has("ataque_1_cuatro_punos") or not AUDIO_EVENTS.has("ataque_1_cuatro_punos"):
+		push_error("STUDIO SMOKE FAIL: variantes de puño")
+		get_tree().quit(1)
+		return
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
 	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
@@ -74,7 +98,12 @@ func _run_smoke_test() -> void:
 		push_error("STUDIO SMOKE FAIL: paquete ZIP incompleto")
 		get_tree().quit(1)
 		return
+	var written = JSON.parse_string(reader.read_file("attacks/ataque_1.json").get_string_from_utf8())
 	reader.close()
+	if not written is Dictionary or written.get("cycle_mode") != "ordered_bonus" or written.get("cycle", []).size() != 4:
+		push_error("STUDIO SMOKE FAIL: el paquete perdió el ciclo")
+		get_tree().quit(1)
+		return
 	print("STUDIO SMOKE OK")
 	get_tree().quit(0)
 
@@ -474,6 +503,9 @@ func _save_attack_fields() -> void:
 	if typeof(advanced) == TYPE_DICTIONARY:
 		for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
 			if advanced.has(key): a[key] = advanced[key]
+		for key in CYCLE_KEYS:
+			if advanced.has(key): a[key] = advanced[key]
+			else: a.erase(key)
 	attacks[selected_slot] = a
 
 func _load_attack_fields() -> void:
@@ -489,7 +521,7 @@ func _load_attack_fields() -> void:
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
 	var advanced := {}
-	for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
+	for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"] + CYCLE_KEYS:
 		if a.has(key): advanced[key] = a[key]
 	advanced_attack_editor.text = JSON.stringify(advanced,"\t")
 	if fields.has("attack_slot"): (fields["attack_slot"] as OptionButton).select(SLOTS.find(selected_slot))
@@ -519,7 +551,7 @@ func _collect_character() -> Dictionary:
 			var path := str(data.get("path",""))
 			if path != "":
 				var anim := {"file":path,"frames":int(data.frames.value),"fps":int(data.fps.value)}
-				if SLOTS.has(state): skin.attacks[state] = anim
+				if state in SLOTS or state in VARIANT_KEYS: skin.attacks[state] = anim
 				else: skin.sprites[state] = anim
 	if mode == "rig":
 		var rig_json: Variant = _parse_json(rig_editor.text,"Rig")

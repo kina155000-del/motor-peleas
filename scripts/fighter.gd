@@ -725,12 +725,15 @@ func _try_attacks() -> bool:
 
 # Selecciona la próxima variante antes de que la IA o can_use consulten
 # su coste, alcance y tipo. Cada sorteo es independiente, incluida la primera.
-func _set_cycle_variant(slot: String, a: Dictionary, index_value: int) -> void:
+func _set_cycle_variant(slot: String, a: Dictionary, index_value: int, normal_index: int = 0) -> void:
 	var cycle: Array = a.cycle
 	var next_attack: Dictionary = cycle[index_value].duplicate(true)
 	next_attack["cycle"] = cycle
 	next_attack["_cycle_index"] = index_value
 	next_attack["cycle_mode"] = a.get("cycle_mode", "ordered")
+	if next_attack.cycle_mode == "ordered_bonus":
+		next_attack["cycle_bonus_chance"] = a.cycle_bonus_chance
+		next_attack["_cycle_normal_index"] = normal_index
 	if a.has("cycle_weights"):
 		next_attack["cycle_weights"] = a.cycle_weights
 	var next_data: Dictionary = data.duplicate(false)
@@ -755,12 +758,25 @@ func _roll_cycle(a: Dictionary) -> int:
 	return weights.size() - 1
 
 
+# Only a new offer rolls the bonus. Merely checking can_use, reach, UI
+# or AI never consumes the RNG and never advances the normal sequence.
+func _roll_ordered_bonus(a: Dictionary, normal_index: int) -> int:
+	var chance := float(a.cycle_bonus_chance)
+	var draw: float = fight.rng.randf() if fight != null else randf()
+	return a.cycle.size() - 1 if chance >= 1.0 or draw < chance else normal_index
+
+
 func _randomize_cycle_slots() -> void:
 	for slot in CharDB.ATTACK_SLOTS:
 		var a: Dictionary = data.slots.get(slot, {})
 		var options: Array = a.get("cycle", [])
-		if a.get("cycle_mode", "ordered") == "random" and not options.is_empty():
-			_set_cycle_variant(slot, a, _roll_cycle(a))
+		if options.is_empty():
+			continue
+		match str(a.get("cycle_mode", "ordered")):
+			"random":
+				_set_cycle_variant(slot, a, _roll_cycle(a))
+			"ordered_bonus":
+				_set_cycle_variant(slot, a, _roll_ordered_bonus(a, 0), 0)
 
 
 func start_attack(slot: String) -> void:
@@ -769,13 +785,23 @@ func start_attack(slot: String) -> void:
 	var cycle: Array = a.get("cycle", [])
 	if not cycle.is_empty():
 		var next_index := (int(a.get("_cycle_index", 0)) + 1) % cycle.size()
-		if a.get("cycle_mode", "ordered") == "random":
-			next_index = _roll_cycle(a)
-		_set_cycle_variant(slot, a, next_index)
+		var normal_index := 0
+		match str(a.get("cycle_mode", "ordered")):
+			"random":
+				next_index = _roll_cycle(a)
+			"ordered_bonus":
+				normal_index = int(a.get("_cycle_normal_index", 0))
+				# A bonus uses the offer but not the next normal punch.
+				if int(a.get("_cycle_index", 0)) != cycle.size() - 1:
+					normal_index = (normal_index + 1) % (cycle.size() - 1)
+				next_index = _roll_ordered_bonus(a, normal_index)
+		_set_cycle_variant(slot, a, next_index, normal_index)
 		a.erase("cycle")
 		a.erase("_cycle_index")
 		a.erase("cycle_mode")
 		a.erase("cycle_weights")
+		a.erase("cycle_bonus_chance")
+		a.erase("_cycle_normal_index")
 		last_cycle_attack = a.duplicate(true)
 	_heat_frame = -1
 	if slot == "ataque_1":
@@ -1335,6 +1361,9 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 				a.erase("cycle")
 				a.erase("_cycle_index")
 				a.erase("cycle_mode")
+				a.erase("cycle_weights")
+				a.erase("cycle_bonus_chance")
+				a.erase("_cycle_normal_index")
 		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
 		a.erase("mirror_stats")
 		if not base_data.permissions.has("visual"):
@@ -1483,6 +1512,8 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 	copied.erase("_cycle_index")
 	copied.erase("cycle_mode")
 	copied.erase("cycle_weights")
+	copied.erase("cycle_bonus_chance")
+	copied.erase("_cycle_normal_index")
 	copied["slot"] = destination_slot
 	copied["id"] = "copied_" + str(source.data.id) + "_" + str(source.last_cast_slot)
 	var next_data: Dictionary = data.duplicate(false)
@@ -1544,6 +1575,8 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 	copied.erase("_cycle_index")
 	copied.erase("cycle_mode")
 	copied.erase("cycle_weights")
+	copied.erase("cycle_bonus_chance")
+	copied.erase("_cycle_normal_index")
 	restore_copied_skill()
 	copied_slot_original = {destination_slot: data.slots[destination_slot]}
 	copied["slot"] = destination_slot
