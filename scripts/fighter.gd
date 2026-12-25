@@ -66,6 +66,7 @@ var borrowed_phase_id := "base"
 var borrowed_protection := false
 var mirror_active := false
 var roster_mirror_t := 0
+var random_phase_active := false
 var mirror_source: Dictionary = {}
 var mirror_source_id := ""
 var mirror_base_skin_id := ""
@@ -280,6 +281,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	_defeat_elapsed = 0
 	rotation = 0.0
 	_clear_mirror()
+	random_phase_active = false
 	lift_ticks = 0
 	npc_focus = {}
 	phase_remaining = 0
@@ -491,6 +493,8 @@ func can_use(slot: String) -> bool:
 		return false
 	if a.has("random_roster") and (mirror_active or _roster_candidates().is_empty()):
 		return false
+	if a.has("random_phase") and _random_phase_choices(a).is_empty():
+		return false
 	if cooldowns.get(slot, 0) > 0:
 		return false
 	if status.has("silence") and slot != "escudo":
@@ -610,7 +614,10 @@ func tick(inp: Dictionary) -> void:
 	if phase_remaining > 0 and state != S.KO:
 		phase_remaining -= 1
 		if phase_remaining == 0:
-			set_phase("base")
+			if random_phase_active:
+				finish_random_phase()
+			else:
+				set_phase("base")
 	if phase_lock > 0:
 		phase_lock -= 1
 	if visual_timer > 0:
@@ -845,7 +852,7 @@ func start_attack(slot: String) -> void:
 	elif slot == "ataque_3" and not a.has("beam_config"):
 		a.color = Color("#a855f7")
 	# A summoned companion or projectile may outlive the Omnitrix form.
-	if roster_mirror_t > 0:
+	if roster_mirror_t > 0 or random_phase_active:
 		var art_key := str(a.get("visual_key", slot))
 		if a.kind == "spawn":
 			var art: Dictionary = skin.get("entities", {})
@@ -906,6 +913,17 @@ func _tick_attack() -> void:
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
 	if atk_frame == a.startup + 1:
+		if a.has("random_phase"):
+			_snd("attack_release")
+			if slot_in_use == "ulti" and not a.get("_random_copy", false):
+				_snd("ultimate_release")
+			if begin_random_phase(a):
+				if a.get("_random_copy", false):
+					cooldowns[slot_in_use] = float(a.get("cooldown", 0.0))
+				attack = null
+				attack_aim = Vector2.ZERO
+				state = S.IDLE if grounded() else S.AIR
+				return
 		if a.has("random_roster") and not a.get("_random_copy", false):
 			_snd("attack_release")
 			_snd("ultimate_release")
@@ -1285,6 +1303,8 @@ func ko(dir: int) -> void:
 	if state != S.KO:
 		# La voz de derrota se despacha en el intermedio, después de la victoria.
 		fight.fire(self, "ko", {})
+	if random_phase_active:
+		finish_random_phase()
 	state = S.KO
 	if roster_mirror_t > 0:
 		end_roster_mirror()
@@ -1380,6 +1400,71 @@ func begin_mirror(source: Fighter, factor: float = 1.15) -> bool:
 	fight.emit_particles(pos - Vector2(0, data.h * 0.5), Color("#e8bbff"), 28, 24, 4.0, 0.05, 4.0, TAU)
 	sync_node()
 	return true
+
+
+## A package can choose among its own declared, timed phases. Neither the
+## opponent nor the installed roster can influence which forms are available.
+func _random_phase_choices(a: Dictionary) -> Array[String]:
+	var borrowed: bool = a.get("_random_copy", false)
+	var source: Dictionary = borrowed_source if borrowed else (mirror_source if mirror_active else base_data)
+	var current: String = borrowed_phase_id if borrowed else phase_id
+	var pool: Array[String] = []
+	for id in a.get("random_phase", []):
+		if id != current and int(source.get("phases", {}).get(id, {}).get("duration", 0)) > 0:
+			pool.append(str(id))
+	return pool
+
+
+func begin_random_phase(a: Dictionary) -> bool:
+	if fight == null or state == S.KO or not base_data.permissions.has("phase") or not base_data.permissions.has("visual"):
+		return false
+	var choices := _random_phase_choices(a)
+	if choices.is_empty():
+		return false
+	var target: String = choices[fight.rng.randi_range(0, choices.size() - 1)]
+	if a.get("_random_copy", false):
+		return apply_borrowed_phase(target)
+	if not set_phase(target):
+		return false
+	random_phase_active = true
+	buffer.clear()
+	cooldowns.clear()
+	hp_history.clear()
+	fight.resolve_solid_motion(self, pos)
+	sync_node()
+	return true
+
+
+## End the opt-in timed form without continuing its old attack on the base
+## body. Existing phases/characters keep their existing expiry behaviour.
+func finish_random_phase() -> void:
+	if not random_phase_active:
+		return
+	random_phase_active = false
+	if fight != null:
+		fight.cancel_cinematic(self)
+		if fight.sfx != null:
+			fight.sfx.stop_owner(get_instance_id())
+			fight.sfx.stop_owner_voices(get_instance_id())
+	attack = null
+	attack_aim = Vector2.ZERO
+	_carry = 0
+	_heat_hold = false
+	_heat_frame = -1
+	_beam_last_frame = -1
+	counter_riposte = false
+	counter_mult_active = 1.0
+	buffer.clear()
+	cooldowns.clear()
+	hp_history.clear()
+	phase_lock = 0
+	restore_visual()
+	if state in [S.ATTACK, S.GUARD]:
+		state = S.IDLE if grounded() else S.AIR
+	set_phase("base")
+	if fight != null:
+		fight.resolve_solid_motion(self, pos)
+	sync_node()
 
 
 ## Roster selection uses stable IDs and the match RNG (including custom imports).
@@ -1641,6 +1726,7 @@ func _clear_mirror() -> void:
 	custom_color = mirror_original_color
 	mirror_active = false
 	roster_mirror_t = 0
+	random_phase_active = false
 	mirror_source = {}
 	mirror_source_id = ""
 	mirror_base_skin_id = ""
@@ -1737,7 +1823,9 @@ func _can_copy_random(a: Dictionary) -> bool:
 		return false
 	if a.get("kind", "") == "spawn" and not perms.has("spawn"):
 		return false
-	if (a.has("copy_on_hit") or str(a.get("phase", "")) != "") and not perms.has("phase"):
+	if a.has("random_phase") and not perms.has("visual"):
+		return false
+	if (a.has("copy_on_hit") or a.has("random_phase") or str(a.get("phase", "")) != "") and not perms.has("phase"):
 		return false
 	return a.get("kind", "") in ["melee", "projectile", "spawn"]
 

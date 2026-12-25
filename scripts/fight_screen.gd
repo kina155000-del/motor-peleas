@@ -1300,6 +1300,7 @@ func _reflected_attack(atk: Dictionary, defender: Fighter) -> Dictionary:
 	result.erase("ultimate_special")
 	result.erase("copy_on_hit")
 	result.erase("random_roster")
+	result.erase("random_phase")
 	result.erase("cycle")
 	result.erase("cycle_weights")
 	result.erase("cycle_mode")
@@ -3682,6 +3683,8 @@ func _end_round() -> void:
 		f.attack = null
 		f.buffer.clear()
 		f.vel = Vector2.ZERO
+		if f.random_phase_active:
+			f.finish_random_phase()
 		if f.roster_mirror_t > 0:
 			f.end_roster_mirror()
 		if f.state != Fighter.S.KO:

@@ -918,6 +918,18 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				if tgt != "" and tgt != "base" and not ch.phases.has(tgt):
 					errors.append("%s: la fase '%s' no existe" % [sl.get("id", "?"), tgt])
 
+	# Las transformaciones aleatorias solo pueden nombrar formas de este paquete,
+	# no IDs del catálogo global. Validar también cuando el paquete no tiene fases.
+	var phase_attacks: Array = ch.slots.values()
+	for pd in ch.phases.values():
+		phase_attacks.append_array(pd.slots.values())
+	for sl in phase_attacks:
+		for target in sl.get("random_phase", []):
+			if not ch.phases.has(target):
+				errors.append("%s: random_phase apunta a fase inexistente '%s'" % [sl.get("id", "?"), target])
+			elif int(ch.phases[target].get("duration", 0)) <= 0:
+				errors.append("%s: random_phase requiere fase temporal '%s'" % [sl.get("id", "?"), target])
+
 	var script_files = cj.get("scripts", [])
 	if typeof(script_files) == TYPE_ARRAY:
 		if script_files.size() > MAX_SCRIPT_FILES:
@@ -1095,6 +1107,22 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			errors.append(label + ": visual_key no reconocido")
 		else:
 			out["visual_key"] = visual_key
+	if a.has("random_phase"):
+		var pool = a.random_phase
+		if typeof(pool) != TYPE_ARRAY or pool.is_empty() or pool.size() > 16 or slot != "ulti" or kind != "melee" or out.beam or a.has("mirror_stats") or a.has("random_roster") or a.has("copy_on_hit") or a.has("arc_slam") or a.has("ultimate_special") or a.has("cycle") or out.phase != "":
+			errors.append(label + ": random_phase requiere 1..16 fases internas en ulti melee, sin otra transformación")
+		elif not _perms.has("phase") or not _perms.has("visual"):
+			errors.append(label + ": random_phase requiere phase y visual")
+		else:
+			var ids: Array[String] = []
+			var rx := RegEx.new()
+			rx.compile("^[a-z0-9_]{2,24}$")
+			for id in pool:
+				if typeof(id) != TYPE_STRING or id == "base" or rx.search(str(id)) == null or ids.has(id):
+					errors.append(label + ": random_phase contiene id inválido o repetido")
+				else:
+					ids.append(id)
+			out["random_phase"] = ids
 	if a.has("random_roster"):
 		var roster = a.random_roster
 		if typeof(roster) != TYPE_DICTIONARY or slot != "ulti" or kind != "melee" or out.beam or a.has("mirror_stats") or a.has("copy_on_hit") or a.has("arc_slam") or a.has("ultimate_special") or a.has("cycle") or out.phase != "":
@@ -1194,7 +1222,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 				var normalized := _norm_attack(variant, slot, errors, false)
 				options.append(normalized)
 			for variant in options:
-				if variant.has("mirror_stats") or variant.has("random_roster") or variant.has("copy_on_hit") or str(variant.get("phase", "")) != "":
+				if variant.has("mirror_stats") or variant.has("random_roster") or variant.has("random_phase") or variant.has("copy_on_hit") or str(variant.get("phase", "")) != "":
 					errors.append(label + ": cycle no se combina con transformaciones ni absorción")
 			out["cycle"] = options
 			out["_cycle_index"] = 0
@@ -2174,7 +2202,7 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			if int(variant.get("timestop", 0)) > 0: needed_perms["time"] = true
 			if float(variant.get("rewind", 0)) > 0: needed_perms["heal"] = true
 			if variant.has("arc_slam") or bool(variant.get("telekinesis", false)): needed_perms["movement"] = true
-		if a.has("mirror_stats") or a.has("random_roster"):
+		if a.has("mirror_stats") or a.has("random_roster") or a.has("random_phase"):
 			needed_perms["phase"] = true
 			needed_perms["visual"] = true
 		if a.has("copy_on_hit") or a.has("mirror_stats") or a.has("random_roster"):

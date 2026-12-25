@@ -2735,3 +2735,17 @@ MECÁNICA OPTATIVA — TRANSFORMACIÓN ALEATORIA DEL CATÁLOGO
   recuperar vida ni energía de forma gratuita (mantiene los porcentajes).
 - No se combina con cycle, mirror_stats, copy_on_hit, arc_slam, phase, beam
   ni ultimate_special. Si no hay otra alternativa instalada, no se gasta la ulti.
+
+
+MECÁNICA OPTATIVA — FASE INTERNA ALEATORIA
+En el ataque ulti con kind melee, declarar "random_phase":["forma_a","forma_b"].
+Debe haber entre 1 y 16 IDs de fases temporales propias del character.json, sin
+repetir IDs ni incluir base. Requiere phase y visual. La lista jamás consulta
+el catálogo de personajes. Elegida la fase mediante la semilla del combate,
+cambia stats, skin, ranuras y audio de fase propios; la identidad no cambia.
+La duración de cada fase se declara en su objeto phase: 1800 = 30 segundos
+de simulación. Al expirar, KO o fin de ronda vuelve a base conservando el
+porcentaje de vida (sin curación adicional). No combina con cycle, phase,
+random_roster, mirror_stats, arc_slam, copy_on_hit, beam ni ultimate_special.
+Para impedir volver a transformar antes de acabar, cada forma debe definir
+su propia ranura ulti. Este ataque se ejecuta sin contacto ni daño al rival.

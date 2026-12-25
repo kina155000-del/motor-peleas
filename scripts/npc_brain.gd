@@ -371,6 +371,8 @@ func _best_phase_transition(me: Fighter, dist: float, dy: float) -> String:
 			continue
 		if (attack_data.has("mirror_stats") or attack_data.has("random_roster")) and not me.mirror_active and me.energy >= float(attack_data.get("cost", 0.0)):
 			return slot
+		if attack_data.has("random_phase") and not me._random_phase_choices(attack_data).is_empty():
+			return slot
 		var target := str(attack_data.get("_copy_phase", attack_data.get("phase", "")))
 		var current_phase: String = me.borrowed_phase_id if attack_data.get("_random_copy", false) else me.phase_id
 		if target == "" or target == current_phase:
