@@ -73,6 +73,8 @@ var cinematic_cancel_bound := false
 var cinematic_art_key := ""
 var cinematic_art_data: Dictionary = {}
 var cinematic_art_opacity := 1.0
+var cinematic_audio_key := ""
+var cinematic_audio_player: AudioStreamPlayer
 var cinematic_pause_remaining := 0
 var cinematic_pause_budget := 180
 var cinematic_overlay: Control
@@ -129,6 +131,7 @@ var _result_audio_length := 0.0
 
 ## Si el combate no puede empezar, vuelve al menú en vez de dejar una pantalla vacía.
 func _abort_to_menu() -> void:
+	_stop_cinematic_audio()
 	phase = "error"
 	set_process(false)
 	set_physics_process(false)
@@ -137,6 +140,8 @@ func _abort_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	# Stop the scene-owned channel before releasing other scene resources.
+	_stop_cinematic_audio()
 	_stop_intro_audio()
 	_stop_result_audio()
 	if is_instance_valid(AITraining):
@@ -3273,6 +3278,7 @@ func start_cinematic(frames: int, label: String, owner: Fighter = null, options:
 		if art != null:
 			cinematic_art_data = art
 	cinematic_art_opacity = clampf(float(options.get("art_opacity", 1.0)), 0.0, 1.0)
+	_start_cinematic_audio(owner, str(options.get("audio", cinematic_art_key)))
 	# The base package must authorize time even for copied/mirrored scripts.
 	# A per-round shared budget also bounds repeated valid cutscenes.
 	cinematic_pause_remaining = 0
@@ -3287,6 +3293,7 @@ func start_cinematic(frames: int, label: String, owner: Fighter = null, options:
 func cancel_cinematic(owner: Fighter = null) -> void:
 	if owner != null and cinematic_owner != owner:
 		return
+	_stop_cinematic_audio()
 	cinematic_t = 0
 	cinematic_label = ""
 	cinematic_frames = 0
@@ -3303,6 +3310,39 @@ func cancel_cinematic(owner: Fighter = null) -> void:
 	transform = Transform2D.IDENTITY
 	if cinematic_overlay != null:
 		cinematic_overlay.queue_redraw()
+
+
+# A dedicated scene-owned player, not a member of the battle voice pool.
+# Reuse a single node; no finished callback can target a later cutscene.
+func _start_cinematic_audio(owner: Fighter, event: String) -> void:
+	_stop_cinematic_audio()
+	if owner == null or not CharDB.CINEMATIC_AUDIO_KEYS.has(event):
+		return
+	cinematic_audio_key = event
+	if Game.voice_volume <= 0.001 or sfx == null:
+		return
+	var stream := sfx.choose_event_audio(_event_sounds(owner, event), event)
+	if stream == null:
+		return
+	if not is_instance_valid(cinematic_audio_player):
+		cinematic_audio_player = AudioStreamPlayer.new()
+		cinematic_audio_player.name = "CinematicAudio"
+		cinematic_audio_player.max_polyphony = 1
+		cinematic_audio_player.bus = &"Master"
+		add_child(cinematic_audio_player)
+	cinematic_audio_player.stream = stream
+	cinematic_audio_player.pitch_scale = 1.0
+	cinematic_audio_player.volume_db = linear_to_db(Game.voice_volume)
+	cinematic_audio_player.play()
+
+
+func _stop_cinematic_audio() -> void:
+	cinematic_audio_key = ""
+	if is_instance_valid(cinematic_audio_player):
+		# stop does not wait for a signal, and releasing the stream prevents
+		# holding old package data after expiry, KO or scene transition.
+		cinematic_audio_player.stop()
+		cinematic_audio_player.stream = null
 
 
 func cancel_cinematic_interrupt(owner: Fighter) -> void:
@@ -3422,7 +3462,9 @@ func cinematic_view_state() -> Dictionary:
 		"title_y": 360 if cinematic_legacy else 640,
 		"art": cinematic_art_key if not cinematic_art_data.is_empty() else "", "art_frame": frame, "art_alpha": alpha,
 		"art_rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
-		"pause_remaining": cinematic_pause_remaining}
+		"pause_remaining": cinematic_pause_remaining,
+		"audio": cinematic_audio_key,
+		"audio_playing": is_instance_valid(cinematic_audio_player) and cinematic_audio_player.playing}
 
 
 func _tick_expiring_effects(effects: Array) -> void:

@@ -1,0 +1,2 @@
+# Paquetes de personajes externos
+Sube aquí los archivos .CHA o ZIP de personajes mediante el catálogo GitHub Pages. No se exportan dentro del juego. El catálogo verifica su estructura, conserva los archivos originales y crea una descarga con la última versión de cada ID. Esta carpeta forma parte de un repositorio público: no guardes datos privados ni audios que no quieras compartir. No extraigas los paquetes aquí.

@@ -31,8 +31,8 @@ static func _wav() -> PackedByteArray:
 
 static func _fixture() -> Dictionary:
 	var files := {}
-	var manifest := {"id":"audio_studio_smoke","name":"Audio smoke","version":"1.0","api_version":1,"author":"Fight Clash","permissions":["phase","heal"]}
-	var c := {"name":"Audio smoke","visual_mode":"code","color":"#50ffe1","stats":{"health":1000,"speed":5,"jump":15,"width":58,"height":120,"energy_max":100},"slots":{"escudo":"defenses/escudo.json"},"sounds":{"hit":"audio/a.wav"},"phases":[{"id":"test","name":"Prueba","sounds":{}}],"revive":{"chance":0.1,"fraction":0.1,"grace":10}}
+	var manifest := {"id":"audio_studio_smoke","name":"Audio smoke","version":"1.0","api_version":1,"author":"Fight Clash","permissions":["phase","heal","visual"]}
+	var c := {"name":"Audio smoke","visual_mode":"code","color":"#50ffe1","stats":{"health":1000,"speed":5,"jump":15,"width":58,"height":120,"energy_max":100},"slots":{"escudo":"defenses/escudo.json"},"sounds":{"hit":"audio/a.wav","cinematic_4":"audio/a.wav"},"scripts":["camera.json"],"phases":[{"id":"test","name":"Prueba","sounds":{}}],"revive":{"chance":0.1,"fraction":0.1,"grace":10}}
 	for slot in ["ataque_1","ataque_2","ataque_3","ulti"]:
 		var path: String = "attacks/"+slot+".json"
 		c.slots[slot] = path
@@ -58,6 +58,11 @@ static func _fixture() -> Dictionary:
 		fist.name = "Puño %d" % i if i < 5 else "Cuatro puños"
 		punch.cycle.append(fist)
 	files["attacks/ataque_1.json"] = JSON.stringify(punch).to_utf8_buffer()
+	files["camera.json"] = JSON.stringify({"rules":[
+		{"on":"cast","slot":"ulti","do":[{"act":"cinematic","title":"Entrada especial","frames":40,"audio":"cinematic_1"}]},
+		{"on":"cast","slot":"ataque_3","do":[{"act":"cinematic","title":"Toma heredada","frames":40,"art":"cinematic_2"}]},
+		{"on":"cast","slot":"ataque_2","do":[{"act":"cinematic","title":"Silencio explícito","frames":40,"art":"cinematic_3","audio":""}]}
+	]}).to_utf8_buffer()
 	files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
 	files["character.json"] = JSON.stringify(c).to_utf8_buffer()
 	files["defenses/escudo.json"] = JSON.stringify({"id":"escudo","name":"Defensa","mitigation":0.6,"parry_window":6,"meter":100,"regen":0.4}).to_utf8_buffer()
@@ -112,8 +117,14 @@ static func run() -> bool:
 		fist_slots = fist_slots and labels.get("ataque_1_puno_%d" % i) == "Puño %d" % i and m.refs(-1,"ataque_1_puno_%d" % i).is_empty()
 	ok = _expect(fist_slots and labels.get("ataque_1_cuatro_punos") == "Cuatro puños" and m.refs(-1,"ataque_1_cuatro_punos").is_empty(),"five independent fist slots") and ok
 
+	var cinematic_slots := m.cinematic_labels(-1)
+	ok = _expect(cinematic_slots.size()==3 and cinematic_slots.get("cinematic_1")=="Entrada especial" and cinematic_slots.get("cinematic_2")=="Toma heredada" and cinematic_slots.has("cinematic_4") and not cinematic_slots.has("cinematic_3") and m.refs(-1,"cinematic_1").is_empty() and m.refs(-1,"cinematic_2").is_empty(),"explicit and legacy-art cinematic slots, existing reference and silent opt-out") and ok
 	var wav := root.path_join("new.wav")
 	_write(wav,_wav())
+	ok = _expect(m.edit_file(-1,"cinematic_1",wav,false) and m.edit_file(-1,"cinematic_2",wav,false) and m.edit_file(0,"cinematic_1",wav,false),"attach cinematic audio and independent phase override") and ok
+	var base_cinema_ref := m.refs(-1,"cinematic_1")[0]
+	var phase_cinema_ref := m.refs(0,"cinematic_1")[0]
+	ok = _expect(base_cinema_ref!=phase_cinema_ref and m.audio_for(base_cinema_ref)!=null and m.audio_for(phase_cinema_ref)!=null,"phase-specific and base clips both decodable") and ok
 	ok = _expect(m.edit_file(-1,"hit",wav,true) and m.refs(-1,"hit").size()==2,"append variant") and ok
 	ok = _expect(m.edit_file(0,"revive",wav,false) and m.own_refs(0,"revive").size()==1,"phase override") and ok
 	ok = _expect(m.edit_file(-1,"music",wav,false) and m.refs(-1,"music").size()==1,"music") and ok
@@ -126,6 +137,7 @@ static func run() -> bool:
 	for key in labels:
 		roundtrip = roundtrip and m.refs(-1,key).size()==1 and m.audio_for(m.refs(-1,key)[0])!=null
 	ok = _expect(roundtrip,"roundtrip all twelve variant audios") and ok
+	ok = _expect(m.refs(-1,"cinematic_1")==[base_cinema_ref] and m.refs(0,"cinematic_1")==[phase_cinema_ref] and m.refs(-1,"cinematic_2").size()==1 and m.refs(-1,"cinematic_4")==["audio/a.wav"] and m.files["camera.json"]==data["camera.json"],"cinematic audio roundtrip preserves phase, rules and prior reference") and ok
 
 	var preserved := true
 	for path in data:

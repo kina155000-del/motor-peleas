@@ -1,0 +1,139 @@
+name: Catálogo de personajes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'character-packs/**'
+      - 'catalog/**'
+      - 'tools/character_catalog/**'
+      - 'tests/test_character_catalog.py'
+      - 'tests/test_catalog_upload.cjs'
+      - 'tests/catalog_import_probe.*'
+      - '.github/workflows/character-catalog.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'character-packs/**'
+      - 'catalog/**'
+      - 'tools/character_catalog/**'
+      - 'tests/test_character_catalog.py'
+      - 'tests/test_catalog_upload.cjs'
+      - 'tests/catalog_import_probe.*'
+      - '.github/workflows/character-catalog.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: character-catalog-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validar y empaquetar personajes
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    outputs:
+      has_packages: ${{ steps.package.outputs.has_packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Probar catálogo y cargador
+        run: |
+          python3 -m unittest discover -s tests -p 'test_character_catalog.py' -v
+          node --test tests/test_catalog_upload.cjs
+      - name: Inspeccionar archivos sin ejecutarlos
+        id: preflight
+        run: |
+          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-pre/site --release /tmp/catalog-pre/release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --index catalog/index.html
+      - name: Comprobar compatibilidad mediante el importador real
+        if: steps.preflight.outputs.has_packages == 'true'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output /tmp/catalog-godot.zip "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip"
+          unzip -q /tmp/catalog-godot.zip -d /tmp/catalog-engine
+          chmod +x /tmp/catalog-engine/Godot_v4.4.1-stable_linux.x86_64
+          python3 -m pip install --user pillow numpy
+          python3 tools/gen_characters.py
+          PROFILE="$(mktemp -d)"
+          export XDG_DATA_HOME="$PROFILE/data" XDG_CONFIG_HOME="$PROFILE/config" XDG_CACHE_HOME="$PROFILE/cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          G="/tmp/catalog-engine/Godot_v4.4.1-stable_linux.x86_64"
+          timeout -k 15s 180s "$G" --headless --path . --import > /tmp/catalog-import.log 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' /tmp/catalog-import.log; then cat /tmp/catalog-import.log; exit 1; fi
+          CATALOG_INPUT=/tmp/catalog-pre/site/catalog.json CATALOG_SOURCE="$GITHUB_WORKSPACE/character-packs" CATALOG_OUTPUT=/tmp/catalog-engine-results.json timeout -k 15s 600s "$G" --headless --path . res://tests/catalog_import_probe.tscn 2>&1 | tee /tmp/catalog-probe.log
+          if grep -E 'SCRIPT ERROR|Parse Error' /tmp/catalog-probe.log; then exit 1; fi
+          grep -F 'CATALOG IMPORT OK' /tmp/catalog-probe.log
+      - name: Preparar catálogo y descarga independiente
+        id: package
+        run: |
+          if [ ! -f /tmp/catalog-engine-results.json ]; then printf '[]\n' > /tmp/catalog-engine-results.json; fi
+          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-site --release /tmp/catalog-release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --generated "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --index catalog/index.html --engine-results /tmp/catalog-engine-results.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FightClash-Catalogo-Personajes
+          path: /tmp/catalog-release/
+          if-no-files-found: error
+      - name: Preparar sitio estático
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: /tmp/catalog-site
+
+  publish:
+    name: Publicar descargas de personajes
+    if: github.event_name != 'pull_request' && needs.validate.outputs.has_packages == 'true'
+    needs: validate
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: FightClash-Catalogo-Personajes
+          path: dist
+      - name: Revisar integridad de los archivos
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          unzip -t FightClash-Personajes.zip
+      - name: Publicar versión independiente
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: characters-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: "Fight Clash · Personajes #${{ github.run_number }}"
+          body: "Paquetes externos validados. Descarga FightClash-Personajes.zip para obtener un archivo por personaje en su versión recomendada. No incluye el motor ni modifica la descarga de la aplicación."
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            dist/*
+
+  deploy:
+    name: Actualizar GitHub Pages
+    if: always() && github.event_name != 'pull_request' && needs.validate.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.validate.outputs.has_packages == 'false'))
+    needs: [validate, publish]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Comprobar GitHub Pages
+        id: config
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+      - name: Publicar catálogo
+        if: steps.config.outcome == 'success'
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Instrucción si Pages no está activado
+        if: steps.config.outcome != 'success'
+        run: |
+          echo "::warning::Activa Settings > Pages > Build and deployment > Source: GitHub Actions. Después vuelve a ejecutar este flujo. Las descargas independientes se conservan."

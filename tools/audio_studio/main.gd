@@ -64,10 +64,13 @@ func _run_smoke() -> void:
 	var ok := Smoke.run()
 	_open(OS.get_user_data_dir().path_join("audio-studio-smoke/fixture.CHA"))
 	var found := {}
+	var cinema_found := {}
 	for i in range(events.item_count):
 		var key := str(events.get_item_metadata(i))
 		if key in Archive.VARIANT_EVENTS:
 			found[key] = events.get_item_text(i)
+		elif key in Archive.CINEMATIC_EVENTS:
+			cinema_found[key] = events.get_item_text(i)
 	var variants_ok := found.size() == 12 and str(found.get("ulti_7", "")).contains("Gema 7") and str(found.get("ulti_7", "")).contains("sin audio")
 	for i in range(1, 5):
 		var text := str(found.get("ataque_1_puno_%d" % i, ""))
@@ -75,7 +78,9 @@ func _run_smoke() -> void:
 	var bonus_text := str(found.get("ataque_1_cuatro_punos", ""))
 	variants_ok = variants_ok and bonus_text.contains("Cuatro puños") and bonus_text.contains("sin audio")
 	print("AUDIO STUDIO UI twelve named empty slots: ", variants_ok)
-	get_tree().quit(0 if ok and variants_ok else 1)
+	var cin_ok := cinema_found.size()==3 and str(cinema_found.get("cinematic_1","")).contains("Entrada especial") and str(cinema_found.get("cinematic_1","")).contains("sin audio") and str(cinema_found.get("cinematic_2","")).contains("Toma heredada") and str(cinema_found.get("cinematic_2","")).contains("sin audio") and cinema_found.has("cinematic_4") and not cinema_found.has("cinematic_3")
+	print("AUDIO STUDIO UI named cinematic audio slots: ", cin_ok)
+	get_tree().quit(0 if ok and variants_ok and cin_ok else 1)
 
 func _button(text: String, callable: Callable) -> Button:
 	var b := Button.new()
@@ -346,6 +351,8 @@ func _phase_selected(index: int) -> void:
 func _event_label(event: String) -> String:
 	if event in Archive.VARIANT_EVENTS:
 		return "Ataque específico · " + str(doc.variant_labels(selected_phase).get(event, event))
+	if event in Archive.CINEMATIC_EVENTS:
+		return "Cinemática · " + str(doc.cinematic_labels(selected_phase).get(event, event))
 	var label: String = LABELS.get(event,event)
 	var move := event.trim_suffix("_hit")
 	if move in ["ataque_1","ataque_2","ataque_3","ulti"]:
@@ -363,7 +370,7 @@ func _refresh_events() -> void:
 	player.stop()
 	events.clear()
 	var music := mode.selected == doc.phase_count()+1
-	var keys: Array = ["music"] if music else Archive.EVENTS + doc.variant_labels(selected_phase).keys()
+	var keys: Array = ["music"] if music else Archive.EVENTS + doc.variant_labels(selected_phase).keys() + doc.cinematic_labels(selected_phase).keys()
 	for key in keys:
 		var own: Array = doc.own_refs(selected_phase,key)
 		var effective: Array = doc.refs(selected_phase,key)

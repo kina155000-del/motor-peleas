@@ -1977,6 +1977,14 @@ Cinemáticas 2D (permiso visual; permiso time solo para pausa explícita):
   rotation -20..20 grados 2D, ease linear/smooth/in/out.
 - letterbox: booleano true; art: cinematic_1..cinematic_4 en effects
   de la skin; art_opacity 0..1. HUD, botones y barras no se mueven.
+- audio: cinematic_1..cinematic_4, ranuras de sounds del personaje
+  (una ruta interna WAV/OGG/MP3 o hasta 8 variantes). Si se omite, usa
+  la clave art, si existe; audio:"" fuerza silencio. Audio Studio
+  muestra las ranuras declaradas aunque estén vacías; permite asignar
+  voces incluso a cinemáticas previas con art y conserva sonidos por fase.
+  Se inicia junto a la toma, termina naturalmente si es más corto y se
+  corta al acabar o cancelar, KO, nueva ronda o transición. Canal propio
+  con volumen de voces, sin interrumpir música u otros audios de combate.
 - pause_frames 0 por defecto; con time, hasta 120 por toma y 180
   acumulados por ronda. Congela la simulación de ambos por igual,
   no cámara ni audio. No altera daño ni hitboxes.
