@@ -200,12 +200,6 @@ func _draw() -> void:
 				draw_line(s.pos + Vector2(cos(ang), sin(ang)) * rad * 0.6, s.pos + Vector2(cos(ang), sin(ang)) * rad * (1.0 + 0.5 * (1.0 - t)), Color(s.color, t), 3.0)
 		if s.text != "":
 			draw_string(font, s.pos + Vector2(-60, -44 - (1.0 - t) * 30.0), s.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(1, 1, 1, t))
-	if fight.cinematic_t > 0:
-		var amount := clampf(float(fight.cinematic_t) / 18.0, 0.0, 1.0)
-		draw_rect(Rect2(0, 0, 1280, 42 * amount), Color(0, 0, 0, 0.92))
-		draw_rect(Rect2(0, 720 - 42 * amount, 1280, 42 * amount), Color(0, 0, 0, 0.92))
-		if fight.cinematic_t > 24 and fight.cinematic_label != "":
-			draw_string(font, Vector2(360, 360), fight.cinematic_label, HORIZONTAL_ALIGNMENT_CENTER, 560, 32, Color("#ffd166"))
 	if fight.snap_flash > 0:
 		var alpha := clampf(float(fight.snap_flash) / 24.0, 0.0, 1.0)
 		draw_rect(Rect2(-20, -20, 1320, 760), Color(1.0, 0.98, 0.87, alpha))

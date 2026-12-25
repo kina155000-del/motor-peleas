@@ -780,6 +780,8 @@ func _randomize_cycle_slots() -> void:
 
 
 func start_attack(slot: String) -> void:
+	if fight != null:
+		fight.cancel_cinematic_interrupt(self)
 	var a: Dictionary = data.slots[slot].duplicate(true)
 	last_cycle_attack = {}
 	var cycle: Array = a.get("cycle", [])
@@ -1158,6 +1160,8 @@ func has_absolute_immunity() -> bool:
 func start_hit(stun_frames: int, v: Vector2) -> void:
 	if round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity():
 		return
+	if fight != null and state == S.ATTACK and attack != null:
+		fight.cancel_cinematic_interrupt(self)
 	_carry = 0
 	counter_riposte = false
 	counter_mult_active = 1.0
@@ -1211,6 +1215,8 @@ func ko(dir: int) -> void:
 		# La voz de derrota se despacha en el intermedio, después de la victoria.
 		fight.fire(self, "ko", {})
 	state = S.KO
+	if fight != null and self in [fight.f1, fight.f2]:
+		fight.cancel_cinematic()
 	# El KO definitivo corta incluso una frase a mitad. La resurrección
 	# retorna antes de llegar aquí y su voz de revive se conserva.
 	if fight != null and fight.sfx != null:
@@ -1957,6 +1963,8 @@ func add_status(t: String, dur: int, k: float) -> bool:
 		return false
 	# Silenciar interrumpe un ataque que todavía está cargándose (antes de la fase activa).
 	if t == "silence" and state == S.ATTACK and attack != null and atk_frame <= attack.startup and slot_in_use != "escudo":
+		if fight != null:
+			fight.cancel_cinematic_interrupt(self)
 		cooldowns[slot_in_use] = attack.get("cooldown", 0)
 		attack = null
 		attack_aim = Vector2.ZERO
