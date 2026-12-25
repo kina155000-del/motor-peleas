@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TObxzQ8qMCjTe6tRCqH5+e012CKcIZEf/QQEDZa6Ap4='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com https://kina155000-del.github.io; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Fight Clash | Personajes</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--card:#151e31;--stroke:#29354f;--accent:#ff637d;--teal:#6ce0c7;--text:#eef4ff;--muted:#a6b4cf;--amber:#ffd289}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 80% 0%,#30152f 0%,transparent 45%),radial-gradient(ellipse at 0% 30%,#14283b 0%,transparent 52%),var(--bg);color:var(--text);min-height:100vh;line-height:1.5}
+a{color:#81e6d3}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #88e7d6;outline-offset:3px}main{max-width:1080px;margin:auto;padding:24px 20px 48px}header{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--stroke);padding:6px 0 20px}.brand{display:flex;align-items:center;gap:12px}.logo{width:49px;height:49px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,#fc647e,#852748);font-weight:950;font-size:22px;letter-spacing:-3px;box-shadow:0 10px 30px #ff547b25}.brand strong{font-size:20px;letter-spacing:.04em}.brand small{display:block;color:var(--muted);font-size:12px;letter-spacing:.13em;text-transform:uppercase}.tag{font-size:12px;color:var(--teal);border:1px solid #2c675f;background:#103b37;padding:5px 10px;border-radius:999px}
+.hero{margin:25px 0;display:grid;grid-template-columns:1.4fr 1fr;gap:16px}.hero-text,.summary,.panel{background:linear-gradient(145deg,#17243b,#11192b);border:1px solid var(--stroke);border-radius:18px;padding:22px}.eyebrow{color:var(--accent);font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 9px}h1{font-size:clamp(28px,6vw,45px);line-height:1.08;margin:0 0 12px}h2{font-size:21px;margin:0 0 10px}p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}.stat{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.stat b{font-size:28px}.summary .button{margin-top:10px;width:100%;text-align:center}button,.button{display:inline-flex;justify-content:center;align-items:center;gap:8px;border-radius:10px;background:var(--accent);color:#161126;font-weight:750;border:0;padding:11px 16px;text-decoration:none;cursor:pointer;min-height:44px;font-size:15px}button.secondary,.secondary{background:#26344f;color:var(--text);border:1px solid #3d4d6e}button:disabled,.disabled{opacity:.45;cursor:not-allowed;pointer-events:none}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.toolbar input{flex:1;min-width:190px}input[type=search],input[type=password]{width:100%;border:1px solid #344566;background:#0d1628;color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}.check{display:flex;align-items:flex-start;gap:9px;font-size:14px;color:var(--muted);cursor:pointer}.check input{margin-top:4px;accent-color:var(--teal)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:12px}.card{padding:17px;border-radius:14px;background:var(--card);border:1px solid var(--stroke);display:flex;flex-direction:column;gap:9px}.card .char-icon{font-weight:900;color:#fff2f5;background:linear-gradient(140deg,#e95777,#41213d);width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font-size:18px}.card h3{font-size:18px;margin:0;overflow-wrap:anywhere}.card .details{color:var(--muted);font-size:13px;overflow-wrap:anywhere}.card .button{margin-top:auto}.version{font-size:11px;border-radius:20px;background:#19433d;border:1px solid #286357;color:#99f0dc;padding:3px 8px;width:max-content}.old{background:#293044;border-color:#464d63;color:#bac3d8}.empty{padding:28px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--stroke);border-radius:14px;grid-column:1/-1}.notice{padding:10px 13px;border:1px solid #5a4527;background:#2a241b;border-radius:11px;color:var(--amber);font-size:13px;overflow-wrap:anywhere}
+details.panel{margin-top:24px}summary{cursor:pointer;font-weight:800;font-size:19px;display:list-item}details>div{margin-top:19px}.field{margin:14px 0}.field label{display:block;font-weight:650;margin-bottom:5px}.file{border:1px dashed #496383;background:#101b30;border-radius:12px;padding:14px;width:100%;color:var(--muted)}.file::file-selector-button{border:0;background:#334a69;color:#f5f8ff;border-radius:8px;padding:10px;margin-right:8px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.result{margin-top:14px;font-size:14px;color:var(--teal);white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#ff9eaa}.file-list{font-size:13px;color:var(--muted);padding-left:20px}.file-list li{overflow-wrap:anywhere}footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center}#bad{margin-top:12px}#bad li{font-size:13px;color:#f8b6bd;overflow-wrap:anywhere}#commit-link{display:block;margin-top:10px}
+@media(max-width:680px){main{padding:15px 12px 28px}.hero{grid-template-columns:1fr}.hero-text,.summary,.panel{padding:16px}.brand strong{font-size:16px}.logo{width:43px;height:43px}.tag{font-size:10px}.grid{grid-template-columns:1fr}.actions button,.actions .button{flex:1}.hero-text h1{font-size:35px}header{gap:5px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><div class="logo" aria-hidden="true">FC</div><div><strong>FIGHT CLASH</strong><small>Repositorio de luchadores</small></div></div><span class="tag">PAQUETES EXTERNOS · 2D</span></header>
+<section class="hero"><div class="hero-text"><p class="eyebrow">Biblioteca de personajes</p><h1>Tu colección de luchadores.</h1><p class="muted">Descarga los personajes por separado o todos juntos. Los paquetes son independientes del motor: después impórtalos desde Personajes y mods.</p><a class="button secondary" href="https://github.com/kina155000-del/motor-peleas/releases" target="_blank" rel="noopener">Descargar el motor</a></div>
+<div class="summary"><div class="stat"><span>Personajes disponibles</span><b id="count">—</b></div><div class="stat"><span>Paquete completo</span><span id="bulk-size" class="muted">—</span></div><a id="bulk" class="button disabled" aria-disabled="true">Descargar todos (.ZIP)</a><p id="updated" class="muted" style="margin-top:10px">Cargando catálogo…</p></div></section>
+<section aria-label="Catálogo"><div class="toolbar"><h2>Descargas</h2><input type="search" id="search" aria-label="Buscar personaje" placeholder="Buscar personaje o versión…"><label class="check"><input type="checkbox" id="older"> Mostrar versiones anteriores</label></div>
+<div class="grid" id="cards" aria-live="polite"><div class="empty">Cargando catálogo…</div></div>
+<details id="bad" hidden><summary>Archivos rechazados</summary><ul id="rejected"></ul></details>
+</section>
+<details class="panel" id="admin"><summary>Subir personajes</summary><div>
+<p class="muted">Panel del propietario. Selecciona tus archivos y autoriza la carga en tu propio repositorio de GitHub. Se guardan en <code>character-packs/</code>; la compilación del catálogo publica las descargas automáticamente.</p>
+<p class="notice">Este repositorio es público. Los archivos completos, incluidos sus audios, serán visibles para cualquiera. No subas información privada ni material que no tengas permiso para compartir.</p>
+<form id="upload-form" autocomplete="off">
+<div class="field"><label for="files">Archivos de personaje (.CHA o .ZIP)</label><input class="file" type="file" id="files" accept=".cha,.CHA,.zip,.ZIP,application/zip" multiple required><ul id="file-list" class="file-list"></ul><p class="muted">Hasta 20 archivos por lote, 50 MiB por archivo y 200 MiB en total.</p></div>
+<div class="field"><label for="token">Token de acceso granular de GitHub</label><input type="password" id="token" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="github_pat_…" required><p class="muted">Crea un token de corta duración, limitado a <b>motor-peleas</b>, con permiso de repositorio <b>Contents: Read and write</b>. No se guarda en el sitio. Se utiliza solo durante la carga, directamente con la API de GitHub. No lo compartas por chat.</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Crear token en GitHub</a></div>
+<label class="check"><input id="replace" type="checkbox"> Permitir reemplazar un archivo si tiene exactamente el mismo nombre.</label>
+<label class="check" style="margin-top:9px"><input id="public-ok" type="checkbox" required> Entiendo que mis archivos se publicarán en el repositorio y tengo permiso para compartirlos.</label>
+<div class="actions"><button id="send" type="submit">Cargar y publicar</button><button id="reset" type="button" class="secondary">Limpiar selección y token</button></div>
+<div id="result" class="result" role="status" aria-live="polite"></div><a id="commit-link" hidden target="_blank" rel="noopener noreferrer">Ver commit del lote</a>
+</form>
+<p class="muted" style="margin-top:13px">Tras cargar, espera a que finalice la acción del catálogo y vuelve a actualizar esta página. <a href="https://github.com/kina155000-del/motor-peleas/actions/workflows/character-catalog.yml" target="_blank" rel="noopener">Ver estado de la publicación</a>.</p>
+</div></details>
+<footer>Fight Clash · Personajes externos · Sin rastreadores ni contraseñas de GitHub almacenadas.</footer>
+</main>
+<script>
+'use strict';
+const REPO='kina155000-del/motor-peleas';
+const API='https://api.github.com/repos/'+REPO;
+const LIMIT=50*1024*1024,TOTAL=200*1024*1024,MAX_FILES=20;
+function safeFilename(name){
+ const m=String(name).normalize('NFKD').match(/^(.*)\.(cha|zip)$/i);
+ if(!m)throw Error('Solo se admiten archivos .CHA o .ZIP.');
+ const base=m[1].replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_.-]+/g,'_').replace(/^[._-]+|[._-]+$/g,'').slice(0,80);
+ if(!base)throw Error('El nombre del archivo no es válido.');
+ return base+'.'+(m[2].toLowerCase()==='cha'?'CHA':'zip');
+}
+function safeEntry(name){
+ return Boolean(name)&&!name.startsWith('/')&&!name.includes('\\')&&!name.includes(':')&&!name.includes('\u0000')&&name.replace(/\/$/,'').split('/').every(x=>x&&x!=='.'&&x!=='..');
+}
+async function checkZip(buffer) {
+ const v=new DataView(buffer);const n=v.byteLength;
+ if(n<22||v.getUint32(0,true)!==0x04034b50)throw Error('No es un paquete ZIP/CHA válido.');
+ let end=-1;
+ for(let i=n-22;i>=Math.max(0,n-65557);i--)if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===n){end=i;break;}
+ if(end<0)throw Error('Archivo incompleto o dañado.');
+ if(v.getUint16(end+4,true)||v.getUint16(end+6,true))throw Error('ZIP de varios discos no admitido.');
+ const count=v.getUint16(end+10,true),cdSize=v.getUint32(end+12,true),off=v.getUint32(end+16,true);
+ if(count===0||count>30000||count===65535||cdSize===0xffffffff||off===0xffffffff||off+cdSize>end)throw Error('Directorio ZIP no compatible.');
+ const seen=new Set(),decoder=new TextDecoder('utf-8');let pos=off,total=0;
+ for(let j=0;j<count;j++){
+  if(pos+46>end||v.getUint32(pos,true)!==0x02014b50)throw Error('Directorio ZIP corrupto.');
+  const flags=v.getUint16(pos+8,true),method=v.getUint16(pos+10,true),unpacked=v.getUint32(pos+24,true),fn=v.getUint16(pos+28,true),ex=v.getUint16(pos+30,true),comment=v.getUint16(pos+32,true);
+  if(pos+46+fn+ex+comment>end||flags&1||![0,8].includes(method)||unpacked>256*1024*1024)throw Error('Entrada ZIP no compatible.');
+  const mode=v.getUint32(pos+38,true)>>>16;if((mode&0xf000)===0xa000)throw Error('Enlaces simbólicos no admitidos.');
+  const name=decoder.decode(new Uint8Array(buffer,pos+46,fn));if(!safeEntry(name))throw Error('Ruta insegura dentro del archivo.');
+  const key=name.replace(/\/$/,'');if(seen.has(key))throw Error('Entradas duplicadas dentro del archivo.');seen.add(key);
+  total+=unpacked;if(total>2*1024**3)throw Error('Archivo descomprimido demasiado grande.');
+  pos+=46+fn+ex+comment;
+ }
+ if(pos!==off+cdSize)throw Error('Directorio ZIP incoherente.');
+ let prefix='';
+ if(!seen.has('manifest.json')){
+  const candidates=[...seen].filter(x=>x.endsWith('/manifest.json'));
+  if(candidates.length!==1)throw Error('El paquete no contiene un manifest.json de personaje.');
+  prefix=candidates[0].slice(0,-'manifest.json'.length);
+ }
+ if(!seen.has(prefix+'character.json'))throw Error('Falta character.json; no es un personaje compatible.');
+ return true;
+}
+function toBase64(buffer){const arr=new Uint8Array(buffer);let parts=[];for(let i=0;i<arr.length;i+=32768)parts.push(String.fromCharCode(...arr.subarray(i,i+32768)));return btoa(parts.join(''));}
+function shaValid(v){if(!/^[a-f0-9]{40}$/i.test(String(v)))throw Error('GitHub devolvió una referencia inválida.');return v;}
+async function uploadBatch(files,token,allowReplace,progress=()=>{},fetcher=fetch){
+ if(!/^github_pat_[A-Za-z0-9_]+$/.test(token))throw Error('Usa un token granular de GitHub válido (github_pat_…).');
+ if(!files.length||files.length>MAX_FILES)throw Error('Selecciona entre 1 y 20 archivos.');
+ let total=0;const entries=[],names=new Set();
+ for(const f of files){
+  const name=safeFilename(f.name),lower=name.toLowerCase();
+  if(names.has(lower))throw Error('Dos archivos tienen el mismo nombre tras normalizarlo. Renómbralos.');
+  names.add(lower);if(!f.size||f.size>LIMIT)throw Error(name+': máximo 50 MiB.');
+  total+=f.size;if(total>TOTAL)throw Error('Máximo 200 MiB en un lote.');
+  progress('Verificando '+name+'…');await checkZip(await f.arrayBuffer());
+  entries.push({file:f,path:'character-packs/'+name});
+ }
+ async function request(path,method='GET',body){
+  const response=await fetcher(API+path,{method,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'});
+  if(!response.ok){
+   let msg='GitHub respondió '+response.status+'.';
+   if(response.status===401||response.status===403)msg+=' Revisa la vigencia y permisos Contents del token.';
+   if(response.status===409||response.status===422)msg+=' La rama pudo cambiar o estar protegida; no se forzó ningún cambio. Actualiza y reintenta.';
+   throw Error(msg);
+  }
+  return response.json();
+ }
+ progress('Comprobando la rama principal…');
+ const ref=await request('/git/ref/heads/main'),parent=shaValid(ref.object?.sha);
+ const commit=await request('/git/commits/'+parent),tree=shaValid(commit.tree?.sha);
+ const listing=await request('/git/trees/'+tree+'?recursive=1');
+ if(listing.truncated)throw Error('El repositorio es demasiado grande para comprobar conflictos. No se ha actualizado ninguna referencia.');
+ const existing=new Map((listing.tree||[]).filter(x=>x.type==='blob').map(x=>[x.path.toLowerCase(),x.path]));
+ for(const entry of entries){
+  const old=existing.get(entry.path.toLowerCase());
+  if(old&&old!==entry.path)throw Error('Ya existe '+old+' con otro uso de mayúsculas. Usa ese nombre exacto.');
+  if(old&&!allowReplace)throw Error('Ya existe '+old+'. Marca la opción de reemplazo o renombra el archivo.');
+ }
+ const changes=[];
+ for(let i=0;i<entries.length;i++){
+  const e=entries[i];progress('Cargando '+(i+1)+' de '+entries.length+': '+e.path.split('/').pop());
+  const blob=await request('/git/blobs','POST',{content:toBase64(await e.file.arrayBuffer()),encoding:'base64'});
+  changes.push({path:e.path,mode:'100644',type:'blob',sha:shaValid(blob.sha)});
+ }
+ progress('Creando un commit único para el lote…');
+ const nt=await request('/git/trees','POST',{base_tree:tree,tree:changes});
+ const nc=await request('/git/commits','POST',{message:'Publicar '+entries.length+' personaje(s) desde el catálogo Fight Clash',tree:shaValid(nt.sha),parents:[parent]});
+ const newSha=shaValid(nc.sha);
+ const updated=await request('/git/refs/heads/main','PATCH',{sha:newSha,force:false});
+ if(updated.object?.sha!==newSha)throw Error('No se pudo confirmar la actualización de main.');
+ return {commit:newSha,paths:entries.map(e=>e.path)};
+}
+function niceSize(v){return v<1024*1024?(v/1024).toFixed(1)+' KiB':(v/(1024*1024)).toFixed(1)+' MiB';}
+function safeDownload(value){
+ try{const u=new URL(value);if(u.protocol==='https:'&&u.hostname==='github.com'&&u.pathname.startsWith('/'+REPO+'/releases/download/'))return u.href;}catch{}
+ return null;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={safeFilename,safeEntry,checkZip,toBase64,uploadBatch,safeDownload};
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id);
+ let catalog={characters:[],invalid:[],bulk:null},loading=false;
+ function render(){
+  const q=$('search').value.toLowerCase().trim();const older=$('older').checked;
+  $('cards').replaceChildren();
+  const rows=catalog.characters.filter(x=>(older||x.latest)&&[x.name,x.version,x.id].join(' ').toLowerCase().includes(q));
+  if(!rows.length){const e=document.createElement('div');e.className='empty';e.textContent=loading?'Cargando catálogo…':q?'No hay personajes que coincidan.':'Aún no hay paquetes disponibles. Usa «Subir personajes» para añadir el primero.';$('cards').appendChild(e);}
+  for(const x of rows){
+   const card=document.createElement('article');card.className='card';const icon=document.createElement('div');icon.className='char-icon';icon.textContent=String(x.name||x.id).slice(0,2).toUpperCase();
+   const h=document.createElement('h3');h.textContent=x.name;const version=document.createElement('span');version.className='version'+(x.latest?'':' old');version.textContent='v'+x.version+(x.latest?' · Actual':' · Anterior');
+   const details=document.createElement('div');details.className='details';details.textContent=niceSize(x.size)+' · '+x.id+(x.author?' · '+x.author:'');
+   const dl=document.createElement('a');dl.className='button secondary';const href=safeDownload(x.download);
+   if(href)dl.href=href;else{dl.classList.add('disabled');dl.setAttribute('aria-disabled','true');}dl.textContent='Descargar personaje';
+   card.append(icon,h,version,details,dl);$('cards').append(card);
+  }
+  $('count').textContent=String(catalog.characters.filter(x=>x.latest).length);
+  const bulk=catalog.bulk,url=bulk&&safeDownload(bulk.download);
+  $('bulk-size').textContent=bulk?niceSize(bulk.size):'—';$('bulk').classList.toggle('disabled',!url);$('bulk').setAttribute('aria-disabled',String(!url));
+  if(url)$('bulk').href=url;else $('bulk').removeAttribute('href');
+  $('bad').hidden=!catalog.invalid.length;$('rejected').replaceChildren();
+  for(const i of catalog.invalid){const li=document.createElement('li');li.textContent=i.file+' — '+i.reason;$('rejected').append(li);}
+ }
+ async function loadCatalog(){
+  loading=true;render();
+  try{const response=await fetch(new URL('catalog.json',location.protocol==='file:'?'https://kina155000-del.github.io/motor-peleas/':location.href),{cache:'no-store',credentials:'omit'});
+   if(!response.ok)throw Error();
+   const c=await response.json();if(c.schema!==1||c.repository!==REPO||!Array.isArray(c.characters)||!Array.isArray(c.invalid))throw Error();
+   catalog=c;$('updated').textContent='Actualizado: '+(c.generated_at?new Date(c.generated_at).toLocaleString('es-EC'):'última publicación');
+  }catch{$('updated').textContent='Catálogo todavía no publicado o no disponible.';}
+  loading=false;render();
+ }
+ function fileList(){
+  $('file-list').replaceChildren();for(const f of $('files').files){const li=document.createElement('li');li.textContent=f.name+' · '+niceSize(f.size);$('file-list').append(li);}
+ }
+ $('search').addEventListener('input',render);$('older').addEventListener('change',render);$('files').addEventListener('change',fileList);
+ $('reset').addEventListener('click',()=>{$('upload-form').reset();fileList();$('result').textContent='Selección y token limpiados.';$('commit-link').hidden=true;});
+ $('upload-form').addEventListener('submit',async event=>{
+  event.preventDefault();const result=$('result');result.className='result';$('commit-link').hidden=true;
+  if(!$('public-ok').checked){result.className='result error';result.textContent='Confirma que los archivos pueden hacerse públicos.';return;}
+  let token=$('token').value.trim();$('token').value='';
+  const files=Array.from($('files').files),replace=$('replace').checked;
+  for(const id of ['send','reset','files','token','replace','public-ok'])$(id).disabled=true;
+  try{const r=await uploadBatch(files,token,replace,text=>{result.textContent=text;});
+   result.textContent='Guardado correctamente en el repositorio. El catálogo se actualizará al terminar la publicación del paquete.';
+   $('commit-link').href='https://github.com/'+REPO+'/commit/'+r.commit;$('commit-link').hidden=false;$('files').value='';fileList();$('public-ok').checked=false;
+  }catch(e){result.className='result error';result.textContent='No se confirmó la carga: '+String(e.message||e);}
+  finally{token='';for(const id of ['send','reset','files','token','replace','public-ok'])$(id).disabled=false;}
+ });
+ loadCatalog();
+}
+</script></body></html>

@@ -9,7 +9,7 @@ const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinem
 const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
 const CYCLE_KEYS := ["visual_key", "cycle", "cycle_mode", "cycle_weights", "cycle_bonus_chance"]
 const BASE_AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
-const AUDIO_EVENTS := BASE_AUDIO_EVENTS + VARIANT_KEYS
+const AUDIO_EVENTS := BASE_AUDIO_EVENTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
 const PERMISSIONS := ["spawn", "heal", "damage", "status", "movement", "environment", "visual", "phase", "time"]
 const WORK_DIR := "user://FightClashCharacterStudio"
 const API_VERSION := 1
@@ -82,6 +82,11 @@ func _run_smoke_test() -> void:
 		push_error("STUDIO SMOKE FAIL: variantes de puño")
 		get_tree().quit(1)
 		return
+	for key in CINEMATIC_ART_KEYS:
+		if not AUDIO_EVENTS.has(key) or not SPRITE_KEYS.has(key):
+			push_error("STUDIO SMOKE FAIL: recursos de cinemática")
+			get_tree().quit(1)
+			return
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
 	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())

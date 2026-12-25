@@ -7,6 +7,7 @@ const MAX_AUDIO := 64 * 1024 * 1024
 const MAX_MUSIC := 256 * 1024 * 1024
 const EVENTS := ["jump","dash","hurt","hit","block","parry","guard_break","ko","intro","win","escudo","ataque_1","ataque_2","ataque_3","ulti","ataque_1_hit","ataque_2_hit","ataque_3_hit","ulti_hit","phase_change","attack_charge","attack_release","ultimate_charge","ultimate_release","projectile_spawn","entity_spawn","land","taunt","cancel","revive"]
 const VARIANT_EVENTS := ["ataque_1_puno","ataque_1_patada","ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1","ulti_2","ulti_3","ulti_4","ulti_5","ulti_6","ulti_7","ulti_8"]
+const CINEMATIC_EVENTS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
 var files: Dictionary = {}
 var config: Dictionary = {}
 var manifest: Dictionary = {}
@@ -365,8 +366,42 @@ func variant_labels(phase: int) -> Dictionary:
 			labels[key] = key
 	return labels
 
+## Read only inert, bounded JSON rule files already inside the package;
+## no scripts are executed and no external paths are accessed.
+func cinematic_labels(phase: int) -> Dictionary:
+	var labels := {}
+	var paths = config.get("scripts", [])
+	if paths is Array:
+		var rule_budget := 500
+		for candidate in paths.slice(0, 32):
+			if not candidate is String or not safe_path(candidate) or not files.has(prefix + candidate):
+				continue
+			var data: PackedByteArray = files[prefix + candidate]
+			if data.size() > 16 * 1024 * 1024:
+				continue
+			var raw = JSON.parse_string(data.get_string_from_utf8())
+			if not raw is Dictionary or not raw.get("rules", []) is Array:
+				continue
+			for rule in raw.get("rules", []).slice(0, maxi(0, rule_budget)):
+				rule_budget -= 1
+				if not rule is Dictionary or not rule.get("do", []) is Array:
+					continue
+				for action in rule.get("do", []).slice(0, 100):
+					if not action is Dictionary or action.get("act") != "cinematic":
+						continue
+					var key = action.get("audio", action.get("art", ""))
+					if key is String and key in CINEMATIC_EVENTS and not labels.has(key):
+						labels[key] = str(action.get("title", key)).substr(0, 32)
+			if rule_budget <= 0:
+				break
+	# Preserve existing audio references, even before the action is added.
+	for key in CINEMATIC_EVENTS:
+		if not labels.has(key) and (config.get("sounds", {}).has(key) or _scope(config, phase).get("sounds", {}).has(key)):
+			labels[key] = key
+	return labels
+
 func valid_event(phase: int,event: String) -> bool:
-	return phase >= -1 and phase < phase_count() and (event in EVENTS or event in VARIANT_EVENTS or (event == "music" and phase == -1))
+	return phase >= -1 and phase < phase_count() and (event in EVENTS or event in VARIANT_EVENTS or event in CINEMATIC_EVENTS or (event == "music" and phase == -1))
 
 func audio_from_bytes(data: PackedByteArray, ext: String) -> AudioStream:
 	if data.is_empty(): return null

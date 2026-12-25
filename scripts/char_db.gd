@@ -64,6 +64,7 @@ const ULTIMATE_SPECIAL_PERMS := {
 }
 const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
+const CINEMATIC_AUDIO_KEYS := CINEMATIC_ART_KEYS
 const EFFECT_ANIM_KEYS := ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"]
 const CARRY_ANIM_KEYS := ["carry_hold", "carry_release"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
@@ -1732,7 +1733,7 @@ func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 		return out
 	for k in raw.keys():
 		var ev := str(k)
-		if not SOUND_EVENTS.has(ev) and not ATTACK_VARIANT_KEYS.has(ev):
+		if not SOUND_EVENTS.has(ev) and not ATTACK_VARIANT_KEYS.has(ev) and not CINEMATIC_AUDIO_KEYS.has(ev):
 			warnings.append("sounds: evento desconocido '%s'" % ev)
 			continue
 		var v = raw[k]
@@ -2503,7 +2504,7 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 
 func _norm_cinematic(a: Dictionary, perms: Array, errors: Array) -> Dictionary:
 	var lab := "script cinematic"
-	var extended := a.has("camera") or a.has("art") or a.has("pause_frames")
+	var extended := a.has("camera") or a.has("art") or a.has("pause_frames") or a.has("audio")
 	var duration := _num(a, "frames", 10, 600 if extended else 240, 90, lab, errors, true)
 	if duration != floorf(duration):
 		errors.append(lab + ": frames debe ser entero")
@@ -2554,5 +2555,12 @@ func _norm_cinematic(a: Dictionary, perms: Array, errors: Array) -> Dictionary:
 		errors.append(lab + ": art_opacity requiere art")
 	out["art"] = art
 	out["art_opacity"] = _num(a, "art_opacity", 0.0, 1.0, 1.0, lab, errors, true)
+	# An older visual cutscene with a named sheet can receive audio from the
+	# editor without repackaging its rules. Explicit empty string is silence.
+	var audio = a.get("audio", art)
+	if typeof(audio) != TYPE_STRING or (audio != "" and not CINEMATIC_AUDIO_KEYS.has(audio)):
+		errors.append(lab + ": audio debe ser cinematic_1..cinematic_4 o vacío")
+		audio = ""
+	out["audio"] = audio
 	out["legacy"] = not extended
 	return out

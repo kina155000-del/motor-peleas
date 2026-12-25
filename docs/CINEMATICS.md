@@ -31,6 +31,7 @@ en un evento `hit` o `hurt`.
       ],
       "art": "cinematic_1",
       "art_opacity": 0.72,
+      "audio": "cinematic_1",
       "pause_frames": 0
     }]
   }]
@@ -65,6 +66,24 @@ en un evento `hit` o `hurt`.
   al encuadre 16:9 sin deformar su aspecto, por debajo del HUD, y respeta
   frames, fps y loop de la hoja. No se admiten URL, código o rutas externas.
   `art_opacity`: 0–1, predeterminado 1.
+- `audio`: opcional, una de las ranuras nombradas `cinematic_1` a
+  `cinematic_4`. En `character.json.sounds` asigna la ruta de un archivo
+  de audio del propio CHA (WAV PCM, OGG Vorbis o MP3) o hasta ocho variantes
+  válidas; se elige una sola, sin bucle. La voz empieza el mismo tick que
+  la toma y usa el volumen de voces configurado. Si dura menos que la
+  cinemática, termina naturalmente. Si dura más, se corta exactamente al
+  finalizar, cancelar, quedar KO o salir/cambiar de ronda. Utiliza un
+  reproductor exclusivo, por lo que no se detienen ni se sustituyen otros
+  ataques, voces, efectos o música de la batalla. Si falta el clip, la toma
+  sigue en silencio.
+  Para paquetes previos que ya tengan `art:"cinematic_1"`, omitir
+  `audio` usa automáticamente esa misma ranura de voz, permitiendo añadirla
+  en Audio Studio sin reexportar las reglas. `audio:""` fuerza silencio
+  incluso con arte. Un `audio` explícito puede elegir otra ranura. Sin
+  `art` ni `audio` no se reproduce nada. No se admiten rutas ni eventos
+  normales como `win` en el campo `audio`. Una fase puede declarar una
+  voz propia con la misma clave en `phases[].sounds`; si no hay clip
+  válido en esa fase, se utiliza la referencia base.
 - `pause_frames`: 0 por defecto. Solo si el manifiesto autoriza `time`
   se permite congelar simétricamente ambos luchadores, el temporizador de
   combate y la simulación por un máximo de 120 ticks dentro de esa toma
@@ -91,12 +110,20 @@ real de cualquier luchador, final o reinicio de ronda y cambio de escena.
 
 Character Studio incluye ranuras de sprites de efecto `cinematic_1` …
 `cinematic_4`. En el JSON avanzado apunta las reglas a archivos JSON
-incluidos en el paquete. Audio Studio conserva los archivos de la toma y
-edita las ranuras de voz/ataque normales.
+incluidos en el paquete. Character Studio incluye las cuatro ranuras de
+audio de cinemáticas. Audio Studio identifica los nombres de las tomas
+desde las reglas, muestra sus ranuras aun si no tienen un clip y permite
+editar audio por fase, guardar FCAUDIO o exportar CHA sin cambiar ninguna
+regla ni los demás archivos del personaje. Las cinemáticas que usan
+solo arte también aparecen con su ranura de voz compatible.
 
 Prueba automática: `res://tests/cinematics.tscn`. Genera e importa un CHA
 real con hoja animada, ejecuta las reglas del juego, verifica límites,
 interpolación, proyección, HUD y controles independientes, autorización y
 presupuesto de pausa, cancelación y limpieza. `cinematic_view_state()`
 expone el estado de las tomas (matriz, zoom, orientación, título, cuadro de
-arte) para reproducciones y diagnósticos, sin aplicar daño ni alterar el RNG.
+arte, evento de audio y estado del reproductor) para reproducciones y
+diagnósticos, sin aplicar daño ni alterar el RNG. La regresión
+`res://tests/cinematic_audio.tscn` importa un CHA con tonos de prueba,
+comprueba reproducción real, final natural y corte exacto, cancelación,
+KO, limpieza, sonido independiente y sobrescrituras por fase.
