@@ -621,6 +621,7 @@ conserva los efectos de respaldo.
 El JSON defenses/escudo.json define la mecánica defensiva, no el dibujo.
 Campos que aparecen en el formato de ejemplo:
 - id y name.
+- anchor: booleano opcional; guardia anclada e inamovible si true.
 - mitigation.
 - mitigation_by.
 - parry_window.
@@ -1311,6 +1312,8 @@ Campos reconocidos:
 - id y name.
 - mitigation: 0..1; fracción de daño mitigada durante bloqueo; predeterminado 0.6.
 - mitigation_by: diccionario tipo/familia de daño -> mitigación 0..1.
+- anchor: booleano opcional, por defecto false; inmoviliza al propio
+  luchador mientras tiene el escudo activo en el suelo.
 - parry_window: 0..20 frames; predeterminado 6.
 - meter: 20..300; capacidad del medidor de guardia; predeterminado 100.
 - regen: 0..2; regeneración del medidor; predeterminado 0.4.
@@ -1322,6 +1325,15 @@ distintos. Una defensa no debe depender de un coste de ulti. El parry ocurre
 durante la ventana inicial de guardia; el bloqueo reduce daño, consume
 medidor y puede romper la guardia. Las resistencias del personaje se aplican
 además de la mitigación de guardia.
+
+Con anchor: true (por ejemplo una espada clavada en el piso), la posición
+lógica no cambia por empujes, colisión con otro luchador o barrera, golpes,
+agarres, telequinesis, portales o movimiento de scripts. No acumula impulso.
+Un ataque que atraviesa el escudo puede dañar, pero no desplazar mientras
+la guardia permanece activa. El anclaje termina al soltar la guardia, al
+romperse el medidor, al sellarse, al perder el apoyo del suelo o al KO;
+la física normal se reanuda. No concede inmunidad absoluta a daño ni
+protección a aliados y no modifica los personajes sin ese campo.
 
 Para la apariencia:
 - code_visual.guard define la postura corporal.
@@ -1795,6 +1807,7 @@ defenses/escudo.json admite:
 - mitigation_by: objeto de multiplicadores/mitigación por tipo de daño,
   cada valor limitado a 0..1.
 - parry_window: 0..20 frames.
+- anchor: booleano, predeterminado false (inmovilidad en la guardia de suelo).
 - meter: 20..300; capacidad del medidor de guardia.
 - regen: 0..2 por tick de guardia/recuperación.
 - color.

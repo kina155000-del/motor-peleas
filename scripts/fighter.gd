@@ -74,8 +74,16 @@ var mirror_original_sounds: Dictionary = {}
 var mirror_original_custom := false
 var mirror_original_color := Color.WHITE
 
-var pos := Vector2.ZERO
-var vel := Vector2.ZERO
+# La guardia anclada protege la posición lógica y descarta impulsos, incluso
+# si otro subsistema escribe directamente pos.x/pos.y o vel. No se acumula
+# velocidad para lanzarla al soltar el escudo.
+var pos := Vector2.ZERO:
+	set(value):
+		if not guard_anchored():
+			pos = value
+var vel := Vector2.ZERO:
+	set(value):
+		vel = Vector2.ZERO if guard_anchored() else value
 var facing := 1
 var state: int = S.IDLE
 
@@ -261,6 +269,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	# Soltar un anclaje de la ronda anterior antes de cualquier reposición.
+	state = S.IDLE
 	_defeat_active = false
 	_defeat_native = false
 	_defeat_elapsed = 0
@@ -438,6 +448,12 @@ func hurtbox_intersects(box: Rect2) -> bool:
 		if box.intersects(part.rect):
 			return true
 	return false
+
+
+## Guardia de suelo opcional. La defensa se desactiva al soltarla, vaciar
+## el medidor, sellarla o al salir del estado GUARD (incluido el KO).
+func guard_anchored() -> bool:
+	return state == S.GUARD and guard_meter > 0.0 and not status.has("seal") and bool(data.get("slots", {}).get("escudo", {}).get("anchor", false))
 
 
 func grounded() -> bool:
@@ -683,7 +699,10 @@ func _tick_free(inp: Dictionary) -> void:
 	if on_ground and inp.get("shield", false) and guard_meter > 5.0 and not status.has("seal"):
 		state = S.GUARD
 		guard_frames = 0
-		vel.x = 0.0
+		if guard_anchored():
+			vel = Vector2.ZERO
+		else:
+			vel.x = 0.0
 		_snd("escudo")
 		return
 	if on_ground and jump_buf > 0 and bool(inp.get("down", false)) and fight != null and (fight.is_on_platform(self) or (bool(fight.stage.get("custom_ground", false)) and fight.is_on_ground_segment(self))):
@@ -947,7 +966,13 @@ func _tick_hit() -> void:
 
 func _tick_guard(inp: Dictionary) -> void:
 	guard_frames += 1
-	vel.x *= 0.8
+	if guard_anchored():
+		vel = Vector2.ZERO
+		# Sin prolongar un combo indefinidamente sobre una guardia no aturdida.
+		stun = 0
+		combo_taken = 0
+	else:
+		vel.x *= 0.8
 	if flying or not grounded() or not inp.get("shield", false) or guard_meter <= 0.0 or status.has("seal"):
 		state = S.AIR if flying or not grounded() else S.IDLE
 		guard_frames = 0
@@ -1061,6 +1086,12 @@ func _tick_ko() -> void:
 
 
 func _integrate() -> void:
+	if guard_anchored():
+		# _tick_guard ya verifica si aún hay suelo/plataforma. Si el apoyo
+		# desaparece, vuelve a AIR y la gravedad funciona inmediatamente.
+		vel = Vector2.ZERO
+		sync_node()
+		return
 	var origin := pos
 	if lift_ticks > 0 and state == S.HIT:
 		lift_ticks -= 1
@@ -1159,6 +1190,11 @@ func has_absolute_immunity() -> bool:
 
 func start_hit(stun_frames: int, v: Vector2) -> void:
 	if round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity():
+		return
+	if guard_anchored():
+		# El daño (incluso si ignora la guardia) se calcula aparte; no
+		# desplazar ni forzar HIT mientras el escudo sigue anclado.
+		vel = Vector2.ZERO
 		return
 	if fight != null and state == S.ATTACK and attack != null:
 		fight.cancel_cinematic_interrupt(self)
@@ -2878,7 +2914,7 @@ func _flight_input(inp: Dictionary) -> void:
 	else:
 		_lift_taps = 0
 		_drop_taps = 0
-	if state in [S.KO, S.HIT] or _carry > 0:
+	if state in [S.KO, S.HIT] or _carry > 0 or guard_anchored():
 		return
 	if not flying and bool(inp.get("jump", false)):
 		if _lift_taps == 0:
@@ -2984,6 +3020,8 @@ func carrying_arc() -> bool:
 
 
 func begin_arc_slam() -> void:
+	if opp == null or opp.guard_anchored():
+		return
 	_carry = 1
 	atk_hits = 1
 	atk_connected = true
@@ -3002,7 +3040,7 @@ func begin_arc_slam() -> void:
 
 
 func resolve_arc_slam() -> void:
-	if state != S.ATTACK or opp == null or opp.state == S.KO:
+	if state != S.ATTACK or opp == null or opp.state == S.KO or opp.guard_anchored():
 		_carry = 0
 		return
 	var arc: Dictionary = attack.arc_slam
@@ -3074,7 +3112,7 @@ func _resolve_hover_slam(arc: Dictionary) -> void:
 
 
 func begin_lift() -> void:
-	if _carry > 0 or opp == null:
+	if _carry > 0 or opp == null or opp.guard_anchored():
 		return
 	_carry = 1
 	atk_hits = 1
@@ -3108,7 +3146,7 @@ func resolve_krypton() -> void:
 				break
 	if _carry == 0:
 		return
-	if attack == null or state != S.ATTACK or opp.state == S.KO:
+	if attack == null or state != S.ATTACK or opp.state == S.KO or opp.guard_anchored():
 		_carry = 0
 		return
 	var t := float(_carry) / 32.0

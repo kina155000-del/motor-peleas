@@ -180,6 +180,16 @@ jobs:
           grep -Fx "CINEMATIC AUDIO FAILS 0" cinematic-audio.log
           if grep -E "SCRIPT ERROR|Parse Error" cinematic-audio.log; then exit 1; fi
 
+      - name: Regresión de guardia anclada
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-guard-anchor"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/guard_anchor.tscn 2>&1 | tee guard-anchor.log
+          grep -Fx "GUARD ANCHOR FAILS 0" guard-anchor.log
+          if grep -E "SCRIPT ERROR|Parse Error" guard-anchor.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -213,6 +223,7 @@ jobs:
             ai-runtime.log
             ai-matchups.log
             tournament-exclusions.log
+            guard-anchor.log
             import.log
           if-no-files-found: ignore
 
@@ -616,6 +627,16 @@ jobs:
           grep -Fx "CINEMATIC AUDIO FAILS 0" cinematic-audio.log
           if grep -E "SCRIPT ERROR|Parse Error" cinematic-audio.log; then exit 1; fi
 
+      - name: Regresión de guardia anclada
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-guard-anchor"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/guard_anchor.tscn 2>&1 | tee guard-anchor.log
+          grep -Fx "GUARD ANCHOR FAILS 0" guard-anchor.log
+          if grep -E "SCRIPT ERROR|Parse Error" guard-anchor.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -648,6 +669,7 @@ jobs:
             ai-runtime.log
             ai-matchups.log
             tournament-exclusions.log
+            guard-anchor.log
             smoke.log
           if-no-files-found: ignore
 

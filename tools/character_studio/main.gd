@@ -49,7 +49,7 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(1080, 700)
 	profile = _default_profile()
 	attacks = _default_attacks()
-	guard_data = {"id":"escudo","name":"Defensa","mitigation":0.6,"parry_window":6,"meter":100,"regen":0.4,"color":"#75bfff"}
+	guard_data = {"id":"escudo","name":"Defensa","anchor":false,"mitigation":0.6,"parry_window":6,"meter":100,"regen":0.4,"color":"#75bfff"}
 	_build_ui()
 	_load_attack_fields()
 	_refresh_status()
@@ -87,6 +87,7 @@ func _run_smoke_test() -> void:
 			push_error("STUDIO SMOKE FAIL: recursos de cinemática")
 			get_tree().quit(1)
 			return
+	(fields["guard_anchor"] as CheckBox).button_pressed = true
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
 	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
@@ -105,7 +106,12 @@ func _run_smoke_test() -> void:
 		get_tree().quit(1)
 		return
 	var written = JSON.parse_string(reader.read_file("attacks/ataque_1.json").get_string_from_utf8())
+	var written_guard = JSON.parse_string(reader.read_file("defenses/escudo.json").get_string_from_utf8())
 	reader.close()
+	if not written_guard is Dictionary or not bool(written_guard.get("anchor", false)):
+		push_error("STUDIO SMOKE FAIL: guardia anclada no exportada")
+		get_tree().quit(1)
+		return
 	if not written is Dictionary or written.get("cycle_mode") != "ordered_bonus" or written.get("cycle", []).size() != 4:
 		push_error("STUDIO SMOKE FAIL: el paquete perdió el ciclo")
 		get_tree().quit(1)
@@ -425,6 +431,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 		fields["guard_"+item[1]] = _text_field(box,item[0], "guard_"+item[1],item[2])
 	for item in [["Mitigación","mitigation",0,1,0.6],["Ventana de parry","parry_window",0,20,6],["Medidor","meter",20,300,100],["Regeneración","regen",0,2,0.4]]:
 		fields["guard_"+item[1]] = _number_field(box,item[0],"guard_"+item[1],float(item[4]),float(item[2]),float(item[3]),0.1)
+	_check_field(box,"Guardia anclada (sin desplazamiento)","guard_anchor",false)
 
 func _build_audio_tab(tabs: TabContainer) -> void:
 	var box := _tab(tabs,"Audio")
@@ -697,6 +704,7 @@ func _collect_guard() -> Dictionary:
 	var g := guard_data.duplicate(true)
 	for key in ["name","id","color"]: g[key]=(fields["guard_"+key] as LineEdit).text
 	for key in ["mitigation","parry_window","meter","regen"]: g[key]=(fields["guard_"+key] as SpinBox).value
+	g["anchor"] = (fields["guard_anchor"] as CheckBox).button_pressed
 	return g
 
 func _collect_sprite_data() -> Dictionary:
@@ -891,6 +899,7 @@ func _load_project(path: String) -> void:
 	if music_label: music_label.text=str(audio.get("music","Sin música propia"))
 	for key in ["name","id","color"]: (fields["guard_"+key] as LineEdit).text=str(guard_data.get(key,""))
 	for key in ["mitigation","parry_window","meter","regen"]: (fields["guard_"+key] as SpinBox).value=float(guard_data.get(key,0))
+	(fields["guard_anchor"] as CheckBox).button_pressed = bool(guard_data.get("anchor",false))
 	_load_attack_fields()
 	_refresh_docs()
 	_set_status("Proyecto cargado: "+path)
