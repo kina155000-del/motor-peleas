@@ -462,6 +462,8 @@ func _hp_bar(e: Dictionary) -> void:
 
 
 func _draw_entity(e: Dictionary) -> void:
+	if e.spec.get("domain", false):
+		return # stage paints domains behind fighters
 	if e.spec.get("hex", false):
 		var box: Rect2 = fight.entity_rect(e)
 		var fade_hex := minf(1.0, minf(e.t + 1, e.life) / 16.0)

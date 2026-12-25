@@ -130,6 +130,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/summon_ray.tscn 2>&1 | tee summon-ray.log
           grep -Fx "SUMMON RAY FAILS 0" summon-ray.log
           if grep -E "SCRIPT ERROR|Parse Error" summon-ray.log; then exit 1; fi
+      
+      - name: Regresión de dominios anidados y simultáneos
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-domains"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/domains.tscn 2>&1 | tee domains.log
+          grep -Fx "DOMAIN FAILS 0" domains.log
+          if grep -E "SCRIPT ERROR|Parse Error" domains.log; then exit 1; fi
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
@@ -526,6 +536,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/summon_ray.tscn 2>&1 | tee summon-ray.log
           grep -Fx "SUMMON RAY FAILS 0" summon-ray.log
           if grep -E "SCRIPT ERROR|Parse Error" summon-ray.log; then exit 1; fi
+      
+      - name: Regresión de dominios anidados y simultáneos
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-domains"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/domains.tscn 2>&1 | tee domains.log
+          grep -Fx "DOMAIN FAILS 0" domains.log
+          if grep -E "SCRIPT ERROR|Parse Error" domains.log; then exit 1; fi
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash

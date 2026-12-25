@@ -1229,6 +1229,34 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"projectile": {},
 		"color": _color(sp.get("color", ""), atk.color),
 	}
+	# Legacy Gojo marks the field through its muryo self effect; no repack needed.
+	var legacy_domain: bool = ent == "zone" and atk.slot == "ulti" and atk.self_effects.any(func(effect): return effect.type == "muryo")
+	var domain: bool = legacy_domain or sp.get("domain") == true
+	if sp.has("domain") and typeof(sp.domain) != TYPE_BOOL:
+		errors.append(lb + ": domain debe ser booleano")
+	if sp.has("domain_lock") and typeof(sp.domain_lock) != TYPE_BOOL:
+		errors.append(lb + ": domain_lock debe ser booleano")
+	if sp.has("domain_lock") and not domain:
+		errors.append(lb + ": domain_lock requiere domain")
+	if domain:
+		if ent != "zone" or atk.slot != "ulti" or out.hex or out.count != 1 or out.max_alive != 1:
+			errors.append(lb + ": domain requiere una única zona ulti sin hex")
+		var locked: bool = legacy_domain or sp.get("domain_lock") == true
+		if locked and not _perms.has("time"):
+			errors.append(lb + ": domain_lock requiere time")
+		for effect in atk.self_effects:
+			if effect.type not in ["might", "haste", "armor", "muryo"]:
+				errors.append(lb + ": domain.self_effects admite might, haste y armor")
+		# Domain-specific limits remain bounded even though many ordinary stats
+		# allow wider author values. One field per team, no copies.
+		out.w = _num(sp, "w", 60.0, 1280.0, 400.0, lb, errors, true)
+		out.h = _num(sp, "h", 60.0, 720.0, 300.0, lb, errors, true)
+		out.duration = int(_num(sp, "duration", 20, 3600, 900, lb, errors, true))
+		out.interval = int(_num(sp, "interval", 5, 600, 30, lb, errors, true))
+		out.arm = int(_num(sp, "arm", 0, mini(300, out.duration - 1), 0, lb, errors, true))
+		out["domain"] = true
+		out["domain_lock"] = locked
+		out["legacy_domain"] = legacy_domain
 	if sp.has("ray"):
 		var ray = sp.ray
 		if typeof(ray) != TYPE_DICTIONARY or ent != "summon" or out.fighter_ai or out.invulnerable or atk.get("ignore_guard", false):

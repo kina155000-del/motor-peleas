@@ -2208,6 +2208,20 @@ Ejemplo parcial: "projectile":{"speed":10,"lifetime":80,
 24.4. spawn (campos adicionales)
 Requiere spawn. entity admite turret, barrier, trap, zone, summon.
 - hex: booleano false, solo zone; fuerza h=w y ancho mínimo 60.
+- domain: booleano false, solo zone en ulti (count=1, max_alive=1,
+  sin hex). Dominio espacial; entidades visuales de la skin se dibujan
+  detrás de ambos luchadores. w 60..1280, h 60..720, duration 20..3600,
+  interval 5..600, arm 0..300 (menor que duration). domain_lock:
+  booleano false; requiere domain y permiso time si es true. Bloquea
+  movimiento/ataques normales enemigos, pero permite lanzar otro dominio.
+  Los self_effects might, haste y armor solo se aplican al dueño dentro
+  de su campo dominante. Dominios dentro de otro se reducen al 72%
+  como máximo y tienen prioridad en la región común; el exterior conserva
+  sus propios efectos y vuelve a dominar al expirar el interior.
+  Lanzamientos a no más de 12 ticks (0.2 s) chocan, mostrando ambos a
+  escala normal; en el solapamiento se neutralizan sus efectos.
+  Gojo antiguo (muryo) funciona sin cambiar su CHA.
+  Ver docs/DOMAINS.md para un ejemplo completo.
 - persistent: booleano false, solo barrier o summon.
 - solid: solo barrier, por defecto toma persistent.
 - stackable: solo barrier, por defecto toma solid (o persistent);
@@ -2230,7 +2244,8 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
   low_hp, threat, owner_far, target_airborne, ray_ready, ray_cooldown.
   distance 0..900, hp_ratio 0..1. action: attack, approach, retreat,
   guard, wait, follow_owner, ray (requiere rayo). No se ejecuta código.
-  Cuando ninguna regla coincide, se usa la IA del motor.
+  Cuando ninguna regla coincide, se usa la IA del motor (el controlador
+  táctico completo conserva también el salto de un piloto fighter_ai).
   Ejemplo rayo: "ai":{"mode":"custom","rules":[{"when":"ray_ready",
   "action":"ray"},{"when":"ray_cooldown","action":"attack"}]}.
   Consulta docs/SUMMON_AI.md para más ejemplos.
