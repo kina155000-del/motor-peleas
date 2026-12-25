@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the Godot 4.4.1 Gradle template specifically for the TV APK."""
+"""Prepare the Godot 4.4.1 Gradle template for Android TV and Fire OS TV APKs."""
 from __future__ import annotations
 
 import argparse
@@ -32,6 +32,7 @@ def patch_manifest(path: Path) -> None:
     main = application.find(f"activity[@{A}name='.GodotApp']")
     if main is None:
         raise ValueError("Godot template does not contain GodotApp")
+    main.set(A + "banner", "@drawable/fightclash_tv_banner")
     launch = next((f for f in main.findall("intent-filter")
                    if f.find(f"action[@{A}name='android.intent.action.MAIN']") is not None), None)
     if launch is None:
@@ -43,7 +44,7 @@ def patch_manifest(path: Path) -> None:
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def make_banner(path: Path, root: Path) -> None:
+def make_banner(path: Path, root: Path, variant: str = "android") -> None:
     # Launcher banner uses existing Fight Clash artwork and project font.
     path.parent.mkdir(parents=True, exist_ok=True)
     image = Image.new("RGB", (320, 180), "#10182d")
@@ -58,7 +59,7 @@ def make_banner(path: Path, root: Path) -> None:
     subtitle = ImageFont.truetype(str(font), 16)
     paint.text((148, 40), "FIGHT", font=title, fill="#f5f7fa")
     paint.text((148, 73), "CLASH", font=title, fill="#f25872")
-    paint.text((148, 116), "ANDROID TV", font=subtitle, fill="#d3defa")
+    paint.text((148, 116), ("FIRE TV" if variant == "fire" else "ANDROID TV"), font=subtitle, fill="#d3defa")
     image.save(path)
 
 
@@ -66,9 +67,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_path", type=Path)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--variant", choices=("android", "fire"), default="android")
     args = parser.parse_args()
     patch_manifest(args.build_path / "AndroidManifest.xml")
-    make_banner(args.build_path / "res/drawable-xhdpi/fightclash_tv_banner.png", args.root)
+    # The default resource is needed for launchers/aapt using a density-neutral config.
+    for drawable in ("drawable", "drawable-xhdpi"):
+        make_banner(args.build_path / f"res/{drawable}/fightclash_tv_banner.png", args.root, args.variant)
 
 
 if __name__ == "__main__":
