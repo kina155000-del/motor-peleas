@@ -991,7 +991,7 @@ func _companion_target(e: Dictionary, opponent: Fighter, previous: int) -> Dicti
 	return _summon_target(origin, opponent, previous, best)
 
 
-func _companion_action(e: Dictionary, def: Fighter, target: Dictionary, near: bool, mode: String) -> String:
+func _companion_action(e: Dictionary, def: Fighter, target: Dictionary, near: bool, mode: String, match_only: bool = false) -> String:
 	if not e.has("brain"):
 		e["brain"] = NpcBrain.new(7919 + int(e.seq))
 	var origin := entity_rect(e).get_center()
@@ -1003,6 +1003,8 @@ func _companion_action(e: Dictionary, def: Fighter, target: Dictionary, near: bo
 		"owner_distance": e.pos.distance_to(e.owner.pos),
 		"airborne": goal.y < origin.y - 70.0, "threat": threat,
 		"can_guard": not bool(e.spec.get("invulnerable", false))}
+	if match_only:
+		return e.brain.companion_match(e.spec.get("ai", {}), context)
 	return e.brain.companion_action(e.spec.get("ai", {}), context, e.owner, opponent)
 
 
@@ -1053,14 +1055,14 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	stage_tick_count += 1
 	_carry_stage_platform(f1)
 	_carry_stage_platform(f2)
-	f1.tick(in1)
+	_tick_domain_actor(f1, in1)
 	if snap_defeated != 0:
 		_end_round()
 		return
 	if freeze_t > 0 and freezer == f1:
 		f2.tick_frozen_visual()
 	else:
-		f2.tick(in2)
+		_tick_domain_actor(f2, in2)
 	if snap_defeated != 0:
 		_end_round()
 		return
@@ -1119,6 +1121,8 @@ func _separate() -> void:
 
 ## Devuelve el ataque si el cuerpo a cuerpo de `att` conecta con `def`, o null.
 func _melee_check(att: Fighter, def: Fighter):
+	if domain_locked(att):
+		return null
 	if not att.is_active():
 		return null
 	var a = att.attack
@@ -1475,6 +1479,10 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
+	# Legacy Void compensated combo scaling with scripted might thresholds.
+	# Keep the intended double damage only while the field dominates.
+	if domain_effect(att, "muryo") > 0.0:
+		combo_scale = 1.0
 	var dmg := raw * combo_scale * power * att.out_mult() * def.in_mult()
 	if serious:
 		dmg = raw # exactamente la mitad de la vida actual al contacto, no del máximo
@@ -1571,6 +1579,9 @@ func state_hash() -> int:
 	for f in [f1, f2]:
 		s += "%.2f,%.2f,%.1f,%.1f,%d,%s;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state, f.phase_id]
 	s += "E%d,P%d,W%d%d,F%d" % [entities.size(), projectiles.size(), wins[0], wins[1], freeze_t]
+	for e in entities:
+		if e.spec.get("domain", false):
+			s += "D%d:%d:%d:%.2f:%.2f:%.2f:%.2f;" % [e.owner.index, e.domain_cast_tick, e.life, e.pos.x, e.pos.y, e.w, e.h]
 	return s.hash()
 
 
@@ -1947,14 +1958,18 @@ func spawn_entity(who: Fighter, atk: Dictionary) -> void:
 
 func _make_entity_room(who: Fighter) -> bool:
 	var owned := 0
+	var regular := 0
 	for e in entities:
+		if e.spec.get("domain", false):
+			continue # one separately bounded domain per fighter
+		regular += 1
 		if e.owner == who:
 			owned += 1
-	while owned >= MAX_PER_OWNER or entities.size() >= MAX_ENTITIES:
+	while owned >= MAX_PER_OWNER or regular >= MAX_ENTITIES:
 		var victim := -1
 		for i in range(entities.size()):
 			var e: Dictionary = entities[i]
-			if e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
+			if e.spec.get("domain", false) or e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
 				continue
 			victim = i
 			break
@@ -1964,13 +1979,17 @@ func _make_entity_room(who: Fighter) -> bool:
 			owned -= 1
 		_discard_entity(entities[victim])
 		entities.remove_at(victim)
-	return entities.size() < MAX_ENTITIES and owned < MAX_PER_OWNER
+		regular -= 1
+	return regular < MAX_ENTITIES and owned < MAX_PER_OWNER
 
 
 func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	var sp: Dictionary = atk.spawn
 	var x := entity_spawn_x(who, sp, dx, who.attack_aim if who.attack_aimed else Vector2.ZERO)
 	var kind: String = sp.entity
+	if sp.get("domain", false):
+		_spawn_domain(who, atk)
+		return
 	if atk.get("ultimate_special", "") == "soul_drain" and who.opp != null:
 		x = clampf(who.opp.pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	var placement := ground_point(x, who.pos.y)
@@ -2281,22 +2300,33 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 
 
 func _tick_entities() -> void:
+	# Age all domains before evaluating any pulse, making expiry independent
+	# of owner order. Both keep their own duration through a clash.
+	for field in entities:
+		if field.spec.get("domain", false):
+			field.t += 1
+			field.life = maxi(0, int(field.spec.duration) - int(field.t) + 1)
 	var write_index := 0
 	for read_index in range(entities.size()):
 		var e: Dictionary = entities[read_index]
-		if freeze_t > 0 and e.owner != freezer:
+		var is_domain: bool = e.spec.get("domain", false)
+		if freeze_t > 0 and e.owner != freezer and not is_domain:
 			entities[write_index] = e
 			write_index += 1
 			continue
-		e.t += 1
-		if not e.get("persistent", false):
-			e.life -= 1
+		if not is_domain:
+			e.t += 1
+			if not e.get("persistent", false):
+				e.life -= 1
 		if e.flash > 0:
 			e.flash -= 1
 		if e.melee_cd > 0:
 			e.melee_cd -= 1
 		var def: Fighter = e.owner.opp
 		var alive: bool = e.life > 0 and e.hp > 0.0
+		if is_domain and e.owner.state == Fighter.S.KO:
+			alive = false
+			e.life = 0
 		if alive:
 			match e.kind:
 				"barrier":
@@ -2374,7 +2404,204 @@ func hex_power(actor: Fighter) -> float:
 	return 0.7 if actor != null and inside_hex(actor) else 1.0
 
 
+# A domain is a single, non-targetable zone. Both owners' fields exist at
+# once; queries use actual world geometry rather than the fighter's slot.
+const DOMAIN_CLASH_WINDOW := 12
+const DOMAIN_NEST_SCALE := 0.72
+
+
+func _domain_live(e: Dictionary) -> bool:
+	return e.spec.get("domain", false) and e.life > 0 and e.hp > 0.0 and e.t >= e.spec.arm and is_instance_valid(e.owner) and e.owner.state != Fighter.S.KO
+
+
+func _domain_point(actor: Fighter) -> Vector2:
+	return actor.pos - Vector2(0, float(actor.data.h) * 0.5)
+
+
+func _domain_simultaneous(a: Dictionary, b: Dictionary) -> bool:
+	return a.owner.index != b.owner.index and absi(int(a.domain_cast_tick) - int(b.domain_cast_tick)) <= DOMAIN_CLASH_WINDOW
+
+
+func dominant_domain(point: Vector2) -> Dictionary:
+	var newest: Dictionary = {}
+	for other in entities:
+		if not _domain_live(other) or not entity_rect(other).has_point(point):
+			continue
+		if newest.is_empty() or int(other.seq) > int(newest.seq):
+			newest = other
+	if newest.is_empty():
+		return {}
+	for other in entities:
+		if other != newest and _domain_live(other) and _domain_simultaneous(newest, other) and entity_rect(other).has_point(point):
+			return {} # equal domains cancel their special effects in the contested region
+	return newest
+
+
+func _domain_clash_partner(e: Dictionary) -> Dictionary:
+	for other in entities:
+		if other != e and _domain_live(other) and _domain_simultaneous(e, other) and entity_rect(e).intersects(entity_rect(other)):
+			return other
+	return {}
+
+
+func _spawn_domain(who: Fighter, atk: Dictionary) -> void:
+	var sp: Dictionary = atk.spawn
+	var cast_tick := int(atk.get("_domain_cast_tick", tick_count))
+	var parent: Dictionary = {}
+	for field in entities:
+		if _domain_live(field) and field.owner.index != who.index and entity_rect(field).has_point(_domain_point(who)):
+			if absi(int(field.domain_cast_tick) - cast_tick) > DOMAIN_CLASH_WINDOW:
+				parent = field
+	# Reopening one's own domain replaces just that owner's prior field.
+	for old in entities.duplicate():
+		if old.owner == who and old.spec.get("domain", false):
+			_discard_entity(old)
+			entities.erase(old)
+	# At most two from the primary fighters. A full summon roster cannot
+	# evict or prevent a domain, and opening a domain cannot evict a summon.
+	if who != f1 and who != f2:
+		return
+	var width: float = sp.w
+	var height: float = sp.h
+	var x: float = entity_spawn_x(who, sp, 0.0, Vector2.ZERO)
+	if who.opp != null and absf(who.opp.pos.x - who.pos.x) <= width - 24.0:
+		x = (who.pos.x + who.opp.pos.x) * 0.5
+	var placement := ground_point(clampf(x, Game.STAGE_LEFT, Game.STAGE_RIGHT), who.pos.y)
+	# In a nested field its full width and height lie inside the parent.
+	# Anchor to the same floor when possible so feet never float.
+	if not parent.is_empty():
+		var outer := entity_rect(parent)
+		width = minf(width, outer.size.x * DOMAIN_NEST_SCALE)
+		height = minf(height, outer.size.y * DOMAIN_NEST_SCALE)
+		placement.x = clampf(x, outer.position.x + width * 0.5, outer.end.x - width * 0.5)
+		# If the caster is airborne, center the inner height on their body,
+		# otherwise preserve the outer floor.
+		placement.y = clampf(maxf(who.pos.y, _domain_point(who).y + height * 0.5), outer.position.y + height, outer.end.y)
+	else:
+		# Keep air-cast domains centered vertically on a high-flying caster.
+		placement.y = minf(placement.y, maxf(who.pos.y, _domain_point(who).y + height * 0.5))
+	_entity_seq += 1
+	var e := {"seq": _entity_seq, "owner": who, "atk": atk, "atk_id": atk.id, "kind": "zone", "spec": sp,
+		"pos": placement, "w": width, "h": height, "persistent": false, "solid": false, "stackable": false,
+		"life": sp.duration, "hp": sp.hp, "t": 0, "cd": 0, "dir": who.facing, "melee_cd": 0,
+		"flash": 0, "color": sp.color, "domain_cast_tick": cast_tick,
+		"domain_parent": int(parent.get("seq", -1)),
+		"anim": atk.get("_copy_entity_anim", who.skin.get("entities", {}).get(str(atk.get("visual_key", atk.slot)), who.skin.get("entities", {}).get(str(atk.slot), null)))}
+	entities.append(e)
+	emit_shockwave(entity_rect(e).get_center(), e.color, maxf(width, height), 23, 5)
+	log_line("dominio J%d (%s)" % [who.index, "anidado" if not parent.is_empty() else ("choque" if not _domain_clash_partner(e).is_empty() else "abierto")])
+
+
+func domain_effect(actor: Fighter, effect_name: String) -> float:
+	if actor == null or actor.state == Fighter.S.KO:
+		return 0.0
+	var field := dominant_domain(_domain_point(actor))
+	if field.is_empty() or field.owner != actor:
+		return 0.0
+	for effect in field.atk.get("self_effects", []):
+		if effect.type == effect_name and field.t <= effect.duration:
+			return float(effect.strength)
+	return 0.0
+
+
+func domain_locked(actor: Fighter) -> bool:
+	if actor == null or actor.state == Fighter.S.KO or actor.round_protection > 0 or actor.phase_protection > 0 or actor.has_absolute_immunity() or actor.status.has("ward"):
+		return false
+	var field := dominant_domain(_domain_point(actor))
+	return not field.is_empty() and field.owner.index != actor.index and field.spec.get("domain_lock", false)
+
+
+func _charging_domain(actor: Fighter) -> bool:
+	return actor.state == Fighter.S.ATTACK and actor.attack != null and actor.attack.get("spawn", {}).get("domain", false) and actor.atk_frame <= int(actor.attack.startup)
+
+
+func _tick_domain_actor(actor: Fighter, inp: Dictionary) -> void:
+	if not domain_locked(actor):
+		actor.tick(inp)
+		return
+	var origin: Vector2 = actor.pos
+	# A trapped fighter may activate a ready domain directly without needing
+	# movement, attack cancel, or a free frame. Its own cast remains animated.
+	if not _charging_domain(actor) and (inp.get("ulti", false) or actor.buffer.has("ulti")) and actor.data.slots.get("ulti", {}).get("spawn", {}).get("domain", false) and actor.can_use("ulti") and not actor.carrying_arc():
+		actor.buffer.clear()
+		actor.jump_buf = 0
+		actor.start_attack("ulti")
+	if _charging_domain(actor):
+		actor.tick({})
+	else:
+		actor.buffer.clear()
+		actor.jump_buf = 0
+		actor.tick_frozen_visual()
+	actor.vel = Vector2.ZERO
+	# The newly released domain may have removed this lock during tick.
+	if domain_locked(actor):
+		actor.pos = origin
+		actor.sync_node()
+
+
+func _tick_domain(e: Dictionary, def: Fighter) -> void:
+	# A field suppresses only another field's overlap, never unrelated attacks.
+	if e.owner.state == Fighter.S.KO or def.state == Fighter.S.KO or e.t < e.spec.arm:
+		return
+	if _damage_sum(e.atk) <= 0.0:
+		return
+	e.cd = maxi(0, int(e.cd) - 1)
+	if e.cd > 0 or _charging_domain(def):
+		return
+	var dominant := dominant_domain(_domain_point(def))
+	if dominant.is_empty() or dominant.seq != e.seq:
+		return
+	if freeze_t > 0 and freezer != e.owner:
+		return
+	var r := _apply_hit(e.owner, def, e.atk, _dir_to(e, def), false)
+	# Immunity, blocking and parrying consume the same pulse, no rapid retrial.
+	e.cd = e.spec.interval
+	if r == "hit" or r == "block":
+		add_spark(_domain_point(def), e.color, 0.8, "")
+
+
+func _draw_domains() -> void:
+	# Draw at stage level, behind fighter sprites. Existing user-provided
+	# atlases (including Gojo) map exactly to their mechanical field box.
+	for e in entities:
+		if not e.spec.get("domain", false) or e.life <= 0:
+			continue
+		var box := entity_rect(e)
+		var clash := _domain_clash_partner(e)
+		var contested := not clash.is_empty()
+		var alpha := minf(1.0, minf(float(e.t + 1), float(e.life)) / 12.0)
+		var color: Color = e.color
+		draw_rect(box, Color(color.darkened(0.78), alpha * (0.28 if contested else 0.65)))
+		var art = e.get("anim", null)
+		if art != null:
+			var frame := int(float(e.t) * float(art.fps) / 60.0)
+			frame = frame % int(art.frames) if art.loop else mini(frame, int(art.frames) - 1)
+			CharDB.draw_frame(self, art, frame, box, Color(1, 1, 1, alpha * (0.53 if contested else 0.95)))
+		else:
+			draw_rect(box, Color(color, alpha * 0.15))
+			for i in range(16):
+				var u := float(i) / 15.0
+				var y := box.position.y + box.size.y * u
+				var x := box.position.x + box.size.x * fposmod(u + float(e.t) * 0.007, 1.0)
+				draw_line(Vector2(box.position.x, y), Vector2(x, box.end.y), Color(color, alpha * 0.32), 1.7, true)
+		for thickness in [8.0, 3.0]:
+			draw_rect(box, Color(color, alpha * (0.32 if thickness > 3 else 0.88)), false, thickness)
+		# Preserve both outlines if the entire rectangles coincide.
+		if contested and int(e.seq) > int(clash.seq):
+			var intersection := box.intersection(entity_rect(clash))
+			draw_rect(entity_rect(clash).grow(3.0), Color(clash.color, alpha * 0.85), false, 2.0)
+			draw_rect(intersection, Color(1, 1, 1, alpha * 0.11))
+			var text_string := "CHOQUE DE DOMINIOS"
+			var font := ThemeDB.fallback_font
+			var at := intersection.get_center() - Vector2(font.get_string_size(text_string, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5, intersection.size.y * 0.5 + 10)
+			draw_string(font, at + Vector2(1, 2), text_string, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.BLACK)
+			draw_string(font, at, text_string, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+
+
 func _tick_zone(e: Dictionary, def: Fighter) -> void:
+	if e.spec.get("domain", false):
+		_tick_domain(e, def)
+		return
 	if e.spec.get("hex", false):
 		return
 	e.cd -= 1
@@ -2473,14 +2700,15 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		var goal: Vector2 = focus.get("pos", def.pos)
 		var delta := goal - pilot.pos
 		var near: bool = absf(delta.x) <= pilot.reach("ataque_1") and absf(delta.y) <= e.h
-		var action := _companion_action(e, def, focus, near, "melee")
-		input = {}
-		match action:
-			"attack": input["a1"] = true
-			"approach": input["move"] = signf(delta.x)
-			"retreat": input["move"] = -signf(delta.x)
-			"guard": input["shield"] = true
-			"follow_owner": input["move"] = signf(e.owner.pos.x - pilot.pos.x)
+		var action := _companion_action(e, def, focus, near, "melee", true)
+		if action != "":
+			input = {}
+			match action:
+				"attack": input["a1"] = true
+				"approach": input["move"] = signf(delta.x)
+				"retreat": input["move"] = -signf(delta.x)
+				"guard": input["shield"] = true
+				"follow_owner": input["move"] = signf(e.owner.pos.x - pilot.pos.x)
 	pilot.record_input(input)
 	pilot.tick(input)
 	e.pos = pilot.pos
@@ -3671,6 +3899,7 @@ func _draw() -> void:
 			draw_rect(Rect2(segment_rect.position.x, segment_rect.position.y, segment_rect.size.x, 5.0), segment_top.lightened(0.14))
 			draw_line(Vector2(segment_rect.position.x, segment_rect.end.y), Vector2(segment_rect.end.x, segment_rect.end.y), segment_top.darkened(0.35), 2.0)
 	_draw_stage_decorations("front")
+	_draw_domains()
 	for hazard in stage.get("hazards", []):
 		var hy := float(hazard.y) if float(hazard.get("y", -1.0)) >= 0.0 else 600.0 - float(hazard.height)
 		var active_alpha := 0.2 if hazard_active(hazard) else 0.07

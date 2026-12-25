@@ -186,6 +186,30 @@ func _ready():
 	for i in range(12):a.tick_count+=1;a._tick_entities()
 	ok("custom rule controls full pilot",err.is_empty() and controlled.has("pilot") and controlled.pos.distance_to(initial)<1.0)
 	a._start_round()
+	a.phase="fight"
+	# Unmatched full-pilot rules preserve the actual tactical inputs,
+	# including jump, not a lightweight substitute.
+	CharDB._perms=["spawn"];err.clear()
+	var conditional_raw:=pilot_raw.duplicate(true)
+	conditional_raw.id="conditional_pilot"
+	conditional_raw.spawn.ai.rules=[{"when":"low_hp","hp_ratio":0.25,"action":"retreat"}]
+	var conditional:=CharDB._norm_attack(conditional_raw,"ulti",err)
+	CharDB._perms=prior
+	x.pos=Vector2(300,Game.GROUND_Y);y.pos=Vector2(1000,Game.GROUND_Y);x.facing=1;y.facing=-1
+	a.spawn_entity(x,conditional)
+	var conditional_ally:Dictionary=a.entities[0]
+	conditional_ally.brain.plan="jump";conditional_ally.brain.plan_t=99
+	var floor_y:float=conditional_ally.pos.y
+	a.tick_count+=1;a._tick_entities()
+	ok("unmatched full pilot preserves game jump",conditional_ally.pos.y<floor_y and conditional_ally.pilot.vel.y<0.0)
+	conditional_ally.pilot.pos.y=floor_y;conditional_ally.pilot.vel=Vector2.ZERO
+	conditional_ally.pos=conditional_ally.pilot.pos
+	conditional_ally.hp=100
+	conditional_ally.brain.plan="jump";conditional_ally.brain.plan_t=99
+	var before_x:float=conditional_ally.pos.x
+	a.tick_count+=1;a._tick_entities()
+	ok("matched low-health pilot retreats instead of jumping",conditional_ally.pos.x<before_x and conditional_ally.pos.y==floor_y)
+	a._start_round()
 	print("SUMMON RAY FAILS ",failures)
 	a.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if failures==0 else 1)

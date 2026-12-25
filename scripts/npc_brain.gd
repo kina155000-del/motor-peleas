@@ -27,7 +27,7 @@ func _init(seed_value: int = 1337) -> void:
 
 ## Same seeded controller for lightweight companions. Packages may supply
 ## first-matching declarative rules; unmatched states use the game's AI.
-func companion_action(profile: Dictionary, context: Dictionary, owner: Fighter, foe: Fighter) -> String:
+func companion_match(profile: Dictionary, context: Dictionary) -> String:
 	var distance := float(context.distance)
 	var threat := bool(context.threat)
 	if profile.get("mode", "engine") == "custom":
@@ -45,6 +45,14 @@ func companion_action(profile: Dictionary, context: Dictionary, owner: Fighter, 
 				"ray_cooldown": matches = context.mode == "ray_cooldown"
 			if matches:
 				return str(rule.action)
+	return ""
+
+
+func companion_action(profile: Dictionary, context: Dictionary, owner: Fighter, foe: Fighter) -> String:
+	var matched := companion_match(profile, context)
+	if matched != "":
+		return matched
+	var threat := bool(context.threat)
 	# The special ranged kit is handled by the shared AI without a second
 	# controller, so the generic melee strategy cannot interrupt its beam.
 	if context.mode == "ray_ready":

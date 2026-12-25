@@ -164,6 +164,12 @@ func _do(a: Dictionary) -> void:
 			return
 		if a.act == "disguise" and target == me:
 			return
+	# Legacy domain scripts previously froze the entire simulation on cast
+	# and injected zero-knockback HIT before a rival could declare a clash.
+	# The domain entity owns this lock now. Other techniques are unchanged.
+	if me.attack != null and me.attack.get("spawn", {}).get("domain", false):
+		if a.act == "timestop" or (a.act == "knockback" and a.get("target", "self") == "enemy" and float(a.x) == 0.0 and float(a.y) == 0.0):
+			return
 	match a.act:
 		"heal":
 			me.health = minf(me.max_health, me.health + a.amount)

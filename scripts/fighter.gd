@@ -481,20 +481,27 @@ func slow_mult() -> float:
 	var m := 1.0
 	if status.has("slow"):
 		m -= minf(0.95, status.slow.k)
-	if status.has("haste"):
-		m += minf(10.0, status.haste.k)
+	var haste := float(status.haste.k) if status.has("haste") else 0.0
+	if fight != null:
+		haste = maxf(haste, fight.domain_effect(self, "haste"))
+	m += minf(10.0, haste)
 	return m
 
 
 ## Multiplicador del daño que inflige (estado "might").
 func out_mult() -> float:
-	var might := 1.0 + float(status.might.k) if status.has("might") else 1.0
-	return might * float(borrowed_stats.get("damage_factor", 1.0))
+	var might := float(status.might.k) if status.has("might") else 0.0
+	if fight != null:
+		might = maxf(might, fight.domain_effect(self, "might"))
+	return (1.0 + might) * float(borrowed_stats.get("damage_factor", 1.0))
 
 
 ## Multiplicador del daño que recibe (estado "armor": reduce hasta un 80 %).
 func in_mult() -> float:
-	return maxf(0.0, 1.0 - status.armor.k) if status.has("armor") else 1.0
+	var armor := float(status.armor.k) if status.has("armor") else 0.0
+	if fight != null:
+		armor = maxf(armor, fight.domain_effect(self, "armor"))
+	return maxf(0.0, 1.0 - armor)
 
 
 # ================================================================ entrada
@@ -778,6 +785,8 @@ func start_attack(slot: String) -> void:
 		a.color = Color("#ff4058") if index == 1 else Color("#369bff")
 	elif slot == "ataque_3":
 		a.color = Color("#a855f7")
+	if a.get("spawn", {}).get("domain", false) and fight != null:
+		a["_domain_cast_tick"] = fight.tick_count
 	attack = a
 	last_cast_slot = slot
 	attack_aim = aim_input
@@ -840,8 +849,10 @@ func _tick_attack() -> void:
 			_snd("projectile_spawn")
 		elif a.kind == "spawn":
 			_snd("entity_spawn")
-		for e in a.get("self_effects", []):
-			add_status(e.type, e.duration, e.strength)
+		# Domain buffs are resolved spatially by the engine, never leaked into normal statuses.
+		if not a.get("spawn", {}).get("domain", false):
+			for e in a.get("self_effects", []):
+				add_status(e.type, e.duration, e.strength)
 		if float(a.get("rewind", 0.0)) > 0.0:
 			rewind_health(float(a.rewind), float(a.get("rewind_heal", 0.35)))
 		if a.get("timestop", 0) > 0 and not a.has("ultimate_special"):

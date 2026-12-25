@@ -32,7 +32,7 @@ En el objeto `spawn` de una habilidad `summon` o `clone`, opcionalmente declara:
   ]
 }
 ```
-- Sin `ai`, o con `mode: "engine"`, se usa NpcBrain. Si hay reglas y no se indica modo, se interpreta como custom. Las reglas se evalúan en orden y gana la primera condición cierta; si ninguna coincide se aplica el comportamiento del motor.
+- Sin `ai`, o con `mode: "engine"`, se usa NpcBrain. Si hay reglas y no se indica modo, se interpreta como custom. Las reglas se evalúan en orden y gana la primera condición cierta; si ninguna coincide se aplica el comportamiento del motor. Un piloto completo conserva toda su entrada táctica normal (incluidos salto y salto con desplazamiento), no se sustituye por las acciones de una unidad ligera.
 - `target`: `summons_first` (por defecto, NPC rival dentro del radio), `nearest` (comparar distancia al rival principal), `fighter` (solo rival principal). Nunca se seleccionan aliados o unidades derrotadas. `target_summons: false` sigue prevaleciendo.
 - Máximo 16 reglas. Condiciones: `always`, `near`, `far`, `low_hp`, `threat`, `owner_far`, `target_airborne`, `ray_ready`, `ray_cooldown`. Distancia 0–900 (120 por defecto); hp_ratio 0–1 (0.3 por defecto). Las dos condiciones de rayo requieren spawn.ray.
 - Acciones: `attack`, `approach`, `retreat`, `guard`, `wait`, `follow_owner`, `ray` (solo si la entidad tiene un rayo). No se ejecuta código externo. La guardia ligera reduce daño de la entidad un 30%; no habilita invulnerabilidad ni refleja rayos. Los pilotos completos usan su propia guardia normal.
