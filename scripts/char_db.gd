@@ -1363,6 +1363,8 @@ func _norm_summon_ai(raw, has_ray: bool, lb: String, errors: Array) -> Dictionar
 
 
 func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
+	if g.has("anchor") and typeof(g.anchor) != TYPE_BOOL:
+		errors.append("%s: anchor debe ser booleano" % slot)
 	var by := {}
 	var raw = g.get("mitigation_by", {})
 	if typeof(raw) == TYPE_DICTIONARY:
@@ -1372,6 +1374,7 @@ func _norm_guard(g: Dictionary, slot: String, errors: Array) -> Dictionary:
 		"id": str(g.get("id", slot)),
 		"name": str(g.get("name", "Guardia")).substr(0, 32),
 		"kind": "guard",
+		"anchor": typeof(g.get("anchor")) == TYPE_BOOL and bool(g.get("anchor", false)),
 		"reflect_energy": g.get("reflect_energy") == true,
 		"reflect_damage_mult": _num(g, "reflect_damage_mult", 0.0, 1.0, 1.0, slot, errors),
 		"reflect_delay_ticks": int(_num(g, "reflect_delay_ticks", 0, 60, 0, slot, errors, true)),

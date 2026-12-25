@@ -23,6 +23,10 @@ func _run() -> void:
 			push_error("CHARACTER STUDIO IMPORT FAIL: falta ranura "+slot)
 			get_tree().quit(1)
 			return
+	if not character.slots.escudo.get("anchor", false):
+		push_error("CHARACTER STUDIO IMPORT FAIL: guardia anclada incompatible")
+		get_tree().quit(1)
+		return
 	var a1: Dictionary = character.slots.ataque_1
 	if a1.get("cycle_mode") != "ordered_bonus" or a1.get("cycle", []).size() != 5 or not is_equal_approx(float(a1.get("cycle_bonus_chance", -1)), 0.10):
 		push_error("CHARACTER STUDIO IMPORT FAIL: ciclo de puños no compatible")

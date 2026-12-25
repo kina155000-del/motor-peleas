@@ -813,7 +813,7 @@ func platform_position(p: Dictionary, at_tick: int = -1) -> Vector2:
 
 
 func _carry_stage_platform(f: Fighter) -> void:
-	if f.state == Fighter.S.KO:
+	if f.state == Fighter.S.KO or f.guard_anchored():
 		return
 	for p in stage.get("platforms", []):
 		var previous := platform_position(p, stage_tick_count - 1)
@@ -1140,6 +1140,20 @@ func _separate() -> void:
 		var push := (min_dx - absf(dx)) * 0.5
 		var old1: Vector2 = f1.pos
 		var old2: Vector2 = f2.pos
+		# Una defensa plantada tiene masa infinita para la separación.
+		# Dos escudos plantados no se desplazan, incluso al coincidir.
+		if f1.guard_anchored() and f2.guard_anchored():
+			return
+		if f1.guard_anchored():
+			f2.pos.x = clampf(f1.pos.x + s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+			resolve_solid_motion(f2, old2)
+			f2.sync_node()
+			return
+		if f2.guard_anchored():
+			f1.pos.x = clampf(f2.pos.x - s * min_dx, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+			resolve_solid_motion(f1, old1)
+			f1.sync_node()
+			return
 		f1.pos.x = clampf(f1.pos.x - s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		f2.pos.x = clampf(f2.pos.x + s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		dx = f2.pos.x - f1.pos.x
@@ -1453,7 +1467,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			if block_defender_is_cpu:
 				AITraining.observe_defense(def, att, "block")
 		def.health = maxf(1.0, def.health - dmg_b * 0.08)
-		def.vel.x = dir * 3.5
+		if not def.guard_anchored():
+			def.vel.x = dir * 3.5
 		_impact_pause(1)
 		add_spark(hit_pos, guard.color, 0.8, "BLOQUEO")
 		play_sound(def, "block")
@@ -1509,12 +1524,13 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_last_hit = att.atk_frame
 		return "immune"
 
-	if from_body and atk.has("arc_slam"):
+	# Un agarre que ignora escudo puede dañar al anclado, pero no llevárselo.
+	if from_body and atk.has("arc_slam") and not def.guard_anchored():
 		if att.attack != atk or att.state != Fighter.S.ATTACK:
 			return "skip"
 		att.begin_arc_slam()
 		return "grab"
-	if from_body and att.form_character_id() == "superman" and str(atk.get("id", "")) == "sky_slam":
+	if from_body and att.form_character_id() == "superman" and str(atk.get("id", "")) == "sky_slam" and not def.guard_anchored():
 		att.begin_lift()
 		return "grab"
 
@@ -2261,6 +2277,8 @@ func _sweep_solid_body(origin: Vector2, target: Vector2, width: float, height: f
 
 
 func resolve_solid_motion(f: Fighter, origin: Vector2) -> void:
+	if f.guard_anchored():
+		return
 	var desired: Vector2 = f.pos
 	var corrected := _sweep_solid_body(origin, desired, f.data.w, f.data.h)
 	if not is_equal_approx(corrected.x, desired.x):
@@ -2403,7 +2421,7 @@ func _dir_to(e: Dictionary, def: Fighter) -> int:
 
 func _tick_barrier(e: Dictionary, def: Fighter) -> void:
 	# Solo bloquea al rival; el dueño la atraviesa. Se puede saltar por encima.
-	if _is_solid_block(e) or def.state == Fighter.S.KO:
+	if _is_solid_block(e) or def.state == Fighter.S.KO or def.guard_anchored():
 		return
 	var box := entity_rect(e)
 	if not def.hurtbox_intersects(box) or def.pos.y <= box.position.y + 6.0:
@@ -3226,7 +3244,7 @@ func add_afterimages(who: Fighter, count: int, duration: int, color: Color) -> v
 
 
 func portal_teleport(who: Fighter, caster: Fighter, mode: String, offset: float) -> void:
-	if who == null:
+	if who == null or who.guard_anchored():
 		return
 	var origin: Vector2 = who.pos
 	var destination := origin
