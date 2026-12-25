@@ -200,6 +200,16 @@ jobs:
           grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
           if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
 
+      - name: Regresión de peso físico y empuje
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-body-mass"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/body_mass.tscn 2>&1 | tee body-mass.log
+          grep -Fx "BODY MASS FAILS 0" body-mass.log
+          if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -235,6 +245,7 @@ jobs:
             tournament-exclusions.log
             guard-anchor.log
             continuous-beam.log
+            body-mass.log
             import.log
           if-no-files-found: ignore
 
@@ -658,6 +669,16 @@ jobs:
           grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
           if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
 
+      - name: Regresión de peso físico y empuje
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-body-mass"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/body_mass.tscn 2>&1 | tee body-mass.log
+          grep -Fx "BODY MASS FAILS 0" body-mass.log
+          if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -692,6 +713,7 @@ jobs:
             tournament-exclusions.log
             guard-anchor.log
             continuous-beam.log
+            body-mass.log
             smoke.log
           if-no-files-found: ignore
 

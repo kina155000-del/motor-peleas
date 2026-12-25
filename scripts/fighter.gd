@@ -221,6 +221,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		d["flight"] = pd.get("flight", base_data.get("flight", false))
 		d["speed"] = pd.speed
 		d["jump"] = pd.jump
+		d["body_mass"] = pd.get("body_mass", base_data.get("body_mass", 1.0))
+		d["knockback_resist"] = pd.get("knockback_resist", base_data.get("knockback_resist", 0.0))
 		d["w"] = pd.w
 		d["h"] = pd.h
 		d["hurtboxes"] = pd.get("hurtboxes", base_data.get("hurtboxes", []))
@@ -1359,7 +1361,7 @@ func _mirror_form_data(id: String) -> Dictionary:
 		var sl: Dictionary = mirror_source.slots.duplicate(false)
 		sl.merge(pd.get("slots", {}), true)
 		d["slots"] = sl
-		for key in ["health", "flight", "speed", "jump", "w", "h", "hurtboxes", "color"]:
+		for key in ["health", "flight", "speed", "jump", "body_mass", "knockback_resist", "w", "h", "hurtboxes", "color"]:
 			if pd.has(key):
 				d[key] = pd[key]
 		d["phase_name"] = str(pd.get("name", id))

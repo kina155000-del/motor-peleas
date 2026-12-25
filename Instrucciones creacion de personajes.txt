@@ -220,6 +220,12 @@ hurtbox. Los rangos documentados incluyen:
   no un tope del validador; ver 0.1).
 - Skins: máximo 64.
 - No usar valores extremos para intentar saltarse el balance.
+- Masa corporal opcional: stats.body_mass (1.0..8.0; por defecto 1.0).
+  Si un personaje pesa más, cede menos espacio ante colisión de cuerpos.
+- Resistencia opcional al empuje de un golpe normal:
+  stats.knockback_resist (0.0..0.65; por defecto 0), fracción del impulso
+  horizontal que no se aplica. No reduce daño, aturdimiento ni impulso
+  vertical; no modifica agarres, telequinesis ni movimientos por guion.
 
 El tamaño visual debe corresponder razonablemente con stats.width y
 stats.height. El hurtbox es una caja de combate, no la silueta exacta de
@@ -1575,6 +1581,10 @@ En character.json, "stats" reconoce:
 - energy_max: capacidad máxima de energía, 1–300; respaldo 100.
 - width: ancho del hurtbox, 4–140; respaldo 58.
 - height: alto del hurtbox, 4–220; respaldo 120.
+- body_mass: peso relativo de colisión entre luchadores 1..8; respaldo 1.
+- knockback_resist: reducción del impulso horizontal de golpe normal
+  0..0.65; respaldo 0. Ambas se heredan en las fases si no se declaran.
+  Ejemplo de luchador pesado: body_mass:4, knockback_resist:0.55.
 
 No se admiten propiedades de estadística arbitrarias para cambiar física.
 El tamaño del sprite, el rig y el hurtbox son conceptos distintos. Ajustar

@@ -27,6 +27,10 @@ func _run() -> void:
 		push_error("CHARACTER STUDIO IMPORT FAIL: guardia anclada incompatible")
 		get_tree().quit(1)
 		return
+	if not is_equal_approx(float(character.get("body_mass", 1.0)), 4.0) or not is_equal_approx(float(character.get("knockback_resist", 0.0)), 0.55):
+		push_error("CHARACTER STUDIO IMPORT FAIL: masa/resistencia incompatibles")
+		get_tree().quit(1)
+		return
 	var ray: Dictionary = character.slots.ataque_2
 	if not ray.has("beam_config") or int(ray.get("active",0)) != 90 or int(ray.beam_config.interval) != 15:
 		push_error("CHARACTER STUDIO IMPORT FAIL: rayo continuo incompatible")

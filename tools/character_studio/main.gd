@@ -101,6 +101,8 @@ func _run_smoke_test() -> void:
 		push_error("STUDIO SMOKE FAIL: rayo continuo")
 		get_tree().quit(1)
 		return
+	(fields["body_mass"] as SpinBox).value = 4.0
+	(fields["knockback_resist"] as SpinBox).value = 0.55
 	(fields["guard_anchor"] as CheckBox).button_pressed = true
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
@@ -139,7 +141,7 @@ func _run_smoke_test() -> void:
 	get_tree().quit(0)
 
 func _default_profile() -> Dictionary:
-	return {"id":"nuevo_personaje","name":"Nuevo personaje","author":"Creador","version":"1.0.0","description":"","color":"#58a6ff","health":1000,"speed":5.0,"jump":15.0,"energy_max":100,"width":58,"height":120,"visual_mode":"code","flight":false,"customizable_color":false,"permissions":[]}
+	return {"id":"nuevo_personaje","name":"Nuevo personaje","author":"Creador","version":"1.0.0","description":"","color":"#58a6ff","health":1000,"speed":5.0,"jump":15.0,"energy_max":100,"width":58,"height":120,"body_mass":1.0,"knockback_resist":0.0,"visual_mode":"code","flight":false,"customizable_color":false,"permissions":[]}
 
 func _default_attacks() -> Dictionary:
 	var out := {}
@@ -268,6 +270,8 @@ func _build_profile_tab(tabs: TabContainer) -> void:
 	_number_field(box,"Energía máxima","energy_max",100,1,300)
 	_number_field(box,"Ancho de hurtbox","width",58,4,140)
 	_number_field(box,"Altura de hurtbox","height",120,4,220)
+	_number_field(box,"Masa corporal","body_mass",1.0,1.0,8.0,0.1)
+	_number_field(box,"Resistencia a empuje horizontal","knockback_resist",0.0,0.0,0.65,0.01)
 	_check_field(box,"Puede volar (requiere permiso movement)","flight",false)
 	_check_field(box,"Permite personalizar el color","customizable_color",false)
 	_section(box,"Permisos declarados en manifest.json")
@@ -563,7 +567,7 @@ func _load_attack_fields() -> void:
 func _collect_profile() -> void:
 	for key in ["id","name","author","version","description","color"]:
 		profile[key] = (fields[key] as LineEdit).text.strip_edges()
-	for key in ["health","speed","jump","energy_max","width","height"]:
+	for key in ["health","speed","jump","energy_max","width","height","body_mass","knockback_resist"]:
 		profile[key] = (fields[key] as SpinBox).value
 	for key in ["flight","customizable_color"]: profile[key] = (fields[key] as CheckBox).button_pressed
 	profile["visual_mode"] = ["code","assets","hybrid","rig","stickman"][(fields["visual_mode_option"] as OptionButton).selected]
@@ -599,7 +603,7 @@ func _collect_character() -> Dictionary:
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
 	var sound_data := audio.duplicate(true)
 	sound_data.erase("music")
-	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
+	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height,"body_mass":profile.body_mass,"knockback_resist":profile.knockback_resist},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
 	if mode in ["code","hybrid"]:
 		var cv: Variant = _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
@@ -896,6 +900,8 @@ func _load_project(path: String) -> void:
 			if FileAccess.file_exists(local_candidate): assets[rel]=local_candidate
 	for key in ["id","name","author","version","description","color"]: (fields[key] as LineEdit).text=str(profile.get(key,""))
 	for key in ["health","speed","jump","energy_max","width","height"]: (fields[key] as SpinBox).value=float(profile.get(key,100))
+	(fields["body_mass"] as SpinBox).value = float(profile.get("body_mass", 1.0))
+	(fields["knockback_resist"] as SpinBox).value = float(profile.get("knockback_resist", 0.0))
 	for key in ["flight","customizable_color"]: (fields[key] as CheckBox).button_pressed=bool(profile.get(key,false))
 	for p in PERMISSIONS: permission_checks[p].button_pressed=profile.get("permissions",[]).has(p)
 	code_editor.text=str(parsed.get("visual_code",code_editor.text))
