@@ -2,9 +2,9 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const crypto=require('node:crypto');
 const html=fs.readFileSync(path.join(__dirname,'../catalog/index.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const context={module:{exports:{}},TextDecoder,DataView,Uint8Array,Set,Map,Promise,Error,btoa,URL,fetch:()=>{throw Error('unexpected network')}};
+const context={module:{exports:{}},TextDecoder,TextEncoder,DataView,Uint8Array,Set,Map,Promise,Error,btoa,atob,URL,crypto:crypto.webcrypto,fetch:()=>{throw Error('unexpected network')}};
 vm.runInNewContext(script,context,{filename:'catalog-script.js'});
-const {safeFilename,safeEntry,checkZip,uploadBatch,safeDownload}=context.module.exports;
+const {safeFilename,safeEntry,checkZip,uploadBatch,safeDownload,packagePath,listPackages,deleteBatch,encryptVault,decryptVault}=context.module.exports;
 function fixture(names=['manifest.json','character.json']){
  const local=Buffer.alloc(4);local.writeUInt32LE(0x04034b50);
  const rows=names.map(name=>{
@@ -37,7 +37,7 @@ function mock(existing=[], conflict=false){
 }
 test('CSP hash exactly covers inline script',()=>{
  const hash=crypto.createHash('sha256').update(script).digest('base64');assert.ok(html.includes("script-src 'sha256-"+hash+"'"));
- assert.ok(!html.includes('localStorage'));assert.ok(!html.includes('sessionStorage'));
+ assert.ok(!html.includes('sessionStorage'));assert.ok(!html.includes('id="reset"'));assert.deepEqual([...script.matchAll(/localStorage\.setItem\(([^)]*)\)/g)].map(x=>x[1]),['VAULT_KEY,encrypted']);
 });
 test('filename and ZIP path checks',async()=>{
  assert.equal(safeFilename('Súkuna 1.4.cha'),'Sukuna_1.4.CHA');
@@ -70,3 +70,56 @@ test('duplicate or unsafe files rejected before network',async()=>{
  assert.equal(safeDownload('https://evil.com/file'),null);
  assert.ok(safeDownload('https://github.com/kina155000-del/motor-peleas/releases/download/characters-1/a.cha'));
 });
+
+function entry(path,sha=SHA(3),mode='100644'){return {path,type:'blob',mode,sha,size:113};}
+test('owner inventory includes exact packages and nested versions only',async()=>{
+ const m=mock([entry('character-packs/one.CHA'),entry('character-packs/older/two.zip',SHA(4)),entry('characters/unsafe.CHA'),entry('character-packs/readme.md'),entry('character-packs/link.CHA',SHA(3),'120000'),entry('character-packs/../escape.CHA')]);
+ const rows=await listPackages(token,m.fetcher);
+ assert.deepEqual(Array.from(rows,x=>x.path),['character-packs/older/two.zip','character-packs/one.CHA']);
+ assert.equal(m.log.filter(x=>x.method!=='GET').length,0);
+ for(const path of ['characters/a.CHA','character-packs/../a.CHA','character-packs/a.html','character-packs/aXCHA','character-packs/a.CHA/','character-packs/a\\b.CHA'])assert.equal(packagePath(path),false);
+});
+test('deletes exact selected package SHAs atomically without touching other files',async()=>{
+ const x=entry('character-packs/one.CHA'),y=entry('character-packs/older/two.zip',SHA(4));
+ const m=mock([x,y,entry('character-packs/not-selected.zip'),entry('characters/built-in.CHA')]);
+ const rs=await deleteBatch([x,y],token,()=>{},m.fetcher);
+ assert.equal(rs.commit,SHA(8));assert.deepEqual(Array.from(rs.paths),[x.path,y.path]);
+ const tree=m.log.find(x=>x.method==='POST'&&x.url.endsWith('/git/trees')).body;
+ assert.deepEqual(tree.tree,[{path:x.path,mode:'100644',type:'blob',sha:null},{path:y.path,mode:'100644',type:'blob',sha:null}]);
+ assert.equal(m.log.filter(x=>x.method==='PATCH').length,1);
+ assert.equal(m.log.filter(x=>x.url.endsWith('/git/blobs')).length,0);
+});
+test('changed or removed package refuses entire deletion batch before POST',async()=>{
+ const x=entry('character-packs/x.CHA'),y=entry('character-packs/y.CHA',SHA(4));
+ for(const existing of [[entry(x.path,SHA(6)),y],[y]]){
+  const m=mock(existing);await assert.rejects(deleteBatch([x,y],token,()=>{},m.fetcher),/cambió o ya no existe/);
+  assert.equal(m.log.filter(x=>x.method!=='GET').length,0);
+ }
+});
+test('unsafe package path, invalid SHA, duplicate and empty selection refuse before network',async()=>{
+ const good=entry('character-packs/ok.CHA');
+ for(const files of [[],[good,good],[entry('characters/outside.CHA')],[entry('character-packs/../outside.CHA')],[entry('character-packs/readme.txt')],[entry('character-packs/ok.CHA','not-sha')]]){
+  const m=mock([good]);await assert.rejects(deleteBatch(files,token,()=>{},m.fetcher));assert.equal(m.log.length,0);
+ }
+});
+test('concurrent main change never forces or falsely confirms deletion',async()=>{
+ const good=entry('character-packs/ok.CHA');const m=mock([good],true);
+ await assert.rejects(deleteBatch([good],token,()=>{},m.fetcher),/rama pudo cambiar/);
+ assert.equal(m.log.filter(x=>x.method==='PATCH').length,1);
+});
+test('vault encrypts token with unique salt and IV, unlocks with correct secret only',async()=>{
+ const pw='test only - long passphrase';
+ const a=await encryptVault(token,pw), b=await encryptVault(token,pw);
+ assert.ok(!a.includes(token));assert.ok(!a.includes(pw));assert.notEqual(a,b);
+ assert.notEqual(JSON.parse(a).salt,JSON.parse(b).salt);assert.notEqual(JSON.parse(a).iv,JSON.parse(b).iv);
+ assert.equal(await decryptVault(a,pw),token);
+ await assert.rejects(decryptVault(a,'incorrect long password'),/No se pudo/);
+ const modified=JSON.parse(a);modified.data=(modified.data[0]==='A'?'B':'A')+modified.data.slice(1);
+ await assert.rejects(decryptVault(JSON.stringify(modified),pw),/No se pudo/);
+ await assert.rejects(encryptVault(token,'123456'),/12 a 512/);
+ await assert.rejects(encryptVault(token,'123456789012'),/12 a 512/);
+ await assert.rejects(encryptVault(token,pw,{}),/HTTPS/);
+ modified.iterations=999999999;await assert.rejects(decryptVault(JSON.stringify(modified),pw),/No se pudo/);
+});
+
+test('malformed token rejected without making API requests',async()=>{const m=mock();await assert.rejects(listPackages('not-a-token',m.fetcher),/token granular/);await assert.rejects(deleteBatch([entry('character-packs/a.CHA')],'not-a-token',()=>{},m.fetcher),/token granular/);assert.equal(m.log.length,0);});
