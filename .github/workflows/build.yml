@@ -380,6 +380,7 @@ jobs:
           echo "APK ligera verificada; ABI: $NATIVE_CODE; Android mínimo API $MIN_SDK"
 
       - name: Regresión de rendimiento del motor Android y TV
+        shell: bash
         run: |
           set -euo pipefail
           PROFILE="$RUNNER_TEMP/mobile-performance-test"
@@ -389,6 +390,7 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error" mobile-performance.log; then exit 1; fi
 
       - name: Verificar navegación del mando remoto de TV
+        shell: bash
         run: |
           set -euo pipefail
           PROFILE="$RUNNER_TEMP/tv-remote-test"
@@ -997,12 +999,46 @@ jobs:
           done
           cd paquetes
           sha256sum *.apk *.zip > SHA256SUMS.txt
+      - name: Confirmar etiqueta de la compilación exacta
+        id: release_ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="build-$GITHUB_RUN_NUMBER"
+          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"
+          tagged=$(gh api "$endpoint" --jq '.object.sha' 2>/dev/null || true)
+          if [ -z "$tagged" ]; then
+            # GitHub's built-in token cannot create refs for an older commit
+            # with different workflow files. Never retag an APK as newer code.
+            current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+            if [ "$current" != "$GITHUB_SHA" ]; then
+              original_workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$GITHUB_SHA" --jq 'sort_by(.path) | map({path, sha, type})')
+              current_workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$current" --jq 'sort_by(.path) | map({path, sha, type})')
+              if [ "$original_workflows" != "$current_workflows" ]; then
+                echo "publish=false" >> "$GITHUB_OUTPUT"
+                echo "::notice::La compilación fue reemplazada por cambios posteriores del workflow; los artefactos verificados se conservan en Actions."
+                echo "Compilación anterior a la actual: artefactos disponibles en este run. La nueva compilación publicará su propia versión." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            # Pin the exact tested SHA before calling the release endpoint.
+            # Existing tags are never moved; retries can reuse a matching tag.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" --raw-field "ref=refs/tags/$tag" --raw-field "sha=$GITHUB_SHA" >/dev/null
+            tagged=$(gh api "$endpoint" --jq '.object.sha')
+          fi
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::La etiqueta $tag no apunta al commit probado. No se publicará ni se modificará la etiqueta."
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v3
+        if: steps.release_ref.outputs.publish == 'true'
         timeout-minutes: 10
         with:
           tag_name: build-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}
           body: "Fight Clash para Android, Android TV / Google TV, Fire TV Stick (Fire OS), Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows."
-          target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: paquetes/*
