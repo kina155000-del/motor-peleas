@@ -51,7 +51,7 @@ def make_banner(path: Path, root: Path) -> None:
     paint.polygon([(0, 180), (124, 0), (191, 0), (67, 180)], fill="#192542")
     paint.rectangle((0, 171, 320, 180), fill="#f25872")
     icon = Image.open(root / "assets/icon/icon_192.png").convert("RGBA")
-    icon.thumbnail((128, 128), Image.Resampling.LANCZOS)
+    icon.thumbnail((128, 128), getattr(Image, "Resampling", Image).LANCZOS)
     image.paste(icon, (12, 26), icon)
     font = root / "assets/fonts/Poppins-Regular.ttf"
     title = ImageFont.truetype(str(font), 25)
