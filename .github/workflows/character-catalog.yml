@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'character-packs/**'
+      - 'index.html'
       - 'catalog/**'
       - 'tools/character_catalog/**'
       - 'tests/test_character_catalog.py'
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - 'character-packs/**'
+      - 'index.html'
       - 'catalog/**'
       - 'tools/character_catalog/**'
       - 'tests/test_character_catalog.py'
@@ -48,7 +50,7 @@ jobs:
       - name: Inspeccionar archivos sin ejecutarlos
         id: preflight
         run: |
-          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-pre/site --release /tmp/catalog-pre/release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --index catalog/index.html
+          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-pre/site --release /tmp/catalog-pre/release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --index index.html
       - name: Comprobar compatibilidad mediante el importador real
         if: steps.preflight.outputs.has_packages == 'true'
         run: |
@@ -71,7 +73,7 @@ jobs:
         id: package
         run: |
           if [ ! -f /tmp/catalog-engine-results.json ]; then printf '[]\n' > /tmp/catalog-engine-results.json; fi
-          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-site --release /tmp/catalog-release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --generated "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --index catalog/index.html --engine-results /tmp/catalog-engine-results.json
+          python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-site --release /tmp/catalog-release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --generated "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --index index.html --engine-results /tmp/catalog-engine-results.json
       - uses: actions/upload-artifact@v7
         with:
           name: FightClash-Catalogo-Personajes

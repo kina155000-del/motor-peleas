@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'character-packs/**'
+      - 'index.html'
       - 'catalog/**'
       - 'tools/character_catalog/**'
       - 'tests/test_character_catalog.py'

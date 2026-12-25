@@ -19,7 +19,7 @@ class CatalogTests(unittest.TestCase):
         self.t=tempfile.TemporaryDirectory()
         self.r=Path(self.t.name);self.source=self.r/"packs";self.source.mkdir()
         self.site=self.r/"site";self.release=self.r/"release"
-        self.index=ROOT/"catalog"/"index.html"
+        self.index=ROOT/"index.html"
     def tearDown(self):self.t.cleanup()
     def build(self,results=None):
         return m.build(self.source,self.site,self.release,"user/repo","characters-1","123","2026-12-25T00:00:00Z",self.index,results)

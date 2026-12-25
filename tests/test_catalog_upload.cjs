@@ -1,6 +1,6 @@
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const crypto=require('node:crypto');
-const html=fs.readFileSync(path.join(__dirname,'../catalog/index.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const context={module:{exports:{}},TextDecoder,TextEncoder,DataView,Uint8Array,Set,Map,Promise,Error,btoa,atob,URL,crypto:crypto.webcrypto,fetch:()=>{throw Error('unexpected network')}};
 vm.runInNewContext(script,context,{filename:'catalog-script.js'});
