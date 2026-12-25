@@ -5,7 +5,8 @@ extends Control
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
 const VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
-const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS
+const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
+const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
 const CYCLE_KEYS := ["visual_key", "cycle", "cycle_mode", "cycle_weights", "cycle_bonus_chance"]
 const BASE_AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
 const AUDIO_EVENTS := BASE_AUDIO_EVENTS + VARIANT_KEYS
@@ -546,12 +547,14 @@ func _collect_character() -> Dictionary:
 	if mode in ["assets","hybrid"]:
 		skin["sprites"] = {}
 		skin["attacks"] = {}
+		skin["effects"] = {}
 		for state in SPRITE_KEYS:
 			var data: Dictionary = sprite_fields[state]
 			var path := str(data.get("path",""))
 			if path != "":
 				var anim := {"file":path,"frames":int(data.frames.value),"fps":int(data.fps.value)}
 				if state in SLOTS or state in VARIANT_KEYS: skin.attacks[state] = anim
+				elif state in CINEMATIC_ART_KEYS: skin.effects[state] = anim
 				else: skin.sprites[state] = anim
 	if mode == "rig":
 		var rig_json: Variant = _parse_json(rig_editor.text,"Rig")

@@ -150,6 +150,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/ordered_bonus.tscn 2>&1 | tee ordered-bonus.log
           grep -Fx "ORDERED BONUS FAILS 0" ordered-bonus.log
           if grep -E "SCRIPT ERROR|Parse Error" ordered-bonus.log; then exit 1; fi
+      
+      - name: Regresión de cinemáticas y cámara 2D
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-cinematics"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/cinematics.tscn 2>&1 | tee cinematics.log
+          grep -Fx "CINEMATIC FAILS 0" cinematics.log
+          if grep -E "SCRIPT ERROR|Parse Error" cinematics.log; then exit 1; fi
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
@@ -566,6 +576,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/ordered_bonus.tscn 2>&1 | tee ordered-bonus.log
           grep -Fx "ORDERED BONUS FAILS 0" ordered-bonus.log
           if grep -E "SCRIPT ERROR|Parse Error" ordered-bonus.log; then exit 1; fi
+      
+      - name: Regresión de cinemáticas y cámara 2D
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-cinematics"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/cinematics.tscn 2>&1 | tee cinematics.log
+          grep -Fx "CINEMATIC FAILS 0" cinematics.log
+          if grep -E "SCRIPT ERROR|Parse Error" cinematics.log; then exit 1; fi
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash

@@ -30,7 +30,7 @@ const SCRIPT_ACTIONS := {
 	"set_background": "environment", "shake_zone": "environment", "break_structure": "environment", "spawn_structure": "spawn",
 	"visual_form": "visual", "set_skin": "visual", "corrupt": "visual", "disguise": "visual", "restore_visual": "visual",
 	"copy_skill": "phase",
-	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "visual_event": "visual", "particles": "visual", "aura": "visual", "shockwave": "visual",
+	"afterimage": "visual", "portal": "movement", "cinematic": "visual", "cinematic_cancel": "visual", "visual_event": "visual", "particles": "visual", "aura": "visual", "shockwave": "visual",
 }
 const MAX_RULES := 500
 const MAX_DO := 100
@@ -63,6 +63,8 @@ const ULTIMATE_SPECIAL_PERMS := {
 	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"], "serious_punch": ["damage", "visual"]
 }
 const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
+const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
+const EFFECT_ANIM_KEYS := ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"]
 const CARRY_ANIM_KEYS := ["carry_hold", "carry_release"]
 const COPY_MOTIONS := ["copy_truck", "copy_charge", "copy_slash", "copy_beam", "copy_grab", "copy_transform", "copy_cast"]
 const SOUND_EVENTS := [
@@ -1700,7 +1702,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS + ATTACK_VARIANT_KEYS + CARRY_ANIM_KEYS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " projectiles", true, warnings), true)
 			skin.entities.merge(_norm_anim_map(pack, s.get("entities", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " entities", true, warnings), true)
-			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"], lb + " effects", true, warnings), true)
+			skin.effects.merge(_norm_anim_map(pack, s.get("effects", {}), EFFECT_ANIM_KEYS + CINEMATIC_ART_KEYS, lb + " effects", true, warnings), true)
 			skin.props.merge(_norm_anim_map(pack, s.get("props", {}), ["shield"], lb + " props", true, warnings), true)
 			if s.has("rig"):
 				skin.rig = _norm_rig(s.rig, lb, warnings)
@@ -2118,6 +2120,8 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			var need: String = str(SCRIPT_ACTIONS.get(str(act.get("act", "")), ""))
 			if need != "":
 				needed_perms[need] = true
+			if act.get("act", "") == "cinematic" and int(act.get("pause_frames", 0)) > 0:
+				needed_perms["time"] = true
 	for perm in needed_perms.keys():
 		if not ch.permissions.has(perm):
 			out.append({"level": "error", "text": "Usa capacidades de '%s' sin declarar ese permiso en manifest.json" % perm})
@@ -2491,6 +2495,64 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["mode"] = portal_mode
 			out["x"] = _num(a, "x", -400.0, 400.0, 140.0, lab, errors)
 		"cinematic":
-			out["frames"] = int(_num(a, "frames", 10, 240, 90, lab, errors, true))
-			out["title"] = str(a.get("title", "¡TRANSFORMACIÓN!")).substr(0, 32)
+			out.merge(_norm_cinematic(a, perms, errors), true)
+		"cinematic_cancel":
+			pass
+	return out
+
+
+func _norm_cinematic(a: Dictionary, perms: Array, errors: Array) -> Dictionary:
+	var lab := "script cinematic"
+	var extended := a.has("camera") or a.has("art") or a.has("pause_frames")
+	var duration := _num(a, "frames", 10, 600 if extended else 240, 90, lab, errors, true)
+	if duration != floorf(duration):
+		errors.append(lab + ": frames debe ser entero")
+	var out := {"frames": int(duration), "title": str(a.get("title", "¡TRANSFORMACIÓN!")).substr(0, 32)}
+	for key in ["letterbox", "cancel_on_interrupt"]:
+		if a.has(key) and typeof(a[key]) != TYPE_BOOL:
+			errors.append(lab + ": " + key + " debe ser booleano")
+		out[key] = bool(a.get(key, true))
+	var pause := _num(a, "pause_frames", 0, mini(120, int(duration)), 0, lab, errors, true)
+	if pause != floorf(pause):
+		errors.append(lab + ": pause_frames debe ser entero")
+	if pause > 0 and not perms.has("time"):
+		errors.append(lab + ": pause_frames requiere permiso time")
+	out["pause_frames"] = int(pause)
+	out["camera"] = []
+	if a.has("camera"):
+		var camera = a.camera
+		if typeof(camera) != TYPE_ARRAY or camera.is_empty() or camera.size() > 16:
+			errors.append(lab + ": camera debe contener entre 1 y 16 planos")
+		else:
+			var last := -1
+			for raw in camera:
+				if typeof(raw) != TYPE_DICTIONARY:
+					errors.append(lab + ": plano inválido")
+					continue
+				for key in raw:
+					if str(key) not in ["at", "target", "zoom", "offset_x", "offset_y", "rotation", "ease"]:
+						errors.append(lab + ": campo de plano desconocido " + str(key))
+				var at := _num(raw, "at", 0, int(duration), 0, lab, errors, true)
+				if not raw.has("at") or at != floorf(at) or int(at) <= last or (last == -1 and at != 0):
+					errors.append(lab + ": at entero, primer plano 0 y orden estrictamente ascendente")
+				last = int(at)
+				var target := str(raw.get("target", "stage"))
+				if target not in ["self", "enemy", "both", "stage"]:
+					errors.append(lab + ": target de plano debe ser self, enemy, both o stage")
+				var ease := str(raw.get("ease", "smooth"))
+				if ease not in ["linear", "smooth", "in", "out"]:
+					errors.append(lab + ": ease debe ser linear, smooth, in u out")
+				out.camera.append({"at": int(at), "target": target, "ease": ease,
+					"zoom": _num(raw, "zoom", 0.75, 3.0, 1.0, lab, errors, true),
+					"offset_x": _num(raw, "offset_x", -400.0, 400.0, 0.0, lab, errors, true),
+					"offset_y": _num(raw, "offset_y", -400.0, 400.0, 0.0, lab, errors, true),
+					"rotation": _num(raw, "rotation", -20.0, 20.0, 0.0, lab, errors, true)})
+	var art := str(a.get("art", ""))
+	if art != "" and not CINEMATIC_ART_KEYS.has(art):
+		errors.append(lab + ": art debe ser cinematic_1..cinematic_4")
+	if a.has("art_opacity") and art == "":
+		errors.append(lab + ": art_opacity requiere art")
+	out["art"] = art
+	out["art_opacity"] = _num(a, "art_opacity", 0.0, 1.0, 1.0, lab, errors, true)
+	out["legacy"] = not extended
 	return out

@@ -63,6 +63,19 @@ var visual_events: Array = []
 var shockwaves: Array = []
 var cinematic_t := 0
 var cinematic_label := ""
+var cinematic_owner: Fighter
+var cinematic_age := 0
+var cinematic_frames := 0
+var cinematic_camera: Array = []
+var cinematic_letterbox := true
+var cinematic_legacy := true
+var cinematic_cancel_bound := false
+var cinematic_art_key := ""
+var cinematic_art_data: Dictionary = {}
+var cinematic_art_opacity := 1.0
+var cinematic_pause_remaining := 0
+var cinematic_pause_budget := 180
+var cinematic_overlay: Control
 var freeze_t := 0               # fotogramas restantes de tiempo detenido
 var freezer = null              # luchador que detuvo el tiempo (el único que actúa)
 var freeze_lock := 0            # enfriamiento global entre detenciones de tiempo
@@ -268,6 +281,10 @@ func _ready() -> void:
 	add_child(pause_input)
 	hud = FightHud.new()
 	hud.fight = self
+	# The overlay lives in the fixed UI canvas, before the HUD and touch controls.
+	cinematic_overlay = load("res://scripts/cinematic_overlay.gd").new()
+	cinematic_overlay.set("fight", self)
+	layer.add_child(cinematic_overlay)
 	layer.add_child(hud)
 	if Game.mode != "ai_vs_ai":
 		# Botón anclado al borde inferior: no invade barras, nombres ni temporizador.
@@ -350,8 +367,8 @@ func _start_round() -> void:
 	afterimages.clear()
 	portal_fx.clear()
 	visual_events.clear()
-	cinematic_t = 0
-	cinematic_label = ""
+	cancel_cinematic()
+	cinematic_pause_budget = 180
 	hitstop = 0
 	_last_impact_tick = -IMPACT_GAP
 	timer_frames = ROUND_FRAMES
@@ -682,13 +699,16 @@ func _physics_process(_delta: float) -> void:
 	var in1 := Controls.read(1)
 	var in2 := {} if Game.mode == "training" else Controls.read(2)
 	if phase == "fight":
-		if brain1 != null:
-			in1 = brain1.think(f1, f2)
-		if brain != null:
-			in2 = brain.think(f2, f1)
-	if phase == "fight":
-		f1.record_input(in1)
-		f2.record_input(in2)
+		if cinematic_pause_remaining > 0:
+			in1 = {}
+			in2 = {}
+		else:
+			if brain1 != null:
+				in1 = brain1.think(f1, f2)
+			if brain != null:
+				in2 = brain.think(f2, f1)
+			f1.record_input(in1)
+			f2.record_input(in2)
 
 	var hp_before := [f1.health, f2.health] if f1 != null and f2 != null else [0.0, 0.0]
 	match phase:
@@ -754,11 +774,11 @@ func _physics_process(_delta: float) -> void:
 	_tick_visual_events()
 	if msg_t > 0:
 		msg_t -= 1
+	var shake_offset := Vector2.ZERO
 	if shake > 0.3:
-		position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+		shake_offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 		shake *= 0.82
-	elif position != Vector2.ZERO:
-		position = Vector2.ZERO
+	_update_presentation_transform(shake_offset)
 	queue_redraw()
 
 
@@ -1038,14 +1058,25 @@ func hit_npcs_with_ray(actor: Fighter, start: Vector2, end: Vector2, atk: Dictio
 
 
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
+	# Cinematic uses the presentation clock, even during a bounded explicit
+	# pause, hitstop or time stop. It never changes the simulation on its own.
+	if _tick_cinematic():
+		for actor in [f1, f2]:
+			actor.buffer.clear()
+			actor.jump_buf = 0
+			actor.tick_frozen_visual()
+		_update_presentation_transform()
+		return
 	update_focus(f1)
 	update_focus(f2)
 	if hitstop > 0:
 		hitstop -= 1
+		_update_presentation_transform()
 		return
 	if freeze_t > 0:
 		_frozen_tick(in1, in2)
 		_tick_round_protection()
+		_update_presentation_transform()
 		return
 	if freeze_lock > 0:
 		freeze_lock -= 1
@@ -1087,6 +1118,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_tick_round_protection()
 	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
 		_end_round()
+	_update_presentation_transform()
 
 
 func _tick_round_protection() -> void:
@@ -3215,10 +3247,182 @@ func _add_portal(at: Vector2, color: Color) -> void:
 	add_spark(at, color, 1.1, "")
 
 
-func start_cinematic(frames: int, label: String) -> void:
-	cinematic_t = clampi(frames, 10, 240)
-	cinematic_label = label
-	add_spark(Vector2(640, 350), Color("#ffd166"), 1.5, label)
+const CINEMATIC_STAGE_CENTER := Vector2(640, 360)
+
+
+func start_cinematic(frames: int, label: String, owner: Fighter = null, options: Dictionary = {}, bound_cast: bool = false) -> bool:
+	# Only one shared camera. First action wins until it completes; no
+	# stacking, recursive playback or script refresh every combat tick.
+	if phase != "fight" or cinematic_t > 0:
+		return false
+	if owner != null and owner != f1 and owner != f2:
+		return false
+	cinematic_frames = clampi(frames, 10, 600 if not options.get("legacy", true) else 240)
+	cinematic_t = cinematic_frames
+	cinematic_age = 0
+	cinematic_label = label.substr(0, 32)
+	cinematic_owner = owner
+	cinematic_camera = options.get("camera", []).duplicate(true)
+	cinematic_letterbox = bool(options.get("letterbox", true))
+	cinematic_legacy = bool(options.get("legacy", true))
+	cinematic_cancel_bound = bound_cast and bool(options.get("cancel_on_interrupt", true))
+	cinematic_art_key = str(options.get("art", ""))
+	cinematic_art_data = {}
+	if owner != null and CharDB.CINEMATIC_ART_KEYS.has(cinematic_art_key):
+		var art = owner.skin.get("effects", {}).get(cinematic_art_key, null)
+		if art != null:
+			cinematic_art_data = art
+	cinematic_art_opacity = clampf(float(options.get("art_opacity", 1.0)), 0.0, 1.0)
+	# The base package must authorize time even for copied/mirrored scripts.
+	# A per-round shared budget also bounds repeated valid cutscenes.
+	cinematic_pause_remaining = 0
+	if owner != null and owner.base_data.get("permissions", []).has("time"):
+		cinematic_pause_remaining = clampi(int(options.get("pause_frames", 0)), 0, mini(120, mini(cinematic_frames, cinematic_pause_budget)))
+	_update_presentation_transform()
+	if cinematic_overlay != null:
+		cinematic_overlay.queue_redraw()
+	return true
+
+
+func cancel_cinematic(owner: Fighter = null) -> void:
+	if owner != null and cinematic_owner != owner:
+		return
+	cinematic_t = 0
+	cinematic_label = ""
+	cinematic_frames = 0
+	cinematic_age = 0
+	cinematic_owner = null
+	cinematic_camera.clear()
+	cinematic_letterbox = true
+	cinematic_legacy = true
+	cinematic_cancel_bound = false
+	cinematic_art_data = {}
+	cinematic_art_key = ""
+	cinematic_art_opacity = 1.0
+	cinematic_pause_remaining = 0
+	transform = Transform2D.IDENTITY
+	if cinematic_overlay != null:
+		cinematic_overlay.queue_redraw()
+
+
+func cancel_cinematic_interrupt(owner: Fighter) -> void:
+	if cinematic_cancel_bound and cinematic_owner == owner:
+		cancel_cinematic(owner)
+
+
+func _tick_cinematic() -> bool:
+	if cinematic_t <= 0:
+		return false
+	if phase != "fight" or (cinematic_owner != null and cinematic_owner.state == Fighter.S.KO):
+		cancel_cinematic()
+		return false
+	var pause := cinematic_pause_remaining > 0 and cinematic_pause_budget > 0
+	if pause:
+		cinematic_pause_remaining -= 1
+		cinematic_pause_budget -= 1
+	cinematic_age += 1
+	cinematic_t -= 1
+	if cinematic_t <= 0:
+		cancel_cinematic()
+	return pause
+
+
+func _cinematic_target(shot: Dictionary) -> Vector2:
+	var point := CINEMATIC_STAGE_CENTER
+	if is_instance_valid(cinematic_owner):
+		var owner_point := cinematic_owner.pos - Vector2(0, float(cinematic_owner.data.h) * 0.5)
+		var foe_point := owner_point
+		if is_instance_valid(cinematic_owner.opp):
+			foe_point = cinematic_owner.opp.pos - Vector2(0, float(cinematic_owner.opp.data.h) * 0.5)
+		match str(shot.get("target", "stage")):
+			"self": point = owner_point
+			"enemy": point = foe_point
+			"both": point = (owner_point + foe_point) * 0.5
+	return point + Vector2(float(shot.get("offset_x", 0.0)), float(shot.get("offset_y", 0.0)))
+
+
+func _cinematic_ease(k: float, mode: String) -> float:
+	match mode:
+		"smooth": return k * k * (3.0 - 2.0 * k)
+		"in": return k * k
+		"out": return 1.0 - (1.0 - k) * (1.0 - k)
+	return k
+
+
+func _cinematic_camera_pose() -> Dictionary:
+	var pose := {"center": CINEMATIC_STAGE_CENTER, "zoom": 1.0, "rotation": 0.0}
+	if cinematic_t <= 0 or cinematic_camera.is_empty():
+		return pose
+	var previous: Dictionary = cinematic_camera[0]
+	var next: Dictionary = previous
+	for shot in cinematic_camera:
+		next = shot
+		if int(shot.at) >= cinematic_age:
+			break
+		previous = shot
+	var span := int(next.at) - int(previous.at)
+	var k := 0.0 if span <= 0 else clampf(float(cinematic_age - int(previous.at)) / float(span), 0.0, 1.0)
+	k = _cinematic_ease(k, str(next.get("ease", "smooth")))
+	var center := _cinematic_target(previous).lerp(_cinematic_target(next), k)
+	var zoom := lerpf(float(previous.get("zoom", 1.0)), float(next.get("zoom", 1.0)), k)
+	var degrees := lerpf(float(previous.get("rotation", 0.0)), float(next.get("rotation", 0.0)), k)
+	var angle := deg_to_rad(degrees)
+	# Clamp to painted stage where possible, allowing an intentional dark
+	# matte outside the arena on very wide/tilted shots.
+	var extent := Vector2(absf(cos(angle)) * 640.0 + absf(sin(angle)) * 360.0,
+		absf(sin(angle)) * 640.0 + absf(cos(angle)) * 360.0) / zoom
+	var margin := Vector2(maxf(0.0, 640.0 - extent.x), maxf(0.0, 360.0 - extent.y))
+	center = center.clamp(CINEMATIC_STAGE_CENTER - margin, CINEMATIC_STAGE_CENTER + margin)
+	return {"center": center, "zoom": zoom, "rotation": degrees}
+
+
+func _cinematic_world_transform(pose: Dictionary) -> Transform2D:
+	var camera_basis := Transform2D(deg_to_rad(float(pose.rotation)), Vector2.ZERO).scaled_local(Vector2.ONE * float(pose.zoom))
+	camera_basis.origin = CINEMATIC_STAGE_CENTER - camera_basis * Vector2(pose.center)
+	return camera_basis
+
+
+func _update_presentation_transform(shake_offset: Vector2 = Vector2.ZERO) -> void:
+	# Root contains only the 2D arena and world actors/FX. A CanvasLayer
+	# ignores this CanvasItem transform, keeping the HUD and overlay fixed.
+	if cinematic_t <= 0 or cinematic_camera.is_empty():
+		var normal := Transform2D.IDENTITY
+		normal.origin = shake_offset
+		if transform != normal:
+			transform = normal
+		return
+	var camera_transform := _cinematic_world_transform(_cinematic_camera_pose())
+	camera_transform.origin += shake_offset
+	transform = camera_transform
+
+
+## JSON-ready camera state for replays, previews, and deterministic tests.
+## World coordinates 1280x720; transform basis columns and then origin.
+func cinematic_view_state() -> Dictionary:
+	var pose := _cinematic_camera_pose()
+	var t := _cinematic_world_transform(pose)
+	var active := cinematic_t > 0
+	var amount := clampf(float(cinematic_t) / 18.0, 0.0, 1.0) if active else 0.0
+	var rect := Rect2()
+	var frame := 0
+	var alpha := 0.0
+	if active and not cinematic_art_data.is_empty():
+		var dims := Vector2(float(cinematic_art_data.fw), float(cinematic_art_data.fh))
+		var fit := minf(1280.0 / maxf(1.0, dims.x), 720.0 / maxf(1.0, dims.y))
+		rect.size = dims * fit
+		rect.position = CINEMATIC_STAGE_CENTER - rect.size * 0.5
+		frame = int(float(cinematic_age) * float(cinematic_art_data.fps) / 60.0)
+		frame = frame % int(cinematic_art_data.frames) if cinematic_art_data.loop else mini(frame, int(cinematic_art_data.frames) - 1)
+		alpha = cinematic_art_opacity * minf(1.0, float(cinematic_t) / 8.0)
+	return {"active": active, "age": cinematic_age, "frames": cinematic_frames,
+		"center": [pose.center.x, pose.center.y], "zoom": pose.zoom, "rotation": pose.rotation,
+		"transform": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y],
+		"letterbox_amount": amount if cinematic_letterbox else 0.0,
+		"title": cinematic_label, "title_visible": active and cinematic_t > 24 and cinematic_label != "",
+		"title_y": 360 if cinematic_legacy else 640,
+		"art": cinematic_art_key if not cinematic_art_data.is_empty() else "", "art_frame": frame, "art_alpha": alpha,
+		"art_rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
+		"pause_remaining": cinematic_pause_remaining}
 
 
 func _tick_expiring_effects(effects: Array) -> void:
@@ -3238,10 +3442,7 @@ func _tick_visual_fx() -> void:
 	_tick_shockwaves()
 	_tick_expiring_effects(afterimages)
 	_tick_expiring_effects(portal_fx)
-	if cinematic_t > 0:
-		cinematic_t -= 1
-		if cinematic_t == 0:
-			cinematic_label = ""
+
 
 
 func break_structure(center: Vector2, radius: float) -> void:
@@ -3351,10 +3552,8 @@ func _end_round() -> void:
 	visual_events.clear()
 	zone_shakes.clear()
 	shockwaves.clear()
-	cinematic_t = 0
-	cinematic_label = ""
+	cancel_cinematic()
 	shake = 0.0
-	position = Vector2.ZERO
 
 	if w == 0:
 		msg = "EMPATE"

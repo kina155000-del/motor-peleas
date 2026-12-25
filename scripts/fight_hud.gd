@@ -160,8 +160,11 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 ## Indicador flotante para distinguir a los jugadores cuando comparten personaje.
 func _draw_player_marker(f: Fighter, player_index: int) -> void:
 	var bob := sin(float(_t) * 0.12 + float(player_index - 1) * PI) * 3.0
-	var anchor_x := clampf(f.pos.x, 34.0, 1246.0)
-	var anchor_y := clampf(f.pos.y - f.data.h - 38.0 + bob, 154.0, 625.0)
+	# Bars and controls stay fixed; only the floating identity marker follows
+	# the projected fighter when the world is zoomed/tilted.
+	var projected: Vector2 = fight.transform * Vector2(f.pos.x, f.pos.y - f.data.h - 38.0)
+	var anchor_x := clampf(projected.x, 34.0, 1246.0)
+	var anchor_y := clampf(projected.y + bob, 154.0, 625.0)
 	var center := Vector2(anchor_x, anchor_y)
 	var accent := Color.WHITE if player_index == 1 else Color("#ffe35b")
 	var pill := Rect2(center.x - 19.0, center.y - 19.0, 38.0, 22.0)

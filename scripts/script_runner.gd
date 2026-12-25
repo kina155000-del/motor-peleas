@@ -80,7 +80,7 @@ func fire(event: String, ctx: Dictionary) -> void:
 			actions_this_tick += 1
 			total_actions += 1
 			fight.script_stats.actions += 1
-			_do(a)
+			_do(a, event)
 		if r.cooldown > 0:
 			cooldown[i] = r.cooldown
 
@@ -131,7 +131,7 @@ func _check(c: Dictionary, ctx: Dictionary) -> bool:
 	return true
 
 
-func _do(a: Dictionary) -> void:
+func _do(a: Dictionary, event: String = "") -> void:
 	var target = me
 	if a.get("target", "self") == "enemy":
 		target = me.opp
@@ -232,7 +232,9 @@ func _do(a: Dictionary) -> void:
 		"portal":
 			fight.portal_teleport(target, me, a.mode, a.x)
 		"cinematic":
-			fight.start_cinematic(a.frames, a.title)
+			fight.start_cinematic(a.frames, a.title, me, a, event == "cast")
+		"cinematic_cancel":
+			fight.cancel_cinematic(me)
 		"visual_event":
 			fight.emit_visual_event(target.pos + Vector2(a.offset_x, a.offset_y), a.event, a.color, a.size, a.duration)
 		"particles":
