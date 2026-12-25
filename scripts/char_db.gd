@@ -775,6 +775,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		"health": _num(stats, "health", 1.0, 5000.0, 1000.0, "stats", errors),
 		"speed": _num(stats, "speed", 0.1, 12.0, 5.0, "stats", errors),
 		"jump": _num(stats, "jump", 0.0, 22.0, 15.0, "stats", errors),
+		"body_mass": _num(stats, "body_mass", 1.0, 8.0, 1.0, "stats", errors, true),
+		"knockback_resist": _num(stats, "knockback_resist", 0.0, 0.65, 0.0, "stats", errors, true),
 		"energy_max": _num(stats, "energy_max", 1.0, 300.0, 100.0, "stats", errors),
 		"round_protection_ticks": int(_num(stats, "round_protection_ticks", 0, 3600, 0, "stats", errors, true)),
 		"w": _num(stats, "width", 4.0, 140.0, 58.0, "stats", errors),
@@ -874,6 +876,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 					"color": _color(ph.get("color", ""), ch.color),
 					"speed": _num(pst, "speed", 0.1, 12.0, ch.speed, "fase " + pid, errors),
 					"jump": _num(pst, "jump", 0.0, 22.0, ch.jump, "fase " + pid, errors),
+					"body_mass": _num(pst, "body_mass", 1.0, 8.0, ch.body_mass, "fase " + pid, errors, true),
+					"knockback_resist": _num(pst, "knockback_resist", 0.0, 0.65, ch.knockback_resist, "fase " + pid, errors, true),
 					"health": _num(pst, "health", 1.0, 5000.0, ch.health, "fase " + pid, errors),
 					"w": phase_width,
 					"h": phase_height,
@@ -1040,6 +1044,25 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	# Rayo continuo genérico: solo el nuevo objeto habilita esta ruta.
+	# Los rayos antiguos conservan sus controladores y sus tiempos.
+	if a.has("beam_config"):
+		var raw_beam = a.beam_config
+		if typeof(raw_beam) != TYPE_DICTIONARY or kind != "melee" or typeof(a.get("beam")) != TYPE_BOOL or not out.beam:
+			errors.append(label + ": beam_config requiere un objeto, kind melee y beam: true")
+		elif a.has("arc_slam") or a.has("copy_on_hit") or a.has("mirror_stats") or a.has("ultimate_special") or out.telekinesis:
+			errors.append(label + ": beam_config no se combina con agarre, absorción, copia total ni telequinesis/especiales")
+		else:
+			out["beam_config"] = {
+				"origin_x": _num(raw_beam, "origin_x", 0.0, 400.0, 20.0, label + " beam_config", errors, true),
+				"origin_y": _num(raw_beam, "origin_y", -400.0, 40.0, -90.0, label + " beam_config", errors, true),
+				"range": _num(raw_beam, "range", 20.0, 2000.0, 1400.0, label + " beam_config", errors, true),
+				"thickness": _num(raw_beam, "thickness", 2.0, 100.0, 18.0, label + " beam_config", errors, true),
+				"interval": int(_num(raw_beam, "interval", 1, 180, 15, label + " beam_config", errors, true)),
+			}
+			out.active = int(_num(a, "active", 1, 180, 60, label, errors, true))
+			out.max_hits = int(_num(a, "max_hits", 1, 12, 1, label, errors, true))
+			out.rehit = int(_num(a, "rehit", 1, 180, 8, label, errors, true))
 	var special := str(a.get("ultimate_special", ""))
 	if special != "":
 		if slot != "ulti" or not ULTIMATE_SPECIAL_PERMS.has(special):
@@ -1120,7 +1143,8 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 	if kind == "melee":
 		var hb = a.get("hitbox", null)
 		if typeof(hb) != TYPE_DICTIONARY:
-			errors.append("%s: falta 'hitbox'" % label)
+			if not out.has("beam_config"):
+				errors.append("%s: falta 'hitbox'" % label)
 		else:
 			out.hitbox = Rect2(
 				_num(hb, "x", -400.0, 400.0, 20.0, label + " hitbox", errors),

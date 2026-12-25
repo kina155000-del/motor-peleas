@@ -320,6 +320,12 @@ func _set_direct_aim(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
 func _heat_ray_threatens(target: Fighter, source: Fighter) -> bool:
 	var origin := source.pos + Vector2(6.0 * source.facing, -148.0)
 	var finish := origin + source._heat_world_direction() * 1500.0
+	if source.uses_continuous_beam():
+		if source.atk_frame > int(source.attack.startup) + int(source.attack.active):
+			return false
+		var points := source.continuous_beam_points()
+		var trace: Dictionary = source.fight.continuous_beam_trace(source, source.attack, points.start, points.end)
+		return bool(trace.fighter) and target == source.opp
 	var center := target.pos + Vector2(0.0, -float(target.data.h) * 0.55)
 	var segment := finish - origin
 	if segment.length_squared() < 1.0:
@@ -449,10 +455,13 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 				if absf(dy) > 85.0:
 					score -= 32.0
 		if bool(a.get("beam", false)):
-			score = 46.0 if dist > 150.0 and dist < 1350.0 else 18.0
+			if a.has("beam_config"):
+				score = 46.0 if dist < reach else -38.0
+			else:
+				score = 46.0 if dist > 150.0 and dist < 1350.0 else 18.0
 			if foe.state == Fighter.S.GUARD:
 				score -= 8.0
-		if absf(dy) > 105.0 and kind != "projectile":
+		if absf(dy) > 105.0 and kind != "projectile" and not a.has("beam_config"):
 			score -= 28.0
 		var special := str(a.get("ultimate_special", ""))
 		if special in ["meteor_rain", "illusions", "soul_drain", "mental_betrayal", "snap"]:

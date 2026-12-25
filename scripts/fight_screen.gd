@@ -958,6 +958,8 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f2.tick_frozen_visual()
 		if f1.carrying_arc():
 			f1.resolve_arc_slam()
+		elif f1.uses_continuous_beam():
+			f1.resolve_continuous_beam()
 		elif f1._using_heat():
 			f1.resolve_krypton()
 		var h1 = _melee_check(f1, f2)
@@ -971,6 +973,8 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f1.tick_frozen_visual()
 		if f2.carrying_arc():
 			f2.resolve_arc_slam()
+		elif f2.uses_continuous_beam():
+			f2.resolve_continuous_beam()
 		elif f2._using_heat():
 			f2.resolve_krypton()
 		var h2 = _melee_check(f2, f1)
@@ -1107,6 +1111,9 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	for actor in [f1, f2]:
 		if actor.carrying_arc():
 			actor.resolve_arc_slam()
+		elif actor.uses_continuous_beam():
+			if freeze_t == 0 or freezer == actor:
+				actor.resolve_continuous_beam()
 		elif actor.form_character_id() == "superman" or actor._using_heat():
 			actor.resolve_krypton()
 	var h1 = _melee_check(f1, f2)
@@ -1154,6 +1161,12 @@ func _separate() -> void:
 			resolve_solid_motion(f1, old1)
 			f1.sync_node()
 			return
+		var mass1 := float(f1.data.get("body_mass", 1.0))
+		var mass2 := float(f2.data.get("body_mass", 1.0))
+		if not is_equal_approx(mass1, mass2):
+			_separate_weighted(s, min_dx, mass1, mass2)
+			return
+		# Masas iguales: conservar exactamente la separación anterior.
 		f1.pos.x = clampf(f1.pos.x - s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		f2.pos.x = clampf(f2.pos.x + s * push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 		dx = f2.pos.x - f1.pos.x
@@ -1166,6 +1179,47 @@ func _separate() -> void:
 		resolve_solid_motion(f2, old2)
 		f1.sync_node()
 		f2.sync_node()
+
+
+## Mueve un cuerpo no anclado sin atravesar bloques ni el límite del escenario.
+func _separation_displace(actor: Fighter, delta: float) -> void:
+	if absf(delta) < 0.001:
+		return
+	var origin := actor.pos
+	actor.pos.x = clampf(actor.pos.x + delta, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	resolve_solid_motion(actor, origin)
+
+
+## Masa desigual: la parte ligera recibe la mayor fracción de la corrección.
+## En el borde, un pesado que intenta caminar hacia dentro no pierde su
+## avance por el ligero que lo acorrala. El ligero cede el espacio disponible.
+func _separate_weighted(side: float, spacing: float, mass1: float, mass2: float) -> void:
+	var overlap := maxf(0.0, spacing - side * (f2.pos.x - f1.pos.x))
+	var share1 := mass2 / (mass1 + mass2)
+	var share2 := mass1 / (mass1 + mass2)
+	var edge1 := f1.pos.x - Game.STAGE_LEFT if side > 0 else Game.STAGE_RIGHT - f1.pos.x
+	var edge2 := Game.STAGE_RIGHT - f2.pos.x if side > 0 else f2.pos.x - Game.STAGE_LEFT
+	# Solo el movimiento voluntario (caminar/dash en WALK), no el impulso
+	# recibido durante HIT, recibe prioridad de salida del rincón.
+	if mass1 > mass2 and edge1 < spacing and f1.state == Fighter.S.WALK and f1.vel.x * side > 0.0:
+		share1 = 0.0
+		share2 = 1.0
+	elif mass2 > mass1 and edge2 < spacing and f2.state == Fighter.S.WALK and f2.vel.x * side < 0.0:
+		share1 = 1.0
+		share2 = 0.0
+	_separation_displace(f1, -side * overlap * share1)
+	_separation_displace(f2, side * overlap * share2)
+	# Reasignar lo que no cupo por el borde o por un sólido, primero al
+	# ligero y después al otro. Si físicamente no cabe, no teleportar.
+	var light: Fighter = f1 if mass1 < mass2 else f2
+	var heavy: Fighter = f2 if light == f1 else f1
+	var light_dir := -side if light == f1 else side
+	var remainder := maxf(0.0, spacing - side * (f2.pos.x - f1.pos.x))
+	_separation_displace(light, light_dir * remainder)
+	remainder = maxf(0.0, spacing - side * (f2.pos.x - f1.pos.x))
+	_separation_displace(heavy, -light_dir * remainder)
+	f1.sync_node()
+	f2.sync_node()
 
 
 # ================================================================ impactos
@@ -1306,12 +1360,46 @@ func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
 	return true
 
 
+## Rayo continuo de un luchador: traza el primer obstáculo/objetivo real.
+## Misma geometría para colisión, ancho del rayo y terminación visual.
+func continuous_beam_trace(actor: Fighter, atk: Dictionary, start: Vector2, finish: Vector2) -> Dictionary:
+	var padding := float(atk.beam_config.thickness) * 0.25
+	var nearest := INF
+	var entity: Dictionary = {}
+	var hits_fighter := false
+	for e in entities:
+		if e.hp <= 0.0 or e.life <= 0:
+			continue
+		if not _is_solid_block(e) and (e.owner != actor.opp or not _targetable(e)):
+			continue
+		var hit := _ray_intersection(start, finish, entity_rect(e).grow(padding))
+		if hit < nearest:
+			nearest = hit
+			entity = e
+	if actor.opp != null and actor.opp.state != Fighter.S.KO:
+		for part in actor.opp.hurtbox_parts():
+			var hit := _ray_intersection(start, finish, part.rect.grow(padding))
+			if hit < nearest:
+				nearest = hit
+				entity = {}
+				hits_fighter = true
+	return {"end": start.lerp(finish, nearest) if nearest != INF else finish, "contact": nearest != INF, "entity": entity, "fighter": hits_fighter}
+
+
 ## Devuelve el punto real donde el rayo choca con la guardia. INF = no refleja.
 func beam_guard_intersection(attacker: Fighter, defender: Fighter, atk: Dictionary, start: Vector2, finish: Vector2) -> Vector2:
 	var direction := finish - start
 	var dir := 1 if direction.x > 0.0 else -1
+	if atk.has("beam_config") and absf(direction.x) <= 0.0001:
+		dir = attacker.facing
 	if not _can_reflect(defender, atk, dir, true):
 		return Vector2.INF
+	if atk.has("beam_config"):
+		var t := INF
+		var padding := float(atk.beam_config.thickness) * 0.25
+		for part in defender.hurtbox_parts():
+			t = minf(t, _ray_intersection(start, finish, part.rect.grow(padding)))
+		return start.lerp(finish, t) if t != INF else Vector2.INF
 	var nearest := Vector2.INF
 	var min_distance := INF
 	for part in defender.hurtbox_parts():
@@ -1360,8 +1448,9 @@ func _return_reflected_beam(attacker: Fighter, defender: Fighter, reflected: Dic
 		# El rayo desviado puede fallar: mismo chequeo geométrico que el
 		# rayo original, sin daño directo si la línea no toca al oponente.
 		var contact := false
+		var padding := float(reflected.beam_config.thickness) * 0.25 if reflected.has("beam_config") else 4.0
 		for part in attacker.hurtbox_parts():
-			var box: Rect2 = part.rect.grow(4.0)
+			var box: Rect2 = part.rect.grow(padding)
 			var volume := AABB(Vector3(box.position.x,box.position.y,-1.0),Vector3(box.size.x,box.size.y,2.0))
 			if volume.intersects_segment(Vector3(at.x,at.y,0.0),Vector3(start.x,start.y,0.0)) != null:
 				contact = true
@@ -1549,6 +1638,11 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
 	def.health = maxf(0.0, def.health - dmg)
 	var kb: Vector2 = atk.knockback
+	# Resistencia de peso opt-in, solo al impulso horizontal de contactos
+	# normales. Agarres, elevación, poderes especiales y guiones conservan
+	# sus trayectorias; no se reduce daño, aturdimiento ni componente vertical.
+	if not atk.has("arc_slam") and not atk.get("telekinesis", false) and not atk.has("ultimate_special") and not (att.form_character_id() == "superman" and str(atk.get("id", "")) == "sky_slam"):
+		kb.x *= 1.0 - float(def.data.get("knockback_resist", 0.0))
 	var stun := maxi(8, int(atk.hitstun) - 2 * (def.combo_taken - 1))
 	def.start_hit(stun, Vector2(kb.x * dir, kb.y))
 	if atk.get("telekinesis", false) and def.health > 0 and def.state == Fighter.S.HIT:
@@ -3056,7 +3150,7 @@ func _tick_summon(e: Dictionary, def: Fighter) -> void:
 
 ## Los ataques cuerpo a cuerpo del rival dañan muros, torretas e invocaciones.
 func _melee_vs_entity(e: Dictionary, def: Fighter) -> void:
-	if e.melee_cd > 0 or not def.is_active() or def.attack.kind != "melee":
+	if e.melee_cd > 0 or not def.is_active() or def.attack.kind != "melee" or def.attack.has("beam_config"):
 		return
 	var box := Combat.world_hitbox(def.pos, def.facing, def.attack.hitbox)
 	if box.intersects(entity_rect(e)):

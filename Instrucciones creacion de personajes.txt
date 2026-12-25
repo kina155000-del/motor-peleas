@@ -220,6 +220,12 @@ hurtbox. Los rangos documentados incluyen:
   no un tope del validador; ver 0.1).
 - Skins: máximo 64.
 - No usar valores extremos para intentar saltarse el balance.
+- Masa corporal opcional: stats.body_mass (1.0..8.0; por defecto 1.0).
+  Si un personaje pesa más, cede menos espacio ante colisión de cuerpos.
+- Resistencia opcional al empuje de un golpe normal:
+  stats.knockback_resist (0.0..0.65; por defecto 0), fracción del impulso
+  horizontal que no se aplica. No reduce daño, aturdimiento ni impulso
+  vertical; no modifica agarres, telequinesis ni movimientos por guion.
 
 El tamaño visual debe corresponder razonablemente con stats.width y
 stats.height. El hurtbox es una caja de combate, no la silueta exacta de
@@ -1575,6 +1581,10 @@ En character.json, "stats" reconoce:
 - energy_max: capacidad máxima de energía, 1–300; respaldo 100.
 - width: ancho del hurtbox, 4–140; respaldo 58.
 - height: alto del hurtbox, 4–220; respaldo 120.
+- body_mass: peso relativo de colisión entre luchadores 1..8; respaldo 1.
+- knockback_resist: reducción del impulso horizontal de golpe normal
+  0..0.65; respaldo 0. Ambas se heredan en las fases si no se declaran.
+  Ejemplo de luchador pesado: body_mass:4, knockback_resist:0.55.
 
 No se admiten propiedades de estadística arbitrarias para cambiar física.
 El tamaño del sprite, el rig y el hurtbox son conceptos distintos. Ajustar
@@ -2208,6 +2218,16 @@ no garantizan que toda combinación sea jugable.
 
 24.2. Ataques
 - beam: booleano, false por defecto.
+- beam_config: objeto opcional que habilita rayos continuos genéricos; requiere
+  kind melee y beam true. origin_x (0..400), origin_y (-400..40) desde los
+  pies, range (20..2000), thickness (2..100), interval (1..180 ticks).
+  Admite active 1..180, max_hits 1..12 y rehit 1..180. Pulsa al primer
+  frame activo y cada max(interval, rehit) cuadros hasta max_hits intentos.
+  Dibuja una línea continua del color del ataque, apuntando al rival/NPC o
+  joystick, deteniéndose en el primer objetivo/obstáculo. Respeta escudos,
+  reflejos, hitstop, KO e interrupción. Por ejemplo active:90, interval:15,
+  rehit:15, max_hits:6 da 1.5 s de emisión en tiempo activo y 6 pulsos.
+  No es un proyectil; hitbox es opcional. Ver docs/CONTINUOUS_BEAMS.md.
 - ignore_guard: booleano, false; solo se habilita en projectile.
 - telekinesis: booleano, false; solo melee, requiere movement.
 - copy_on_hit: objeto opcional, exige phase, melee de un solo golpe

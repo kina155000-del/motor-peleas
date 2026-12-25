@@ -87,6 +87,22 @@ func _run_smoke_test() -> void:
 			push_error("STUDIO SMOKE FAIL: recursos de cinemática")
 			get_tree().quit(1)
 			return
+	var configured_ray: Dictionary = attacks.ataque_2.duplicate(true)
+	configured_ray.beam = true
+	configured_ray.beam_config = {"origin_x":75,"origin_y":-235,"range":1400,"thickness":22,"interval":15}
+	configured_ray.active = 90
+	configured_ray.max_hits = 6
+	configured_ray.rehit = 15
+	attacks.ataque_2 = configured_ray
+	selected_slot = "ataque_2"
+	_load_attack_fields()
+	_save_attack_fields()
+	if int(attacks.ataque_2.active) != 90 or not attacks.ataque_2.has("beam_config"):
+		push_error("STUDIO SMOKE FAIL: rayo continuo")
+		get_tree().quit(1)
+		return
+	(fields["body_mass"] as SpinBox).value = 4.0
+	(fields["knockback_resist"] as SpinBox).value = 0.55
 	(fields["guard_anchor"] as CheckBox).button_pressed = true
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
@@ -107,7 +123,12 @@ func _run_smoke_test() -> void:
 		return
 	var written = JSON.parse_string(reader.read_file("attacks/ataque_1.json").get_string_from_utf8())
 	var written_guard = JSON.parse_string(reader.read_file("defenses/escudo.json").get_string_from_utf8())
+	var written_ray = JSON.parse_string(reader.read_file("attacks/ataque_2.json").get_string_from_utf8())
 	reader.close()
+	if not written_ray is Dictionary or not written_ray.has("beam_config") or int(written_ray.get("active",0)) != 90:
+		push_error("STUDIO SMOKE FAIL: el paquete perdió el rayo continuo")
+		get_tree().quit(1)
+		return
 	if not written_guard is Dictionary or not bool(written_guard.get("anchor", false)):
 		push_error("STUDIO SMOKE FAIL: guardia anclada no exportada")
 		get_tree().quit(1)
@@ -120,7 +141,7 @@ func _run_smoke_test() -> void:
 	get_tree().quit(0)
 
 func _default_profile() -> Dictionary:
-	return {"id":"nuevo_personaje","name":"Nuevo personaje","author":"Creador","version":"1.0.0","description":"","color":"#58a6ff","health":1000,"speed":5.0,"jump":15.0,"energy_max":100,"width":58,"height":120,"visual_mode":"code","flight":false,"customizable_color":false,"permissions":[]}
+	return {"id":"nuevo_personaje","name":"Nuevo personaje","author":"Creador","version":"1.0.0","description":"","color":"#58a6ff","health":1000,"speed":5.0,"jump":15.0,"energy_max":100,"width":58,"height":120,"body_mass":1.0,"knockback_resist":0.0,"visual_mode":"code","flight":false,"customizable_color":false,"permissions":[]}
 
 func _default_attacks() -> Dictionary:
 	var out := {}
@@ -249,6 +270,8 @@ func _build_profile_tab(tabs: TabContainer) -> void:
 	_number_field(box,"Energía máxima","energy_max",100,1,300)
 	_number_field(box,"Ancho de hurtbox","width",58,4,140)
 	_number_field(box,"Altura de hurtbox","height",120,4,220)
+	_number_field(box,"Masa corporal","body_mass",1.0,1.0,8.0,0.1)
+	_number_field(box,"Resistencia a empuje horizontal","knockback_resist",0.0,0.0,0.65,0.01)
 	_check_field(box,"Puede volar (requiere permiso movement)","flight",false)
 	_check_field(box,"Permite personalizar el color","customizable_color",false)
 	_section(box,"Permisos declarados en manifest.json")
@@ -411,7 +434,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 	for item in [["Nombre","name"],["ID","id"],["Tipo (melee/projectile/spawn)","kind"],["Color (#hex)","color"]]:
 		attack_fields[item[1]] = _text_field(box,item[0],"atk_"+item[1],"melee" if item[1]=="kind" else ("#ffffff" if item[1]=="color" else item[1].capitalize()))
 	attack_fields["damage_type"] = _text_field(box,"Tipo de daño","atk_damage_type","physical")
-	for item in [["Preparación (frames)","startup",1,120,8],["Activo (frames)","active",1,60,3],["Recuperación (frames)","recovery",1,180,12],["Enfriamiento","cooldown",0,1800,0],["Coste de energía","cost",0,300,0],["Ganancia de energía","gain",0,100,7],["Daño","damage_amount",0,900,40],["Aturdimiento","hitstun",4,120,16],["Hitstop","hitstop",0,30,6],["Golpes máximos","max_hits",1,12,1]]:
+	for item in [["Preparación (frames)","startup",1,120,8],["Activo (frames)","active",1,180,3],["Recuperación (frames)","recovery",1,180,12],["Enfriamiento","cooldown",0,1800,0],["Coste de energía","cost",0,300,0],["Ganancia de energía","gain",0,100,7],["Daño","damage_amount",0,900,40],["Aturdimiento","hitstun",4,120,16],["Hitstop","hitstop",0,30,6],["Golpes máximos","max_hits",1,12,1]]:
 		var s := _number_field(box,item[0],"atk_"+item[1],float(item[4]),float(item[2]),float(item[3]),0.1 if item[1]=="cost" or item[1]=="gain" else 1)
 		attack_fields[item[1]] = s
 	_section(box,"Hitbox cuerpo a cuerpo")
@@ -419,7 +442,7 @@ func _build_attack_tab(tabs: TabContainer) -> void:
 		attack_fields["hb_"+item[1]] = _number_field(box,item[0],"atk_hb_"+item[1],float(item[2]),-400 if item[1] in ["x","y"] else 4,400,1)
 	_section(box,"Opciones avanzadas de ataque · JSON")
 	var adv_help := Label.new()
-	adv_help.text = "Permite configurar proyectiles, invocaciones, efectos, autoefectos, timestop, fases, beam, lunge y rehit. Para tipo projectile incluye el objeto projectile; para spawn incluye spawn."
+	adv_help.text = "Permite configurar proyectiles, invocaciones, efectos, autoefectos, timestop, fases, beam, beam_config (rayos continuos), lunge y rehit. Para tipo projectile incluye el objeto projectile; para spawn incluye spawn."
 	adv_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(adv_help)
 	advanced_attack_editor = TextEdit.new()
@@ -516,6 +539,8 @@ func _save_attack_fields() -> void:
 	if typeof(advanced) == TYPE_DICTIONARY:
 		for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"]:
 			if advanced.has(key): a[key] = advanced[key]
+		if advanced.has("beam_config"): a["beam_config"] = advanced.beam_config
+		else: a.erase("beam_config")
 		for key in CYCLE_KEYS:
 			if advanced.has(key): a[key] = advanced[key]
 			else: a.erase(key)
@@ -534,7 +559,7 @@ func _load_attack_fields() -> void:
 	var hb: Dictionary = a.get("hitbox",{})
 	for key in ["x","y","w","h"]: (attack_fields["hb_"+key] as SpinBox).value = float(hb.get(key,0))
 	var advanced := {}
-	for key in ["projectile","spawn","effects","self_effects","beam","timestop","phase","lunge","rehit"] + CYCLE_KEYS:
+	for key in ["projectile","spawn","effects","self_effects","beam","beam_config","timestop","phase","lunge","rehit"] + CYCLE_KEYS:
 		if a.has(key): advanced[key] = a[key]
 	advanced_attack_editor.text = JSON.stringify(advanced,"\t")
 	if fields.has("attack_slot"): (fields["attack_slot"] as OptionButton).select(SLOTS.find(selected_slot))
@@ -542,7 +567,7 @@ func _load_attack_fields() -> void:
 func _collect_profile() -> void:
 	for key in ["id","name","author","version","description","color"]:
 		profile[key] = (fields[key] as LineEdit).text.strip_edges()
-	for key in ["health","speed","jump","energy_max","width","height"]:
+	for key in ["health","speed","jump","energy_max","width","height","body_mass","knockback_resist"]:
 		profile[key] = (fields[key] as SpinBox).value
 	for key in ["flight","customizable_color"]: profile[key] = (fields[key] as CheckBox).button_pressed
 	profile["visual_mode"] = ["code","assets","hybrid","rig","stickman"][(fields["visual_mode_option"] as OptionButton).selected]
@@ -578,7 +603,7 @@ func _collect_character() -> Dictionary:
 		skin["body_parts_hide_base"] = (fields["body_parts_hide_base"] as CheckBox).button_pressed
 	var sound_data := audio.duplicate(true)
 	sound_data.erase("music")
-	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
+	var character := {"name":profile.name,"description":profile.description,"color":profile.color,"stats":{"health":profile.health,"speed":profile.speed,"jump":profile.jump,"energy_max":profile.energy_max,"width":profile.width,"height":profile.height,"body_mass":profile.body_mass,"knockback_resist":profile.knockback_resist},"slots":{"ataque_1":"attacks/ataque_1.json","ataque_2":"attacks/ataque_2.json","ataque_3":"attacks/ataque_3.json","ulti":"attacks/ulti.json","escudo":"defenses/escudo.json"},"visual_mode":mode,"flight":profile.flight,"customizable_color":profile.customizable_color,"skins":[skin],"sounds":sound_data}
 	if mode in ["code","hybrid"]:
 		var cv: Variant = _parse_json(code_editor.text,"Código visual")
 		if cv == null: return {}
@@ -875,6 +900,8 @@ func _load_project(path: String) -> void:
 			if FileAccess.file_exists(local_candidate): assets[rel]=local_candidate
 	for key in ["id","name","author","version","description","color"]: (fields[key] as LineEdit).text=str(profile.get(key,""))
 	for key in ["health","speed","jump","energy_max","width","height"]: (fields[key] as SpinBox).value=float(profile.get(key,100))
+	(fields["body_mass"] as SpinBox).value = float(profile.get("body_mass", 1.0))
+	(fields["knockback_resist"] as SpinBox).value = float(profile.get("knockback_resist", 0.0))
 	for key in ["flight","customizable_color"]: (fields[key] as CheckBox).button_pressed=bool(profile.get(key,false))
 	for p in PERMISSIONS: permission_checks[p].button_pressed=profile.get("permissions",[]).has(p)
 	code_editor.text=str(parsed.get("visual_code",code_editor.text))

@@ -119,6 +119,7 @@ var _down_prev := false
 var _drive := Vector2.ZERO
 var _heat_hold := false
 var _heat_frame := -1
+var _beam_last_frame := -1
 var _carry := 0
 var _lift_start := Vector2.ZERO
 var _arc_drive := Vector2.ZERO
@@ -220,6 +221,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		d["flight"] = pd.get("flight", base_data.get("flight", false))
 		d["speed"] = pd.speed
 		d["jump"] = pd.jump
+		d["body_mass"] = pd.get("body_mass", base_data.get("body_mass", 1.0))
+		d["knockback_resist"] = pd.get("knockback_resist", base_data.get("knockback_resist", 0.0))
 		d["w"] = pd.w
 		d["h"] = pd.h
 		d["hurtboxes"] = pd.get("hurtboxes", base_data.get("hurtboxes", []))
@@ -292,6 +295,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	_down_prev = false
 	_heat_hold = false
 	_heat_frame = -1
+	_beam_last_frame = -1
 	_carry = 0
 	_drive = Vector2.ZERO
 	restore_copied_skill()
@@ -469,8 +473,8 @@ func grounded() -> bool:
 
 func reach(slot: String) -> float:
 	var a = data.slots[slot]
-	if bool(a.get("beam", false)):
-		return 1400.0
+	if a.has("beam_config"):
+		return float(a.beam_config.range) + float(a.beam_config.origin_x)
 	if bool(a.get("beam", false)):
 		return 1400.0
 	if a.kind == "projectile":
@@ -825,12 +829,13 @@ func start_attack(slot: String) -> void:
 		a.erase("_cycle_normal_index")
 		last_cycle_attack = a.duplicate(true)
 	_heat_frame = -1
+	_beam_last_frame = -1
 	if slot == "ataque_1":
 		attack1_is_kick = _attack1_next_kick
 		_attack1_next_kick = not _attack1_next_kick
-	elif slot == "ataque_2":
+	elif slot == "ataque_2" and not a.has("beam_config"):
 		a.color = Color("#ff4058") if index == 1 else Color("#369bff")
-	elif slot == "ataque_3":
+	elif slot == "ataque_3" and not a.has("beam_config"):
 		a.color = Color("#a855f7")
 	if a.get("spawn", {}).get("domain", false) and fight != null:
 		a["_domain_cast_tick"] = fight.tick_count
@@ -875,6 +880,10 @@ func _tick_attack() -> void:
 		return
 	var a = attack
 	atk_frame += 1
+	if uses_continuous_beam():
+		var horizontal := aim_input.x if aim_input.length() > 0.08 else _beam_target().x - pos.x
+		if absf(horizontal) > 0.08:
+			facing = 1 if horizontal > 0.0 else -1
 	if a.has("arc_slam") and (atk_hits > 0 or atk_frame > a.startup + a.active):
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
@@ -1352,7 +1361,7 @@ func _mirror_form_data(id: String) -> Dictionary:
 		var sl: Dictionary = mirror_source.slots.duplicate(false)
 		sl.merge(pd.get("slots", {}), true)
 		d["slots"] = sl
-		for key in ["health", "flight", "speed", "jump", "w", "h", "hurtboxes", "color"]:
+		for key in ["health", "flight", "speed", "jump", "body_mass", "knockback_resist", "w", "h", "hurtboxes", "color"]:
 			if pd.has(key):
 				d[key] = pd[key]
 		d["phase_name"] = str(pd.get("name", id))
@@ -1652,6 +1661,10 @@ func copy_random_from(source: Fighter, destination_slot: String, spec: Dictionar
 		var ratio := clampf(float(data.h) / maxf(float(source.data.h), 1.0), 0.25, 4.0)
 		var hb: Rect2 = copied.hitbox
 		copied.hitbox = Rect2(hb.position.x, hb.position.y * ratio, hb.size.x, maxf(4.0, hb.size.y * ratio))
+		if copied.has("beam_config"):
+			# La boca del receptor es proporcional a su propio tamaño.
+			copied.beam_config.origin_x *= clampf(float(data.w) / maxf(float(source.data.w), 1.0), 0.25, 4.0)
+			copied.beam_config.origin_y *= ratio
 	if copied.kind == "projectile":
 		var ratio := clampf(float(data.h) / maxf(float(source.data.h), 1.0), 0.25, 4.0)
 		copied.projectile.spawn_y *= ratio
@@ -2396,6 +2409,8 @@ func _draw() -> void:
 		return
 	if _heat_frame >= 0 and _using_heat():
 		_draw_heat()
+	elif uses_continuous_beam() and is_active():
+		_draw_continuous_beam()
 	if visual_level > 0 or visual_style != "":
 		_draw_visual_overlay(w, h)
 
@@ -2957,7 +2972,7 @@ func _flight_input(inp: Dictionary) -> void:
 
 
 func _using_heat() -> bool:
-	return state == S.ATTACK and attack != null and ((form_character_id() == "superman" and slot_in_use == "ataque_2") or bool(attack.get("_copy_heat", false)))
+	return state == S.ATTACK and attack != null and not attack.has("beam_config") and ((form_character_id() == "superman" and slot_in_use == "ataque_2") or bool(attack.get("_copy_heat", false)))
 
 
 func _heat_eye_y() -> float:
@@ -3012,6 +3027,107 @@ func _draw_heat() -> void:
 	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
 	for eye in [Vector2(2.0, _heat_eye_y()), Vector2(11.0, _heat_eye_y())]:
 		draw_circle(eye, 5.0 + pulse, Color(1.0, 0.12, 0.06, 0.85))
+
+
+## Rayo opt-in: usa los cuadros normales del ataque, no la energía por
+## tick ni el botón sostenido de visión de calor.
+func uses_continuous_beam() -> bool:
+	return state == S.ATTACK and attack != null and attack.has("beam_config")
+
+
+func _beam_target() -> Vector2:
+	if fight != null and not npc_focus.is_empty() and float(npc_focus.get("hp", 0.0)) > 0.0 and int(npc_focus.get("life", 0)) > 0:
+		return fight.entity_rect(npc_focus).get_center()
+	if opp != null:
+		# Elegir una parte real, no el hueco entre varias cajas anatómicas.
+		var biggest: Rect2 = opp.hurtbox()
+		var largest := -1.0
+		for part in opp.hurtbox_parts():
+			var box: Rect2 = part.rect
+			if box.get_area() > largest:
+				biggest = box
+				largest = box.get_area()
+		return biggest.get_center()
+	return pos + Vector2(100.0 * facing, -float(data.h) * 0.5)
+
+
+func continuous_beam_points() -> Dictionary:
+	var config: Dictionary = attack.beam_config
+	var start := pos + Vector2(float(facing) * float(config.origin_x), float(config.origin_y))
+	var aim := aim_input.normalized() if aim_input.length() > 0.08 else (_beam_target() - start).normalized()
+	if aim.length_squared() < 0.01:
+		aim = Vector2(facing, 0.0)
+	# No atraviesa el cuerpo propio a quemarropa. La orientación sigue el
+	# joystick o el objetivo; el origen siempre permanece en la boca.
+	if aim.x * facing < 0.0:
+		aim = Vector2(float(facing) * 0.12, aim.y).normalized()
+	return {"start": start, "end": start + aim * float(config.range), "direction": aim}
+
+
+func _draw_continuous_beam() -> void:
+	if fight == null or opp == null or opp.state == S.KO or fight.phase != "fight":
+		return
+	var points := continuous_beam_points()
+	var trace: Dictionary = fight.continuous_beam_trace(self, attack, points.start, points.end)
+	var inverse := transform.affine_inverse()
+	var start: Vector2 = inverse * points.start
+	var finish: Vector2 = inverse * trace.end
+	var width := float(attack.beam_config.thickness)
+	var c: Color = attack.color
+	var pulse := 0.9 + sin(float(anim_t) * 0.67) * 0.1
+	# La línea permanece visible durante todos los frames activos: núcleo,
+	# corona difusa y brillo de boca, sin convertirla en proyectiles.
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_line(start, finish, Color(c, 0.16), width * 2.4 * pulse, true)
+	draw_line(start, finish, Color(c, 0.45), width * 1.55, true)
+	draw_line(start, finish, c, width, true)
+	draw_line(start, finish, c.lerp(Color.WHITE, 0.79), width * 0.36 * pulse, true)
+	draw_circle(start, width * 0.83 * pulse, Color(c, 0.66))
+	draw_circle(start, width * 0.39, c.lerp(Color.WHITE, 0.88))
+	if trace.contact:
+		draw_circle(finish, width * 0.61, Color(c, 0.65))
+		draw_circle(finish, width * 0.27, c.lerp(Color.WHITE, 0.76))
+
+
+func resolve_continuous_beam() -> void:
+	if fight == null or opp == null or opp.state == S.KO or not uses_continuous_beam() or not is_active() or fight.phase != "fight" or fight.domain_locked(self):
+		return
+	# Un frame de simulación congelado jamás puede infligir varias veces el
+	# mismo pulso. El primer frame activo es 0, luego interval/rehit.
+	if atk_frame == _beam_last_frame:
+		return
+	_beam_last_frame = atk_frame
+	var a: Dictionary = attack
+	var elapsed := atk_frame - int(a.startup) - 1
+	var cadence := maxi(int(a.beam_config.interval), int(a.rehit))
+	if elapsed % cadence != 0 or elapsed >= cadence * int(a.max_hits):
+		return
+	var points := continuous_beam_points()
+	var trace: Dictionary = fight.continuous_beam_trace(self, a, points.start, points.end)
+	if not trace.contact:
+		return
+	if not trace.entity.is_empty():
+		atk_connected = true
+		atk_hits += 1
+		atk_last_hit = atk_frame
+		fight._damage_entity(trace.entity, fight._damage_sum(a) * fight.hex_power(self) * out_mult())
+		return
+	if trace.fighter:
+		var reflected: Vector2 = fight.beam_guard_intersection(self, opp, a, points.start, points.end)
+		if reflected.is_finite():
+			atk_connected = true
+			atk_hits += 1
+			atk_last_hit = atk_frame
+			fight.reflect_beam(self, opp, a, points.start, reflected)
+			return
+		var dir := 1 if float(points.direction.x) > 0.0 else -1
+		if absf(float(points.direction.x)) <= 0.0001:
+			dir = facing
+		var result: String = fight._apply_hit(self, opp, a, dir, false)
+		if result != "skip" and uses_continuous_beam() and attack == a:
+			atk_connected = true
+			atk_hits += 1
+			atk_last_hit = atk_frame
 
 
 ## Agarre opcional de un ataque melee. El arco empieza solo si conecta.
