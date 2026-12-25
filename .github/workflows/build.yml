@@ -379,6 +379,24 @@ jobs:
           test -n "$MIN_SDK" && test "$MIN_SDK" -le 30
           echo "APK ligera verificada; ABI: $NATIVE_CODE; Android mínimo API $MIN_SDK"
 
+      - name: Regresión de rendimiento del motor Android y TV
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/mobile-performance-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 150s godot --headless --path . res://tests/mobile_performance.tscn 2>&1 | tee mobile-performance.log
+          grep -Fx "MOBILE PERFORMANCE FAILS 0" mobile-performance.log
+          if grep -E "SCRIPT ERROR|Parse Error" mobile-performance.log; then exit 1; fi
+
+      - name: Verificar navegación del mando remoto de TV
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/tv-remote-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/tv_remote.tscn 2>&1 | tee tv-remote.log
+          grep -Fx "TV REMOTE FAILS 0" tv-remote.log
+          if grep -E "SCRIPT ERROR|Parse Error" tv-remote.log; then exit 1; fi
+
       - name: Preparar plantilla Gradle de Android TV
         shell: bash
         run: |
@@ -470,6 +488,20 @@ jobs:
           printf '%s\n' "$BADGING" > fire-badging.log
           python3 tools/verify_android_tv.py fire-manifest.log fire-badging.log "$APK" android/build/res/drawable-xhdpi/fightclash_tv_banner.png
           echo "APK Fire TV firmada y verificada"
+
+      - name: Guardar diagnósticos de los APK para TV
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Diagnostico-TV
+          path: |
+            mobile-performance.log
+            tv-remote.log
+            tv-manifest.log
+            tv-badging.log
+            fire-manifest.log
+            fire-badging.log
+          if-no-files-found: warn
 
       - name: Verificar todas las memorias IA dentro de las cuatro APK
         run: python3 tools/verify_packaged_ai_memories.py build/android/FightClash.apk build/android/FightClash-LowEnd.apk build/android/FightClash-AndroidTV.apk build/android/FightClash-FireTV.apk

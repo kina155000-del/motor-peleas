@@ -54,6 +54,12 @@ var debug := false
 var shake := 0.0                # temblor de pantalla (solo presentación)
 var stage_theme := "night"
 var stage: Dictionary = {}               # escenario activo (StageDB)
+# CanvasItem conserva comandos de dibujo entre redibujados. La arena estática
+# no necesita reconstruir sus geometrías/texturas 60 veces por segundo.
+var _stage_draw_key: Array = []
+var _stage_draw_dynamic := false
+var _stage_background_path := ""
+var _stage_background_texture: Texture2D
 var stage_gravity := 1.0
 var stage_friction := 0.82
 var zone_shakes: Array = []
@@ -784,7 +790,7 @@ func _physics_process(_delta: float) -> void:
 		shake_offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 		shake *= 0.82
 	_update_presentation_transform(shake_offset)
-	queue_redraw()
+	_queue_stage_redraw()
 
 
 ## Detiene el tiempo: solo `who` (y sus proyectiles y entidades) se mueve. Sin enfriamiento global:
@@ -4074,6 +4080,39 @@ func _focus_menu_after_delay(button: Button) -> void:
 
 # ================================================================ dibujo del escenario
 
+## Conserva exactamente los comandos de dibujo mientras el escenario es igual.
+## El transform de CanvasItem sigue aplicando cámara y sacudidas en cada frame.
+func _stage_visuals_dynamic() -> bool:
+	# Los escenarios con peligros pueden cambiar su opacidad en cada tick.
+	if not stage.get("hazards", []).is_empty():
+		return true
+	for platform in stage.get("platforms", []):
+		if float(platform.get("motion_x", 0.0)) != 0.0 or float(platform.get("motion_y", 0.0)) != 0.0:
+			return true
+	if not _active_attack_backdrop().is_empty():
+		return true
+	for entity in entities:
+		if entity.spec.get("domain", false) and entity.life > 0:
+			return true
+	return false
+
+
+func _stage_needs_redraw() -> bool:
+	# El hash incluye decoraciones, paleta y geometría incluso si se cambiaron
+	# datos del escenario dentro de una herramienta de prueba/editor.
+	var key := [stage.hash(), stage_theme, Game.STAGE_LEFT, Game.STAGE_RIGHT]
+	var dynamic := _stage_visuals_dynamic()
+	var needed := dynamic or _stage_draw_dynamic or key != _stage_draw_key
+	_stage_draw_key = key
+	_stage_draw_dynamic = dynamic
+	return needed
+
+
+func _queue_stage_redraw() -> void:
+	if _stage_needs_redraw():
+		queue_redraw()
+
+
 func _stage_colors() -> Dictionary:
 	if stage_theme == str(stage.preset):
 		return stage.colors
@@ -4146,10 +4185,12 @@ func _draw() -> void:
 	for i in range(12):
 		draw_rect(Rect2(0, i * 50, 1280, 51), top.lerp(horizon, i / 11.0))
 	var bg_path := str(stage.get("background", ""))
-	if not bg_path.is_empty() and ResourceLoader.exists(bg_path):
-		var bg_texture := load(bg_path) as Texture2D
-		if bg_texture != null:
-			draw_texture_rect(bg_texture, Rect2(0, 0, 1280, 720), false)
+	if bg_path != _stage_background_path:
+		_stage_background_path = bg_path
+		_stage_background_texture = load(bg_path) as Texture2D if not bg_path.is_empty() and ResourceLoader.exists(bg_path) else null
+	# El recurso debe vivir mientras Godot conserva el comando de dibujo.
+	if _stage_background_texture != null:
+		draw_texture_rect(_stage_background_texture, Rect2(0, 0, 1280, 720), false)
 	_draw_stage_decorations("back")
 	var moon: Dictionary = stage.moon
 	if not moon.is_empty():

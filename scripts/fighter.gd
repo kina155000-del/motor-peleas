@@ -2320,40 +2320,37 @@ func _draw_body_parts(w: float, h: float) -> void:
 		S.HIT: pose_key = "hit"
 		S.GUARD: pose_key = "guard"
 		S.KO: pose_key = "ko"
-	for z in range(-20, 21):
-		for part in parts:
-			if int(part.get("z_index", 0)) != z:
-				continue
-			var anchor := Vector2(float(part.get("x", 0.0)), float(part.get("y", -60.0)))
-			var angle := 0.0
-			var bone_index := int(part.get("bone", -1))
-			if bone_index >= 0 and bone_index < starts.size():
-				anchor = starts[bone_index].lerp(ends[bone_index], float(part.get("attach", 1.0)))
-				angle = directions[bone_index]
-			var offset := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0)))
-			if bone_index >= 0 and bone_index < starts.size():
-				anchor += offset.rotated(angle)
-			var anims: Dictionary = part.get("anims", {})
-			var anim: Dictionary = anims.get(pose_key, anims.get("attack", {}) if pose_key in ["ataque_1", "ataque_2", "ataque_3", "ulti"] else anims.get("idle", {}))
-			var scale_value := float(part.get("scale", 1.0))
-			var part_w := float(part.get("w", 24.0))
-			var part_h := float(part.get("h", 24.0))
-			var pivot := Vector2(float(part.get("pivot_x", 0.0)), float(part.get("pivot_y", 0.0)))
-			draw_set_transform(anchor, angle + float(part.get("rotation", 0.0)), Vector2(scale_value, scale_value))
-			if not anim.is_empty() and anim.get("tex") != null:
-				var frame_count := maxi(1, int(anim.get("frames", 1)))
-				var frame := int(float(state_t) * float(anim.get("fps", 8.0)) / 60.0)
-				if state == S.ATTACK and attack != null and anims.has(pose_key):
-					frame = clampi(int(float(atk_frame) / maxf(1.0, float(attack.startup + attack.active + attack.recovery)) * frame_count), 0, frame_count - 1)
-				else:
-					frame = frame % frame_count if bool(anim.get("loop", true)) else mini(frame, frame_count - 1)
-				var fw := float(anim.get("fw", anim.tex.get_width() / frame_count))
-				var fh := float(anim.get("fh", anim.tex.get_height()))
-				var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)
-				CharDB.draw_frame(self, anim, frame, dest, skin.get("tint", Color.WHITE) * visual_tint)
+	for part in CharDB.body_parts_in_z_order(parts):
+		var anchor := Vector2(float(part.get("x", 0.0)), float(part.get("y", -60.0)))
+		var angle := 0.0
+		var bone_index := int(part.get("bone", -1))
+		if bone_index >= 0 and bone_index < starts.size():
+			anchor = starts[bone_index].lerp(ends[bone_index], float(part.get("attach", 1.0)))
+			angle = directions[bone_index]
+		var offset := Vector2(float(part.get("x", 0.0)), float(part.get("y", 0.0)))
+		if bone_index >= 0 and bone_index < starts.size():
+			anchor += offset.rotated(angle)
+		var anims: Dictionary = part.get("anims", {})
+		var anim: Dictionary = anims.get(pose_key, anims.get("attack", {}) if pose_key in ["ataque_1", "ataque_2", "ataque_3", "ulti"] else anims.get("idle", {}))
+		var scale_value := float(part.get("scale", 1.0))
+		var part_w := float(part.get("w", 24.0))
+		var part_h := float(part.get("h", 24.0))
+		var pivot := Vector2(float(part.get("pivot_x", 0.0)), float(part.get("pivot_y", 0.0)))
+		draw_set_transform(anchor, angle + float(part.get("rotation", 0.0)), Vector2(scale_value, scale_value))
+		if not anim.is_empty() and anim.get("tex") != null:
+			var frame_count := maxi(1, int(anim.get("frames", 1)))
+			var frame := int(float(state_t) * float(anim.get("fps", 8.0)) / 60.0)
+			if state == S.ATTACK and attack != null and anims.has(pose_key):
+				frame = clampi(int(float(atk_frame) / maxf(1.0, float(attack.startup + attack.active + attack.recovery)) * frame_count), 0, frame_count - 1)
 			else:
-				draw_rect(Rect2(-pivot.x, -pivot.y, part_w, part_h), part.get("color", Color.WHITE))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				frame = frame % frame_count if bool(anim.get("loop", true)) else mini(frame, frame_count - 1)
+			var fw := float(anim.get("fw", anim.tex.get_width() / frame_count))
+			var fh := float(anim.get("fh", anim.tex.get_height()))
+			var dest := Rect2(-pivot.x, -pivot.y, part_w if part_w > 2.0 else fw, part_h if part_h > 2.0 else fh)
+			CharDB.draw_frame(self, anim, frame, dest, skin.get("tint", Color.WHITE) * visual_tint)
+		else:
+			draw_rect(Rect2(-pivot.x, -pivot.y, part_w, part_h), part.get("color", Color.WHITE))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw() -> void:

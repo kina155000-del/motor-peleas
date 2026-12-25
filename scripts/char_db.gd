@@ -1790,6 +1790,41 @@ func clear_cache() -> void:
 	_global_music_loaded = false
 
 
+## Las miniaturas permanecen para el menú. Las hojas, fases y audios de combate
+## se recargan bajo demanda al volver a luchar; no quedan residentes en selección.
+func release_battle_resources() -> void:
+	_skin_cache.clear()
+	_sound_cache.clear()
+	_music_cache.clear()
+	_audio_load_warnings.clear()
+
+
+## Orden estable: por z y, si coinciden, por orden original del paquete.
+## El camino de una skin ya ordenada no asigna otra lista. No modifica el
+## orden original, que también se usa para seleccionar accesorios copiables.
+func body_parts_in_z_order(parts: Array) -> Array:
+	var previous := -20
+	var sorted := true
+	for part in parts:
+		var z := int(part.get("z_index", 0))
+		if z < previous or z > 20:
+			sorted = false
+			break
+		previous = z
+	if sorted:
+		return parts
+	var ordered: Array = []
+	for part in parts:
+		var z := int(part.get("z_index", 0))
+		if z < -20 or z > 20:
+			continue
+		var at := ordered.size()
+		while at > 0 and int(ordered[at - 1].get("z_index", 0)) > z:
+			at -= 1
+		ordered.insert(at, part)
+	return ordered
+
+
 ## Libera los recursos de todos los personajes salvo los indicados.
 func trim_cache(keep_ids: Array) -> void:
 	for cache in [_portrait_cache, _skin_cache]:

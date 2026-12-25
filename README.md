@@ -29,6 +29,8 @@ Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Rel
 - `FightClash-LowEnd.apk` → versión optimizada para móviles de bajos recursos; conserva todas las mecánicas.
 - `FightClash-AndroidTV.apk` → Android TV / Google TV, API 21 o superior y ARM de 32 o 64 bits (compatible con OpenGL ES 3.0). Aparece en el lanzador de la TV; conecta un mando Bluetooth/USB para jugar. Tiene ID propio (`com.kina.motorpeleas.tv`) y mantiene sus partidas y personajes por separado; no sustituye ninguna APK móvil.
 - `FightClash-FireTV.apk` → Fire TV Stick/Fire TV con **Fire OS basado en Android**, ARM de 32 o 64 bits y OpenGL ES 3.0. Identificador separado `com.kina.motorpeleas.firetv`; utiliza un mando de juego Bluetooth/USB. No compatible con dispositivos que ejecuten Vega OS (no admite APK Android).
+
+**Rendimiento móvil/TV:** los APK Android se compilan en modo release. Lite, Android TV y Fire TV rasterizan el juego a su resolución lógica original de 1280×720 antes de escalar a la pantalla; mantienen la física a 60 ticks/s, las mecánicas, archivos de personajes, efectos, animaciones, audio y las cuatro memorias originales de IA. Android normal conserva el renderizado a resolución de salida. El motor reutiliza dibujo estático, evita redibujar capas vacías, reduce operaciones repetidas de IA sin cambiar sus pesos y libera cachés de combate al salir al menú. El control remoto de TV puede recorrer los menús; conecta un mando de juego para combatir.
 - `FightClash-Windows.zip` / `FightClash-Linux.zip` → versiones para PC.
 
 También en la pestaña **Actions → última ejecución → Artifacts**.

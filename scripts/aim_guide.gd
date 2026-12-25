@@ -8,6 +8,7 @@ const AIM_GUIDE_OPACITY := 0.78
 const AIM_GUIDE_COLOR := Color("#d9efff")
 
 var fight = null
+var _had_guides := false
 
 
 func _init() -> void:
@@ -15,7 +16,10 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
-	queue_redraw()
+	var active := fight != null and (_can_guide(fight.f1) or _can_guide(fight.f2))
+	if active or _had_guides:
+		queue_redraw() # también borra los puntos al soltar el stick
+	_had_guides = active
 
 
 ## Primer proyectil que tiene el luchador ({} si no dispara nada).

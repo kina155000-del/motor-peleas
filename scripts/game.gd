@@ -33,8 +33,19 @@ var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
 func _ready() -> void:
+	apply_optimized_display_profile(get_window(), OS.has_feature("mobile_lite") or OS.has_feature("android_tv") or OS.has_feature("fire_tv"))
 	_load_settings()
 	ui_theme = UI.build_theme()
+
+
+## Lite y TVs 1080p/4K conservan todas las coordenadas y efectos originales del motor.
+## Se rasteriza el viewport 2D de diseño una vez a 1280x720 y se escala a salida;
+## no se cambia la frecuencia de física ni los recursos o estados del combate.
+func apply_optimized_display_profile(window: Window, enabled: bool) -> void:
+	if not enabled or window == null:
+		return
+	window.content_scale_size = Vector2i(1280, 720)
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
 func _load_settings() -> void:

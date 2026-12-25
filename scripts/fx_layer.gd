@@ -3,10 +3,34 @@ extends Node2D
 ## Capa de efectos dibujada sobre los luchadores: proyectiles, chispas y depuración.
 
 var fight = null
+var _had_effects := false
 
 
 func _process(_delta: float) -> void:
-	queue_redraw()
+	var active := _has_effects()
+	if active or _had_effects:
+		queue_redraw() # también limpia los comandos al desaparecer el último efecto
+	_had_effects = active
+
+
+func _has_effects() -> bool:
+	if fight == null:
+		return false
+	if fight.debug or fight.freeze_t > 0 or fight.snap_flash > 0:
+		return true
+	if fight.phase == "versus" and not is_instance_valid(fight.versus_overlay):
+		return true
+	for victim in [fight.f1, fight.f2]:
+		if victim != null and victim.lift_ticks > 0:
+			return true
+	return not (fight.stage.get("hazards", []).is_empty()
+		and fight.ultimate_fields.is_empty() and fight.zone_shakes.is_empty()
+		and fight.auras.is_empty() and fight.afterimages.is_empty()
+		and fight.portal_fx.is_empty() and fight.entities.is_empty()
+		and fight.meteor_impacts.is_empty() and fight.projectiles.is_empty()
+		and fight.reflected_beams.is_empty() and fight.shockwaves.is_empty()
+		and fight.visual_events.is_empty() and fight.particles.is_empty()
+		and fight.sparks.is_empty())
 
 
 func _draw() -> void:

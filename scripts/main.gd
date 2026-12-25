@@ -52,9 +52,12 @@ func _swap_screen(screen: String) -> void:
 		if current_name == "fight":
 			# Revancha/torneo conserva el tema y su posición; el menú lo libera.
 			current.keep_music_on_exit = screen == "fight"
-			remove_child(current)
+		var leaving_fight := current_name == "fight" and screen != "fight"
+		remove_child(current)
 		current.queue_free()
 		current = null
+		if leaving_fight:
+			CharDB.release_battle_resources()
 	current_name = screen
 	current = SCREENS[screen].new()
 	add_child(current)
@@ -67,7 +70,6 @@ func _swap_screen(screen: String) -> void:
 func _focus_screen_entry(screen: Node) -> void:
 	if not is_instance_valid(screen) or screen != current:
 		return
-	UI.wire_focus_navigation(screen)
 	UI.wire_focus_navigation(screen)
 	var first := _first_focusable(screen)
 	if first != null:

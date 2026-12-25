@@ -229,15 +229,18 @@ func _neural_features(attacker: Fighter, defender: Fighter, slot: String) -> Arr
 	return features
 
 func _score_neural_model(model: Dictionary, x: Array) -> float:
-	var hidden: Array = []
-	for h in range(NN_HIDDEN):
-		var z := float(model.b1[h])
-		for i in range(NN_INPUTS):
-			z += float(model.w1[h][i]) * float(x[i])
-		hidden.append(tanh(z))
+	# Mismos pesos, tanh y orden de acumulación que antes. Evita una lista
+	# temporal de activaciones y las búsquedas repetidas del diccionario.
+	var w1: Array = model.w1
+	var b1: Array = model.b1
+	var w2: Array = model.w2
 	var output := float(model.b2)
 	for h in range(NN_HIDDEN):
-		output += float(model.w2[h]) * float(hidden[h])
+		var row: Array = w1[h]
+		var z := float(b1[h])
+		for i in range(NN_INPUTS):
+			z += float(row[i]) * float(x[i])
+		output += float(w2[h]) * tanh(z)
 	return clampf(tanh(output), -1.0, 1.0)
 
 
@@ -308,24 +311,30 @@ func _train_neural_features(x: Array, target: float, count_sample: bool = true, 
 func _train_one_neural_model(model: Dictionary, x: Array, target: float) -> void:
 	if x.size() != NN_INPUTS:
 		return
+	var w1: Array = model.w1
+	var b1: Array = model.b1
+	var w2: Array = model.w2
 	var hidden: Array = []
 	for h in range(NN_HIDDEN):
-		var z := float(model.b1[h])
+		var row: Array = w1[h]
+		var z := float(b1[h])
 		for i in range(NN_INPUTS):
-			z += float(model.w1[h][i]) * float(x[i])
+			z += float(row[i]) * float(x[i])
 		hidden.append(tanh(z))
 	var raw := float(model.b2)
 	for h in range(NN_HIDDEN):
-		raw += float(model.w2[h]) * float(hidden[h])
+		raw += float(w2[h]) * float(hidden[h])
 	var prediction := tanh(raw)
 	var delta := clampf(target - prediction, -1.5, 1.5) * (1.0 - prediction * prediction)
-	var old_w2: Array = model.w2.duplicate()
 	for h in range(NN_HIDDEN):
-		var grad_hidden := delta * float(old_w2[h]) * (1.0 - float(hidden[h]) * float(hidden[h]))
-		model.w2[h] = clampf(float(model.w2[h]) + NN_LEARNING_RATE * delta * float(hidden[h]), -2.5, 2.5)
-		model.b1[h] = clampf(float(model.b1[h]) + NN_LEARNING_RATE * grad_hidden, -2.5, 2.5)
+		# w2[h] no fue actualizado por otros índices. Es el mismo valor
+		# previo que se leía de la copia completa de w2.
+		var grad_hidden := delta * float(w2[h]) * (1.0 - float(hidden[h]) * float(hidden[h]))
+		w2[h] = clampf(float(w2[h]) + NN_LEARNING_RATE * delta * float(hidden[h]), -2.5, 2.5)
+		b1[h] = clampf(float(b1[h]) + NN_LEARNING_RATE * grad_hidden, -2.5, 2.5)
+		var row: Array = w1[h]
 		for i in range(NN_INPUTS):
-			model.w1[h][i] = clampf(float(model.w1[h][i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
+			row[i] = clampf(float(row[i]) + NN_LEARNING_RATE * grad_hidden * float(x[i]), -2.5, 2.5)
 	model.b2 = clampf(float(model.b2) + NN_LEARNING_RATE * delta, -2.5, 2.5)
 
 

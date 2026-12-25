@@ -968,7 +968,7 @@ func _repeat(delta: float) -> void:
 				_command(p, h.cmd)
 
 
-func _key_input(event: InputEventKey) -> void:
+func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_tv")) -> void:
 	var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	var p := 0
 	var cmd := ""
@@ -979,6 +979,9 @@ func _key_input(event: InputEventKey) -> void:
 			KEY_LEFT: cmd = "left"
 			KEY_RIGHT: cmd = "right"
 			KEY_SPACE: cmd = "accept"
+			KEY_ENTER, KEY_KP_ENTER:
+				if tv_remote:
+					cmd = "accept"
 		if cmd != "":
 			get_viewport().set_input_as_handled()
 			_exclusion_command(cmd)
@@ -989,9 +992,14 @@ func _key_input(event: InputEventKey) -> void:
 	elif k == KEY_ENTER or k == KEY_KP_ENTER:
 		p = 1
 		cmd = "accept"
-	elif k == KEY_TAB:
+	elif k == KEY_TAB or (tv_remote and k == KEY_MENU):
 		p = 1
 		cmd = "menu"
+	elif tv_remote and k in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		# Algunos controles remotos Android/Fire TV envían teclas en vez de eventos de mando.
+		# Solo navegación del menú; no cambia el mapa de combate ni el teclado de PC.
+		p = 1
+		cmd = {KEY_UP: "up", KEY_DOWN: "down", KEY_LEFT: "left", KEY_RIGHT: "right"}[k]
 	else:
 		var map := {"left": "left", "right": "right", "up": "up", "down": "down", "a1": "accept", "a2": "back", "ulti": "rb", "shield": "lb"}
 		for player in ([1, 2] if Game.mode == "versus" else [1]):
@@ -1029,6 +1037,9 @@ func go_back() -> void:
 		return
 	if help_box != null:
 		_close_help()
+		return
+	if OS.has_feature("android_tv") and Input.get_connected_joypads().is_empty():
+		_command(1, "back")
 
 
 func _store_selection() -> void:
