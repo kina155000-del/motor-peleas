@@ -1007,15 +1007,48 @@ jobs:
         run: |
           set -euo pipefail
           tag="build-$GITHUB_RUN_NUMBER"
-          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"
-          tagged=$(gh api "$endpoint" --jq '.object.sha' 2>/dev/null || true)
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          ref="git/ref/tags/$tag"
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          # Separate HTTP status from response body (gh api on 404 may leave
+          # a non-empty JSON/"null" response on stdout). Only 404 means absent.
+          request() {
+            local method="$1" path="$2"
+            shift 2
+            curl -sS --retry 2 --connect-timeout 15 --max-time 60 \
+              -X "$method" -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -o "$response" -w '%{http_code}' "$api/$path" "$@"
+          }
+          require_ok() {
+            local code="$1" operation="$2"
+            if [ "$code" != 200 ]; then
+              echo "::error::$operation respondió HTTP $code." >&2
+              return 1
+            fi
+          }
+          read_commit_sha() {
+            jq -er '.object | select(.type == "commit") | .sha | select(type == "string" and test("^[0-9a-f]{40}$"))' "$response"
+          }
+          status=$(request GET "$ref")
+          case "$status" in
+            200) tagged=$(read_commit_sha) ;;
+            404) tagged="" ;;
+            *) echo "::error::No se pudo consultar $tag (HTTP $status)."; exit 1 ;;
+          esac
           if [ -z "$tagged" ]; then
-            # GitHub's built-in token cannot create refs for an older commit
-            # with different workflow files. Never retag an APK as newer code.
-            current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+            status=$(request GET "git/ref/heads/main")
+            require_ok "$status" "Consultar main"
+            current=$(read_commit_sha)
             if [ "$current" != "$GITHUB_SHA" ]; then
-              original_workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$GITHUB_SHA" --jq 'sort_by(.path) | map({path, sha, type})')
-              current_workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$current" --jq 'sort_by(.path) | map({path, sha, type})')
+              status=$(request GET "contents/.github/workflows?ref=$GITHUB_SHA")
+              require_ok "$status" "Consultar workflows del commit compilado"
+              original_workflows=$(jq -ce 'sort_by(.path) | map({path, sha, type})' "$response")
+              status=$(request GET "contents/.github/workflows?ref=$current")
+              require_ok "$status" "Consultar workflows de main"
+              current_workflows=$(jq -ce 'sort_by(.path) | map({path, sha, type})' "$response")
               if [ "$original_workflows" != "$current_workflows" ]; then
                 echo "publish=false" >> "$GITHUB_OUTPUT"
                 echo "::notice::La compilación fue reemplazada por cambios posteriores del workflow; los artefactos verificados se conservan en Actions."
@@ -1023,15 +1056,23 @@ jobs:
                 exit 0
               fi
             fi
-            # Pin the exact tested SHA before calling the release endpoint.
-            # Existing tags are never moved; retries can reuse a matching tag.
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" --raw-field "ref=refs/tags/$tag" --raw-field "sha=$GITHUB_SHA" >/dev/null
-            tagged=$(gh api "$endpoint" --jq '.object.sha')
+            payload=$(jq -nc --arg ref "refs/tags/$tag" --arg sha "$GITHUB_SHA" '{ref:$ref,sha:$sha}')
+            status=$(request POST "git/refs" -H "Content-Type: application/json" --data "$payload")
+            case "$status" in
+              201|422) ;;
+              *) echo "::error::No se pudo crear $tag (HTTP $status)."; exit 1 ;;
+            esac
+            # 422 may indicate a concurrent/retried creation: require the
+            # remote ref to exist and identify the exact tested commit.
+            status=$(request GET "$ref")
+            require_ok "$status" "Confirmar etiqueta $tag"
+            tagged=$(read_commit_sha)
           fi
           if [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "::error::La etiqueta $tag no apunta al commit probado. No se publicará ni se modificará la etiqueta."
             exit 1
           fi
+          echo "Etiqueta $tag verificada: $tagged"
           echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v3
         if: steps.release_ref.outputs.publish == 'true'
