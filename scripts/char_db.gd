@@ -1095,6 +1095,14 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 			errors.append(label + ": visual_key no reconocido")
 		else:
 			out["visual_key"] = visual_key
+	if a.has("random_roster"):
+		var roster = a.random_roster
+		if typeof(roster) != TYPE_DICTIONARY or slot != "ulti" or kind != "melee" or out.beam or a.has("mirror_stats") or a.has("copy_on_hit") or a.has("arc_slam") or a.has("ultimate_special") or a.has("cycle") or out.phase != "":
+			errors.append(label + ": random_roster requiere ulti melee sin otro mecanismo de transformación")
+		elif not _perms.has("phase") or not _perms.has("visual"):
+			errors.append(label + ": random_roster requiere phase y visual")
+		else:
+			out["random_roster"] = {"duration": int(_num(roster, "duration", 1, 1800, 1800, label, errors, true))}
 	if a.has("mirror_stats"):
 		var mirror = a.mirror_stats
 		if typeof(mirror) != TYPE_DICTIONARY or slot != "ulti" or kind != "melee" or a.has("copy_on_hit") or a.has("arc_slam"):
@@ -1186,7 +1194,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 				var normalized := _norm_attack(variant, slot, errors, false)
 				options.append(normalized)
 			for variant in options:
-				if variant.has("mirror_stats") or variant.has("copy_on_hit") or str(variant.get("phase", "")) != "":
+				if variant.has("mirror_stats") or variant.has("random_roster") or variant.has("copy_on_hit") or str(variant.get("phase", "")) != "":
 					errors.append(label + ": cycle no se combina con transformaciones ni absorción")
 			out["cycle"] = options
 			out["_cycle_index"] = 0
@@ -2166,10 +2174,10 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 			if int(variant.get("timestop", 0)) > 0: needed_perms["time"] = true
 			if float(variant.get("rewind", 0)) > 0: needed_perms["heal"] = true
 			if variant.has("arc_slam") or bool(variant.get("telekinesis", false)): needed_perms["movement"] = true
-		if a.has("mirror_stats"):
+		if a.has("mirror_stats") or a.has("random_roster"):
 			needed_perms["phase"] = true
 			needed_perms["visual"] = true
-		if a.has("copy_on_hit") or a.has("mirror_stats"):
+		if a.has("copy_on_hit") or a.has("mirror_stats") or a.has("random_roster"):
 			for optional_perm in ["movement", "spawn", "time", "heal", "damage", "status", "environment", "visual"]:
 				if ch.permissions.has(optional_perm):
 					needed_perms[optional_perm] = true

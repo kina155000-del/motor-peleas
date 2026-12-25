@@ -65,6 +65,7 @@ var borrowed_aura := Color.TRANSPARENT
 var borrowed_phase_id := "base"
 var borrowed_protection := false
 var mirror_active := false
+var roster_mirror_t := 0
 var mirror_source: Dictionary = {}
 var mirror_source_id := ""
 var mirror_base_skin_id := ""
@@ -488,6 +489,8 @@ func can_use(slot: String) -> bool:
 	var a = data.slots.get(slot)
 	if a == null:
 		return false
+	if a.has("random_roster") and (mirror_active or _roster_candidates().is_empty()):
+		return false
 	if cooldowns.get(slot, 0) > 0:
 		return false
 	if status.has("silence") and slot != "escudo":
@@ -600,6 +603,10 @@ func tick(inp: Dictionary) -> void:
 		combo_t -= 1
 	if phase_protection > 0:
 		phase_protection -= 1
+	if roster_mirror_t > 0:
+		roster_mirror_t -= 1
+		if roster_mirror_t == 0:
+			end_roster_mirror()
 	if phase_remaining > 0 and state != S.KO:
 		phase_remaining -= 1
 		if phase_remaining == 0:
@@ -837,6 +844,17 @@ func start_attack(slot: String) -> void:
 		a.color = Color("#ff4058") if index == 1 else Color("#369bff")
 	elif slot == "ataque_3" and not a.has("beam_config"):
 		a.color = Color("#a855f7")
+	# A summoned companion or projectile may outlive the Omnitrix form.
+	if roster_mirror_t > 0:
+		var art_key := str(a.get("visual_key", slot))
+		if a.kind == "spawn":
+			var art: Dictionary = skin.get("entities", {})
+			a["_copy_entity_anim"] = art.get(art_key, art.get(slot, null))
+			a["_copy_entity_art"] = art.duplicate(false)
+			a["_copy_source_slot"] = slot
+		elif a.kind == "projectile":
+			var art: Dictionary = skin.get("projectiles", {})
+			a["_copy_projectile_anim"] = art.get(art_key, art.get(slot, null))
 	if a.get("spawn", {}).get("domain", false) and fight != null:
 		a["_domain_cast_tick"] = fight.tick_count
 	attack = a
@@ -888,6 +906,14 @@ func _tick_attack() -> void:
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
 	if atk_frame == a.startup + 1:
+		if a.has("random_roster") and not a.get("_random_copy", false):
+			_snd("attack_release")
+			_snd("ultimate_release")
+			if begin_roster_mirror(int(a.random_roster.duration)):
+				attack = null
+				attack_aim = Vector2.ZERO
+				state = S.IDLE if grounded() else S.AIR
+				return
 		if a.has("mirror_stats"):
 			if a.get("_random_copy", false):
 				_apply_borrowed_mirror_stats(float(a.mirror_stats.boost))
@@ -1260,6 +1286,8 @@ func ko(dir: int) -> void:
 		# La voz de derrota se despacha en el intermedio, después de la victoria.
 		fight.fire(self, "ko", {})
 	state = S.KO
+	if roster_mirror_t > 0:
+		end_roster_mirror()
 	if fight != null and self in [fight.f1, fight.f2]:
 		fight.cancel_cinematic()
 	# El KO definitivo corta incluso una frase a mitad. La resurrección
@@ -1354,6 +1382,120 @@ func begin_mirror(source: Fighter, factor: float = 1.15) -> bool:
 	return true
 
 
+## Roster selection uses stable IDs and the match RNG (including custom imports).
+func _roster_candidates() -> Array:
+	var candidates: Array = []
+	for id in CharDB.ids():
+		if str(id) != str(base_data.id) and CharDB.get_character(str(id)) != null:
+			candidates.append(str(id))
+	candidates.sort()
+	return candidates
+
+
+func begin_roster_mirror(duration: int) -> bool:
+	if state == S.KO or mirror_active or fight == null:
+		return false
+	var perms: Array = base_data.get("permissions", [])
+	if not perms.has("phase") or not perms.has("visual"):
+		return false
+	var candidates := _roster_candidates()
+	if candidates.is_empty():
+		return false
+	var target: String = candidates[fight.rng.randi_range(0, candidates.size() - 1)]
+	var source: Dictionary = CharDB.get_character(target)
+	var form_skin: Dictionary = CharDB.get_skin_res(target, CharDB.phase_skin_id(source, "base"))
+	if form_skin.is_empty():
+		return false
+	restore_copied_skill()
+	restore_visual()
+	mirror_source = source.duplicate(false)
+	mirror_source_id = target
+	mirror_base_skin_id = str(form_skin.get("id", ""))
+	mirror_factor = 1.0
+	mirror_original_runner = runner
+	mirror_original_sounds = sounds
+	mirror_original_custom = has_custom_color
+	mirror_original_color = custom_color
+	mirror_active = true
+	roster_mirror_t = clampi(duration, 1, 1800)
+	_apply_mirror_data(_mirror_form_data("base"), "base", form_skin)
+	phase_remaining = 0
+	phase_protection = 0
+	# Borrow attack/phase audio, never identity/result voices.
+	sounds = CharDB.get_sounds(target).duplicate(false)
+	for event in sounds.keys():
+		if str(event).get_slice("/", 1) in ["intro", "win", "ko"]:
+			sounds.erase(event)
+	for event in ["intro", "win", "ko"]:
+		sounds.erase(event)
+		if mirror_original_sounds.has(event):
+			sounds[event] = mirror_original_sounds[event]
+	has_custom_color = false
+	custom_color = Color.WHITE
+	var rules: Array = mirror_source.get("scripts", [])
+	runner = ScriptRunner.new(fight, self, rules, mirror_source_id) if not rules.is_empty() else null
+	if runner != null:
+		runner.mirrored = true
+	hp_history.clear()
+	cooldowns.clear()
+	buffer.clear()
+	fight.resolve_solid_motion(self, pos)
+	fight.add_spark(pos - Vector2(0, data.h * 0.65), Color("#79ff67"), 1.4, str(source.name).to_upper())
+	fight.emit_particles(pos - Vector2(0, data.h * 0.5), Color("#79ff67"), 24, 25, 4.0, 0.05, 4.0, TAU)
+	sync_node()
+	return true
+
+
+## Restore original form without healing or carrying borrowed attack/phase state.
+func end_roster_mirror() -> void:
+	if not mirror_active:
+		return
+	var life_ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	var energy_ratio := clampf(energy / maxf(energy_max, 1.0), 0.0, 1.0)
+	var guard_ratio := clampf(guard_meter / maxf(float(data.slots.escudo.meter), 1.0), 0.0, 1.0)
+	var was_ko := state == S.KO
+	if fight != null:
+		fight.cancel_cinematic(self)
+		if fight.sfx != null:
+			fight.sfx.stop_owner(get_instance_id())
+			fight.sfx.stop_owner_voices(get_instance_id())
+	_clear_mirror()
+	phase_id = "base"
+	phase_remaining = 0
+	phase_protection = 0
+	phase_lock = 0
+	max_health = float(base_data.health)
+	health = 0.0 if was_ko else life_ratio * max_health
+	energy = energy_ratio * energy_max
+	guard_meter = guard_ratio * float(data.slots.escudo.meter)
+	flying = false
+	_carry = 0
+	_heat_hold = false
+	_heat_frame = -1
+	_beam_last_frame = -1
+	attack = null
+	attack_aim = Vector2.ZERO
+	atk_frame = 0
+	counter_riposte = false
+	counter_mult_active = 1.0
+	hp_history.clear()
+	buffer.clear()
+	cooldowns.clear()
+	visual_timer = 0
+	visual_level = 0
+	visual_style = ""
+	visual_tint = Color.WHITE
+	visual_scale = 1.0
+	if state in [S.ATTACK, S.GUARD]:
+		state = S.IDLE if grounded() else S.AIR
+	_randomize_cycle_slots()
+	if fight != null:
+		fight.resolve_solid_motion(self, pos)
+		if not was_ko:
+			fight.add_spark(pos - Vector2(0, data.h * 0.65), Color("#79ff67"), 1.2, "FORMA BASE")
+	sync_node()
+
+
 func _mirror_form_data(id: String) -> Dictionary:
 	var d := mirror_source.duplicate(false)
 	var pd: Dictionary = mirror_source.get("phases", {}).get(id, {})
@@ -1417,6 +1559,7 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 				a.erase("_cycle_normal_index")
 		# Solo una transformación por ronda, incluyendo Ditto vs Ditto.
 		a.erase("mirror_stats")
+		a.erase("random_roster")
 		if not base_data.permissions.has("visual"):
 			a.erase("attack_backdrop")
 		for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):
@@ -1497,6 +1640,7 @@ func _clear_mirror() -> void:
 	has_custom_color = mirror_original_custom
 	custom_color = mirror_original_color
 	mirror_active = false
+	roster_mirror_t = 0
 	mirror_source = {}
 	mirror_source_id = ""
 	mirror_base_skin_id = ""
@@ -1579,7 +1723,7 @@ func copy_skill_from(source, destination_slot: String, duration: int) -> bool:
 
 ## Copia solo datos ya validados del repertorio activo; nunca scripts ajenos.
 func _can_copy_random(a: Dictionary) -> bool:
-	if a.is_empty() or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
+	if a.is_empty() or a.has("random_roster") or a.get("_random_copy", false) or str(a.get("id", "")).begins_with("copied_"):
 		return false
 	var perms: Array = base_data.get("permissions", [])
 	for required in CharDB.ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):

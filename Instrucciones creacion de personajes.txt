@@ -2719,3 +2719,19 @@ las condiciones, permisos y validaciones adicionales del código.
 2189 | func _norm_action | out["title"] = str(a.get("title", "¡TRANSFORMACIÓN!")).substr(0, 32)
 
 FIN DE LA ESPECIFICACIÓN AMPLIADA.
+
+
+MECÁNICA OPTATIVA — TRANSFORMACIÓN ALEATORIA DEL CATÁLOGO
+- En attacks/ulti.json, kind melee y "random_roster":{"duration":1800}.
+- No depende de acertar un golpe. Al terminar startup, transforma al luchador en
+  otro personaje instalado y disponible del catálogo (sin elegirse a sí mismo).
+- duration: 1..1800 ticks de simulación; 1800 equivale a 30 segundos a 60 Hz.
+- Permisos mínimos: phase, visual. Para heredar todas las habilidades, declarar
+  también movement, time, heal, spawn, damage, status, environment.
+- Hereda arte, estadísticas sin multiplicador, habilidades, fases y scripts
+  autorizados de la forma copiada. Las transformaciones de copia recursivas
+  no se heredan. Conserva identidad y voces de presentación/resultado propias.
+- Al terminar, por KO o final de ronda, vuelve al personaje original sin
+  recuperar vida ni energía de forma gratuita (mantiene los porcentajes).
+- No se combina con cycle, mirror_stats, copy_on_hit, arc_slam, phase, beam
+  ni ultimate_special. Si no hay otra alternativa instalada, no se gasta la ulti.

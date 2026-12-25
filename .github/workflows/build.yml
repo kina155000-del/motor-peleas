@@ -151,6 +151,16 @@ jobs:
           grep -Fx "DOMAIN FAILS 0" domains.log
           if grep -E "SCRIPT ERROR|Parse Error" domains.log; then exit 1; fi
       
+      - name: Regresión Omnitrix y transformación aleatoria del roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/roster-mirror-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/roster_mirror.tscn 2>&1 | tee roster-mirror.log
+          grep -F "ROSTER_MIRROR: 14/14" roster-mirror.log
+          if grep -E "SCRIPT ERROR|Parse Error" roster-mirror.log; then exit 1; fi
+
       - name: Regresión de ciclos con bonificación y variantes
         shell: bash
         run: |
@@ -758,6 +768,16 @@ jobs:
           grep -Fx "DOMAIN FAILS 0" domains.log
           if grep -E "SCRIPT ERROR|Parse Error" domains.log; then exit 1; fi
       
+      - name: Regresión Omnitrix y transformación aleatoria del roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/roster-mirror-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/roster_mirror.tscn 2>&1 | tee roster-mirror.log
+          grep -F "ROSTER_MIRROR: 14/14" roster-mirror.log
+          if grep -E "SCRIPT ERROR|Parse Error" roster-mirror.log; then exit 1; fi
+
       - name: Regresión de ciclos con bonificación y variantes
         shell: bash
         run: |
