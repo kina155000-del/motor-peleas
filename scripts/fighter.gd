@@ -13,9 +13,9 @@ const SLOT_ACT := {"ataque_1": "a1", "ataque_2": "a2", "ataque_3": "a3", "ulti":
 const CANCEL_ORDER := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
 const DOT_TYPES := ["burn", "poison", "bleed"]
 ## Estados negativos, bonificaciones y "efectos de anulación" (no se guardan: actúan al instante).
-const NEGATIVE_STATUS := ["slow", "burn", "poison", "bleed", "silence", "seal"]
+const NEGATIVE_STATUS := ["slow", "burn", "poison", "bleed", "silence", "seal", "webbed"]
 const BUFF_STATUS := ["haste", "might", "armor", "regen", "ward", "immune"]
-const POWER_NEGATION := ["silence", "seal", "dispel"]   # los bloquea "ward" (y "immune" bloquea todo lo negativo)
+const POWER_NEGATION := ["silence", "seal", "dispel", "webbed"]   # los bloquea "ward" (y "immune" bloquea todo lo negativo)
 
 var data: Dictionary = {}
 var index := 1
@@ -79,13 +79,26 @@ var mirror_original_color := Color.WHITE
 # La guardia anclada protege la posición lógica y descarta impulsos, incluso
 # si otro subsistema escribe directamente pos.x/pos.y o vel. No se acumula
 # velocidad para lanzarla al soltar el escudo.
+# La telaraña fija X y descarta fuerzas externas; solo la integración
+# física propia tiene derecho a actualizar Y para que caiga por gravedad.
+var _webbed_integrating := false
 var pos := Vector2.ZERO:
 	set(value):
-		if not guard_anchored():
-			pos = value
+		if guard_anchored():
+			return
+		if is_webbed():
+			if _webbed_integrating:
+				pos = Vector2(pos.x, value.y)
+			return
+		pos = value
 var vel := Vector2.ZERO:
 	set(value):
-		vel = Vector2.ZERO if guard_anchored() else value
+		if guard_anchored():
+			vel = Vector2.ZERO
+		elif is_webbed():
+			vel = Vector2(0.0, maxf(0.0, value.y if _webbed_integrating else vel.y))
+		else:
+			vel = value
 var facing := 1
 var state: int = S.IDLE
 
@@ -275,6 +288,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 func reset_round(start_pos: Vector2, face: int) -> void:
 	# Soltar un anclaje de la ronda anterior antes de cualquier reposición.
+	status.erase("webbed")
+	_webbed_integrating = false
 	state = S.IDLE
 	_defeat_active = false
 	_defeat_native = false
@@ -463,6 +478,15 @@ func guard_anchored() -> bool:
 	return state == S.GUARD and guard_meter > 0.0 and not status.has("seal") and bool(data.get("slots", {}).get("escudo", {}).get("anchor", false))
 
 
+## Inmovilización horizontal de la telaraña, independiente de guardia.
+func is_webbed() -> bool:
+	return state != S.KO and status.has("webbed")
+
+
+func motion_locked() -> bool:
+	return guard_anchored() or is_webbed()
+
+
 func grounded() -> bool:
 	var custom_ground := fight != null and bool(fight.stage.get("custom_ground", false))
 	var on_main_ground := false if custom_ground else pos.y >= Game.GROUND_Y - 0.01
@@ -488,6 +512,8 @@ func reach(slot: String) -> float:
 
 
 func can_use(slot: String) -> bool:
+	if is_webbed():
+		return false
 	var a = data.slots.get(slot)
 	if a == null:
 		return false
@@ -672,6 +698,22 @@ func tick(inp: Dictionary) -> void:
 	if jump_buf > 0 and not inp.get("jump", false):
 		jump_buf -= 1
 
+	if is_webbed():
+		# Mantener estados/cooldowns/curación normales, descartar inputs
+		# acumulados y bajar al suelo sin desplazamiento horizontal.
+		buffer.clear()
+		jump_buf = 0
+		flying = false
+		dash_t = 0
+		state = S.IDLE if grounded() else S.AIR
+		stun = 0
+		combo_taken = 0
+		_webbed_integrating = true
+		_integrate()
+		_webbed_integrating = false
+		guard_meter = minf(data.slots.escudo.meter, guard_meter + data.slots.escudo.regen)
+		return
+
 	if form_character_id() == "superman" or data.get("flight", false):
 		_flight_input(inp)
 	match state:
@@ -817,6 +859,8 @@ func _randomize_cycle_slots() -> void:
 
 
 func start_attack(slot: String) -> void:
+	if is_webbed():
+		return
 	if fight != null:
 		fight.cancel_cinematic_interrupt(self)
 	var a: Dictionary = data.slots[slot].duplicate(true)
@@ -1049,6 +1093,7 @@ func _defeat_sprite_bounds(anim: Dictionary, last: bool) -> Rect2:
 ## aérea, termina en una pose horizontal sobre la superficie del escenario.
 ## Si el paquete ya tiene una caída horizontal auténtica, la conservamos.
 func begin_defeat_pose() -> void:
+	status.erase("webbed")
 	_defeat_active = true
 	_defeat_elapsed = 0
 	_defeat_duration = 24
@@ -1244,9 +1289,9 @@ func has_absolute_immunity() -> bool:
 func start_hit(stun_frames: int, v: Vector2) -> void:
 	if round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity():
 		return
-	if guard_anchored():
+	if motion_locked():
 		# El daño (incluso si ignora la guardia) se calcula aparte; no
-		# desplazar ni forzar HIT mientras el escudo sigue anclado.
+		# desplazar ni forzar HIT durante anclaje o inmovilización.
 		vel = Vector2.ZERO
 		return
 	if fight != null and state == S.ATTACK and attack != null:
@@ -1269,6 +1314,7 @@ func start_hit(stun_frames: int, v: Vector2) -> void:
 
 
 func ko(dir: int) -> void:
+	status.erase("webbed")
 	lift_ticks = 0
 	# Un solo intento por ronda, antes de despachar el KO. Incluye daño directo y periódico.
 	var revive: Dictionary = mirror_source.get("revive", {}) if mirror_active else base_data.get("revive", {})
@@ -2215,6 +2261,8 @@ func restore_visual() -> void:
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
 func add_status(t: String, dur: int, k: float) -> bool:
+	if t == "webbed" and state == S.KO:
+		return false
 	if (round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity()) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
 		return false
 	# Efectos instantáneos de anulación (no ocupan un hueco de estado).
@@ -2251,11 +2299,49 @@ func add_status(t: String, dur: int, k: float) -> bool:
 		attack_aim = Vector2.ZERO
 		state = S.IDLE if grounded() else S.AIR
 		fight.add_spark(pos + Vector2(0, -data.h), Color("#c58bff"), 0.9, "INTERRUMPIDO")
+	if t == "webbed":
+		dur = clampi(dur, 1, 900)
+		# Aplica tras el contacto y cancela cualquier movimiento/ataque
+		# interrumpible, incluido un agarre activo y un rayo sostenido.
+		if state == S.ATTACK and attack != null:
+			if fight != null:
+				fight.cancel_cinematic_interrupt(self)
+				if fight.sfx != null:
+					fight.sfx.stop_owner(get_instance_id())
+			cooldowns[slot_in_use] = attack.get("cooldown", 0)
+		attack = null
+		attack_aim = Vector2.ZERO
+		_carry = 0
+		counter_riposte = false
+		counter_mult_active = 1.0
+		_heat_frame = -1
+		lift_ticks = 0
+		dash_t = 0
+		flying = false
+		_drive = Vector2.ZERO
+		_lift_taps = 0
+		_drop_taps = 0
+		_tap_left = 0
+		jump_buf = 0
+		drop_through_t = 0
+		buffer.clear()
+		guard_frames = 0
+		stun = 0
+		combo_taken = 0
+		state = S.IDLE if grounded() else S.AIR
+		# Primer impacto puede haber asignado knockback. No conservarlo.
+		# Una segunda telaraña no cancela una caída que ya estaba en marcha.
+		var falling_speed := maxf(0.0, vel.y) if is_webbed() else 0.0
+		_webbed_integrating = true
+		vel = Vector2(0.0, falling_speed)
+		_webbed_integrating = false
 	if status.has(t):
 		status[t].t = maxi(status[t].t, dur)
 		status[t].k = maxf(status[t].k, k)
 	else:
 		status[t] = {"t": dur, "k": k, "n": 0}
+	if t == "webbed":
+		queue_redraw()
 	return true
 
 
@@ -2685,6 +2771,8 @@ func _draw() -> void:
 			var frame := int((anim_t - revive_at) * float(fx.fps) / 60.0)
 			if frame >= 0 and frame < int(fx.frames):
 				CharDB.draw_frame(self, fx, frame, Rect2(-h * 0.75, -h * 1.4, h * 1.5, h * 1.5), Color.WHITE)
+	if is_webbed():
+		_draw_webbed_net()
 	# marcas de estado
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sx := -w * 0.4
@@ -2701,11 +2789,47 @@ func _draw() -> void:
 			"bleed": c = Color("#d83a3a")
 			"silence": c = Color("#c58bff")
 			"seal": c = Color("#8a8f9c")
+			"webbed": c = Color("#eef6ff")
 			"ward": c = Color("#ffd166")
 			"immune": c = Color("#eaffea")
 			_: c = Color("#cccccc")
 		draw_circle(Vector2(sx, -h - 14), 5, c)
 		sx += 14.0
+
+## Malla persistente de hilos plateados que envuelve toda la hurtbox,
+## dibujada sobre el luchador. Coste fijo y sin texturas extras.
+func _draw_webbed_net() -> void:
+	var box := hurtbox()
+	var center: Vector2 = transform.affine_inverse() * box.get_center()
+	var rx := maxf(10.0, box.size.x * 0.59)
+	var ry := maxf(14.0, box.size.y * 0.57 / maxf(0.1, visual_scale))
+	var line_width := clampf(minf(rx, ry) * 0.052, 1.25, 4.0)
+	var rows: Array[PackedVector2Array] = []
+	for r in range(7):
+		var v := -0.94 + float(r) * (1.88 / 6.0)
+		var half := rx * sqrt(maxf(0.0, 1.0 - v * v))
+		var row := PackedVector2Array()
+		for col in range(5):
+			var u := float(col) / 4.0 * 2.0 - 1.0
+			row.append(center + Vector2(half * u, ry * v + cos(u * PI * 0.5) * ry * 0.035))
+		rows.append(row)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var threads := PackedVector2Array()
+	for r in range(rows.size() - 1):
+		for col in range(4):
+			threads.append_array(PackedVector2Array([rows[r][col], rows[r + 1][col + 1], rows[r][col + 1], rows[r + 1][col]]))
+		threads.append_array(PackedVector2Array([rows[r][0], rows[r + 1][0], rows[r][4], rows[r + 1][4]]))
+	for r in [0, 2, 4, 6]:
+		for col in range(4):
+			threads.append(rows[r][col])
+			threads.append(rows[r][col + 1])
+	# Dos lotes fijos, en vez de una llamada de dibujo por cada hilo.
+	draw_multiline(threads, Color(0.15, 0.22, 0.3, 0.8), line_width + 1.7, true)
+	draw_multiline(threads, Color(0.9, 0.95, 1.0, 0.96), line_width, true)
+	for r in [0, 2, 4, 6]:
+		for col in [0, 2, 4]:
+			draw_circle(rows[r][col], line_width * 0.9, Color("#f4f9ff"))
+
 
 ## Silueta procedural propia de Metamorfo: cada fase sustituye anatomía y pose, no solo el tinte.
 func _draw_metamorfo(w: float, h: float, col: Color) -> void:
@@ -3365,7 +3489,7 @@ func carrying_arc() -> bool:
 
 
 func begin_arc_slam() -> void:
-	if opp == null or opp.guard_anchored():
+	if opp == null or opp.motion_locked():
 		return
 	_carry = 1
 	atk_hits = 1
@@ -3385,7 +3509,7 @@ func begin_arc_slam() -> void:
 
 
 func resolve_arc_slam() -> void:
-	if state != S.ATTACK or opp == null or opp.state == S.KO or opp.guard_anchored():
+	if state != S.ATTACK or opp == null or opp.state == S.KO or opp.motion_locked():
 		_carry = 0
 		return
 	var arc: Dictionary = attack.arc_slam
@@ -3457,7 +3581,7 @@ func _resolve_hover_slam(arc: Dictionary) -> void:
 
 
 func begin_lift() -> void:
-	if _carry > 0 or opp == null or opp.guard_anchored():
+	if _carry > 0 or opp == null or opp.motion_locked():
 		return
 	_carry = 1
 	atk_hits = 1
@@ -3491,7 +3615,7 @@ func resolve_krypton() -> void:
 				break
 	if _carry == 0:
 		return
-	if attack == null or state != S.ATTACK or opp.state == S.KO or opp.guard_anchored():
+	if attack == null or state != S.ATTACK or opp.state == S.KO or opp.motion_locked():
 		_carry = 0
 		return
 	var t := float(_carry) / 32.0

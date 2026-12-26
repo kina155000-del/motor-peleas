@@ -292,7 +292,7 @@ CONTRAATAQUE Y REVISIÓN (campos de ataque, sin código):
 - rewind (decimal 0 a 6, por defecto 0): segundos hacia atrás. Al comenzar la
   fase activa del ataque, el luchador recupera la vida que tenía hace esos
   segundos (el motor guarda 6 s de historial, una muestra cada 6 ticks) y elimina
-  sus estados negativos (slow, burn, poison, bleed, silence, seal). Solo cura:
+  sus estados negativos (slow, burn, poison, bleed, silence, seal, webbed). Solo cura:
   nunca reduce la vida. Si el rival no te ha quitado vida en esos segundos, no
   hay nada que revertir.
 - rewind_heal (decimal 0 a 1, por defecto 0.35): tope de curación como fracción
@@ -868,7 +868,14 @@ Estados de anulación documentados:
 - silence: bloquea ataque_1/2/3/ulti, pero no el escudo; interrumpe una
   habilidad que todavía se está cargando.
 - seal: bloquea el escudo.
-- ward: protege frente a silence, seal, dispel y tiempo detenido.
+- webbed: inmoviliza mediante una red visible. Bloquea entrada de movimiento,
+  salto, dash, ataques y guardia; x no se desplaza y la gravedad baja al
+  luchador si está en el aire. No vuelve invulnerable al objetivo.
+  Ejemplo: effects:[{"type":"webbed","duration":180,"strength":1}] en
+  una trampa. 180 ticks activos de combate = 3 s. Se aplica al impacto
+  no bloqueado, se renueva (no suma), desaparece al expirar, al limpiar
+  estados, al KO o al reiniciar el asalto. Puede durar entre 1 y 900 ticks.
+- ward: protege frente a silence, seal, dispel, webbed y tiempo detenido.
 - immune: bloquea estados negativos.
 - dispel: elimina bonificaciones/estados según strength.
 - cleanse: elimina estados negativos propios.
@@ -2022,7 +2029,7 @@ antes de copiar un ejemplo. Una acción desconocida no debe considerarse
 compatible.
 
 Estados de combate citados por las reglas incluyen silence, seal, ward,
-immune, dispel, cleanse, slow, burn, poison, bleed, haste, might, armor y
+immune, dispel, cleanse, slow, burn, poison, bleed, webbed, haste, might, armor y
 regen. No mezclar estados de control con tipos de daño. La lista de tipos
 de daño se obtiene de scripts/combat.gd; la lista de estados se valida en
 la lógica de Fighter/ScriptRunner.

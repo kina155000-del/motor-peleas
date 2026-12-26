@@ -154,7 +154,7 @@ func _row(ch: Dictionary) -> Control:
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(meta)
-	var diag := CharDB.diagnose(ch.id)
+	var diag := CharDB.diagnose(ch.id, "", false)
 	var n_err := 0
 	var n_warn := 0
 	for d in diag:

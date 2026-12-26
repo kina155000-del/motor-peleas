@@ -847,6 +847,7 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 			ch.slots[s] = _norm_attack(data, s, errors)
 	var sound_budget := [MAX_SOUND_FILES]
 	ch.sounds = _norm_sounds(cj.get("sounds", {}), pack, warnings, sound_budget)
+	ch["empty_sound_slots"] = _empty_sound_slots(cj.get("sounds", {}))
 	var raw_ph = cj.get("phases", [])
 	if typeof(raw_ph) == TYPE_ARRAY and raw_ph.size() > 0:
 		if not perms.has("phase"):
@@ -907,6 +908,8 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 				ch.phases[pid] = pd
 				# Claves internas separadas para compartir el caché de audio por ruta.
 				var overrides := _norm_sounds(ph.get("sounds", {}), pack, warnings, sound_budget)
+				for event in _empty_sound_slots(ph.get("sounds", {})):
+					ch.empty_sound_slots.append(pid + "/" + event)
 				for event in overrides:
 					ch.sounds[pid + "/" + event] = overrides[event]
 			# los ataques solo pueden cambiar a fases que existen
@@ -995,7 +998,7 @@ func _norm_effects(list, label: String, errors: Array) -> Array:
 			continue
 		out.append({
 			"type": str(e.type),
-			"duration": int(_num(e, "duration", 1, 900, 60, label + " efecto", errors)),
+			"duration": int(_num(e, "duration", 1, 900, 60, label + " efecto", errors, str(e.type) == "webbed")),
 			"strength": _num(e, "strength", 0.0, 50.0, 1.0, label + " efecto", errors),
 		})
 	return out
@@ -1790,6 +1793,19 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 	return out
 
 
+## Empty, recognized events are audio-editor placeholders rather than missing
+## engine functions. Keep metadata separate from the playable sound table.
+func _empty_sound_slots(raw) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for key in raw:
+		var ev := str(key)
+		if (SOUND_EVENTS.has(ev) or ATTACK_VARIANT_KEYS.has(ev) or CINEMATIC_AUDIO_KEYS.has(ev)) and typeof(raw[key]) == TYPE_ARRAY and raw[key].is_empty():
+			out.append(ev)
+	return out
+
+
 func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 	var out := {}
 	if typeof(raw) != TYPE_DICTIONARY:
@@ -2139,7 +2155,7 @@ func preflight_character_resources(char_id: String, skin_id: String = "") -> Dic
 
 ## Informe de compatibilidad de un personaje (para el autor): cada entrada es
 ## {"level": "error"|"warn"|"info", "text": String}. No modifica nada ni cambia mecánicas.
-func diagnose(char_id: String, skin_id: String = "") -> Array:
+func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true) -> Array:
 	var out: Array = []
 	var ch = characters.get(char_id, null)
 	if ch == null:
@@ -2147,73 +2163,39 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 		return out
 	for w in ch.get("build_warnings", []):
 		out.append({"level": "warn", "text": str(w)})
-	# Ranuras obligatorias
 	var needed_perms := {}
 	if ch.get("flight", false):
 		needed_perms["movement"] = true
 	if ch.has("revive"):
 		needed_perms["heal"] = true
-	for form in ch.get("phases", {}).values():
-		needed_perms["phase"] = true
-		if form.get("flight", false):
-			needed_perms["movement"] = true
-		for move in form.slots.values():
-			if move.get("kind", "") == "spawn":
-				needed_perms["spawn"] = true
-			if move.has("arc_slam"):
-				needed_perms["movement"] = true
-			if int(move.get("timestop", 0)) > 0:
-				needed_perms["time"] = true
-			if str(move.get("phase", "")) != "":
-				needed_perms["phase"] = true
-	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"]:
-		if not ch.slots.has(slot):
-			out.append({"level": "error", "text": "Falta la ranura %s" % slot})
-	var energy_max: float = ch.energy_max
-	for slot in ch.slots.keys():
-		var a: Dictionary = ch.slots[slot]
-		if slot == "escudo":
-			continue
-		if float(a.get("cost", 0.0)) > energy_max:
-			out.append({"level": "error" if slot == "ulti" else "warn", "text": "%s cuesta %d pero la energía máxima es %d: no se podrá usar" % [slot, int(a.cost), int(energy_max)]})
-		var total := 0.0
-		for e in a.get("damage", []):
-			total += float(e.amount)
-		var rec := 900.0 if slot == "ulti" else 400.0
-		if total * maxf(1.0, float(a.get("max_hits", 1))) > rec * 4.0:
-			out.append({"level": "warn", "text": "%s puede infligir %d de daño por uso; revisa el balance (recomendado hasta %d por golpe)" % [slot, int(total * maxf(1.0, float(a.get("max_hits", 1)))), int(rec)]})
-		if str(a.get("kind", "melee")) == "spawn":
-			needed_perms["spawn"] = true
-		if a.has("arc_slam"):
-			needed_perms["movement"] = true
-		if int(a.get("timestop", 0)) > 0:
-			needed_perms["time"] = true
-		if str(a.get("phase", "")) != "" or a.has("copy_on_hit"):
-			needed_perms["phase"] = true
-		if bool(a.get("copy_on_hit", {}).get("head", false)):
-			needed_perms["visual"] = true
-		for special_attack in [a] + a.get("cycle", []):
-			if special_attack.has("attack_backdrop"):
-				needed_perms["visual"] = true
-			for perm in ULTIMATE_SPECIAL_PERMS.get(str(special_attack.get("ultimate_special", "")), []):
-				needed_perms[perm] = true
-		for variant in a.get("cycle", []):
-			if variant.kind == "spawn": needed_perms["spawn"] = true
-			if int(variant.get("timestop", 0)) > 0: needed_perms["time"] = true
-			if float(variant.get("rewind", 0)) > 0: needed_perms["heal"] = true
-			if variant.has("arc_slam") or bool(variant.get("telekinesis", false)): needed_perms["movement"] = true
-		if a.has("mirror_stats") or a.has("random_roster") or a.has("random_phase"):
-			needed_perms["phase"] = true
-			needed_perms["visual"] = true
-		if a.has("copy_on_hit") or a.has("mirror_stats") or a.has("random_roster"):
-			for optional_perm in ["movement", "spawn", "time", "heal", "damage", "status", "environment", "visual"]:
-				if ch.permissions.has(optional_perm):
-					needed_perms[optional_perm] = true
-		if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
-			out.append({"level": "info", "text": "%s no tiene coste ni enfriamiento: se podrá repetir sin límite" % slot})
 	if int(ch.get("round_protection_ticks", 0)) > 0:
 		needed_perms["status"] = true
-	# Permisos declarados y no usados / usados y no declarados
+	# Audit effective slots (phase overrides + inherited base), not the base
+	# attacks paired with an unrelated phase skin. This includes every variant.
+	var forms: Dictionary = {"base": {"name": "Base", "slots": ch.slots}}
+	for id in ch.get("phases", {}):
+		var phase: Dictionary = ch.phases[id]
+		var effective: Dictionary = ch.slots.duplicate(false)
+		effective.merge(phase.slots, true)
+		forms[id] = {"name": str(phase.name), "slots": effective}
+		needed_perms["phase"] = true
+		if phase.get("flight", false):
+			needed_perms["movement"] = true
+	for id in forms:
+		var label := "" if id == "base" else "Fase %s · " % forms[id].name
+		for slot in SLOTS:
+			if not forms[id].slots.has(slot):
+				out.append({"level": "error", "text": label + "Falta la ranura %s" % slot})
+				continue
+			if slot == "escudo":
+				continue
+			var a: Dictionary = forms[id].slots[slot]
+			var variants: Array = a.get("cycle", [a])
+			for i in range(variants.size()):
+				var move: Dictionary = variants[i]
+				var move_label: String = label + slot + (" (variante %d)" % [i + 1] if variants.size() > 1 else "")
+				_diagnose_attack(move, slot, move_label, ch, needed_perms, out)
+	# Script permissions (including cinematic pause).
 	for rule in ch.scripts:
 		for act in rule.get("do", []):
 			var need: String = str(SCRIPT_ACTIONS.get(str(act.get("act", "")), ""))
@@ -2221,53 +2203,134 @@ func diagnose(char_id: String, skin_id: String = "") -> Array:
 				needed_perms[need] = true
 			if act.get("act", "") == "cinematic" and int(act.get("pause_frames", 0)) > 0:
 				needed_perms["time"] = true
-	for perm in needed_perms.keys():
+	for perm in needed_perms:
 		if not ch.permissions.has(perm):
 			out.append({"level": "error", "text": "Usa capacidades de '%s' sin declarar ese permiso en manifest.json" % perm})
+	var optional: Array[String] = []
 	for perm in ch.permissions:
 		if not needed_perms.has(perm):
-			out.append({"level": "info", "text": "Declara el permiso '%s' pero no se detecta que lo use" % perm})
-	# Estadísticas fuera del rango recomendado
+			optional.append(str(perm))
+	if not optional.is_empty():
+		out.append({"level": "info", "text": "Permisos opcionales autorizados pero no utilizados por sus habilidades: %s. No son requisitos faltantes." % ", ".join(optional)})
 	for pair in [["health", 1.0, 5000.0], ["speed", 0.1, 12.0], ["jump", 0.0, 22.0], ["energy_max", 1.0, 300.0]]:
 		var v: float = float(ch.get(pair[0], 0.0))
 		if v < pair[1] or v > pair[2]:
 			out.append({"level": "warn", "text": "%s=%s está fuera del rango recomendado %s–%s" % [pair[0], str(v), str(pair[1]), str(pair[2])]})
-	# Visual: estados sin hoja de sprites
-	var skin := get_skin_res(char_id, skin_id)
-	for w in skin.get("warnings", []):
-		out.append({"level": "warn", "text": str(w)})
-	var mode := str(ch.visual_mode)
-	if mode == "assets" and not skin.get("has_sprites", false):
-		out.append({"level": "info", "text": "Sin sprites: se dibuja con formas de respaldo (usa visual_mode code, stickman o añade hojas)"})
-	elif mode == "assets" or mode == "hybrid":
-		for st in ["idle", "walk", "air", "hit", "guard", "ko"]:
-			if not skin.anims.has(st):
-				out.append({"level": "info", "text": "Sin hoja para '%s': usará idle como respaldo" % st})
-		for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
-			if not skin.attacks.has(slot) and not skin.anims.has("attack"):
-				out.append({"level": "info", "text": "%s no tiene animación propia ni 'attack' genérica" % slot})
-	for slot in ch.slots.keys():
-		var a2: Dictionary = ch.slots[slot]
-		if str(a2.get("kind", "")) == "projectile" and skin.get("has_sprites", false) and not skin.projectiles.has(slot):
-			out.append({"level": "info", "text": "%s dispara proyectiles sin sprite propio (usa el dibujo de respaldo)" % slot})
-		if str(a2.get("kind", "")) == "spawn" and skin.get("has_sprites", false) and not skin.entities.has(slot) and not a2.get("spawn", {}).get("hex", false):
-			out.append({"level": "info", "text": "%s crea una entidad sin sprite propio (usa el dibujo de respaldo)" % slot})
-	# Audio
+	# The manager's card builds only its selected base skin for speed; opening
+	# the report checks every phase, freeing textures loaded solely for audit.
+	var selected := str(skin_spec(ch, skin_id).id)
+	for id in forms:
+		var resolved := phase_skin_id(ch, id, selected)
+		if not full_visuals and id != "base":
+			continue
+		if skin_id != "" and id == "base":
+			# When explicitly diagnosing a phase skin, use its phase rather than
+			# the base attack set. The complete manager report passes no skin ID.
+			var is_form_skin := false
+			for pid in ch.get("phases", {}):
+				if phase_skin_id(ch, pid, selected) == selected:
+					is_form_skin = true
+					break
+			if is_form_skin and full_visuals:
+				continue
+		if skin_id != "" and id != "base" and resolved != selected:
+			continue
+		var key := "%s/%s" % [char_id, resolved]
+		var cached := _skin_cache.has(key)
+		var skin := get_skin_res(char_id, resolved)
+		var prefix := "" if id == "base" else "Fase %s · " % forms[id].name
+		_diagnose_visual(ch, skin, forms[id].slots, prefix, out)
+		if full_visuals and id != "base" and not cached:
+			_skin_cache.erase(key)
+	# Empty audio placeholders are intentionally editable/silent, not unsupported.
 	var snd: Dictionary = ch.sounds
+	var empty_events: Array = ch.get("empty_sound_slots", [])
 	if snd.is_empty():
-		out.append({"level": "info", "text": "Sin sonidos declarados: el personaje será silencioso"})
+		if not empty_events.is_empty():
+			out.append({"level": "info", "text": "%d ranuras de audio editables todavía vacías. Puedes añadir sonidos; el motor sí las admite." % empty_events.size()})
+		else:
+			out.append({"level": "info", "text": "Sin archivos de audio: los sonidos son opcionales y pueden añadirse."})
 	else:
 		var missing: Array = []
 		for ev in ["hurt", "hit", "ko", "win", "ataque_1", "ataque_2", "ataque_3", "ulti"]:
-			if not snd.has(ev):
+			if not snd.has(ev) and not empty_events.has(ev):
 				missing.append(ev)
 		if not missing.is_empty():
-			out.append({"level": "info", "text": "Eventos de sonido sin declarar: %s" % ", ".join(missing)})
+			out.append({"level": "info", "text": "Eventos de audio opcionales sin archivo: %s" % ", ".join(missing)})
+		if not empty_events.is_empty():
+			out.append({"level": "info", "text": "%d ranuras de audio editables todavía vacías." % empty_events.size()})
 	for w in _audio_load_warnings.get(char_id, []):
 		out.append({"level": "warn", "text": str(w)})
-	if out.is_empty():
-		out.append({"level": "info", "text": "Sin problemas detectados"})
+	if not out.any(func(d): return d.level == "error" or d.level == "warn"):
+		out.push_front({"level": "info", "text": "Compatible con el motor: sin errores ni avisos de compatibilidad%s." % (" (base y %d fases)" % (forms.size() - 1) if full_visuals and forms.size() > 1 and skin_id == "" else "")})
 	return out
+
+
+func _diagnose_attack(a: Dictionary, slot: String, label: String, ch: Dictionary, needed_perms: Dictionary, out: Array) -> void:
+	var energy_max: float = ch.energy_max
+	if float(a.get("cost", 0.0)) > energy_max:
+		out.append({"level": "error" if slot == "ulti" else "warn", "text": "%s cuesta %d pero la energía máxima es %d: no se podrá usar" % [label, int(a.cost), int(energy_max)]})
+	var total := 0.0
+	for e in a.get("damage", []):
+		total += float(e.amount)
+	var rec := 900.0 if slot == "ulti" else 400.0
+	if total * maxf(1.0, float(a.get("max_hits", 1))) > rec * 4.0:
+		out.append({"level": "warn", "text": "%s puede infligir %d de daño por uso; revisa el balance (recomendado hasta %d por golpe)" % [label, int(total * maxf(1.0, float(a.get("max_hits", 1)))), int(rec)]})
+	if str(a.get("kind", "")) == "spawn":
+		needed_perms["spawn"] = true
+		if a.get("spawn", {}).get("domain_lock", false):
+			needed_perms["time"] = true
+	if a.has("arc_slam") or bool(a.get("telekinesis", false)):
+		needed_perms["movement"] = true
+	if int(a.get("timestop", 0)) > 0:
+		needed_perms["time"] = true
+	if float(a.get("rewind", 0.0)) > 0:
+		needed_perms["heal"] = true
+	if str(a.get("phase", "")) != "" or a.has("copy_on_hit"):
+		needed_perms["phase"] = true
+	if bool(a.get("copy_on_hit", {}).get("head", false)) or a.has("attack_backdrop"):
+		needed_perms["visual"] = true
+	if slot == "ulti" and a.get("kind", "") == "melee" and a.get("ignore_guard", false):
+		needed_perms["damage"] = true
+	for perm in ULTIMATE_SPECIAL_PERMS.get(str(a.get("ultimate_special", "")), []):
+		needed_perms[perm] = true
+	if a.has("mirror_stats") or a.has("random_roster") or a.has("random_phase"):
+		needed_perms["phase"] = true
+		needed_perms["visual"] = true
+	if a.has("copy_on_hit") or a.has("mirror_stats") or a.has("random_roster"):
+		for perm in ["movement", "spawn", "time", "heal", "damage", "status", "environment", "visual"]:
+			if ch.permissions.has(perm):
+				needed_perms[perm] = true
+	# Optional recommendations, not missing functionality.
+	if int(a.get("cooldown", 0)) == 0 and float(a.get("cost", 0.0)) == 0.0 and slot != "ataque_1":
+		out.append({"level": "info", "text": "%s no tiene coste ni enfriamiento: se podrá repetir sin límite" % label})
+
+
+func _diagnose_visual(ch: Dictionary, skin: Dictionary, slots: Dictionary, prefix: String, out: Array) -> void:
+	for warning in skin.get("warnings", []):
+		out.append({"level": "warn", "text": prefix + str(warning)})
+	var mode := str(ch.visual_mode)
+	if mode == "assets" and not skin.get("has_sprites", false):
+		out.append({"level": "info", "text": prefix + "Sin sprites: se dibuja con formas de respaldo (usa visual_mode code, stickman o añade hojas)"})
+	elif mode == "assets" or mode == "hybrid":
+		for st in ["idle", "walk", "air", "hit", "guard", "ko"]:
+			if not skin.anims.has(st):
+				out.append({"level": "info", "text": prefix + "Sin hoja para '%s': usará idle como respaldo" % st})
+	for slot in ATTACK_SLOTS:
+		if not slots.has(slot):
+			continue
+		var a: Dictionary = slots[slot]
+		for variant in a.get("cycle", [a]):
+			var key := str(variant.get("visual_key", slot))
+			var label: String = prefix + slot + (" (%s)" % key if key != slot else "")
+			if mode in ["assets", "hybrid"] and skin.get("has_sprites", false) and not skin.attacks.has(key) and not skin.attacks.has(slot) and not skin.anims.has("attack"):
+				out.append({"level": "info", "text": label + " no tiene animación propia ni 'attack' genérica"})
+			if not skin.get("has_sprites", false):
+				continue
+			if variant.get("kind", "") == "projectile" and not skin.projectiles.has(key) and not skin.projectiles.has(slot):
+				out.append({"level": "info", "text": label + " dispara proyectiles sin sprite propio (usa el dibujo de respaldo)"})
+			if variant.get("kind", "") == "spawn" and not skin.entities.has(key) and not skin.entities.has(slot) and not variant.get("spawn", {}).get("hex", false):
+				out.append({"level": "info", "text": label + " crea una entidad sin sprite propio (usa el dibujo de respaldo)"})
 
 
 func get_music(char_id: String) -> AudioStream:
@@ -2446,7 +2509,7 @@ func _norm_action(a, perms: Array, errors: Array) -> Dictionary:
 			out["amount"] = _num(a, "amount", 0.0, 300.0, 10.0, lab, errors)
 		"status":
 			out["type"] = str(a.get("type", "regen")).substr(0, 16)
-			out["duration"] = int(_num(a, "duration", 1, 900, 60, lab, errors))
+			out["duration"] = int(_num(a, "duration", 1, 900, 60, lab, errors, out.type == "webbed"))
 			out["strength"] = _num(a, "strength", 0.0, 5.0, 1.0, lab, errors)
 		"knockback":
 			out["x"] = _num(a, "x", -20.0, 20.0, 5.0, lab, errors)

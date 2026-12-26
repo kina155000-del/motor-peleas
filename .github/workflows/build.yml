@@ -231,6 +231,26 @@ jobs:
           grep -Fx "BODY MASS FAILS 0" body-mass.log
           if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
 
+      - name: Regresión de inmovilización por telaraña
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-webbed"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/webbed.tscn 2>&1 | tee webbed.log
+          grep -Fx "WEBBED FAILS 0" webbed.log
+          if grep -E "SCRIPT ERROR|Parse Error" webbed.log; then exit 1; fi
+
+      - name: Diagnóstico de fases de personajes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-phase-diagnostics"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/phase_diagnostics.tscn 2>&1 | tee phase-diagnostics.log
+          grep -Fx "PHASE_DIAGNOSTICS: 10/10" phase-diagnostics.log
+          if grep -E "SCRIPT ERROR|Parse Error" phase-diagnostics.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -267,6 +287,8 @@ jobs:
             guard-anchor.log
             continuous-beam.log
             body-mass.log
+            webbed.log
+            phase-diagnostics.log
             import.log
           if-no-files-found: ignore
 
@@ -858,6 +880,26 @@ jobs:
           grep -Fx "BODY MASS FAILS 0" body-mass.log
           if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
 
+      - name: Regresión de inmovilización por telaraña
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-webbed"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/webbed.tscn 2>&1 | tee webbed.log
+          grep -Fx "WEBBED FAILS 0" webbed.log
+          if grep -E "SCRIPT ERROR|Parse Error" webbed.log; then exit 1; fi
+
+      - name: Diagnóstico de fases de personajes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-phase-diagnostics"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/phase_diagnostics.tscn 2>&1 | tee phase-diagnostics.log
+          grep -Fx "PHASE_DIAGNOSTICS: 10/10" phase-diagnostics.log
+          if grep -E "SCRIPT ERROR|Parse Error" phase-diagnostics.log; then exit 1; fi
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -893,6 +935,8 @@ jobs:
             guard-anchor.log
             continuous-beam.log
             body-mass.log
+            webbed.log
+            phase-diagnostics.log
             smoke.log
           if-no-files-found: ignore
 
