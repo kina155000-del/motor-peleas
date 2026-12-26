@@ -133,8 +133,10 @@ def modify_presets(path: Path):
                          section, count=1, flags=re.M)
         section = re.sub(r'^package/unique_name="([^"]+)"$',
                          lambda z: 'package/unique_name="'+(z[1] if z[1].endswith(".complete") else z[1]+".complete")+'"',section,flags=re.M)
+        # Slash is a valid launcher display label (not a filename).
+        label_suffix = " / Personajes cargados"
         section = re.sub(r'^package/name="([^"]+)"$',
-                         lambda z: 'package/name="'+(z[1] if z[1].endswith(" Completo") else z[1]+" Completo")+'"',section,flags=re.M)
+                         lambda z: 'package/name="'+z[1].removesuffix(label_suffix).removesuffix(" Completo")+label_suffix+'"',section,flags=re.M)
         sections[i] = section
     if found != NATIVE:
         raise ValueError(f"Faltan presets nativos: {NATIVE-found}")

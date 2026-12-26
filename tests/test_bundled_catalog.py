@@ -31,6 +31,8 @@ class BundleTests(unittest.TestCase):
             for id in ["com.kina.motorpeleas","com.kina.motorpeleas.lite","com.kina.motorpeleas.tv","com.kina.motorpeleas.firetv"]:
                 self.assertIn('package/unique_name="'+id+'.complete"',output)
             self.assertEqual(output.count("bundled_characters/*.cha"),6)
+            for label in ["Fight Clash", "Fight Clash Lite", "Fight Clash TV", "Fight Clash Fire TV"]:
+                self.assertIn('package/name="'+label+' / Personajes cargados"',output)
             b.modify_presets(p)
             self.assertEqual(output,p.read_text())
     def test_empty_source_has_no_candidates(self):

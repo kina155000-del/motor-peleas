@@ -1230,7 +1230,9 @@ jobs:
             cmp ../dist/FightClash-Catalogo-Incluido/manifest.json ../dist/FightClash-Catalogo-Incluido-Android/manifest.json
             cp ../dist/FightClash-Catalogo-Incluido/manifest.json Catalogo-Incluido.json
             for f in FightClash.apk FightClash-LowEnd.apk FightClash-AndroidTV.apk FightClash-FireTV.apk FightClash-Windows.zip FightClash-Linux.zip; do
-              mv "$f" "FightClash-Completo${f#FightClash}"
+              stem="${f%.*}"
+              if [ "$stem" = "FightClash" ]; then stem="FightClash-Android"; fi
+              mv "$f" "${stem}-Personajes-Cargados.${f##*.}"
             done
             sha256sum *.apk *.zip Catalogo-Incluido.json > SHA256SUMS.txt
           else
@@ -1316,7 +1318,7 @@ jobs:
         timeout-minutes: 10
         with:
           tag_name: ${{ inputs.bundled && 'bundle' || 'build' }}-${{ github.run_number }}
-          name: Fight Clash · ${{ inputs.bundled && 'edición completa' || 'compilación' }} ${{ github.run_number }}
+          name: Fight Clash · compilación ${{ github.run_number }}${{ inputs.bundled && ' / Personajes cargados' || '' }}
           make_latest: ${{ inputs.bundled && 'false' || 'true' }}
           body: "${{ inputs.bundled && 'Edición completa: incluye los paquetes compatibles del catálogo en el momento de esta compilación. Consulta Catalogo-Incluido.json. APK instalables en paralelo a las normales.' || 'Fight Clash para Android, Android TV / Google TV, Fire TV Stick (Fire OS), Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows.' }}"
           fail_on_unmatched_files: true
