@@ -55,4 +55,23 @@ class BundleTests(unittest.TestCase):
             make(payload,True)
             with self.assertRaises(ValueError):b.verify_apk(manifest,apk)
 
+    def test_tv_rejects_compressed_archives_and_verifies_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp); manifest=p/"manifest.json"; apk=p/"FightClash-AndroidTV.apk"
+            payload=b"character"; index=b"index"
+            manifest.write_text(json.dumps({"characters":[{"id":"character","size":len(payload),
+                "sha256":hashlib.sha256(payload).hexdigest(),"startup_index_sha256":hashlib.sha256(index).hexdigest()}]}))
+            def make(compress, data=index):
+                with zipfile.ZipFile(apk,"w",compression=compress) as z:
+                    z.write(manifest,"assets/bundled_characters/manifest.json")
+                    z.writestr("assets/bundled_characters/character.cha",payload)
+                    z.writestr("assets/bundled_characters/character.fci",data)
+            make(zipfile.ZIP_STORED)
+            b.verify_apk(manifest,apk)
+            make(zipfile.ZIP_DEFLATED)
+            with self.assertRaisesRegex(ValueError,"doblemente comprimido"): b.verify_apk(manifest,apk)
+            make(zipfile.ZIP_STORED,b"wrong")
+            with self.assertRaisesRegex(ValueError,"Índice"): b.verify_apk(manifest,apk)
+
+
 if __name__=="__main__":unittest.main()

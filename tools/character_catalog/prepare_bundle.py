@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_STORED
 from build import inspect, InvalidPackage, version_key
 
 MANIFEST = "manifest.json"
@@ -70,7 +70,7 @@ def prepare(root: Path, source: Path, engine: str, commit: str):
         inp, out = t/"input.json", t/"result.json"
         inp.write_text(json.dumps({"characters": rows}), encoding="utf-8")
         env = os.environ.copy()
-        env.update({"CATALOG_INPUT": str(inp), "CATALOG_OUTPUT": str(out),
+        env.update({"CATALOG_INPUT": str(inp), "CATALOG_OUTPUT": str(out), "CATALOG_INDEX_DIR": str(t/"indexes"),
                     "CATALOG_SOURCE": str(source), "XDG_DATA_HOME": str(t/"data"),
                     "XDG_CONFIG_HOME": str(t/"config"), "XDG_CACHE_HOME": str(t/"cache")})
         # Absolute binary or executable in PATH, no shell. Capture output to
@@ -83,26 +83,34 @@ def prepare(root: Path, source: Path, engine: str, commit: str):
             raise ValueError("El importador real no terminó correctamente.")
         checks = {v["file"]: v for v in json.loads(out.read_text(encoding="utf-8"))}
         chosen = select(rows, checks, rejected)
-    if not chosen:
-        raise ValueError("Ningún personaje del catálogo es compatible con el motor.")
-    output = root/"bundled_characters"
-    if output.exists():
-        if output.is_symlink() or not (output/MANIFEST).is_file():
-            raise ValueError("El destino existente no es un catálogo generado.")
-        shutil.rmtree(output)
-    output.mkdir()
-    for row in chosen:
-        path = source / row["file"]
-        dest = output/(row["id"]+".cha")
-        shutil.copyfile(path, dest)
-        if digest(dest) != row["sha256"]:
-            raise ValueError(f"El archivo cambió durante la copia: {row['file']}")
-    manifest = {"schema": 1, "commit": commit, "characters": chosen, "rejected": rejected}
-    (output/MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    print(f"BUNDLE PREPARED: {len(chosen)} characters; {len(rejected)} rejected")
-    for row in rejected:
-        print(f"WARNING: {row['file']}: {row['reason']}")
-    return manifest
+        if not chosen:
+            raise ValueError("Ningún personaje del catálogo es compatible con el motor.")
+        output = root/"bundled_characters"
+        if output.exists():
+            if output.is_symlink() or not (output/MANIFEST).is_file():
+                raise ValueError("El destino existente no es un catálogo generado.")
+            shutil.rmtree(output)
+        output.mkdir()
+        for row in chosen:
+            path = source / row["file"]
+            dest = output/(row["id"]+".cha")
+            shutil.copyfile(path, dest)
+            if digest(dest) != row["sha256"]:
+                raise ValueError(f"El archivo cambió durante la copia: {row['file']}")
+            index = t/"indexes"/(row["sha256"]+".fci")
+            index_dest = output/(row["id"]+".fci")
+            if not index.is_file() or not 0 < index.stat().st_size <= 32*1024*1024:
+                raise ValueError(f"Índice de inicio inválido: {row['file']}")
+            shutil.copyfile(index, index_dest)
+            row["startup_index_sha256"] = digest(index_dest)
+            if row["startup_index_sha256"] != checks[row["file"]].get("index_sha256"):
+                raise ValueError(f"Índice modificado: {row['file']}")
+        manifest = {"schema": 1, "commit": commit, "characters": chosen, "rejected": rejected}
+        (output/MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+        print(f"BUNDLE PREPARED: {len(chosen)} characters; {len(rejected)} rejected")
+        for row in rejected:
+            print(f"WARNING: {row['file']}: {row['reason']}")
+        return manifest
 
 
 def modify_presets(path: Path):
@@ -127,6 +135,7 @@ def modify_presets(path: Path):
                 raise ValueError(f"Falta {field} en {m[1]}")
         append("custom_features", FEATURE)
         append("include_filter", "bundled_characters/*.cha")
+        append("include_filter", "bundled_characters/*.fci")
         # manifest.json is included by existing *.json filter; ensure not excluded.
         section = re.sub(r'^exclude_filter="([^"]*)"$',
                          lambda z: 'exclude_filter="'+",".join(v for v in z[1].split(",") if not v.startswith("bundled_characters/"))+'"',
@@ -157,6 +166,15 @@ def verify_apk(manifest: Path, apk: Path):
             expected.add(name)
             if names.count(name)!=1 or z.getinfo(name).file_size!=row["size"]:
                 raise ValueError(f"personaje faltante o duplicado: {name}")
+            # Gradle TV must keep a ZIP within the APK directly seekable.
+            if ("AndroidTV" in apk.name or "FireTV" in apk.name) and z.getinfo(name).compress_type != ZIP_STORED:
+                raise ValueError(f"Paquete TV doblemente comprimido: {name}")
+            index_hash = row.get("startup_index_sha256")
+            if index_hash:
+                index_name = p+row["id"]+".fci"
+                expected.add(index_name)
+                if names.count(index_name) != 1 or hashlib.sha256(z.read(index_name)).hexdigest()!=index_hash:
+                    raise ValueError(f"Índice de inicio faltante o modificado: {index_name}")
             h=hashlib.sha256()
             with z.open(name) as f:
                 for block in iter(lambda:f.read(1024*1024),b""):

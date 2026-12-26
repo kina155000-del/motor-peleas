@@ -98,6 +98,14 @@ jobs:
           set -o pipefail
           timeout -k 15s 240s godot --headless --path . --import 2>&1 | tee import.log
 
+      - name: Probar arranque Android TV sin catálogo incluido
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIGHTCLASH_TV_STARTUP_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/tv-startup-normal" timeout -k 15s 180s godot --headless --path . res://tests/tv_startup.tscn 2>&1 | tee tv-startup-normal.log
+          grep -E '^TV STARTUP TOTAL [0-9]+ FAILS 0$' tv-startup-normal.log
+          if grep -E "SCRIPT ERROR|Parse Error" tv-startup-normal.log; then exit 1; fi
+
       - name: Regresión de aprendizaje y persistencia IA
         shell: bash
         run: |
@@ -380,6 +388,9 @@ jobs:
           FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/bundle-smoke" timeout -k 15s 180s godot --headless --path . res://tests/bundled_catalog.tscn 2>&1 | tee bundled-roster.log
           grep -Fx "BUNDLED CATALOG OK" bundled-roster.log
           if grep -E "SCRIPT ERROR|Parse Error" bundled-roster.log; then exit 1; fi
+          FIGHTCLASH_TV_STARTUP_TEST=1 FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/tv-startup-bundle" timeout -k 15s 240s godot --headless --path . res://tests/tv_startup.tscn 2>&1 | tee tv-startup-bundle.log
+          grep -E '^TV STARTUP TOTAL [0-9]+ FAILS 0$' tv-startup-bundle.log
+          if grep -E "SCRIPT ERROR|Parse Error" tv-startup-bundle.log; then exit 1; fi
 
       - name: Exportar APK Android optimizada (release)
         env:

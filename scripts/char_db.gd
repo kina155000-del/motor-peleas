@@ -78,6 +78,10 @@ const SOUND_EVENTS := [
 const USER_DIR := "user://characters"
 const BUNDLED_DIR := "res://bundled_characters"
 const BUNDLED_MANIFEST := BUNDLED_DIR + "/manifest.json"
+const BUNDLED_INDEX_SCHEMA := 1
+const MAX_BUNDLED_INDEX_BYTES := 32 * 1024 * 1024
+const TV_PORTRAIT_CACHE_LIMIT := 16
+const TV_SKIN_CACHE_LIMIT := 4
 
 var characters := {}      # id -> Dictionary normalizado
 var order: Array = []     # ids en orden de aparición
@@ -234,10 +238,19 @@ class ZipPack:
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(USER_DIR)
-	reload()
+	if not Game.deferred_startup():
+		reload()
 
 
 func reload() -> void:
+	_reload_catalog()
+
+
+func reload_for_startup(progress: Callable) -> void:
+	await _reload_catalog(true, progress)
+
+
+func _reload_catalog(incremental: bool = false, progress: Callable = Callable()) -> void:
 	clear_cache()
 	characters.clear()
 	order.clear()
@@ -246,8 +259,11 @@ func reload() -> void:
 	var dirs := Array(DirAccess.get_directories_at(BUILTIN_DIR))
 	dirs.sort()
 	for d in dirs:
+		if incremental:
+			progress.call("Preparando personajes integrados", order.size(), dirs.size())
+			await get_tree().process_frame
 		var dir_path := BUILTIN_DIR.path_join(d)
-		var r := _build(DirPack.new(dir_path), "builtin", {"kind": "dir", "path": dir_path})
+		var r := _build(DirPack.new(dir_path), "builtin", {"kind": "dir", "path": dir_path}, Game.deferred_startup())
 		if r.ok:
 			_register(r.character)
 		else:
@@ -259,7 +275,10 @@ func reload() -> void:
 	for f in files:
 		if f.get_extension().to_lower() != "cha":
 			continue
-		var r := load_cha_file(USER_DIR.path_join(f), "user")
+		if incremental:
+			progress.call("Comprobando personajes personales", files.find(f) + 1, files.size())
+			await get_tree().process_frame
+		var r := load_cha_file(USER_DIR.path_join(f), "user", Game.deferred_startup())
 		if r.ok:
 			if not characters.has(r.character.id):
 				_register(r.character)
@@ -271,12 +290,15 @@ func reload() -> void:
 	# Los archivos personales prevalecen sobre una versión incluida con la
 	# aplicación. Los integrados originales nunca se reemplazan.
 	if OS.has_feature("bundled_roster") or OS.get_environment("FIGHTCLASH_BUNDLE_TEST") == "1":
-		_register_bundled()
+		if incremental:
+			await _register_bundled(true, progress)
+		else:
+			_register_bundled()
 
 
 ## El repertorio completo es de solo lectura, no duplica archivos en user://.
 ## El manifiesto es generado durante la compilación tras validar los .CHA reales.
-func _register_bundled() -> void:
+func _register_bundled(incremental: bool = false, progress: Callable = Callable()) -> void:
 	if not FileAccess.file_exists(BUNDLED_MANIFEST):
 		return
 	var manifest = JSON.parse_string(FileAccess.get_file_as_string(BUNDLED_MANIFEST))
@@ -285,14 +307,21 @@ func _register_bundled() -> void:
 		return
 	var rx := RegEx.new()
 	rx.compile("^[a-z0-9_]{2,32}$")
+	var done := 0
 	for row in manifest.characters:
+		done += 1
+		if incremental:
+			progress.call("Preparando personajes incluidos", done, manifest.characters.size())
+			await get_tree().process_frame
 		if not row is Dictionary:
 			continue
 		var id := str(row.get("id", ""))
 		if rx.search(id) == null or characters.has(id):
 			continue
 		var path := BUNDLED_DIR.path_join(id + ".cha")
-		var r := load_cha_file(path, "bundled")
+		var r := _read_bundled_index(row, path) if Game.deferred_startup() else {}
+		if r.is_empty():
+			r = load_cha_file(path, "bundled", Game.deferred_startup())
 		if r.ok and r.character.id == id and str(r.character.version) == str(row.get("version", "")).substr(0, 16):
 			_register(r.character)
 		else:
@@ -301,6 +330,31 @@ func _register_bundled() -> void:
 				why = "El ID o la versión no corresponde al manifiesto"
 			load_errors.append("Incluido %s: %s" % [id, why])
 			push_warning("Paquete incluido inválido %s: %s" % [id, why])
+
+
+## Build-time data comes from the same real validator, not from arbitrary mods.
+## Read only the signed res:// catalog; no objects or scripts can be deserialized.
+## Older catalogs and invalid/missing sidecars fall back to normal ZIP validation.
+func _read_bundled_index(row: Dictionary, path: String) -> Dictionary:
+	var checksum := str(row.get("startup_index_sha256", ""))
+	if checksum.length() != 64 or not FileAccess.file_exists(path):
+		return {}
+	var index_path := path.get_basename() + ".fci"
+	var f := FileAccess.open(index_path, FileAccess.READ)
+	if f == null or f.get_length() <= 0 or f.get_length() > MAX_BUNDLED_INDEX_BYTES:
+		return {}
+	if FileAccess.get_sha256(index_path) != checksum:
+		return {}
+	var data = f.get_var(false)
+	if not data is Dictionary or int(data.get("schema", 0)) != BUNDLED_INDEX_SCHEMA or str(data.get("sha256", "")) != str(row.get("sha256", "")):
+		return {}
+	var ch = data.get("character")
+	if not ch is Dictionary or str(ch.get("id", "")) != str(row.get("id", "")) or str(ch.get("version", "")) != str(row.get("version", "")).substr(0, 16) or not ch.get("pack_ref") is Dictionary or not ch.get("slots") is Dictionary or not ch.get("skins") is Array or ch.skins.is_empty():
+		return {}
+	ch.source = "bundled"
+	ch.pack_ref.path = path
+	ch.portrait = null
+	return {"ok": true, "character": ch, "warnings": ch.get("build_warnings", []), "error": ""}
 
 
 func _register(ch: Dictionary) -> void:
@@ -507,7 +561,7 @@ func remove_user_packages(confirmed_files: PackedStringArray) -> Dictionary:
 	return {"removed":removed, "failed":failed, "remaining":user_package_files().size()}
 
 
-func load_cha_file(path: String, source: String) -> Dictionary:
+func load_cha_file(path: String, source: String, lazy_portrait: bool = false) -> Dictionary:
 	var z := ZIPReader.new()
 	if z.open(path) != OK:
 		return _err("No es un archivo .CHA (ZIP) válido")
@@ -547,7 +601,7 @@ func load_cha_file(path: String, source: String) -> Dictionary:
 	if root_prefix == "!INVALID_ROOT!":
 		z.close()
 		return _err("El paquete debe contener manifest.json en la raíz o dentro de una única carpeta principal")
-	var r := _build(ZipPack.new(z, names, sizes, root_prefix), source, {"kind": "zip", "path": path, "prefix": root_prefix})
+	var r := _build(ZipPack.new(z, names, sizes, root_prefix), source, {"kind": "zip", "path": path, "prefix": root_prefix}, lazy_portrait)
 	z.close()
 	return r if r.has("ok") else _err("Paquete incompatible")
 
@@ -762,7 +816,7 @@ func _norm_code_visual(raw, errors: Array) -> Dictionary:
 	return out
 
 
-func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
+func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = false) -> Dictionary:
 	var warnings: Array = []
 	var man = _read_json(pack, "manifest.json")
 	if man == null:
@@ -1010,13 +1064,14 @@ func _build(pack, source: String, ref: Dictionary = {}) -> Dictionary:
 		return _err(errors[0] + ("  (+%d más)" % (errors.size() - 1) if errors.size() > 1 else ""))
 
 	var ppath := str(cj.get("portrait", "assets/portraits/profile.png"))
-	if _safe_path(ppath) and pack.has(ppath):
+	var has_portrait: bool = _safe_path(ppath) and pack.has(ppath)
+	if has_portrait and not lazy_portrait:
 		ch.portrait = pack.texture(ppath)
 		if ch.portrait == null:
 			warnings.append("No se pudo leer el retrato; se usará uno genérico")
-	else:
+	elif not has_portrait:
 		warnings.append("Sin retrato; se usará uno genérico")
-	ch.portrait_path = ppath if ch.portrait != null else ""
+	ch.portrait_path = ppath if has_portrait and (lazy_portrait or ch.portrait != null) else ""
 	ch.skins = _norm_skins(cj, pack, ch.portrait_path, ch, warnings)
 	var mus := str(cj.get("music", ""))
 	if mus != "" and _asset_ok(pack, mus, AUDIO_EXTS, MAX_MUSIC_BYTES, "música", warnings):
@@ -1982,16 +2037,27 @@ func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
 	var spec := skin_spec(ch, skin_id)
 	var key := "%s/%s" % [char_id, spec.id]
 	if _portrait_cache.has(key):
-		return _portrait_cache[key]
-	var tex: Texture2D = null
-	if spec.portrait != "" and spec.portrait != ch.get("portrait_path", ""):
+		var cached = _portrait_cache[key]
+		if Game.deferred_startup():
+			_portrait_cache.erase(key)
+			_portrait_cache[key] = cached
+		return cached
+	var tex: Texture2D = ch.portrait
+	var base_path := str(ch.get("portrait_path", ""))
+	var wanted: String = spec.portrait if spec.portrait != "" else base_path
+	if wanted != "" and (wanted != base_path or tex == null):
 		var pack = _open_pack(ch)
 		if pack != null:
-			tex = pack.texture(spec.portrait)
+			var selected = pack.texture(wanted)
+			if selected != null:
+				tex = selected
+			elif tex == null and wanted != base_path and base_path != "":
+				tex = pack.texture(base_path)
 			pack.close()
-	if tex == null:
-		tex = ch.portrait
 	_portrait_cache[key] = tex
+	if Game.deferred_startup():
+		while _portrait_cache.size() > TV_PORTRAIT_CACHE_LIMIT:
+			_portrait_cache.erase(_portrait_cache.keys()[0])
 	return tex
 
 
@@ -2103,7 +2169,16 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 	var spec := skin_spec(ch, skin_id)
 	var key := "%s/%s" % [char_id, spec.id]
 	if _skin_cache.has(key):
-		return _skin_cache[key]
+		var cached: Dictionary = _skin_cache[key]
+		if Game.deferred_startup():
+			_skin_cache.erase(key)
+			_skin_cache[key] = cached
+		return cached
+	# Evict inactive cache entries before decoding another form. The active
+	# fighter, its entities and its base skin keep their own references.
+	if Game.deferred_startup():
+		while _skin_cache.size() >= TV_SKIN_CACHE_LIMIT:
+			_skin_cache.erase(_skin_cache.keys()[0])
 	var res := {
 		"id": spec.id, "name": spec.name, "color": spec.color, "tint": spec.tint,
 		"scale": spec.scale, "anchor": spec.anchor, "ko_result_animation": bool(spec.get("ko_result_animation", false)), "rig": spec.get("rig", {}).duplicate(true), "body_parts_hide_base": bool(spec.get("body_parts_hide_base", false)), "body_parts": [],

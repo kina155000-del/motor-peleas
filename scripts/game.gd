@@ -32,6 +32,11 @@ var tournament_excluded_ids: Array[String] = [] # selección local, independient
 var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
+## On TV the initial catalog and IA must not block the engine splash.
+func deferred_startup() -> bool:
+	return OS.has_feature("android_tv") or OS.has_feature("fire_tv") or OS.get_environment("FIGHTCLASH_TV_STARTUP_TEST") == "1"
+
+
 func _ready() -> void:
 	apply_optimized_display_profile(get_window(), OS.has_feature("mobile_lite") or OS.has_feature("android_tv") or OS.has_feature("fire_tv"))
 	_load_settings()

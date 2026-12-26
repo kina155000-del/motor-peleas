@@ -11,7 +11,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from prepare_android_tv import A, patch_manifest, make_banner
+from prepare_android_tv import A, patch_manifest, patch_gradle, make_banner
 from verify_android_tv import verify, verify_banner
 
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -62,6 +62,17 @@ class AndroidTVTest(unittest.TestCase):
             self.assertEqual(cfg[f"preset.{i}.options"]["architectures/armeabi-v7a"], "true")
         self.assertEqual(fo["gradle_build/min_sdk"], '"21"')
         self.assertEqual(fo["package/show_in_android_tv"], "true")
+
+    def test_gradle_keeps_character_archives_seekable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build.gradle"
+            path.write_text('android {\n    defaultConfig {\n        aaptOptions {\n            ignoreAssetsPattern "existing"\n        }\n    }\n}\n')
+            patch_gradle(path)
+            first = path.read_text()
+            self.assertIn('noCompress "cha"', first)
+            self.assertIn('ignoreAssetsPattern "existing"', first)
+            patch_gradle(path)
+            self.assertEqual(first, path.read_text())
 
     def test_manifest_preserves_mobile_launcher(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -14,6 +14,10 @@ var current_name := ""
 var _transition_layer: CanvasLayer
 var _transition_rect: ColorRect
 var _transitioning := false
+var _boot_overlay: Control
+var _boot_label: Label
+var _boot_bar: ProgressBar
+var startup_complete := false
 
 
 func _ready() -> void:
@@ -27,10 +31,61 @@ func _ready() -> void:
 	_transition_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_transition_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_transition_layer.add_child(_transition_rect)
+	if Game.deferred_startup():
+		# Return from _ready so the renderer can replace the Godot splash before
+		# any archive or IA operation. Keep all game input behind the boot UI.
+		_show_boot_screen()
+		call_deferred("_boot_mobile")
+	else:
+		show_screen("select")
+		startup_complete = true
+
+
+func _show_boot_screen() -> void:
+	_boot_overlay = Control.new()
+	_boot_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_boot_overlay.theme = Game.ui_theme
+	add_child(_boot_overlay)
+	_boot_overlay.add_child(UI.make_bg(Color("#080d19")))
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_boot_overlay.add_child(center)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(640, 0)
+	box.add_theme_constant_override("separation", 20)
+	center.add_child(box)
+	box.add_child(UI.make_label("FIGHT CLASH", 56, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	_boot_label = UI.make_label("Preparando el juego…", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	box.add_child(_boot_label)
+	_boot_bar = ProgressBar.new()
+	_boot_bar.custom_minimum_size.y = 24
+	_boot_bar.show_percentage = false
+	box.add_child(_boot_bar)
+
+
+func _boot_progress(message: String, done: int, total: int) -> void:
+	_boot_label.text = message + (" · %d/%d" % [done, total] if total > 0 else "…")
+	_boot_bar.max_value = maxi(1, total)
+	_boot_bar.value = done
+
+
+func _boot_mobile() -> void:
+	# Two frames give the device a chance to display the loading UI.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await CharDB.reload_for_startup(_boot_progress)
+	await AITraining.initialize_for_startup(_boot_progress)
+	_boot_progress("Abriendo el menú", 1, 1)
+	await get_tree().process_frame
+	_boot_overlay.queue_free()
+	_boot_overlay = null
 	show_screen("select")
+	startup_complete = true
 
 
 func show_screen(screen: String) -> void:
+	if is_instance_valid(_boot_overlay):
+		return
 	if screen == "menu":
 		screen = "select"      # la selección es la pantalla principal
 	if not SCREENS.has(screen) or _transitioning:
@@ -93,6 +148,8 @@ func _notification(what: int) -> void:
 	# Botón "atrás" de Android y cierre de ventana. Con quit_on_go_back=false el motor ya no
 	# cierra la app por su cuenta: cada pantalla decide qué hace "atrás" (go_back).
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_instance_valid(_boot_overlay):
+			return
 		if current != null and current.has_method("go_back"):
 			current.go_back()
 		else:

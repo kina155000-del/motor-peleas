@@ -62,8 +62,22 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	_ensure_neural_model()
+	if not Game.deferred_startup():
+		load_local()
+		_import_bundled_memories_once()
+		_start_checkpoint()
+
+
+func initialize_for_startup(progress: Callable) -> void:
+	progress.call("Leyendo memoria de inteligencia artificial", 0, 0)
+	await get_tree().process_frame
 	load_local()
-	_import_bundled_memories_once()
+	await get_tree().process_frame
+	await _import_bundled_memories_once(true, progress)
+	_start_checkpoint()
+
+
+func _start_checkpoint() -> void:
 	# Limita la ventana de datos perdidos si el SO mata el juego sin notificación.
 	var checkpoint := Timer.new()
 	checkpoint.wait_time = 45.0
@@ -88,7 +102,7 @@ func _collect_seed_paths(directory: String, result: Array[String]) -> void:
 
 
 ## Incorpora cada archivo exacto una sola vez, incluso si cambia de nombre.
-func _import_bundled_memories_once() -> void:
+func _import_bundled_memories_once(incremental: bool = false, progress: Callable = Callable()) -> void:
 	if _local_save_blocked:
 		push_warning(last_error)
 		return
@@ -119,8 +133,13 @@ func _import_bundled_memories_once() -> void:
 	paths.sort()
 	var marker: Dictionary = {}
 	var pending_hashes: Dictionary = {}
+	var digests: Dictionary = {}
 	for path in paths:
+		if incremental:
+			progress.call("Comprobando memorias IA", digests.size() + 1, paths.size())
+			await get_tree().process_frame
 		var digest := FileAccess.get_sha256(path)
+		digests[path] = digest
 		if _valid_digest(digest) and not imported_memories.has(digest):
 			pending_hashes[digest] = true
 	# En una instalación nueva los bloques independientes reciben espacio
@@ -128,7 +147,10 @@ func _import_bundled_memories_once() -> void:
 	var groups := pending_hashes.size() + (1 if not replay_samples.is_empty() else 0)
 	var replay_quota := MAX_REPLAY_SAMPLES / maxi(1, groups)
 	for path in paths:
-		var digest := FileAccess.get_sha256(path)
+		if incremental:
+			progress.call("Preparando aprendizaje IA", paths.find(path) + 1, paths.size())
+			await get_tree().process_frame
+		var digest: String = digests[path]
 		if _valid_digest(digest) and imported_memories.has(digest):
 			marker[path] = true
 			continue

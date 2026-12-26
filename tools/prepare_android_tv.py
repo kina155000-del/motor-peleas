@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw, ImageFont
@@ -44,6 +45,20 @@ def patch_manifest(path: Path) -> None:
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
+def patch_gradle(path: Path) -> None:
+    """Do not deflate already-compressed character archives inside TV APKs."""
+    text = path.read_text(encoding="utf-8")
+    marker = 'noCompress "cha" // Fight Clash: direct random access'
+    if marker in text:
+        return
+    text, changed = re.subn(r"(?m)^(\s*)aaptOptions\s*\{\s*$",
+                            lambda m: m[0] + "\n" + m[1] + "    " + marker,
+                            text, count=1)
+    if changed != 1:
+        raise ValueError("Godot template lacks aaptOptions; cannot guarantee directly seekable CHA")
+    path.write_text(text, encoding="utf-8")
+
+
 def make_banner(path: Path, root: Path, variant: str = "android") -> None:
     # Launcher banner uses existing Fight Clash artwork and project font.
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,6 +85,7 @@ def main() -> None:
     parser.add_argument("--variant", choices=("android", "fire"), default="android")
     args = parser.parse_args()
     patch_manifest(args.build_path / "AndroidManifest.xml")
+    patch_gradle(args.build_path / "build.gradle")
     # The default resource is needed for launchers/aapt using a density-neutral config.
     for drawable in ("drawable", "drawable-xhdpi"):
         make_banner(args.build_path / f"res/{drawable}/fightclash_tv_banner.png", args.root, args.variant)
