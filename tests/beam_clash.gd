@@ -99,11 +99,11 @@ func _ready() -> void:
 		source.add_status("armor",500,0.8); target.add_status("armor",500,0.8)
 		source.guard_meter = source.data.slots.escudo.meter; target.guard_meter = target.data.slots.escudo.meter
 		_clash_step(dir)
-		check("exact direct 200 each at tick 300 ignores armor " + str(dir), is_equal_approx(hp1 - source.health,200.0) and is_equal_approx(hp2 - target.health,200.0))
+		check("exact direct 500 each at tick 300 ignores armor " + str(dir), is_equal_approx(hp1 - source.health,500.0) and is_equal_approx(hp2 - target.health,500.0))
 		check("both attacks terminate simultaneously " + str(dir), source.state == Fighter.S.HIT and target.state == Fighter.S.HIT and arena.beam_clash.is_empty() and not arena.beam_clash_burst.is_empty())
 		for i in range(70):
 			_clash_step(dir)
-		check("no repeated explosion " + str(dir), source.health > hp1 - 201.0 and target.health > hp2 - 201.0 and arena.beam_clash_burst.is_empty())
+		check("no repeated explosion " + str(dir), source.health > hp1 - 501.0 and target.health > hp2 - 501.0 and arena.beam_clash_burst.is_empty())
 	# Divergence resets buildup. A fresh meeting starts at 1, not 299.
 	_cast_pair()
 	for i in range(39): _clash_step()
@@ -155,7 +155,7 @@ func _ready() -> void:
 	source.start_attack("ataque_2");target.start_attack("ataque_2")
 	target.attack.beam_config.origin_y=source._heat_eye_y()
 	for i in range(305): _clash_step()
-	check("legacy heat with low energy sustains for full 5 seconds",source.health<2801 and target.health<2801 and arena.beam_clash.is_empty())
+	check("legacy heat with low energy sustains for full 5 seconds",source.health<2501 and target.health<2501 and arena.beam_clash.is_empty())
 	_reset()
 	source.data=source.data.duplicate(true);source.data.id="superman"
 	source.data.slots.ataque_2=heat

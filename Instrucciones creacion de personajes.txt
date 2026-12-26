@@ -2238,7 +2238,7 @@ no garantizan que toda combinación sea jugable.
   Choque global automático (también visión de calor de Superman y copias):
   si dos rayos continuos de luchadores convergen antes de un obstáculo,
   quedan interceptados y forman una esfera creciente. Mantener contacto
-  durante 300 ticks (5 s) la hace explotar por 200 de vida directa a
+  durante 300 ticks (5 s) la hace explotar por 500 de vida directa a
   cada luchador, sin bloqueo, reflejo ni resistencias. El motor sostiene
   las emisiones de duración fija solo durante el choque, sin alterar
   la duración de un ataque normal. Romper contacto, interrumpir a uno,

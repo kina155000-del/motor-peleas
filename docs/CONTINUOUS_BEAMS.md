@@ -84,7 +84,7 @@ a uno de los emisores o detener el tiempo cancela la acumulación. Una
 pausa de impacto o cinemática no avanza el contador.
 
 Con 300 ticks consecutivos (5 segundos a 60 Hz) la esfera explota y resta
-exactamente 200 puntos a cada luchador simultáneamente, sin escudo,
+exactamente 500 puntos a cada luchador simultáneamente, sin escudo,
 resistencias ni multiplicadores. El KO y la resurrección conservan su
 lógica habitual. La explosión termina ambos ataques; no vuelve a
 aplicarse al desaparecer el efecto. El contador se reinicia al perder el

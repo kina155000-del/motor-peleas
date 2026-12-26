@@ -26,7 +26,7 @@ var meteor_impacts: Array = []
 var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
 const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
-const BEAM_CLASH_DAMAGE := 200.0
+const BEAM_CLASH_DAMAGE := 500.0
 var beam_clash: Dictionary = {}
 var beam_clash_burst: Dictionary = {}
 var snap_flash := 0
@@ -1485,7 +1485,7 @@ func _explode_beam_clash() -> void:
 			actor.start_hit(26, Vector2(9.0 * side, -4.0))
 			actor.flash = 8
 			play_sound(actor, "hurt")
-		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.5, "200")
+		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.5, "%d" % int(BEAM_CLASH_DAMAGE))
 	emit_shockwave(point, c1.lerp(c2, 0.5).lerp(Color.WHITE, 0.55), radius, 28, 14)
 	emit_particles(point, c1, 26, 34, 7.5, 0.03, 4.0)
 	emit_particles(point, c2, 26, 34, 7.5, 0.03, 4.0)
