@@ -65,3 +65,28 @@ Character Studio permite editar los cuadros activos y el objeto
 `res://tests/continuous_beam.tscn` se ejecuta en CI y verifica importación
 de .CHA, 90 cuadros activos y seis pulsos exactos en ambos sentidos, color,
 puntería, reflexión inmediata y diferida, NPC/bloques y final de emisión.
+
+## Choque global de rayos (sin modificar los .CHA)
+
+Dos luchadores que emiten rayos continuos simultáneamente los interceptan
+si sus segmentos reales convergen y el encuentro no queda detrás de un
+bloque sólido. Funciona con `beam_config` (fuego, plasma, aliento atómico,
+etc.), la visión de calor mantenida de Superman y su copia. No se activa
+con proyectiles, ráfagas de disparos separados o reflejos.
+
+Los rayos terminan en una esfera de sus dos colores. Mientras el contacto
+es continuo, se suspenden los pulsos contra el rival y se mantiene la fase
+activa de un rayo de duración fija si fuese a agotarse; no se alteran sus
+cuadros normales fuera del choque. La visión de calor requiere mantener
+el botón, consume su energía habitual hasta 0 y puede sostener el choque
+mientras siga pulsado. Soltar la visión, separar los rayos, interrumpir
+a uno de los emisores o detener el tiempo cancela la acumulación. Una
+pausa de impacto o cinemática no avanza el contador.
+
+Con 300 ticks consecutivos (5 segundos a 60 Hz) la esfera explota y resta
+exactamente 200 puntos a cada luchador simultáneamente, sin escudo,
+resistencias ni multiplicadores. El KO y la resurrección conservan su
+lógica habitual. La explosión termina ambos ataques; no vuelve a
+aplicarse al desaparecer el efecto. El contador se reinicia al perder el
+contacto o comenzar otra ronda.
+Regresión: `res://tests/beam_clash.tscn`.

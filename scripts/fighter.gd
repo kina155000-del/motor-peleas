@@ -133,6 +133,7 @@ var _tap_left := 0
 var _down_prev := false
 var _drive := Vector2.ZERO
 var _heat_hold := false
+var beam_cast_serial := 0
 var _heat_frame := -1
 var _beam_last_frame := -1
 var _carry := 0
@@ -909,6 +910,7 @@ func start_attack(slot: String) -> void:
 	if a.get("spawn", {}).get("domain", false) and fight != null:
 		a["_domain_cast_tick"] = fight.tick_count
 	attack = a
+	beam_cast_serial += 1
 	last_cast_slot = slot
 	attack_aim = aim_input
 	attack_aimed = aim_guide
@@ -953,6 +955,12 @@ func _tick_attack() -> void:
 		var horizontal := aim_input.x if aim_input.length() > 0.08 else _beam_target().x - pos.x
 		if absf(horizontal) > 0.08:
 			facing = 1 if horizontal > 0.0 else -1
+		# Mantener el último cuadro de emisión mientras exista contacto real.
+		# Al romperse el choque, el ataque retoma su recuperación original.
+		if fight != null and atk_frame == int(a.startup + a.active) + 1:
+			atk_frame -= 1
+			if not fight.beam_clash_holds(self):
+				atk_frame += 1
 	if a.has("arc_slam") and (atk_hits > 0 or atk_frame > a.startup + a.active):
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
@@ -3350,11 +3358,12 @@ func _tick_heat() -> void:
 			return
 		_heat_frame = 0
 	else:
-		if not _heat_hold or (not attack.get("_copy_heat", false) and energy < 0.5) or (attack.get("_copy_heat", false) and (not randomized_copy or _heat_frame >= 120)):
+		var sustaining_clash: bool = fight != null and fight.beam_clash_holds(self)
+		if not _heat_hold or (not attack.get("_copy_heat", false) and energy < 0.5 and not sustaining_clash) or (attack.get("_copy_heat", false) and (not randomized_copy or (_heat_frame >= 120 and not sustaining_clash))):
 			_end_attack()
 			return
 		if not attack.get("_copy_heat", false):
-			energy -= 0.5
+			energy = maxf(0.0, energy - 0.5)
 		_heat_frame += 1
 		atk_frame = attack.startup + 1 + (_heat_frame % 9)
 	if absf(aim_input.x) > 0.08:
@@ -3372,6 +3381,9 @@ func _draw_heat() -> void:
 	if fight != null and opp != null:
 		var world_start := pos + Vector2(6.0 * facing, _heat_eye_y())
 		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, world_start, world_start + world_dir * 1500.0)
+		var clash_at: Vector2 = fight.beam_clash_endpoint(self)
+		if clash_at.is_finite():
+			reflect_at = clash_at
 		if reflect_at.is_finite():
 			var delta := reflect_at - pos
 			finish = Vector2(delta.x * facing, delta.y)
@@ -3417,6 +3429,19 @@ func continuous_beam_points() -> Dictionary:
 	return {"start": start, "end": start + aim * float(config.range), "direction": aim}
 
 
+## Geometría y color de cualquier emisión continua de luchador.
+func clash_beam_points() -> Dictionary:
+	if uses_continuous_beam() and is_active():
+		var result := continuous_beam_points()
+		result.width = float(attack.beam_config.thickness)
+		result.color = attack.color
+		return result
+	if _using_heat() and _heat_frame >= 0:
+		var start := pos + Vector2(6.0 * facing, _heat_eye_y())
+		return {"start": start, "end": start + _heat_world_direction() * 1500.0, "width": 7.0, "color": Color("#ff1536")}
+	return {}
+
+
 func _draw_continuous_beam() -> void:
 	if fight == null or opp == null or opp.state == S.KO or fight.phase != "fight":
 		return
@@ -3424,7 +3449,8 @@ func _draw_continuous_beam() -> void:
 	var trace: Dictionary = fight.continuous_beam_trace(self, attack, points.start, points.end)
 	var inverse := transform.affine_inverse()
 	var start: Vector2 = inverse * points.start
-	var finish: Vector2 = inverse * trace.end
+	var clash_at: Vector2 = fight.beam_clash_endpoint(self)
+	var finish: Vector2 = inverse * (clash_at if clash_at.is_finite() else trace.end)
 	var width := float(attack.beam_config.thickness)
 	var c: Color = attack.color
 	var pulse := 0.9 + sin(float(anim_t) * 0.67) * 0.1
@@ -3443,6 +3469,8 @@ func _draw_continuous_beam() -> void:
 
 
 func resolve_continuous_beam() -> void:
+	if fight != null and fight.beam_clash_holds(self):
+		return
 	if fight == null or opp == null or opp.state == S.KO or not uses_continuous_beam() or not is_active() or fight.phase != "fight" or fight.domain_locked(self):
 		return
 	# Un frame de simulación congelado jamás puede infligir varias veces el
@@ -3593,6 +3621,8 @@ func begin_lift() -> void:
 
 
 func resolve_krypton() -> void:
+	if fight != null and fight.beam_clash_holds(self):
+		return
 	if fight == null or opp == null:
 		return
 	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:

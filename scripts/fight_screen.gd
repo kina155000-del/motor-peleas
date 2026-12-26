@@ -25,6 +25,10 @@ var ultimate_fields: Array = []
 var meteor_impacts: Array = []
 var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
+const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
+const BEAM_CLASH_DAMAGE := 200.0
+var beam_clash: Dictionary = {}
+var beam_clash_burst: Dictionary = {}
 var snap_flash := 0
 var snap_defeated := 0
 var chrono_prison := false
@@ -321,6 +325,8 @@ func _ready() -> void:
 
 
 func _start_round() -> void:
+	beam_clash.clear()
+	beam_clash_burst.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
 	reflected_beams.clear()
@@ -954,6 +960,7 @@ func _stop_timestop() -> void:
 
 
 func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
+	beam_clash.clear() # no hay dos rayos activos mientras uno está congelado
 	freeze_t -= 1
 	tick_count += 1
 	if freezer == f1:
@@ -1114,7 +1121,11 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		return
 	if Game.mode != "training" and freeze_t == 0:
 		_separate()
+	# Resolver ambos rayos juntos, antes de que uno golpee/interrumpa al otro.
+	var clash_intercepted := _tick_beam_clash()
 	for actor in [f1, f2]:
+		if clash_intercepted:
+			continue
 		if actor.carrying_arc():
 			actor.resolve_arc_slam()
 		elif actor.uses_continuous_beam():
@@ -1366,6 +1377,119 @@ func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
 	p.ents = {}
 	p.hit = false
 	return true
+
+
+## Un choque solo enfrenta dos emisiones continuas reales. No convierte
+## disparos únicos, proyectiles ni rayos reflejados en ataques sostenidos.
+func _beam_clash_segment(actor: Fighter) -> Dictionary:
+	if actor == null or actor.health <= 0.0 or domain_locked(actor):
+		return {}
+	var points := actor.clash_beam_points()
+	if points.is_empty():
+		return {}
+	var a: Dictionary = actor.attack
+	# La visión de calor preexistente usa su propia resolución; para detectar
+	# choques aplicamos la misma geometría de obstáculos, sin cambiar su daño.
+	var geometry := a if a.has("beam_config") else {"beam_config":{"thickness": points.width}}
+	var trace := continuous_beam_trace(actor, geometry, points.start, points.end)
+	points.end = trace.end
+	return points
+
+
+## Encuentro de segmentos finitos, no de rectas infinitas ni de rectángulos.
+## Los rayos casi paralelos que se enfrentan convergen en mitad del tramo común.
+func _beam_clash_contact(a: Dictionary, b: Dictionary) -> Vector2:
+	var da: Vector2 = a.end - a.start
+	var db: Vector2 = b.end - b.start
+	if da.length_squared() < 1.0 or db.length_squared() < 1.0:
+		return Vector2.INF
+	var u := da.normalized()
+	var v := db.normalized()
+	var gap: Vector2 = b.start - a.start
+	if gap.dot(u) <= 0.0 or gap.dot(v) >= 0.0:
+		return Vector2.INF
+	var tolerance := maxf(2.0, (float(a.width) + float(b.width)) * 0.5)
+	var cross := u.cross(v)
+	if absf(cross) < 0.025:
+		var lo := maxf(0.0, minf(gap.dot(u), (b.end - a.start).dot(u)))
+		var hi := minf(da.length(), maxf(gap.dot(u), (b.end - a.start).dot(u)))
+		if hi < lo or absf(gap.cross(u)) > tolerance:
+			return Vector2.INF
+		var mid: Vector2 = a.start + u * (lo + hi) * 0.5
+		var other := Geometry2D.get_closest_point_to_segment(mid, b.start, b.end)
+		return (mid + other) * 0.5 if mid.distance_to(other) <= tolerance else Vector2.INF
+	var closest := Geometry2D.get_closest_points_between_segments(a.start, a.end, b.start, b.end)
+	if closest[0].distance_to(closest[1]) > tolerance:
+		return Vector2.INF
+	return (closest[0] + closest[1]) * 0.5
+
+
+func beam_clash_holds(actor: Fighter) -> bool:
+	if beam_clash.is_empty() or phase != "fight" or freeze_t > 0:
+		return false
+	var serial := int(beam_clash.get("cast1" if actor == f1 else "cast2", -1))
+	return actor in [f1, f2] and actor.beam_cast_serial == serial and not actor.clash_beam_points().is_empty()
+
+
+func beam_clash_endpoint(actor: Fighter) -> Vector2:
+	return beam_clash.point if beam_clash_holds(actor) else Vector2.INF
+
+
+func _tick_beam_clash() -> bool:
+	if freeze_t > 0 or phase != "fight" or f1.clash_beam_points().is_empty() or f2.clash_beam_points().is_empty():
+		beam_clash.clear()
+		return false
+	var a := _beam_clash_segment(f1)
+	var b := _beam_clash_segment(f2)
+	if a.is_empty() or b.is_empty():
+		beam_clash.clear()
+		return false
+	var contact := _beam_clash_contact(a, b)
+	if not contact.is_finite():
+		beam_clash.clear()
+		return false
+	for entity in entities:
+		if _is_solid_block(entity) and entity_rect(entity).has_point(contact):
+			beam_clash.clear()
+			return false
+	if not beam_clash_holds(f1) or not beam_clash_holds(f2):
+		beam_clash = {"ticks": 0, "point": contact, "cast1": f1.beam_cast_serial, "cast2": f2.beam_cast_serial,
+			"color1": a.color, "color2": b.color}
+	beam_clash.point = contact
+	beam_clash.ticks += 1
+	if int(beam_clash.ticks) >= BEAM_CLASH_TICKS:
+		_explode_beam_clash()
+	return true
+
+
+## Daño ambiental exacto y simultáneo, independiente del tipo de ataque,
+## escudo, resistencias, multiplicadores, reflejo o armadura de los combatientes.
+func _explode_beam_clash() -> void:
+	var point: Vector2 = beam_clash.point
+	var c1: Color = beam_clash.color1
+	var c2: Color = beam_clash.color2
+	var radius := maxf(240.0, maxf(point.distance_to(f1.hurtbox().get_center()), point.distance_to(f2.hurtbox().get_center())) + 75.0)
+	beam_clash_burst = {"point": point, "radius": radius, "color1": c1, "color2": c2, "life": 38, "max": 38}
+	beam_clash.clear()
+	# Restar a ambos antes de resolver KO/revivir, sin ventaja por orden.
+	for actor in [f1, f2]:
+		actor.health = maxf(0.0, actor.health - BEAM_CLASH_DAMAGE)
+	for actor in [f1, f2]:
+		var side := -1 if actor.pos.x < point.x else 1
+		actor.atk_connected = true
+		cancel_cinematic_interrupt(actor)
+		actor._end_attack()
+		if actor.health <= 0.0:
+			actor.ko(side)
+		else:
+			actor.start_hit(26, Vector2(9.0 * side, -4.0))
+			actor.flash = 8
+			play_sound(actor, "hurt")
+		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.5, "200")
+	emit_shockwave(point, c1.lerp(c2, 0.5).lerp(Color.WHITE, 0.55), radius, 28, 14)
+	emit_particles(point, c1, 26, 34, 7.5, 0.03, 4.0)
+	emit_particles(point, c2, 26, 34, 7.5, 0.03, 4.0)
+	shake = maxf(shake, 18.0)
 
 
 ## Rayo continuo de un luchador: traza el primer obstáculo/objetivo real.
@@ -1738,6 +1862,8 @@ func state_hash() -> int:
 	for f in [f1, f2]:
 		s += "%.2f,%.2f,%.1f,%.1f,%d,%s;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state, f.phase_id]
 	s += "E%d,P%d,W%d%d,F%d" % [entities.size(), projectiles.size(), wins[0], wins[1], freeze_t]
+	if not beam_clash.is_empty():
+		s += "C%d,%.2f,%.2f" % [beam_clash.ticks, beam_clash.point.x, beam_clash.point.y]
 	for e in entities:
 		if e.spec.get("domain", false):
 			s += "D%d:%d:%d:%.2f:%.2f:%.2f:%.2f;" % [e.owner.index, e.domain_cast_tick, e.life, e.pos.x, e.pos.y, e.w, e.h]
@@ -3599,6 +3725,10 @@ func _tick_expiring_effects(effects: Array) -> void:
 
 
 func _tick_visual_fx() -> void:
+	if not beam_clash_burst.is_empty():
+		beam_clash_burst.life -= 1
+		if beam_clash_burst.life <= 0:
+			beam_clash_burst.clear()
 	_tick_expiring_effects(reflected_beams)
 	_tick_expiring_effects(meteor_impacts)
 	_tick_shockwaves()
@@ -3643,6 +3773,7 @@ func _end_round() -> void:
 	# La fase evita contar dos veces la misma ronda.
 	if phase != "fight":
 		return
+	beam_clash.clear()
 	# Silencio instantáneo de música en el laboratorio/torneo: conservar las
 	# voces y efectos independientes de victoria y derrota.
 	if _ai_music_lifecycle and sfx != null:

@@ -16,7 +16,7 @@ func _process(_delta: float) -> void:
 func _has_effects() -> bool:
 	if fight == null:
 		return false
-	if fight.debug or fight.freeze_t > 0 or fight.snap_flash > 0:
+	if fight.debug or fight.freeze_t > 0 or fight.snap_flash > 0 or not fight.beam_clash.is_empty() or not fight.beam_clash_burst.is_empty():
 		return true
 	if fight.phase == "versus" and not is_instance_valid(fight.versus_overlay):
 		return true
@@ -166,6 +166,7 @@ func _draw() -> void:
 		draw_line(beam.start, beam.finish, Color(beam.color, alpha), 8.0, true)
 		draw_line(beam.start, beam.finish, Color("#fff3ce", alpha), 2.8, true)
 		draw_circle(beam.start, 10.0 * alpha + 2.0, Color("#ffe0a1", alpha))
+	_draw_beam_clash()
 	for wave in fight.shockwaves:
 		var ratio: float = float(wave.life) / float(wave.max)
 		var progress: float = 1.0 - ratio
@@ -575,3 +576,45 @@ func _draw_debug_panel(font: Font) -> void:
 		draw_string(font, Vector2(16, y), str(l), HORIZONTAL_ALIGNMENT_LEFT, 504, 16, Color.WHITE)
 		y += 20.0
 	draw_string(font, Vector2(20, 700), "F3 / Select: ocultar depuración", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+
+## Núcleo blanco, coronas de ambos colores, arcos y chispas entrantes.
+## El radio aumenta con el reloj de simulación, nunca con FPS de dibujo.
+func _draw_beam_clash() -> void:
+	var clash: Dictionary = fight.beam_clash
+	if not clash.is_empty():
+		var center: Vector2 = clash.point
+		var ratio := clampf(float(clash.ticks) / 300.0, 0.0, 1.0)
+		var age := float(clash.ticks)
+		var r := lerpf(13.0, 67.0, pow(ratio, 0.75))
+		var c1: Color = clash.color1
+		var c2: Color = clash.color2
+		var blend := c1.lerp(c2, 0.5)
+		var pulse := 1.0 + 0.06 * sin(age * 0.32)
+		draw_circle(center, r * 2.1, Color(blend, 0.07))
+		draw_circle(center, r * 1.55, Color(blend, 0.12))
+		draw_circle(center, r * pulse, Color(blend, 0.52))
+		for i in range(6):
+			var phase := age * (0.043 + i * 0.007) * (-1 if i % 2 else 1) + i * TAU / 6.0
+			var col := c1 if i % 2 == 0 else c2
+			draw_arc(center, r * (0.87 + i * 0.095), phase, phase + 1.85, 20, Color(col, 0.35), 7.5, true)
+			draw_arc(center, r * (0.87 + i * 0.095), phase, phase + 1.85, 20, col.lerp(Color.WHITE, 0.45), 2.2, true)
+		draw_circle(center, r * 0.76, blend.lerp(Color.WHITE, 0.60))
+		draw_circle(center, r * 0.51, Color(1.0, 1.0, 1.0, 0.97))
+		for i in range(12):
+			var angle := float(i) * TAU / 12.0 + sin(age * 0.08 + i) * 0.18
+			var d := Vector2.from_angle(angle)
+			var dist := r * (1.12 + fposmod(float(i) * 0.37 - age * 0.025, 1.0))
+			var col := c1 if i % 2 == 0 else c2
+			draw_line(center + d * dist, center + d * (dist + r * 0.28), Color(col, 0.75), 2.0, true)
+		draw_arc(center, r + 10.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, Color.WHITE, 2.5, true)
+	var burst: Dictionary = fight.beam_clash_burst
+	if not burst.is_empty():
+		var center: Vector2 = burst.point
+		var progress := 1.0 - float(burst.life) / float(burst.max)
+		var r := lerpf(65.0, float(burst.radius), 1.0 - pow(1.0 - progress, 2.0))
+		var opacity := 1.0 - progress
+		var color: Color = burst.color1.lerp(burst.color2, 0.5)
+		draw_circle(center, r * 0.94, Color(color.lerp(Color.WHITE, 0.7), opacity * 0.21))
+		for i in range(3):
+			draw_arc(center, r * (1.0 - i * 0.15), 0.0, TAU, 64, Color(color.lerp(Color.WHITE, 0.8), opacity * (0.85 - i * 0.21)), 7.0 - i * 2.0, true)
+		draw_circle(center, r * 0.32, Color(1.0, 1.0, 1.0, opacity * opacity))
