@@ -25,6 +25,7 @@ var two_players := false
 var _signature := {}         # mapeo aplicado a cada jugador
 var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
 var _guard_tap := {1: false, 2: false}
+var _menu_suppressed := {} # acción -> evento consumido por menú, hasta soltarlo
 var _mapped := {}             # mandos de Android ya remapeados
 var lost: Array = []         # lados cuyo mando se desconectó, en orden
 var slot := {1: -1, 2: -1}     # mando que se unió a cada lado (-1 = todavía ninguno)
@@ -171,7 +172,12 @@ func rebuild() -> void:
 		if _signature.get(p, "") == signature and InputMap.has_action("p%d_left" % p):
 			continue
 		_signature[p] = signature
+		# Los gestos de doble toque y guardia pertenecen al dispositivo anterior.
+		for direction in ["left", "right", "up", "down"]:
+			_taps.erase("%d_%s" % [p, direction])
+		_guard_tap[p] = false
 		for act in ACTIONS:
+			_menu_suppressed.erase("p%d_%s" % [p, act])
 			var aname := "p%d_%s" % [p, act]
 			if InputMap.has_action(aname):
 				# Sin esto, una dirección mantenida al reasignar mandos queda "pulsada" para siempre.
@@ -246,6 +252,66 @@ func _add_joy_axis(action: String, axis: int, value: float, dev: int) -> void:
 
 # ---------------------------------------------------------------- lectura por tick
 
+## InputMap registra flancos antes de que la GUI consuma los eventos. Una pulsación
+## que cierra el menú no debe activar una técnica al reanudar, aunque se mantenga.
+func clear_menu_suppression() -> void:
+	_menu_suppressed.clear()
+
+
+func _menu_event_key(event: InputEvent) -> String:
+	if event is InputEventJoypadButton:
+		return "joy:%d:%d" % [event.device, event.button_index]
+	if event is InputEventKey:
+		return "key:%d" % (event.physical_keycode if event.physical_keycode != 0 else event.keycode)
+	return ""
+
+
+func observe_menu_event(event: InputEvent) -> void:
+	var id := _menu_event_key(event)
+	if id.is_empty() or event.is_echo():
+		return
+	for action in _menu_suppressed.keys():
+		var block: Dictionary = _menu_suppressed[action]
+		if block.event != id:
+			continue
+		if not event.is_pressed():
+			# El flanco de la pulsación anterior puede durar hasta el próximo tick.
+			block.until = Engine.get_physics_frames() + 1
+		elif block.until >= 0:
+			# Una nueva pulsación después de soltarla es una acción nueva.
+			_menu_suppressed.erase(action)
+
+
+func consume_menu_event(event: InputEvent) -> void:
+	var id := _menu_event_key(event)
+	if id.is_empty():
+		return
+	for p in [1, 2]:
+		for action in ACTIONS:
+			var name := "p%d_%s" % [p, action]
+			if InputMap.event_is_action(event, name):
+				_menu_suppressed[name] = {"event": id, "until": -1}
+				Input.action_release(name)
+
+
+func _menu_blocked(action: String) -> bool:
+	if not _menu_suppressed.has(action):
+		return false
+	var until: int = _menu_suppressed[action].until
+	if until >= 0 and Engine.get_physics_frames() > until:
+		_menu_suppressed.erase(action)
+		return false
+	return true
+
+
+func _game_pressed(action: String) -> bool:
+	return not _menu_blocked(action) and Input.is_action_pressed(action)
+
+
+func _game_just_pressed(action: String) -> bool:
+	return not _menu_blocked(action) and Input.is_action_just_pressed(action)
+
+
 func read(p: int) -> Dictionary:
 	var pre := "p%d_" % p
 	var move := Input.get_axis(pre + "left", pre + "right")
@@ -279,20 +345,20 @@ func read(p: int) -> Dictionary:
 	return {
 		"move": move,
 		"vertical": vertical,
-		"a2_hold": Input.is_action_pressed(pre + "a2"),
-		"ulti_hold": Input.is_action_pressed(pre + "ulti"),
-		"a1_hold": Input.is_action_pressed(pre + "a1"),
-		"a3_hold": Input.is_action_pressed(pre + "a3"),
+		"a2_hold": _game_pressed(pre + "a2"),
+		"ulti_hold": _game_pressed(pre + "ulti"),
+		"a1_hold": _game_pressed(pre + "a1"),
+		"a3_hold": _game_pressed(pre + "a3"),
 		"aim": aim,
 		"aim_stick": aim_stick,
-		"jump": Input.is_action_just_pressed(pre + "jump") or gesture.up,
-		"down": Input.is_action_pressed(pre + "down") or vertical > 0.55,
-		"a1": Input.is_action_just_pressed(pre + "a1"),
-		"a2": Input.is_action_just_pressed(pre + "a2"),
-		"a3": Input.is_action_just_pressed(pre + "a3"),
-		"ulti": Input.is_action_just_pressed(pre + "ulti"),
-		"shield": Input.is_action_pressed(pre + "shield") or _guard_tap[p],
-		"dash": Input.is_action_just_pressed(pre + "dash") or gesture.left or gesture.right,
+		"jump": _game_just_pressed(pre + "jump") or gesture.up,
+		"down": _game_pressed(pre + "down") or vertical > 0.55,
+		"a1": _game_just_pressed(pre + "a1"),
+		"a2": _game_just_pressed(pre + "a2"),
+		"a3": _game_just_pressed(pre + "a3"),
+		"ulti": _game_just_pressed(pre + "ulti"),
+		"shield": _game_pressed(pre + "shield") or _guard_tap[p],
+		"dash": _game_just_pressed(pre + "dash") or gesture.left or gesture.right,
 	}
 
 
@@ -303,7 +369,7 @@ func _gestures(p: int) -> Dictionary:
 	for d in out:
 		var key := "%d_%s" % [p, d]
 		var t: Dictionary = _taps.get(key, {"was": false, "tick": -1000})
-		var held := Input.is_action_pressed("p%d_%s" % [p, d])
+		var held := _game_pressed("p%d_%s" % [p, d])
 		if held and not t.was:
 			if now - int(t.tick) <= DOUBLE_TAP_TICKS:
 				out[d] = true
@@ -314,13 +380,13 @@ func _gestures(p: int) -> Dictionary:
 		_taps[key] = t
 	if out.down:
 		_guard_tap[p] = true
-	elif not Input.is_action_pressed("p%d_down" % p):
+	elif not _game_pressed("p%d_down" % p):
 		_guard_tap[p] = false
 	return out
 
 
 func just(p: int, act: String) -> bool:
-	return Input.is_action_just_pressed("p%d_%s" % [p, act])
+	return _game_just_pressed("p%d_%s" % [p, act])
 
 
 # ---------------------------------------------------------------- guardado

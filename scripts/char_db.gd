@@ -76,6 +76,8 @@ const SOUND_EVENTS := [
 	"projectile_spawn", "entity_spawn", "land", "taunt", "cancel", "revive",
 ]
 const USER_DIR := "user://characters"
+const BUNDLED_DIR := "res://bundled_characters"
+const BUNDLED_MANIFEST := BUNDLED_DIR + "/manifest.json"
 
 var characters := {}      # id -> Dictionary normalizado
 var order: Array = []     # ids en orden de aparición
@@ -266,6 +268,41 @@ func reload() -> void:
 			push_warning("Paquete inválido %s: %s" % [f, r.error])
 
 
+	# Los archivos personales prevalecen sobre una versión incluida con la
+	# aplicación. Los integrados originales nunca se reemplazan.
+	if OS.has_feature("bundled_roster") or OS.get_environment("FIGHTCLASH_BUNDLE_TEST") == "1":
+		_register_bundled()
+
+
+## El repertorio completo es de solo lectura, no duplica archivos en user://.
+## El manifiesto es generado durante la compilación tras validar los .CHA reales.
+func _register_bundled() -> void:
+	if not FileAccess.file_exists(BUNDLED_MANIFEST):
+		return
+	var manifest = JSON.parse_string(FileAccess.get_file_as_string(BUNDLED_MANIFEST))
+	if not manifest is Dictionary or int(manifest.get("schema", 0)) != 1 or not manifest.get("characters", []) is Array:
+		load_errors.append("Catálogo incluido: manifiesto inválido")
+		return
+	var rx := RegEx.new()
+	rx.compile("^[a-z0-9_]{2,32}$")
+	for row in manifest.characters:
+		if not row is Dictionary:
+			continue
+		var id := str(row.get("id", ""))
+		if rx.search(id) == null or characters.has(id):
+			continue
+		var path := BUNDLED_DIR.path_join(id + ".cha")
+		var r := load_cha_file(path, "bundled")
+		if r.ok and r.character.id == id and str(r.character.version) == str(row.get("version", "")).substr(0, 16):
+			_register(r.character)
+		else:
+			var why := str(r.get("error", ""))
+			if why.is_empty():
+				why = "El ID o la versión no corresponde al manifiesto"
+			load_errors.append("Incluido %s: %s" % [id, why])
+			push_warning("Paquete incluido inválido %s: %s" % [id, why])
+
+
 func _register(ch: Dictionary) -> void:
 	characters[ch.id] = ch
 	order.append(ch.id)
@@ -428,7 +465,7 @@ func remove_user(id: String) -> bool:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	reload()
-	return not characters.has(id)
+	return not FileAccess.file_exists(path)
 
 
 ## Solo copias instaladas en el directorio privado del motor. Incluye las
@@ -2002,7 +2039,7 @@ func draw_frame(canvas: CanvasItem, a: Dictionary, frame: int, dest: Rect2, tint
 			canvas.draw_texture_rect_region(page, Rect2(dest.position + offset * scale_xy, size * scale_xy), Rect2((frame % stride) * fw, 0, size.x, size.y), tint)
 
 
-func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android")):
+func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android") or OS.has_feature("web")):
 	var frame_count := int(a.frames)
 	var mobile := android and pack is ZipPack
 	var key := str(a.file) + ("#%d" % frame_count if mobile else "")

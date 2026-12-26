@@ -70,12 +70,26 @@ func _add_slider(parent: VBoxContainer, caption: String, initial: float) -> HSli
 
 func _choose_export() -> void:
 	import_mode = false
+	if OS.has_feature("web"):
+		var path := "user://web_ai_export.json"
+		if AITraining.export_file(path):
+			var bytes := FileAccess.get_file_as_bytes(path)
+			if not bytes.is_empty():
+				JavaScriptBridge.download_buffer(bytes, "fight_clash_ai_training.json", "application/json")
+				DirAccess.remove_absolute(path)
+				_status("Bloque de IA exportado.")
+				return
+		_status("No se pudo exportar el bloque de IA.", false)
+		return
 	file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file_dialog.current_file = "fight_clash_ai_training.json"
 	file_dialog.popup_centered_ratio(0.75)
 
 func _choose_import() -> void:
 	import_mode = true
+	if OS.has_feature("web"):
+		BrowserFiles.pick(self, _on_file_selected, "single", ".json", AITraining.MAX_MEMORY_BYTES)
+		return
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.popup_centered_ratio(0.75)
 
@@ -106,7 +120,16 @@ func _status(message: String, success: bool = true) -> void:
 	status_label.add_theme_color_override("font_color", Color("#7bd957") if success else Color("#ff9b91"))
 
 func go_back() -> void:
+	if is_instance_valid(file_dialog) and file_dialog.visible:
+		file_dialog.hide()
+		return
 	Game.goto("select")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		go_back()
 
 
 func _save_memory() -> void:

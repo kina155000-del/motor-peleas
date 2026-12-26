@@ -1,0 +1,67 @@
+name: Compilar edición completa
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'character-packs/**'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'characters/**'
+      - 'assets/**'
+      - 'stages/**'
+      - 'music/**'
+      - 'memorias ia/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/bundled-build.yml'
+  workflow_dispatch:
+    inputs:
+      verification_only:
+        description: "Verificar compilación con personajes de prueba, sin publicar release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  catalog:
+    name: Comprobar carpeta de personajes
+    runs-on: ubuntu-22.04
+    outputs:
+      has_packages: ${{ steps.scan.outputs.has_packages }}
+      verify_fixture: ${{ steps.scan.outputs.verify_fixture }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$(find character-packs -type f \( -iname '*.cha' -o -iname '*.zip' \) -print -quit)" ]; then
+            echo "has_packages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_packages=false" >> "$GITHUB_OUTPUT"
+            echo "No hay paquetes en character-packs. Se generará la edición completa al subirlos." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Verify the first deployment/changes of the packaging workflow
+          # with innocuous generated test characters, never a public release.
+          if [ "${{ github.event_name }}" = "push" ] && git diff --name-only HEAD^ HEAD -- .github/workflows/build.yml .github/workflows/bundled-build.yml tools/character_catalog/prepare_bundle.py | grep -q . && ! find character-packs -type f \( -iname '*.cha' -o -iname '*.zip' \) -print -quit | grep -q .; then
+            echo "verify_fixture=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verify_fixture=false" >> "$GITHUB_OUTPUT"
+          fi
+  complete:
+    name: Edición completa para las seis plataformas
+    needs: catalog
+    if: needs.catalog.outputs.has_packages == 'true' || needs.catalog.outputs.verify_fixture == 'true' || inputs.verification_only == true
+    uses: ./.github/workflows/build.yml
+    with:
+      bundled: true
+      verification_only: ${{ inputs.verification_only == true || needs.catalog.outputs.verify_fixture == 'true' }}
+    secrets: inherit

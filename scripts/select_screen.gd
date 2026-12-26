@@ -44,6 +44,7 @@ var _axis := {}                       # "dev_eje" -> -1, 0 o 1
 
 
 func _ready() -> void:
+	Controls.clear_menu_suppression()
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_apply_mode()
@@ -95,7 +96,13 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_pads_changed)
 
 
-func _on_pads_changed(_dev: int, _connected: bool) -> void:
+func _on_pads_changed(dev: int, connected: bool) -> void:
+	if not connected:
+		# No repetir una dirección tras desenchufar y reconectar el mando.
+		_held.erase(dev)
+		for axis_key in _axis.keys():
+			if str(axis_key).begins_with("%d_" % dev):
+				_axis.erase(axis_key)
 	_refresh()
 
 
@@ -338,7 +345,7 @@ func _refresh() -> void:
 			v.meta.text = "%d PERSONAJES HABILITADOS · 1 RONDA" % AITraining.tournament_eligible(ids).size()
 		else:
 			v.name.text = "◀  %s  ▶" % ch.name
-			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else "MOD"]
+			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else ("INCLUIDO" if ch.source == "bundled" else "MOD")]
 		if Game.mode in ["ai_vs_ai", "ai_tournament"]:
 			v.head.text = "CPU %d" % p
 		else:
@@ -968,7 +975,7 @@ func _repeat(delta: float) -> void:
 				_command(p, h.cmd)
 
 
-func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_tv")) -> void:
+func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_tv") or OS.has_feature("fire_tv")) -> void:
 	var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	var p := 0
 	var cmd := ""
@@ -1038,7 +1045,7 @@ func go_back() -> void:
 	if help_box != null:
 		_close_help()
 		return
-	if OS.has_feature("android_tv") and Input.get_connected_joypads().is_empty():
+	if (OS.has_feature("android_tv") or OS.has_feature("fire_tv")) and Input.get_connected_joypads().is_empty():
 		_command(1, "back")
 
 

@@ -1,6 +1,6 @@
 # Catálogo externo de personajes · Fight Clash
 
-El sitio es estático, en GitHub Pages, y los personajes **no se integran dentro de la APK ni del ejecutable**. Los archivos originales .CHA / .ZIP se conservan en `character-packs/`. Godot ignora esa carpeta y las exportaciones excluyen explícitamente los archivos. Las cargas de personajes no disparan la compilación del motor.
+El sitio es estático, en GitHub Pages, y los personajes **no se integran dentro de la APK ni del ejecutable normal**. Los archivos originales .CHA / .ZIP se conservan en `character-packs/`. Godot ignora esa carpeta y las exportaciones excluyen explícitamente los archivos. Las cargas de personajes no disparan la compilación normal del motor, pero sí la edición completa adicional.
 
 ## Activación inicial de Pages
 
@@ -16,7 +16,7 @@ Es un **repositorio público**. Los .CHA/ZIP son archivos completos: incluyen sp
 
 ## Despliegue separado de la aplicación
 
-- El flujo `character-catalog.yml` responde a cambios en `character-packs/`, al código del catálogo/publicación o a ejecución manual; los commits exclusivos de personajes no recompilan el juego.
+- El flujo `character-catalog.yml` responde a cambios en `character-packs/`, al código del catálogo/publicación o a ejecución manual; los commits exclusivos de personajes no recompilan la edición normal.
 - Se comprueba la estructura, JSON, rutas, CRC y límites de seguridad de cada archivo, seguido por el importador del motor Godot. Los paquetes no compatibles se registran como rechazados y no se incluyen.
 - Se conserva cada paquete válido byte a byte. La descarga `FightClash-Personajes.zip` contiene un archivo por ID, sin extraer ni ejecutar el contenido. Las versiones anteriores válidas se publican individualmente.
 - Se genera un release separado `characters-N` con archivos individuales, ZIP, catálogo y `SHA256SUMS.txt`. No se marca como latest para conservar la última versión del motor.
@@ -24,3 +24,12 @@ Es un **repositorio público**. Los .CHA/ZIP son archivos completos: incluyen sp
 - El archivo fuente `index.html`, en la raíz de main, es el cargador autocontenido. El flujo de catálogo continúa generando sus metadatos catalog.json y los paquetes independientes; para publicar el catálogo dinámico usa GitHub Actions como Source, no una publicación directa de carpeta. Si lo abres localmente, el catálogo público se muestra cuando Pages esté publicado. Para cargar y eliminar se utiliza la API de GitHub directamente, con autenticación.
 
 El catálogo no usa servicios externos de almacenamiento ni código de terceros en el navegador. Para lotes, acepta hasta 20 archivos de 50 MiB cada uno, 200 MiB totales desde la interfaz; archivos mayores a ese límite no se suben por la interfaz.
+
+## Edición completa (personajes incluidos)
+
+El flujo [Compilar edición completa](https://github.com/kina155000-del/motor-peleas/actions/workflows/bundled-build.yml) también se inicia con cambios de paquetes y del motor. Publica un release separado `bundle-N` cuando haya personajes compatibles, sin sustituir la edición normal ni el ZIP independiente del catálogo. Si la carpeta está vacía no publica una edición completa ficticia. Las pruebas del flujo pueden ejecutarse manualmente con `verification_only` o automáticamente al cambiar el empaquetado: usan personajes de prueba generados en el entorno de CI, no se suben al catálogo ni a un release.
+
+- La nueva edición incluye el archivo original por ID y su `Catalogo-Incluido.json` con versión, hash, commit y paquetes rechazados. El importador real valida primero cada candidato, por lo que una versión incompatible no oculta otra válida anterior.
+- En los cuatro APK, se comprueba la firma persistente y el SHA-256 de cada .CHA incluido. Las seis plataformas conservan los presets de rendimiento de la edición normal. Android instala la edición completa por separado (sufijo de paquete `.complete`). Windows y Linux mantienen su perfil personal habitual.
+- Los personajes incluidos se leen del juego sin duplicar archivos en almacenamiento de usuario. Aparecen desde el primer inicio aunque no haya internet. Una importación manual del mismo ID conserva prioridad (por ejemplo, para audios personalizados); eliminar esa copia personal vuelve a mostrar la incluida. Los personajes que forman parte de la edición completa no pueden borrarse del archivo de aplicación, pero pueden retirarse del catálogo para la próxima compilación.
+- Las descargas nativas de la edición completa se llaman `FightClash-Completo.apk`, `FightClash-Completo-LowEnd.apk`, `FightClash-Completo-AndroidTV.apk`, `FightClash-Completo-FireTV.apk`, `FightClash-Completo-Windows.zip` y `FightClash-Completo-Linux.zip`.

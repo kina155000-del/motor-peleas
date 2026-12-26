@@ -148,7 +148,7 @@ func _row(ch: Dictionary) -> Control:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	identity.add_child(vb)
 	vb.add_child(UI.make_label(ch.name, 22 if narrow else 26))
-	var kind := "integrado" if ch.source == "builtin" else "mod importado"
+	var kind := "integrado" if ch.source == "builtin" else ("incluido en edición completa" if ch.source == "bundled" else "mod importado")
 	var stg: String = "" if ch.get("stage_defs", []).is_empty() else " · %d escenario(s)" % ch.stage_defs.size()
 	var meta := UI.make_label("%s · v%s · %s · API %s · HP %d%s" % [ch.author, ch.version, kind, str(ch.get("api_version", "1")), int(ch.health), stg], 14 if narrow else 16, Color("#8a93b8"))
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -93,6 +93,10 @@ Con stick izquierdo o cruceta, **dos toques rápidos**: ↑ salta, ← → hace 
 Todo es reasignable en **Controles** y se guarda por jugador. Pausa: `Esc` / Start. Hitboxes: `F3` / Select.
 Mando asignado por jugador: *Automático* (J1 = mando 0, J2 = mando 1), *Cualquiera* o un número.
 
+Navegación de menús con mando Bluetooth/USB: cruceta o stick izquierdo para mover el foco, A/Cross para confirmar y B/Circle para cancelar. En combate, B conserva el ataque 3; únicamente cancela o vuelve desde la pausa y el menú de resultado. Start/Esc abre y cierra la pausa, y vuelve desde el resultado. Los menús de pausa/resultado mantienen el foco dentro de sus propias opciones. Android TV/Fire TV también aceptan la cruceta y el botón central del control remoto para navegar; para combate completo conecta un mando de juego. Las pruebas automáticas usan eventos de mando reales del sistema de entrada de Godot (inyectados), no un dispositivo físico.
+
+La [edición completa](docs/CHARACTER_CATALOG.md#edición-completa-personajes-incluidos) se publica aparte cuando hay paquetes en el catálogo, y la [edición Web/HTML](docs/WEB_BUILD.md) se exporta también como ZIP para alojar sin instalar la aplicación.
+
 ## Personajes destacados
 
 - **Operador**: luchador táctico de media distancia. A1 pistola, A2 escopeta, A3 lanzamisiles y ulti **Lluvia de balas** (16 proyectiles que puedes seguir guiando mientras están en vuelo). Su defensa cambia directamente a una pose con escudo antidisturbios blindado, sin burbuja genérica.

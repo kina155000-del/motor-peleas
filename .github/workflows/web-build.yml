@@ -1,0 +1,159 @@
+name: Compilar Web (HTML)
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'character-packs/**'
+      - 'catalog/**'
+      - 'index.html'
+      - 'tools/character_catalog/**'
+      - '.github/workflows/character-catalog.yml'
+      - 'bundled_characters/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'tools/web_build/**'
+      - 'tests/web_playwright.cjs'
+      - '.github/workflows/web-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: web-build-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preparar Godot 4.4.1 Web sin hilos
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" "$HOME/.config/godot"
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.4.1.stable/web_nothreads_release.zip"
+          if [ ! -s "$TEMPLATE" ]; then
+            cp /root/.local/share/godot/export_templates/4.4.1.stable/web_nothreads_release.zip "$TEMPLATE"
+          fi
+          test -s "$TEMPLATE"
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
+          command -v python3
+          godot --version
+      - name: Exportar HTML / WASM / PCK
+        run: bash tools/web_build/export.sh "$GITHUB_WORKSPACE/build/web-release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FightClash-Web
+          path: |
+            build/web-release/FightClash-Web.zip
+            build/web-release/FightClash-Web.zip.sha256
+            build/web-release/*.log
+          if-no-files-found: error
+
+  browser:
+    needs: export
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: FightClash-Web
+          path: build/web-release
+      - name: Verificar ZIP y ejecutar en navegador real
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/web-release
+          sha256sum -c FightClash-Web.zip.sha256
+          mkdir site
+          unzip -q FightClash-Web.zip -d site
+          cd ../..
+          npm install --no-save playwright@1.62.1
+          if ! npx playwright install --with-deps chromium; then
+            export WEB_CHROMIUM="$(command -v google-chrome || command -v chromium || true)"
+            test -n "$WEB_CHROMIUM"
+          fi
+          node tests/web_playwright.cjs build/web-release/site samples/sombra.cha build/web-release/web-smoke
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-browser-smoke
+          path: build/web-release/web-smoke/
+          if-no-files-found: warn
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [export, browser]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: FightClash-Web
+          path: dist
+      - name: Verificar integridad de la entrega
+        run: cd dist && sha256sum -c FightClash-Web.zip.sha256
+      - name: Asegurar que la etiqueta apunta al commit probado
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: web-build-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          ref="repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG"
+          if ! gh api "$ref" > /tmp/web-release-ref.json 2>/dev/null; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" > /tmp/web-release-created.json || true
+            gh api "$ref" > /tmp/web-release-ref.json
+          fi
+          type=$(jq -r '.object.type' /tmp/web-release-ref.json)
+          sha=$(jq -r '.object.sha' /tmp/web-release-ref.json)
+          test "$type" = commit
+          test "$sha" = "$GITHUB_SHA"
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: web-build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Fight Clash Web · web-build-${{ github.run_number }}
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            Compilación HTML, WebAssembly y PCK de Fight Clash (Godot 4.4.1).
+            Extrae el ZIP completo y sírvelo por HTTPS o localhost.
+            Prueba real de Chromium y verificación SHA-256 superadas.
+          files: |
+            dist/FightClash-Web.zip
+            dist/FightClash-Web.zip.sha256
+      - name: Verificar tag, ambos archivos y checksum publicados
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: web-build-${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REF=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object')
+          TYPE=$(jq -r .type <<<"$REF")
+          SHA=$(jq -r .sha <<<"$REF")
+          if [ "$TYPE" = tag ]; then
+            SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$SHA" --jq '.object.sha')
+          fi
+          test "$SHA" = "$GITHUB_SHA"
+          mkdir verified
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'FightClash-Web.zip*' --dir verified
+          (cd verified && sha256sum -c FightClash-Web.zip.sha256)
+          cmp dist/FightClash-Web.zip.sha256 verified/FightClash-Web.zip.sha256

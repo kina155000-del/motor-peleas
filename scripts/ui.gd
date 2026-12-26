@@ -51,6 +51,10 @@ static func build_theme() -> Theme:
 	if ResourceLoader.exists(FONT_PATH):
 		var f = load(FONT_PATH)
 		if f is Font:
+			if OS.has_feature("web"):
+				var fallback: Font = load("res://assets/fonts/DejaVuSans.ttf")
+				if fallback != null:
+					f.fallbacks = [fallback]
 			t.default_font = f
 	t.default_font_size = 26
 	t.set_color("font_color", "Label", Color("#f2f0fa"))
@@ -242,6 +246,9 @@ static func make_screen_margin(base: int = 18) -> MarginContainer:
 
 ## Abre el selector de archivos .CHA (nativo si existe, si no uno propio) y llama a cb(ruta).
 static func pick_file(parent: Node, cb: Callable) -> void:
+	if OS.has_feature("web"):
+		BrowserFiles.pick(parent, cb, "single", ".cha,.zip")
+		return
 	if OS.get_name() == "Android":
 		# Pide los permisos declarados en el preset (lectura de almacenamiento).
 		OS.request_permissions()
@@ -275,6 +282,9 @@ static func pick_file(parent: Node, cb: Callable) -> void:
 
 ## Selecciona varios paquetes en una sola operación. La importación real se procesa en serie.
 static func pick_files(parent: Node, cb: Callable) -> void:
+	if OS.has_feature("web"):
+		BrowserFiles.pick(parent, cb, "multiple", ".cha,.zip")
+		return
 	if OS.get_name() == "Android":
 		OS.request_permissions()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
@@ -302,6 +312,9 @@ static func pick_files(parent: Node, cb: Callable) -> void:
 ## Selecciona una carpeta accesible. En Godot 4.4 Android la conversión de
 ## URI a ruta puede fallar; para enumerar archivos usa el selector local.
 static func pick_character_folder(parent: Node, cb: Callable) -> void:
+	if OS.has_feature("web"):
+		BrowserFiles.pick(parent, cb, "folder", ".cha,.zip")
+		return
 	if OS.get_name() == "Android":
 		OS.request_permissions()
 	if OS.get_name() != "Android" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):

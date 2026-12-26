@@ -25,6 +25,16 @@ on:
       - 'tests/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      bundled:
+        type: boolean
+        required: false
+        default: false
+      verification_only:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +46,7 @@ concurrency:
 env:
   GODOT_VERSION: "4.4.1"
   ANDROID_TARGET_API: "34"
+  BUNDLE_PACKAGE_SUFFIX: ${{ inputs.bundled && '.complete' || '' }}
 
 jobs:
   android:
@@ -61,6 +72,7 @@ jobs:
           python3 -m py_compile tools/merge_ai_memories.py
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
+          python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -353,6 +365,22 @@ jobs:
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.4.tres
           test -s ~/.config/godot/editor_settings-4.4.tres
 
+      - name: Validar y preparar los personajes de la edición completa
+        if: inputs.bundled == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.verification_only }}" = "true" ]; then
+            python3 tools/character_catalog/make_bundle_fixture.py "$RUNNER_TEMP/bundle-fixture"
+            python3 tools/character_catalog/prepare_bundle.py --source "$RUNNER_TEMP/bundle-fixture"
+          else
+            python3 tools/character_catalog/prepare_bundle.py
+          fi
+          test -s bundled_characters/manifest.json
+          FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/bundle-smoke" timeout -k 15s 180s godot --headless --path . res://tests/bundled_catalog.tscn 2>&1 | tee bundled-roster.log
+          grep -Fx "BUNDLED CATALOG OK" bundled-roster.log
+          if grep -E "SCRIPT ERROR|Parse Error" bundled-roster.log; then exit 1; fi
+
       - name: Exportar APK Android optimizada (release)
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /github/home/fightclash-release.keystore
@@ -383,7 +411,7 @@ jobs:
           fi
           printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
-          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas'"
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
           NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
           echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null || { echo "::error::Falta soporte ARM de 32 bits (armeabi-v7a)"; exit 1; }
@@ -423,7 +451,7 @@ jobs:
           fi
           printf '%s\n' "$SIGNATURE"
           BADGING=$("$AAPT" dump badging build/android/FightClash-LowEnd.apk)
-          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite'"
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
           NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
           echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null
@@ -451,6 +479,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/tv_remote.tscn 2>&1 | tee tv-remote.log
           grep -Fx "TV REMOTE FAILS 0" tv-remote.log
           if grep -E "SCRIPT ERROR|Parse Error" tv-remote.log; then exit 1; fi
+
+      - name: Regresión del recorrido completo con mando
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
+          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
 
       - name: Preparar plantilla Gradle de Android TV
         shell: bash
@@ -494,7 +532,7 @@ jobs:
           APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
           test "$APK_CERT_SHA256" = "${{ steps.android_signing.outputs.certificate_sha256 }}"
           BADGING=$("$AAPT" dump badging "$APK")
-          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.tv'"
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.tv${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
           echo "$BADGING" | grep -F "sdkVersion:'21'"
           echo "$BADGING" | grep -F "targetSdkVersion:'34'"
@@ -531,7 +569,7 @@ jobs:
           APK_CERT_SHA256=$(printf '%s\n' "$SIGNATURE" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')
           test "$APK_CERT_SHA256" = "${{ steps.android_signing.outputs.certificate_sha256 }}"
           BADGING=$("$AAPT" dump badging "$APK")
-          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.firetv'"
+          echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.firetv${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
           echo "$BADGING" | grep -F "sdkVersion:'21'"
           echo "$BADGING" | grep -F "targetSdkVersion:'34'"
@@ -552,11 +590,23 @@ jobs:
           path: |
             mobile-performance.log
             tv-remote.log
+            gamepad-navigation.log
             tv-manifest.log
             tv-badging.log
             fire-manifest.log
             fire-badging.log
           if-no-files-found: warn
+
+      - name: Verificar todos los paquetes incluidos en las cuatro APK
+        if: inputs.bundled == true
+        run: python3 tools/character_catalog/prepare_bundle.py --verify-apk build/android/FightClash.apk build/android/FightClash-LowEnd.apk build/android/FightClash-AndroidTV.apk build/android/FightClash-FireTV.apk
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.bundled == true
+        with:
+          name: FightClash-Catalogo-Incluido-Android
+          path: bundled_characters/manifest.json
+          if-no-files-found: error
 
       - name: Verificar todas las memorias IA dentro de las cuatro APK
         run: python3 tools/verify_packaged_ai_memories.py build/android/FightClash.apk build/android/FightClash-LowEnd.apk build/android/FightClash-AndroidTV.apk build/android/FightClash-FireTV.apk
@@ -606,6 +656,7 @@ jobs:
           python3 -m py_compile tools/merge_ai_memories.py
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
+          python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -614,6 +665,39 @@ jobs:
 
       - name: Importar recursos
         run: timeout -k 15s 240s godot --headless --path . --import
+
+      - name: Regresión del recorrido completo con mando
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
+          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
+
+      - name: Validar y preparar los personajes de la edición completa
+        if: inputs.bundled == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.verification_only }}" = "true" ]; then
+            python3 tools/character_catalog/make_bundle_fixture.py "$RUNNER_TEMP/bundle-fixture"
+            python3 tools/character_catalog/prepare_bundle.py --source "$RUNNER_TEMP/bundle-fixture"
+          else
+            python3 tools/character_catalog/prepare_bundle.py
+          fi
+          test -s bundled_characters/manifest.json
+          FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/bundle-smoke" timeout -k 15s 180s godot --headless --path . res://tests/bundled_catalog.tscn 2>&1 | tee bundled-roster.log
+          grep -Fx "BUNDLED CATALOG OK" bundled-roster.log
+          if grep -E "SCRIPT ERROR|Parse Error" bundled-roster.log; then exit 1; fi
+
+      - name: Incluir inventario del catálogo en los ZIP de PC
+        if: inputs.bundled == true
+        run: |
+          mkdir -p build/windows build/linux
+          cp bundled_characters/manifest.json build/windows/Catalogo-Incluido.json
+          cp bundled_characters/manifest.json build/linux/Catalogo-Incluido.json
 
       - name: Exportar Windows
         run: |
@@ -679,6 +763,20 @@ jobs:
           mkdir -v -p build/linux
           timeout -k 15s 600s godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
           cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
+      - name: Probar repertorio desde ejecutable Linux exportado
+        if: inputs.bundled == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          XDG_DATA_HOME="$RUNNER_TEMP/bundle-exported-smoke" timeout -k 15s 180s build/linux/FightClash.x86_64 --headless res://tests/bundled_catalog.tscn 2>&1 | tee bundled-exported.log
+          grep -Fx "BUNDLED CATALOG OK" bundled-exported.log
+          if grep -E "SCRIPT ERROR|Parse Error" bundled-exported.log; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: inputs.bundled == true
+        with:
+          name: FightClash-Catalogo-Incluido
+          path: bundled_characters/manifest.json
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
@@ -753,6 +851,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
+          python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
           python3 tools/package_ai_merger.py --output "$RUNNER_TEMP/Fusionador-Memorias-IA-portable.zip"
 
       - name: Importar recursos en Godot
@@ -782,6 +881,16 @@ jobs:
           AI_MERGED_FILE="$RUNNER_TEMP/fightclash-matchups.json" XDG_DATA_HOME="$RUNNER_TEMP/fightclash-matchups-profile" timeout -k 15s 180s godot --headless --path . res://tests/merged_memory_import.tscn 2>&1 | tee ai-matchups.log
           grep -F "MERGED MEMORY IMPORT OK" ai-matchups.log
           if grep -E "SCRIPT ERROR|Parse Error|MERGED MEMORY IMPORT FAIL" ai-compat.log ai-matchups.log; then exit 1; fi
+
+      - name: Regresión del recorrido completo con mando
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
+          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
 
       - name: Prueba de humo completa de Godot
         shell: bash
@@ -1086,7 +1195,7 @@ jobs:
     needs: [android, desktop, merger, audio_studio, audio_studio_windows]
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success' && needs.merger.result == 'success' && needs.audio_studio.result == 'success' && needs.audio_studio_windows.result == 'success'
+    if: inputs.verification_only != true && github.ref == 'refs/heads/main' && needs.android.result == 'success' && needs.desktop.result == 'success' && needs.merger.result == 'success' && needs.audio_studio.result == 'success' && needs.audio_studio_windows.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 20   # un proceso atascado se cancela solo
     steps:
@@ -1104,7 +1213,16 @@ jobs:
             cp "$archivo" paquetes/
           done
           cd paquetes
-          sha256sum *.apk *.zip > SHA256SUMS.txt
+          if [ "${{ inputs.bundled }}" = "true" ]; then
+            cmp ../dist/FightClash-Catalogo-Incluido/manifest.json ../dist/FightClash-Catalogo-Incluido-Android/manifest.json
+            cp ../dist/FightClash-Catalogo-Incluido/manifest.json Catalogo-Incluido.json
+            for f in FightClash.apk FightClash-LowEnd.apk FightClash-AndroidTV.apk FightClash-FireTV.apk FightClash-Windows.zip FightClash-Linux.zip; do
+              mv "$f" "FightClash-Completo${f#FightClash}"
+            done
+            sha256sum *.apk *.zip Catalogo-Incluido.json > SHA256SUMS.txt
+          else
+            sha256sum *.apk *.zip > SHA256SUMS.txt
+          fi
       - name: Confirmar etiqueta de la compilación exacta
         id: release_ref
         shell: bash
@@ -1112,7 +1230,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="build-$GITHUB_RUN_NUMBER"
+          tag="${{ inputs.bundled && 'bundle' || 'build' }}-$GITHUB_RUN_NUMBER"
           api="https://api.github.com/repos/$GITHUB_REPOSITORY"
           ref="git/ref/tags/$tag"
           response=$(mktemp)
@@ -1184,8 +1302,9 @@ jobs:
         if: steps.release_ref.outputs.publish == 'true'
         timeout-minutes: 10
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Fight Clash · compilación ${{ github.run_number }}
-          body: "Fight Clash para Android, Android TV / Google TV, Fire TV Stick (Fire OS), Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows."
+          tag_name: ${{ inputs.bundled && 'bundle' || 'build' }}-${{ github.run_number }}
+          name: Fight Clash · ${{ inputs.bundled && 'edición completa' || 'compilación' }} ${{ github.run_number }}
+          make_latest: ${{ inputs.bundled && 'false' || 'true' }}
+          body: "${{ inputs.bundled && 'Edición completa: incluye los paquetes compatibles del catálogo en el momento de esta compilación. Consulta Catalogo-Incluido.json. APK instalables en paralelo a las normales.' || 'Fight Clash para Android, Android TV / Google TV, Fire TV Stick (Fire OS), Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows.' }}"
           fail_on_unmatched_files: true
           files: paquetes/*

@@ -168,6 +168,7 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	Controls.clear_menu_suppression()
 	# Guardar el modo de esta escena: Game.mode puede cambiar antes de _exit_tree.
 	_ai_music_lifecycle = Game.mode in ["ai_vs_ai", "ai_tournament"]
 	if _ai_music_lifecycle:
@@ -292,7 +293,9 @@ func _ready() -> void:
 	# PauseInput procesa siempre, sin reactivar el bucle de combate mientras el árbol está pausado.
 	var pause_input := PauseInput.new()
 	pause_input.name = "FightPauseInput"
-	pause_input.cb = _toggle_pause
+	pause_input.cb = _pause_or_return
+	pause_input.back_cb = _pause_or_return
+	pause_input.can_cancel = func(): return get_tree().paused or phase == "match_end"
 	add_child(pause_input)
 	hud = FightHud.new()
 	hud.fight = self
@@ -4099,7 +4102,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func go_back() -> void:
-	# Botón atrás de Android: en combate abre/cierra la pausa; al terminar el combate vuelve al menú.
+	# Algunos mandos Android duplican B como solicitud del sistema «Atrás».
+	# El evento B real ya fue atendido (o es ataque 3), no abrir/cerrar dos veces.
+	var listener := get_node_or_null("FightPauseInput") as PauseInput
+	if OS.get_name() == "Android" and listener != null and listener.recent_b_event():
+		return
+	_pause_or_return()
+
+
+func _pause_or_return() -> void:
 	if phase == "match_end":
 		_to_menu()
 	else:
@@ -4186,13 +4197,24 @@ func _show_menu(title: String, items: Array) -> void:
 	ttl.add_theme_constant_override("outline_size", 6 if compact_dropdown else 8)
 	vb.add_child(ttl)
 	var first: Button = null
+	var menu_buttons: Array[Button] = []
 	for it in items:
 		var b := UI.make_button(it[0], it[1], Vector2(280, 48) if compact_dropdown else Vector2(400, 66))
 		vb.add_child(b)
+		menu_buttons.append(b)
 		if first == null:
 			first = UI.primary(b)
 	vb.add_child(UI.make_label("Esc / Start / B: cerrar", 13 if compact_dropdown else 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER))
 	layer.add_child(overlay)
+	# El foco no puede escapar al botón MENÚ ni al laboratorio bajo la ventana.
+	for i in range(menu_buttons.size()):
+		var b := menu_buttons[i]
+		b.focus_neighbor_top = b.get_path_to(menu_buttons[posmod(i - 1, menu_buttons.size())])
+		b.focus_neighbor_bottom = b.get_path_to(menu_buttons[posmod(i + 1, menu_buttons.size())])
+		b.focus_neighbor_left = b.get_path_to(menu_buttons[posmod(i - 1, menu_buttons.size())])
+		b.focus_neighbor_right = b.get_path_to(menu_buttons[posmod(i + 1, menu_buttons.size())])
+		b.focus_previous = b.focus_neighbor_top
+		b.focus_next = b.focus_neighbor_bottom
 	if first != null:
 		if phase == "match_end":
 			_focus_menu_after_delay(first)

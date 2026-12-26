@@ -9,3 +9,6 @@ __pycache__/
 *.keystore
 
 /android/
+
+# Catálogo generado exclusivamente al compilar la edición completa
+/bundled_characters/
