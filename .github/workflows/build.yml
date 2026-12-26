@@ -487,8 +487,12 @@ jobs:
           PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
           mkdir -p "$PROFILE"
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
-          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation.log
           if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
+          # A 144 FPS renderer must not change 60 Hz gameplay/menu readiness.
+          XDG_DATA_HOME="$PROFILE-fast" timeout -k 15s 160s godot --headless --fixed-fps 144 --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation-fast.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation-fast.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation-fast.log; then exit 1; fi
 
       - name: Preparar plantilla Gradle de Android TV
         shell: bash
@@ -591,6 +595,7 @@ jobs:
             mobile-performance.log
             tv-remote.log
             gamepad-navigation.log
+            gamepad-navigation-fast.log
             tv-manifest.log
             tv-badging.log
             fire-manifest.log
@@ -673,8 +678,12 @@ jobs:
           PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
           mkdir -p "$PROFILE"
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
-          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation.log
           if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
+          # A 144 FPS renderer must not change 60 Hz gameplay/menu readiness.
+          XDG_DATA_HOME="$PROFILE-fast" timeout -k 15s 160s godot --headless --fixed-fps 144 --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation-fast.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation-fast.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation-fast.log; then exit 1; fi
 
       - name: Validar y preparar los personajes de la edición completa
         if: inputs.bundled == true
@@ -889,8 +898,12 @@ jobs:
           PROFILE="$RUNNER_TEMP/gamepad-navigation-test"
           mkdir -p "$PROFILE"
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 160s godot --headless --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation.log
-          grep -E '^CONTROLLER TOTAL [0-9]+ FAILS 0$' gamepad-navigation.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation.log
           if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation.log; then exit 1; fi
+          # A 144 FPS renderer must not change 60 Hz gameplay/menu readiness.
+          XDG_DATA_HOME="$PROFILE-fast" timeout -k 15s 160s godot --headless --fixed-fps 144 --path . res://tests/gamepad_navigation.tscn 2>&1 | tee gamepad-navigation-fast.log
+          grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation-fast.log
+          if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation-fast.log; then exit 1; fi
 
       - name: Prueba de humo completa de Godot
         shell: bash

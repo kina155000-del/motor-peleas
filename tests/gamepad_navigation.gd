@@ -6,12 +6,23 @@ var failures:=0
 var main
 const PAD1:=3
 const PAD2:=7
-func check(label:String,passed:bool)->void:
+func check(label:String,passed:bool)->bool:
 	checks+=1
 	print("CONTROLLER ",label,": ",passed)
 	if not passed:failures+=1
+	return passed
+
+# A headless runner may render hundreds of frames per second while gameplay
+# stays at 60 Hz. Wait for a real physics tick AND its ensuing process frame;
+# this guarantees Input.parse_input_event has been sampled by the fighter.
 func frames(n:int=2)->void:
-	for i in range(n):await get_tree().process_frame
+	for i in range(n):
+		await get_tree().physics_frame
+		await get_tree().process_frame
+
+func finish()->void:
+	print("CONTROLLER TOTAL ",checks," FAILS ",failures)
+	get_tree().quit(1 if failures else 0)
 func btn(device:int,id:int,pressed:bool)->void:
 	var ev:=InputEventJoypadButton.new()
 	ev.device=device
@@ -33,10 +44,26 @@ func key(id:int,pressed:bool)->void:
 	ev.keycode=id as Key;ev.physical_keycode=id as Key;ev.pressed=pressed
 	Input.parse_input_event(ev)
 func await_screen(name:String)->bool:
-	for i in range(150):
-		if main.current_name==name and not main._transitioning:return true
+	for i in range(420):
+		if main.current_name==name and not main._transitioning and is_instance_valid(main.current):return true
 		await frames(1)
 	return false
+# Explicit readiness, rather than assuming a number of render frames is
+# sufficient for an intro or the result menu's 1.1-second focus timer.
+func await_fight(fight:Node)->bool:
+	for i in range(720):
+		if not is_instance_valid(fight) or main.current!=fight:return false
+		if fight.phase=="fight":return true
+		await frames(1)
+	return false
+
+func await_result_focus(fight:Node)->bool:
+	for i in range(300):
+		if not is_instance_valid(fight) or main.current!=fight:return false
+		if is_instance_valid(fight.overlay) and focus()!=null and fight.overlay.is_ancestor_of(focus()):return true
+		await frames(1)
+	return false
+
 func focus()->Control:
 	return get_viewport().gui_get_focus_owner()
 func _ready()->void:
@@ -52,7 +79,8 @@ func _run()->void:
 	main.process_mode=Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
 	await frames(4)
-	check("main select loaded",main.current_name=="select")
+	if not check("main select loaded",await await_screen("select")):
+		finish();return
 	var select=main.current
 	await tap(PAD1,JOY_BUTTON_A)
 	await tap(PAD2,JOY_BUTTON_A)
@@ -81,9 +109,10 @@ func _run()->void:
 	check("Start enters central menu",select.cursor[1]==0)
 	var target_idx:int=select._menu_ids().find("settings")
 	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
-	check("Dpad reaches Settings menu",select.items[select.cursor[1]].id=="settings")
+	check("Dpad reaches Settings menu",select.cursor[1]>=0 and select.cursor[1]<select.items.size() and select.items[select.cursor[1]].id=="settings")
 	await tap(PAD1,JOY_BUTTON_A)
-	check("Settings via A",await await_screen("settings"))
+	if not check("Settings via A",await await_screen("settings")):
+		finish();return
 	var settings=main.current
 	await frames(4)
 	check("Settings initial focus usable",focus()!=null and settings.is_ancestor_of(focus()))
@@ -93,35 +122,39 @@ func _run()->void:
 	await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
 	check("Dpad moves between sliders",focus()==settings.voice_value)
 	await tap(PAD1,JOY_BUTTON_B)
-	check("Settings B returns selection",await await_screen("select"))
+	if not check("Settings B returns selection",await await_screen("select")):
+		finish();return
 	select=main.current
 	await tap(PAD1,JOY_BUTTON_START)
 	target_idx=select._menu_ids().find("controls")
 	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
 	await tap(PAD1,JOY_BUTTON_A)
-	check("Controls menu via pad",await await_screen("controls"))
+	if not check("Controls menu via pad",await await_screen("controls")):
+		finish();return
 	await frames(4);check("Controls focus valid",focus()!=null and main.current.is_ancestor_of(focus()))
 	await tap(PAD1,JOY_BUTTON_B)
-	check("Controls B returns selection",await await_screen("select"))
+	if not check("Controls B returns selection",await await_screen("select")):
+		finish();return
 	select=main.current
 	await tap(PAD1,JOY_BUTTON_START)
 	target_idx=select._menu_ids().find("mods")
 	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
 	await tap(PAD1,JOY_BUTTON_A)
-	check("Mods menu via pad",await await_screen("mods"))
+	if not check("Mods menu via pad",await await_screen("mods")):
+		finish();return
 	await frames(4);check("Mods initial focus valid",focus()!=null and main.current.is_ancestor_of(focus()))
 	await tap(PAD1,JOY_BUTTON_B)
-	check("Mods B returns selection",await await_screen("select"))
+	if not check("Mods B returns selection",await await_screen("select")):
+		finish();return
 	select=main.current
 	await tap(PAD1,JOY_BUTTON_START)
 	await tap(PAD1,JOY_BUTTON_A)
 	check("Central A starts both players",select.ready_flag[1] and select.ready_flag[2])
-	check("Fight reached through controller",await await_screen("fight"))
+	if not check("Fight reached through controller",await await_screen("fight")):
+		finish();return
 	var fight=main.current
-	for i in range(240):
-		if fight.phase=="fight":break
-		await frames(1)
-	check("fight active after intro",fight.phase=="fight")
+	if not check("fight active after intro",await await_fight(fight)):
+		finish();return
 	# Real InputMap gameplay mapping; physical movement and guard/skills on actual fighter.
 	var x:float=fight.f1.pos.x
 	btn(PAD1,JOY_BUTTON_DPAD_RIGHT,true);await frames(12);btn(PAD1,JOY_BUTTON_DPAD_RIGHT,false);await frames(3)
@@ -161,7 +194,8 @@ func _run()->void:
 	check("R2 trigger releases ultimate",not Input.is_action_pressed("p1_ulti"))
 	await tap(PAD1,JOY_BUTTON_START)
 	check("Start pauses",get_tree().paused and is_instance_valid(fight.overlay))
-	check("pause initial focus",focus()!=null and fight.overlay.is_ancestor_of(focus()))
+	if not check("pause initial focus",focus()!=null and is_instance_valid(fight.overlay) and fight.overlay.is_ancestor_of(focus())):
+		finish();return
 	await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
 	check("pause Dpad next",focus() is Button and focus().text=="Reiniciar combate")
 	await tap(PAD1,JOY_BUTTON_DPAD_UP)
@@ -187,27 +221,30 @@ func _run()->void:
 	check("Start also resumes",not get_tree().paused)
 	# Actual result screen via normal match-end callback; KO delayed voices tested separately by existing smoke.
 	fight._match_end()
-	await frames(82)
-	check("result focus available after delay",focus()!=null and fight.overlay.is_ancestor_of(focus()))
+	if not check("result focus available after delay",await await_result_focus(fight)):
+		finish();return
 	await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
 	check("results Dpad choose characters",focus() is Button and focus().text=="Elegir personajes")
 	await tap(PAD1,JOY_BUTTON_B)
-	check("result B returns select",await await_screen("select"))
+	if not check("result B returns select",await await_screen("select")):
+		finish();return
 	select=main.current
 	await tap(PAD1,JOY_BUTTON_START);await tap(PAD1,JOY_BUTTON_A)
-	check("second fight via A",await await_screen("fight"))
+	if not check("second fight via A",await await_screen("fight")):
+		finish();return
 	fight=main.current
-	for i in range(240):
-		if fight.phase=="fight":break
-		await frames(1)
-	fight._match_end();await frames(82)
+	if not check("second fight active after intro",await await_fight(fight)):
+		finish();return
+	fight._match_end()
+	if not check("second result focus ready",await await_result_focus(fight)):
+		finish();return
 	axis(PAD1,JOY_AXIS_LEFT_Y,.9);await frames(3);axis(PAD1,JOY_AXIS_LEFT_Y,0);await frames(3)
 	check("results analog focus",focus() is Button and focus().text=="Elegir personajes")
 	await tap(PAD1,JOY_BUTTON_A)
-	check("result A confirms choose characters",await await_screen("select"))
+	if not check("result A confirms choose characters",await await_screen("select")):
+		finish();return
 	# Existing PC arrows and TV remote branch are covered by tv_remote; verify keyboard Escape reaches menu.
 	select=main.current
 	key(KEY_ESCAPE,true);await frames(3);key(KEY_ESCAPE,false);await frames(3)
 	check("keyboard Escape enters normal menu",select.cursor[1]>=0)
-	print("CONTROLLER TOTAL ",checks," FAILS ",failures)
-	get_tree().quit(1 if failures else 0)
+	finish()
