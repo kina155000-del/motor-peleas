@@ -58,6 +58,11 @@ jobs:
           curl --fail --location --retry 3 --output /tmp/catalog-godot.zip "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip"
           unzip -q /tmp/catalog-godot.zip -d /tmp/catalog-engine
           chmod +x /tmp/catalog-engine/Godot_v4.4.1-stable_linux.x86_64
+          # Asset generation creates the game's normal audio assets; hosted
+          # runners may not include the codec converter by default.
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg
+          command -v ffmpeg
           python3 -m pip install --user pillow numpy
           python3 tools/gen_characters.py
           PROFILE="$(mktemp -d)"

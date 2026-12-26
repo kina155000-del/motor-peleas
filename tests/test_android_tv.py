@@ -1,4 +1,5 @@
 import configparser
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -28,7 +29,9 @@ class AndroidTVTest(unittest.TestCase):
         p = cfg["preset.4"]
         o = cfg["preset.4.options"]
         self.assertEqual(p["name"], '"Android TV"')
-        self.assertEqual(o["package/unique_name"], '"com.kina.motorpeleas.tv"')
+        suffix = os.environ.get("BUNDLE_PACKAGE_SUFFIX", "")
+        self.assertIn(suffix, ("", ".complete"))
+        self.assertEqual(o["package/unique_name"], f'"com.kina.motorpeleas.tv{suffix}"')
         self.assertEqual(o["package/show_in_android_tv"], "true")
         self.assertEqual(o["gradle_build/use_gradle_build"], "true")
         for i in (0, 3):
@@ -39,11 +42,22 @@ class AndroidTVTest(unittest.TestCase):
         fire = cfg["preset.5"]
         fo = cfg["preset.5.options"]
         self.assertEqual(fire["name"], '"Fire TV"')
-        self.assertEqual(fo["package/unique_name"], '"com.kina.motorpeleas.firetv"')
-        self.assertEqual(fire["custom_features"], '"android_tv,fire_tv"')
+        self.assertEqual(fo["package/unique_name"], f'"com.kina.motorpeleas.firetv{suffix}"')
+        feature = ",bundled_roster" if suffix else ""
+        self.assertEqual(p["custom_features"], f'"android_tv{feature}"')
+        self.assertEqual(fire["custom_features"], f'"android_tv,fire_tv{feature}"')
+        self.assertEqual(cfg["preset.0.options"]["package/unique_name"], f'"com.kina.motorpeleas{suffix}"')
+        self.assertEqual(cfg["preset.3.options"]["package/unique_name"], f'"com.kina.motorpeleas.lite{suffix}"')
+        self.assertEqual(cfg["preset.0"]["custom_features"], f'"{feature.lstrip(",")}"')
+        self.assertEqual(cfg["preset.3"]["custom_features"], f'"mobile_lite{feature}"')
         for i in (0, 3, 4, 5):
             self.assertIn("tests/**", cfg[f"preset.{i}"]["exclude_filter"])
             self.assertIn("*.json", cfg[f"preset.{i}"]["include_filter"])
+            if suffix:
+                self.assertIn("bundled_characters/*.cha", cfg[f"preset.{i}"]["include_filter"])
+                self.assertNotIn("bundled_characters/**", cfg[f"preset.{i}"]["exclude_filter"])
+            else:
+                self.assertIn("bundled_characters/**", cfg[f"preset.{i}"]["exclude_filter"])
             self.assertEqual(cfg[f"preset.{i}.options"]["architectures/arm64-v8a"], "true")
             self.assertEqual(cfg[f"preset.{i}.options"]["architectures/armeabi-v7a"], "true")
         self.assertEqual(fo["gradle_build/min_sdk"], '"21"')
