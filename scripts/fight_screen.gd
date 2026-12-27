@@ -247,9 +247,9 @@ func _ready() -> void:
 	if c2.customizable_color and Game.p2_color != "" and Color.html_is_valid(Game.p2_color):
 		f2.custom_color = Color.html(Game.p2_color)
 		f2.has_custom_color = true
-	if c1.scripts.size() > 0:
+	if c1.scripts.size() > 0 or c1.get("script_meter", {}).get("energy_guard_slot", "") != "":
 		f1.runner = ScriptRunner.new(self, f1, c1.scripts, c1.id)
-	if c2.scripts.size() > 0:
+	if c2.scripts.size() > 0 or c2.get("script_meter", {}).get("energy_guard_slot", "") != "":
 		f2.runner = ScriptRunner.new(self, f2, c2.scripts, c2.id)
 	# Selección única de música para todo el combate:
 	# - ambos personajes tienen tema: elegir uno de los dos;
@@ -1650,6 +1650,42 @@ func _tick_pending_reflected_beams() -> void:
 
 
 ## Aplica un impacto. Devuelve "hit", "block", "parry", "immune" o "skip".
+## Opt-in script_meter. A successful guard stores energy independently of the ultimate.
+func _store_guard_energy(who: Fighter, move: Dictionary, point: Vector2) -> void:
+	var m: Dictionary = who.data.get("script_meter", {})
+	if who.runner == null or m.get("energy_guard_slot", "") == "":
+		return
+	var absorbed := 0.0
+	for part in move.get("damage", []):
+		if part.type in ["energy", "electric", "fire", "magic", "holy", "dark", "anti_magic", "psychic", "sonic"] or move.has("beam_config"):
+			absorbed += maxf(0.0, float(part.amount))
+	if absorbed <= 0.0:
+		return
+	var prev := float(who.runner.vars.get(m.variable, 0.0))
+	if prev >= m.maximum:
+		return
+	var total := minf(m.maximum, prev + clampf(absorbed * 0.5, 1.0, 40.0))
+	who.runner.vars[m.variable] = total
+	if total >= m.maximum:
+		emit_shockwave(point, m.color, 116, 16, 7)
+		add_spark(point, m.color, 1.3, str(m.label) + " 100%")
+
+## Consume only on a confirmed melee impact. Never mutate a shared attack dictionary.
+func _release_guard_energy(who: Fighter, move: Dictionary, point: Vector2) -> float:
+	var m: Dictionary = who.data.get("script_meter", {})
+	if who.runner == null or m.get("energy_guard_slot", "") == "" or move.get("slot", "") != m.energy_guard_slot or move.get("kind", "") != "melee":
+		return 0.0
+	var ratio := clampf(float(who.runner.vars.get(m.variable, 0.0)) / m.maximum, 0.0, 1.0)
+	if ratio > 0.0:
+		who.runner.vars[m.variable] = 0.0
+	if ratio >= 1.0:
+		emit_shockwave(point, Color.WHITE, 155.0, 13, 17.0)
+		emit_shockwave(point, m.color, 340.0, 26, 14.0)
+		add_spark(point, m.color, 2.8, "¡DESCARGA!")
+		shake = maxf(shake, 16.0)
+	return ratio
+
+
 func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body: bool, source: Fighter = null) -> String:
 	if def.state == Fighter.S.KO or def.invuln > 0:
 		return "skip"
@@ -1692,6 +1728,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		fire(def, "block", {})
 		return "block"
 	if blocking:
+		_store_guard_energy(def, atk, hit_pos)
 		if def.guard_frames <= guard.parry_window:
 			def.energy = minf(def.energy_max, def.energy + 12.0)
 			if from_body:
@@ -1753,6 +1790,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 
 	var raw := def.health * 0.5 if serious else Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, {}, false)
 	if def.training_dummy:
+		if from_body and raw > 0.01:
+			_release_guard_energy(att, atk, hit_pos)
 		def.health = def.max_health
 		def.state = Fighter.S.IDLE
 		def.vel = Vector2.ZERO
@@ -1788,6 +1827,8 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		att.begin_lift()
 		return "grab"
 
+	var charge := _release_guard_energy(att, atk, hit_pos) if from_body and not serious else 0.0
+	raw *= 1.0 + charge
 	def.combo_taken += 1
 	var combo_scale := maxf(0.35, 1.0 - 0.12 * (def.combo_taken - 1))
 	# Legacy Void compensated combo scaling with scripted might thresholds.
@@ -1803,6 +1844,9 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
 	def.health = maxf(0.0, def.health - dmg)
 	var kb: Vector2 = atk.knockback
+	if charge >= 1.0:
+		kb.x = maxf(kb.x, 29.0)
+		kb.y = minf(kb.y, -12.0)
 	# Resistencia de peso opt-in, solo al impulso horizontal de contactos
 	# normales. Agarres, elevación, poderes especiales y guiones conservan
 	# sus trayectorias; no se reduce daño, aturdimiento ni componente vertical.
@@ -3321,7 +3365,8 @@ func _melee_vs_entity(e: Dictionary, def: Fighter) -> void:
 		return
 	var box := Combat.world_hitbox(def.pos, def.facing, def.attack.hitbox)
 	if box.intersects(entity_rect(e)):
-		_damage_entity(e, _damage_sum(def.attack) * hex_power(def))
+		var charge := _release_guard_energy(def, def.attack, entity_rect(e).get_center())
+		_damage_entity(e, _damage_sum(def.attack) * hex_power(def) * (1.0 + charge))
 		e.melee_cd = 12
 
 

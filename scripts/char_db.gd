@@ -929,8 +929,13 @@ func _norm_script_meter(raw, errors: Array) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY or typeof(raw.get("variable")) != TYPE_STRING or raw.variable.strip_edges().is_empty() or raw.variable.length() > 16:
 		errors.append("script_meter requiere variable de 1 a 16 caracteres")
 		return {}
+	var slot := str(raw.get("energy_guard_slot", ""))
+	if slot != "" and slot not in ["ataque_1", "ataque_2", "ataque_3"]:
+		errors.append("script_meter.energy_guard_slot requiere un ataque normal")
+		return {}
 	return {
 		"variable": raw.variable,
+		"energy_guard_slot": slot,
 		"label": str(raw.get("label", "CARGA")).strip_edges().substr(0, 8),
 		"maximum": _num(raw, "maximum", 1, 999, 100, "script_meter", errors, true),
 		"color": _color(raw.get("color", ""), Color("#ef663f")),

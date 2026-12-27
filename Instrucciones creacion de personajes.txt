@@ -2765,3 +2765,32 @@ porcentaje de vida (sin curación adicional). No combina con cycle, phase,
 random_roster, mirror_stats, arc_slam, copy_on_hit, beam ni ultimate_special.
 Para impedir volver a transformar antes de acabar, cada forma debe definir
 su propia ranura ulti. Este ataque se ejecuta sin contacto ni daño al rival.
+
+MEDIDOR OPCIONAL DE CARGA POR DEFENSA
+
+En character.json se puede añadir este campo al nivel de stats y skins.
+
+"script_meter": {
+  "variable": "hacha",
+  "label": "HACHA",
+  "maximum": 100,
+  "color": "#37defe",
+  "energy_guard_slot": "ataque_2"
+}
+
+energy_guard_slot activa la carga automática para un ataque cuerpo a cuerpo
+(ataque_1, ataque_2 o ataque_3). Si se omite, la barra solo lee la variable de
+los guiones del personaje. Cada jugador conserva su propia carga y comienza
+la ronda en cero. No se necesita un guion para usar la carga automática.
+
+Un bloqueo frontal o parry válido almacena la mitad del daño base de energía
+del contacto, con un mínimo de 1 y máximo de 40 por impacto positivo.
+Se admiten rayos con beam_config y componentes energy, electric, fire, magic,
+holy, dark, anti_magic, psychic y sonic. Se excluyen los golpes físicos
+ordinarios. El daño del golpe elegido se multiplica por 1 + carga / máximo.
+Los fallos, bloqueos e inmunidades conservan la carga. Al conectar se gasta.
+Con la barra llena se producen dos ondas y el rival sale despedido, sujeto
+a su resistencia al empuje. La energía de la ulti permanece independiente.
+
+Prueba del motor con Godot 4.4.1
+godot --headless --path . res://tests/guard_charge.tscn
