@@ -1,0 +1,70 @@
+{
+  "bounds": {
+    "left": 120,
+    "right": 1160
+  },
+  "gravity": 0.9,
+  "friction": 0.82,
+  "id": "islas_cielo",
+  "name": "Islas del Cielo",
+  "description": "Tres islas a distintas alturas entre las nubes. No caigas.",
+  "theme": {
+    "preset": "forest",
+    "ground": "#5f9f7a",
+    "line": "#d8ffd0",
+    "floor": "tiles",
+    "mountains": false,
+    "moon": false
+  },
+  "custom_ground": true,
+  "ground_segments": [
+    {
+      "x": 120,
+      "y": 560,
+      "w": 300,
+      "thickness": 22,
+      "color": "#5a4675",
+      "top_color": "#a8f0c0"
+    },
+    {
+      "x": 500,
+      "y": 600,
+      "w": 280,
+      "thickness": 22,
+      "color": "#5a4675",
+      "top_color": "#a8f0c0"
+    },
+    {
+      "x": 860,
+      "y": 560,
+      "w": 300,
+      "thickness": 22,
+      "color": "#5a4675",
+      "top_color": "#a8f0c0"
+    }
+  ],
+  "platforms": [
+    {
+      "x": 350,
+      "y": 450,
+      "w": 170,
+      "thickness": 18,
+      "color": "#80679f",
+      "top_color": "#ffd8f0",
+      "motion_y": 30,
+      "motion_speed": 0.025
+    },
+    {
+      "x": 760,
+      "y": 450,
+      "w": 170,
+      "thickness": 18,
+      "color": "#80679f",
+      "top_color": "#ffd8f0",
+      "motion_y": 30,
+      "motion_speed": 0.025,
+      "motion_phase": 3.14
+    }
+  ],
+  "background": "res://assets/stages/islas_cielo.svg"
+}

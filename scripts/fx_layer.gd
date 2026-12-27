@@ -290,8 +290,14 @@ func _draw_hazards() -> void:
 		var col: Color = h.color
 		var a := 0.85 if on else 0.18
 		var t := float(fight.tick_count)
-		draw_rect(Rect2(h.x, Game.GROUND_Y - 4.0, h.w, 12.0), Color(col, a * 0.8))
-		draw_rect(Rect2(h.x, Game.GROUND_Y - 4.0, h.w, 3.0), Color(col.lightened(0.4), a))
+		# El fuego sale de la zona que realmente daña, aunque esté elevada.
+		var base_y := Game.GROUND_Y
+		if float(h.get("y", -1.0)) >= 0.0:
+			base_y = float(h.y) + float(h.height)
+		elif bool(fight.stage.get("custom_ground", false)):
+			base_y = fight.stage_spawn_y(float(h.x) + float(h.w) * 0.5)
+		draw_rect(Rect2(h.x, base_y - 4.0, h.w, 12.0), Color(col, a * 0.8))
+		draw_rect(Rect2(h.x, base_y - 4.0, h.w, 3.0), Color(col.lightened(0.4), a))
 		if on:
 			var n := int(h.w / 14.0) + 1
 			for i in range(n):
@@ -300,9 +306,9 @@ func _draw_hazards() -> void:
 					break
 				var hgt := 10.0 + 14.0 * absf(sin(t * 0.09 + float(i) * 1.7))
 				if str(h.kind) == "heal":
-					draw_line(Vector2(x, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt * 0.8), Color(col, 0.6), 2.0)
+					draw_line(Vector2(x, base_y - 4.0), Vector2(x, base_y - 4.0 - hgt * 0.8), Color(col, 0.6), 2.0)
 				else:
-					draw_colored_polygon(PackedVector2Array([Vector2(x - 6, Game.GROUND_Y - 4.0), Vector2(x, Game.GROUND_Y - 4.0 - hgt), Vector2(x + 6, Game.GROUND_Y - 4.0)]), Color(col, 0.75))
+					draw_colored_polygon(PackedVector2Array([Vector2(x - 6, base_y - 4.0), Vector2(x, base_y - 4.0 - hgt), Vector2(x + 6, base_y - 4.0)]), Color(col, 0.75))
 
 
 ## Borde de portal y oleaje cósmico. Todo es 2D; no hay shaders ni

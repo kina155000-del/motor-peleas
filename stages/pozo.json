@@ -4,7 +4,9 @@
   "description": "Campo estrecho con púas centrales que salen y se esconden.",
   "theme": {
     "preset": "void",
-    "floor": "tiles"
+    "floor": "tiles",
+    "moon": false,
+    "mountains": false
   },
   "bounds": {
     "left": 300,
@@ -29,5 +31,6 @@
       "on": 70,
       "color": "#d0d6e8"
     }
-  ]
+  ],
+  "background": "res://assets/stages/pozo.svg"
 }

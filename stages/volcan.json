@@ -10,7 +10,8 @@
     "ridge": "#4a1a14",
     "line": "#ff6a3d",
     "floor": "tiles",
-    "moon": false
+    "moon": false,
+    "mountains": false
   },
   "bounds": {
     "left": 90,
@@ -49,5 +50,6 @@
       ],
       "color": "#ff6a3d"
     }
-  ]
+  ],
+  "background": "res://assets/stages/volcan.svg"
 }

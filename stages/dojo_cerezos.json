@@ -1,0 +1,38 @@
+{
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "dojo_cerezos",
+  "name": "Dojo de Cerezos",
+  "description": "Duelo limpio: suelo amplio, dos vigas bajas y ningún peligro.",
+  "theme": {
+    "preset": "sunset",
+    "ground": "#4a2a35",
+    "line": "#ffb0cb",
+    "floor": "wood",
+    "mountains": false,
+    "moon": false
+  },
+  "platforms": [
+    {
+      "x": 220,
+      "y": 490,
+      "w": 190,
+      "thickness": 18,
+      "color": "#5b2f34",
+      "top_color": "#ffcf9a"
+    },
+    {
+      "x": 870,
+      "y": 490,
+      "w": 190,
+      "thickness": 18,
+      "color": "#5b2f34",
+      "top_color": "#ffcf9a"
+    }
+  ],
+  "background": "res://assets/stages/dojo_cerezos.svg"
+}

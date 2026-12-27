@@ -508,7 +508,7 @@ Ejemplo: `characters/sellador`.
 
 ## Escenarios
 
-Los escenarios integrados están en `stages/*.json`. Un paquete `.CHA` puede traer los suyos: en `character.json` añade `"stages": ["stages/cueva.json"]` (id final `personaje/cueva`, máximo 16 por paquete).
+Los escenarios integrados están en `stages/*.json`. Sus fondos (`assets/stages/*.svg`) y los JSON de los mapas nuevos se generan con `python3 tools/gen_stages.py`. Un paquete `.CHA` puede traer los suyos: en `character.json` añade `"stages": ["stages/cueva.json"]` (id final `personaje/cueva`, máximo 16 por paquete).
 
 Campos: `id`, `name`, `theme` (`preset`: night, sunset, storm, void o forest; colores `top`, `horizon`, `ground`, `ridge`, `line`; `floor`: lines, tiles, grid o ice; `moon`: objeto o `false`; `mountains`; `ridge_points`), `bounds` (`left`, `right`, entre 0 y 1280, mínimo 300 de ancho), `gravity` (0.2–3), `friction` (0.5–0.99) y `hazards` (hasta 64).
 

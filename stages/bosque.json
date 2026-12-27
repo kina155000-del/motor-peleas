@@ -3,7 +3,9 @@
   "name": "Bosque con manantial",
   "description": "Un manantial en el centro cura poco a poco a quien lo pise.",
   "theme": {
-    "preset": "forest"
+    "preset": "forest",
+    "moon": false,
+    "mountains": false
   },
   "hazards": [
     {
@@ -14,5 +16,6 @@
       "amount": 6,
       "color": "#7dffb0"
     }
-  ]
+  ],
+  "background": "res://assets/stages/bosque.svg"
 }

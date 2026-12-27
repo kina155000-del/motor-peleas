@@ -1,0 +1,20 @@
+{
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "coliseo_dorado",
+  "name": "Coliseo Dorado",
+  "description": "Arena abierta sin plataformas ni trampas: solo cuenta tu técnica.",
+  "theme": {
+    "preset": "sunset",
+    "ground": "#c99355",
+    "line": "#fff0b8",
+    "floor": "sand",
+    "mountains": false,
+    "moon": false
+  },
+  "background": "res://assets/stages/coliseo_dorado.svg"
+}

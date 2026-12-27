@@ -1,0 +1,46 @@
+{
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "azoteas_neon",
+  "name": "Azoteas Neón",
+  "description": "Lluvia, neones y tres cornisas. Terreno ideal para combos aéreos.",
+  "theme": {
+    "preset": "void",
+    "ground": "#191034",
+    "line": "#ff4fd8",
+    "floor": "neon",
+    "mountains": false,
+    "moon": false
+  },
+  "platforms": [
+    {
+      "x": 150,
+      "y": 500,
+      "w": 230,
+      "thickness": 18,
+      "color": "#2a1a55",
+      "top_color": "#3df5ff"
+    },
+    {
+      "x": 525,
+      "y": 415,
+      "w": 230,
+      "thickness": 18,
+      "color": "#2a1a55",
+      "top_color": "#ff4fd8"
+    },
+    {
+      "x": 900,
+      "y": 500,
+      "w": 230,
+      "thickness": 18,
+      "color": "#2a1a55",
+      "top_color": "#3df5ff"
+    }
+  ],
+  "background": "res://assets/stages/azoteas_neon.svg"
+}

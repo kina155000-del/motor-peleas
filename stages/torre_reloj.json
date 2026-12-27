@@ -1,0 +1,53 @@
+{
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "torre_reloj",
+  "name": "Torre del Reloj",
+  "description": "Engranajes en movimiento: dos ascensores y un péndulo en lo alto.",
+  "theme": {
+    "preset": "sunset",
+    "ground": "#3a2620",
+    "line": "#e9b566",
+    "floor": "metal",
+    "mountains": false,
+    "moon": false
+  },
+  "platforms": [
+    {
+      "x": 130,
+      "y": 450,
+      "w": 180,
+      "thickness": 18,
+      "color": "#6b4930",
+      "top_color": "#f2c57a",
+      "motion_y": 60,
+      "motion_speed": 0.022
+    },
+    {
+      "x": 970,
+      "y": 450,
+      "w": 180,
+      "thickness": 18,
+      "color": "#6b4930",
+      "top_color": "#f2c57a",
+      "motion_y": 60,
+      "motion_speed": 0.022,
+      "motion_phase": 3.14
+    },
+    {
+      "x": 530,
+      "y": 370,
+      "w": 220,
+      "thickness": 18,
+      "color": "#6b4930",
+      "top_color": "#f2c57a",
+      "motion_x": 170,
+      "motion_speed": 0.02
+    }
+  ],
+  "background": "res://assets/stages/torre_reloj.svg"
+}

@@ -1,0 +1,65 @@
+{
+  "bounds": {
+    "left": 70,
+    "right": 1210
+  },
+  "gravity": 1,
+  "friction": 0.78,
+  "id": "dunas_coloso",
+  "name": "Dunas del Coloso",
+  "description": "Arenas movedizas en el centro: frenan y desgastan a quien las pisa.",
+  "theme": {
+    "preset": "sunset",
+    "ground": "#a86c3c",
+    "line": "#ffe0a0",
+    "floor": "sand",
+    "mountains": false,
+    "moon": false
+  },
+  "platforms": [
+    {
+      "x": 130,
+      "y": 480,
+      "w": 200,
+      "thickness": 18,
+      "color": "#8d6a55",
+      "top_color": "#e8cfa0"
+    },
+    {
+      "x": 950,
+      "y": 480,
+      "w": 200,
+      "thickness": 18,
+      "color": "#8d6a55",
+      "top_color": "#e8cfa0"
+    }
+  ],
+  "hazards": [
+    {
+      "kind": "status",
+      "x": 545,
+      "w": 190,
+      "height": 30,
+      "every": 20,
+      "color": "#8a5a2a",
+      "effects": [
+        {
+          "type": "slow",
+          "duration": 40,
+          "strength": 0.4
+        }
+      ]
+    },
+    {
+      "kind": "damage",
+      "x": 545,
+      "w": 190,
+      "height": 30,
+      "every": 60,
+      "amount": 3,
+      "damage_type": "physical",
+      "color": "#8a5a2a"
+    }
+  ],
+  "background": "res://assets/stages/dunas_coloso.svg"
+}

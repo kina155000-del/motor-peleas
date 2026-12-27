@@ -1,0 +1,51 @@
+{
+  "bounds": {
+    "left": 150,
+    "right": 1130
+  },
+  "gravity": 1,
+  "friction": 0.93,
+  "id": "glaciar_roto",
+  "name": "Glaciar Roto",
+  "description": "Dos témpanos resbaladizos y una grieta. Un témpano móvil la cruza.",
+  "theme": {
+    "preset": "storm",
+    "ground": "#9fd0ea",
+    "line": "#f2fbff",
+    "floor": "ice",
+    "mountains": false,
+    "moon": false
+  },
+  "custom_ground": true,
+  "ground_segments": [
+    {
+      "x": 150,
+      "y": 580,
+      "w": 420,
+      "thickness": 22,
+      "color": "#8fc8e6",
+      "top_color": "#ffffff"
+    },
+    {
+      "x": 710,
+      "y": 580,
+      "w": 420,
+      "thickness": 22,
+      "color": "#8fc8e6",
+      "top_color": "#ffffff"
+    }
+  ],
+  "platforms": [
+    {
+      "x": 555,
+      "y": 480,
+      "w": 170,
+      "thickness": 18,
+      "color": "#6fb0d8",
+      "top_color": "#ffffff",
+      "motion_x": 150,
+      "motion_speed": 0.018
+    }
+  ],
+  "background": "res://assets/stages/glaciar_roto.svg"
+}

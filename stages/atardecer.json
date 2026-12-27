@@ -5,11 +5,8 @@
   "theme": {
     "preset": "sunset",
     "floor": "tiles",
-    "moon": {
-      "x": 900,
-      "y": 210,
-      "r": 90,
-      "color": "#ffd9a0"
-    }
-  }
+    "moon": false,
+    "mountains": false
+  },
+  "background": "res://assets/stages/atardecer.svg"
 }

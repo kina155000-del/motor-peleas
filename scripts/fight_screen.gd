@@ -4350,7 +4350,8 @@ func _draw() -> void:
 		_stage_background_path = bg_path
 		_stage_background_texture = load(bg_path) as Texture2D if not bg_path.is_empty() and ResourceLoader.exists(bg_path) else null
 	# El recurso debe vivir mientras Godot conserva el comando de dibujo.
-	if _stage_background_texture != null:
+	# Si un script o el laboratorio cambia el tema, se ve el cielo de ese tema.
+	if stage_theme == str(stage.preset) and _stage_background_texture != null:
 		draw_texture_rect(_stage_background_texture, Rect2(0, 0, 1280, 720), false)
 	_draw_stage_decorations("back")
 	var moon: Dictionary = stage.moon
@@ -4459,12 +4460,6 @@ func _draw() -> void:
 			draw_line(Vector2(segment_rect.position.x, segment_rect.end.y), Vector2(segment_rect.end.x, segment_rect.end.y), segment_top.darkened(0.35), 2.0)
 	_draw_stage_decorations("front")
 	_draw_domains()
-	for hazard in stage.get("hazards", []):
-		var hy := float(hazard.y) if float(hazard.get("y", -1.0)) >= 0.0 else 600.0 - float(hazard.height)
-		var active_alpha := 0.2 if hazard_active(hazard) else 0.07
-		var hazard_rect := Rect2(float(hazard.x), hy, float(hazard.w), float(hazard.height))
-		draw_rect(hazard_rect, Color(hazard.color, active_alpha))
-		draw_rect(hazard_rect, Color(hazard.color, 0.55), false, 2.0)
 	# Límites laterales del campo (solo si no ocupan todo el ancho por defecto)
 	if Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0:
 		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:

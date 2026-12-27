@@ -10,7 +10,7 @@
     "ridge": "#315b50",
     "line": "#e9c78c",
     "floor": "wood",
-    "mountains": true,
+    "mountains": false,
     "moon": false
   },
   "bounds": {
@@ -21,92 +21,6 @@
   "friction": 0.82,
   "pit_edges": true,
   "fall_y": 850,
-  "decorations": [
-    {
-      "shape": "circle",
-      "x": 1020,
-      "y": 115,
-      "r": 58,
-      "color": "#fff0bd"
-    },
-    {
-      "shape": "polygon",
-      "points": [
-        [
-          0,
-          515
-        ],
-        [
-          150,
-          360
-        ],
-        [
-          270,
-          515
-        ]
-      ],
-      "color": "#477c67"
-    },
-    {
-      "shape": "polygon",
-      "points": [
-        [
-          970,
-          515
-        ],
-        [
-          1110,
-          330
-        ],
-        [
-          1280,
-          515
-        ]
-      ],
-      "color": "#477c67"
-    },
-    {
-      "shape": "line",
-      "x": 155,
-      "y": 420,
-      "x2": 1125,
-      "y2": 420,
-      "width": 8,
-      "color": "#79583b"
-    },
-    {
-      "shape": "line",
-      "x": 155,
-      "y": 420,
-      "x2": 260,
-      "y2": 570,
-      "width": 5,
-      "color": "#b78b55"
-    },
-    {
-      "shape": "line",
-      "x": 1125,
-      "y": 420,
-      "x2": 1020,
-      "y2": 570,
-      "width": 5,
-      "color": "#b78b55"
-    },
-    {
-      "shape": "circle",
-      "x": 300,
-      "y": 205,
-      "r": 5,
-      "color": "#ffffff"
-    },
-    {
-      "shape": "circle",
-      "x": 780,
-      "y": 175,
-      "r": 4,
-      "color": "#ffffff"
-    }
-  ],
   "platforms": [
     {
       "x": 220,
@@ -177,5 +91,6 @@
       "color": "#68482f",
       "top_color": "#e9c78c"
     }
-  ]
+  ],
+  "background": "res://assets/stages/puente_aereo.svg"
 }

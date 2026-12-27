@@ -4,7 +4,10 @@
   "description": "Gravedad reducida: saltos largos y combos aéreos.",
   "theme": {
     "preset": "void",
-    "floor": "grid"
+    "floor": "grid",
+    "moon": false,
+    "mountains": false
   },
-  "gravity": 0.55
+  "gravity": 0.55,
+  "background": "res://assets/stages/vacio.svg"
 }

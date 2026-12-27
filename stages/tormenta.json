@@ -5,10 +5,12 @@
   "theme": {
     "preset": "storm",
     "floor": "grid",
-    "moon": false
+    "moon": false,
+    "mountains": false
   },
   "bounds": {
     "left": 120,
     "right": 1160
-  }
+  },
+  "background": "res://assets/stages/tormenta.svg"
 }

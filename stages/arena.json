@@ -3,6 +3,9 @@
   "name": "Arena nocturna",
   "description": "El escenario clásico.",
   "theme": {
-    "preset": "night"
-  }
+    "preset": "night",
+    "moon": false,
+    "mountains": false
+  },
+  "background": "res://assets/stages/arena.svg"
 }

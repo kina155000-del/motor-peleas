@@ -9,7 +9,10 @@
     "ground": "#1c3a52",
     "ridge": "#2c5878",
     "line": "#bfeaff",
-    "floor": "ice"
+    "floor": "ice",
+    "moon": false,
+    "mountains": false
   },
-  "friction": 0.95
+  "friction": 0.95,
+  "background": "res://assets/stages/hielo.svg"
 }
