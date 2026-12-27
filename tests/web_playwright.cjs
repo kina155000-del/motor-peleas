@@ -23,6 +23,64 @@ async function until(predicate,message,ms=20000) {
   while(Date.now()<end){ if(await predicate())return; await wait(250); }
   throw new Error(message);
 }
+// Read the actual rendered canvas; Godot controls have no DOM/ARIA nodes.
+// Find a filled primary-action rectangle, not a red slider/text or a guessed
+// coordinate. This remains valid with stage previews, font/layout changes.
+async function redAction(page,region,minWidth,minHeight){
+  const data=(await page.screenshot()).toString('base64');
+  return page.evaluate(async ({data,region,minWidth,minHeight})=>{
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const canvas=document.createElement('canvas');
+    canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0);bitmap.close();
+    const w=canvas.width,h=canvas.height,p=ctx.getImageData(0,0,w,h).data;
+    const [left,top,right,bottom]=region.map((v,i)=>Math.floor(v*(i%2?h:w)));
+    const visited=new Uint8Array(w*h);
+    const red=i=>p[i*4]>=170&&p[i*4+1]<=115&&p[i*4+2]<=135&&
+      p[i*4]>=p[i*4+1]*1.65;
+    let best=null;
+    for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+      const start=y*w+x;if(visited[start]||!red(start))continue;
+      let minX=x,maxX=x,minY=y,maxY=y;
+      const queue=[start];visited[start]=1;
+      for(let q=0;q<queue.length;q++){
+        const i=queue[q],cx=i%w,cy=Math.floor(i/w);
+        minX=Math.min(minX,cx);maxX=Math.max(maxX,cx);
+        minY=Math.min(minY,cy);maxY=Math.max(maxY,cy);
+        for(const n of [i-1,i+1,i-w,i+w]){
+          const nx=n%w,ny=Math.floor(n/w);
+          if(nx<left||nx>=right||ny<top||ny>=bottom||visited[n]||!red(n))continue;
+          visited[n]=1;queue.push(n);
+        }
+      }
+      const bw=maxX-minX+1,bh=maxY-minY+1,area=queue.length;
+      if(bw>=minWidth*w&&bh>=minHeight*h&&bh<=0.15*h&&
+         bw/bh>=2&&area/(bw*bh)>=0.50&&(!best||area>best.area)){
+        best={x:(minX+maxX+1)/2,y:(minY+maxY+1)/2,width:bw,height:bh,area,w,h};
+      }
+    }
+    return best;
+  },{data,region,minWidth,minHeight});
+}
+async function waitAction(page,region,minWidth,minHeight,message){
+  let action,previous=null;
+  await until(async()=>{
+    action=await redAction(page,region,minWidth,minHeight);
+    const stable=action&&previous&&Math.abs(action.x-previous.x)<4&&Math.abs(action.y-previous.y)<4;
+    previous=action;
+    return !!stable;
+  },message,20000);
+  return action;
+}
+async function focusCanvas(page){
+  const canvas=page.locator('canvas#canvas');
+  await canvas.focus();
+  if(!await page.evaluate(()=>document.activeElement===document.querySelector('canvas#canvas')))
+    await canvas.click({position:{x:2,y:2}});
+  assert(await page.evaluate(()=>document.activeElement===document.querySelector('canvas#canvas')),'Game canvas not focused');
+}
 function buildOnlineFixture(){
   // Use the existing harmless sample as a second ID; no third-party download.
   const dst=path.join(out,'online-fixture.cha');
@@ -153,17 +211,28 @@ async function main() {
     const shot=async(name)=>{const b=await page.screenshot({path:path.join(out,name+'.png')});assert(b.length>20000,'blank screenshot: '+name);return hash(b);};
     const menu=await shot('01-menu');
     report('WEBGL2 menu rendered without cross-origin isolation');
-    // Main menu 1280x720: PERSONAJES .CHA
-    await page.mouse.click(640,437);
-    await page.waitForTimeout(1000);
+    // Default versus selector: Tab opens the central menu at PELEAR;
+    // seven J1 down actions select PERSONAJES .CHA independent of layout.
+    await focusCanvas(page);
+    await page.keyboard.press('Tab');
+    for(let i=0;i<7;i++){await page.keyboard.press('KeyS');await wait(80);}
+    await shot('01a-mods-selected');
+    await page.keyboard.press('Enter');
+    // The Mods screen has a large filled red Catalog button in its upper
+    // right; settings has only thin red sliders. Validate the screen itself.
+    let catalogButton;
+    try{
+      catalogButton=await waitAction(page,[0.65,0.03,0.995,0.32],0.09,0.035,'Mods did not open with its Catalog action');
+    }catch(error){await shot('02-mods-navigation-failed');throw error;}
     const mods=await shot('02-mods');assert.notEqual(mods,menu);
-    // New catalog button (actual 1280×720 Godot layout). Search is asynchronous;
-    // the app must not download or install any package until explicitly chosen.
-    // Real Chromium layout (with imported fonts): catalog action occupies
-    // x1069–1262/y96–140. Native headless fallback fonts produce a taller row.
-    await page.mouse.click(1165,118);
+    const viewport=page.viewportSize();
+    await page.mouse.click(catalogButton.x*viewport.width/catalogButton.w,catalogButton.y*viewport.height/catalogButton.h);
     await until(()=>catalogHits>0,'Updater never requested the official catalog');
-    await page.waitForTimeout(1600);
+    // Automatic background checks alone do not prove that the catalog UI
+    // opened: require its distinct large red Search button in the footer.
+    try{
+      await waitAction(page,[0.48,0.75,0.995,0.995],0.20,0.035,'Catalog screen never showed its ready Search action');
+    }catch(error){await shot('02a-online-catalog-failed');throw error;}
     const catalogScreen=await shot('02a-online-catalog');
     assert.notEqual(catalogScreen,mods,'Catalog action did not open catalog screen');
     assert.equal(packageHits,0,'Online package downloaded automatically');
@@ -181,7 +250,10 @@ async function main() {
       await shot('02a-online-action-failed');
       throw error;
     }
-    await page.waitForTimeout(1800);
+    // Wait for the completed rejection, not merely the HTTP response.
+    try {
+      await waitAction(page,[0.48,0.75,0.995,0.995],0.20,0.035,'Corrupt download never returned to the ready Search action');
+    }catch(error){await shot('02b-corrupt-rejection-failed');throw error;}
     await shot('02b-online-rejected-corrupt');
     const onlineKey=/\/characters\/sombra_en_linea[.]cha$/i;
     assert(!(await databases(page)).some(k=>onlineKey.test(k)),'Corrupt package installed');
@@ -195,7 +267,11 @@ async function main() {
       await shot('02b-online-retry-failed');
       throw error;
     }
-    await page.waitForTimeout(1800);
+    // Wait for the real confirmation modal's primary action, which is
+    // visibly separate from the Search footer behind it.
+    try{
+      await waitAction(page,[0.48,0.42,0.88,0.73],0.14,0.035,'Verified download never opened explicit confirmation');
+    }catch(error){await shot('02b-online-confirm-failed');throw error;}
     await shot('02b-online-confirm');
     assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)),
       'Online package installed before confirmation');
@@ -209,8 +285,9 @@ async function main() {
     await shot('02c-online-installed');
     report('Official catalog → selected HTTPS package → SHA verification → explicit consent → identical IndexedDB file');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(900);
-    await page.mouse.click(500,670);
+    await waitAction(page,[0.65,0.03,0.995,0.32],0.09,0.035,'Escape did not return to Mods');
+    // Mods explicitly focuses Import on entry. Use its real accept action.
+    await page.keyboard.press('Enter');
     await page.locator('#fight-clash-file-select').waitFor({state:'visible',timeout:20000});
     const chooser=page.waitForEvent('filechooser',{timeout:20000});
     await page.locator('#fight-clash-file-select').click();
@@ -237,12 +314,14 @@ async function main() {
     assert.equal(packageHits,2,'Reload must not redownload or reinstall a character');
     await shot('04-reload');
     report('Browser storage persists the .CHA after reload');
-    // Start ordinary 2-player combat. User clicks canvas; no pad required.
-    await page.mouse.click(640,114);
+    // Start ordinary 2-player combat by the global PELEAR menu action.
+    await focusCanvas(page);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(12000);
     const battle=await shot('05-fight');assert.notEqual(battle,menu);
     await page.keyboard.down('KeyD');await page.waitForTimeout(900);await page.keyboard.up('KeyD');
-    await page.keyboard.press('KeyF');await page.waitForTimeout(600);
+    await page.keyboard.press('KeyJ');await page.waitForTimeout(600);
     const after=await shot('06-fight-input');assert.notEqual(after,battle,'fight did not react/change');
     assert(!errors.some(x=>/SCRIPT ERROR|Parse Error|Failed to load|Uncaught|RuntimeError|abort\(/i.test(x)), JSON.stringify(errors));
     report('WEB SMOKE OK: browser menu, online catalog, explicit install and persistence, local import, fight and input');
