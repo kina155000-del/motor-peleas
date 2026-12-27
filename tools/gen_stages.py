@@ -581,6 +581,43 @@ def coliseo_dorado(s):
     s.glow(640, 300, 520, "#fff0b8", 0.25)
 
 
+def ring_boxeo(s):
+    s.sky("#07070d", "#15121f", "#2a1f2e")
+    # público en gradas
+    for row in range(8):
+        y = 250 + row * 34
+        for x in range(8 + (row % 2) * 17, W, 34):
+            color = s.rng.choice(["#3a2f45", "#453650", "#2f3650", "#4a3a3f", "#39304a"])
+            jy = y + s.rng.randint(-5, 5)
+            s.ellipse(x, jy + 22, 15, 14, color)
+            s.circle(x, jy, 9, color)
+    for _ in range(26):
+        x, y = s.rng.uniform(0, W), s.rng.uniform(250, 480)
+        s.glow(x, y, 9, "#ffffff", 0.9)
+    # focos y marcador
+    for x in (280, 1000):
+        s.rect(x - 70, 0, 140, 34, "#242433", 1, 6)
+        for k in range(-45, 60, 30):
+            s.circle(x + k, 34, 11, "#fff6d8")
+        s.poly([(x - 60, 40), (x + 60, 40), (x + 290, 600), (x - 290, 600)], s.grad([(0, "#fff3d0", 0.2), (1, "#fff3d0", 0.02)]))
+    s.rect(530, 30, 220, 100, "#191926", 1, 12)
+    s.rect(545, 45, 85, 70, "#b92d38", 1, 6)
+    s.rect(650, 45, 85, 70, "#2b5fc0", 1, 6)
+    s.circle(640, 80, 8, "#ffd257")
+    s.line(640, 0, 640, 30, "#2c2c3d", 8)
+    # faldón del ring, cuerdas y esquinas acolchadas (roja y azul)
+    s.rect(100, 560, 1080, 40, "#101018")
+    for y, color in [(450, "#ff4b55"), (496, "#eef0f6"), (542, "#2f67c9")]:
+        s.line(126, y, 1154, y, "#05050a", 12, 0.5)
+        s.line(126, y - 2, 1154, y - 2, color, 7)
+    for x in (400, 640, 880):
+        s.line(x, 448, x, 542, "#c9ccd8", 4, 0.7)
+    for x, pad in [(126, "#d8323c"), (1154, "#2f67c9")]:
+        s.rect(x - 11, 420, 22, 180, "#8d93a6", 1, 5)
+        s.rect(x - 20, 438, 40, 122, pad, 1, 14)
+        s.circle(x, 420, 13, "#d9dce8")
+
+
 def islas_cielo(s):
     s.sky("#4a3f9e", "#c488c9", "#ffd8b8")
     s.stars(60, 180)
@@ -600,7 +637,8 @@ BACKGROUNDS = [arena, bosque, volcan, hielo, vacio, pozo, tormenta, atardecer, p
                distrito_plataformas, estacion_espacial, fabrica_lava, templo_ruinas,
                trampa_mortal, laboratorio_cinetico, puente_aereo, isla_flotante,
                azoteas_neon, dojo_cerezos, dunas_coloso, fondo_abisal, glaciar_roto,
-               torre_reloj, tren_expreso, coliseo_dorado, islas_cielo]
+               torre_reloj, tren_expreso, coliseo_dorado, islas_cielo,
+               ring_boxeo]
 
 
 # ======================================================================
@@ -619,6 +657,8 @@ def seg(x, y, w, color, top):
 
 
 NEW_STAGES = [
+    {"id": "ring_boxeo", "name": "Ring de Boxeo", "description": "Cuadrilátero profesional: sin plataformas ni trampas, solo puños.",
+     "theme": theme("night", "#b9c6dc", "#d8323c", "lines"), "bounds": {"left": 150, "right": 1130}},
     {"id": "azoteas_neon", "name": "Azoteas Neón", "description": "Lluvia, neones y tres cornisas. Terreno ideal para combos aéreos.",
      "theme": theme("void", "#191034", "#ff4fd8", "neon"),
      "platforms": [plat(150, 500, 230, "#2a1a55", "#3df5ff"), plat(525, 415, 230, "#2a1a55", "#ff4fd8"), plat(900, 500, 230, "#2a1a55", "#3df5ff")]},

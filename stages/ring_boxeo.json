@@ -1,0 +1,20 @@
+{
+  "bounds": {
+    "left": 150,
+    "right": 1130
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "ring_boxeo",
+  "name": "Ring de Boxeo",
+  "description": "Cuadrilátero profesional: sin plataformas ni trampas, solo puños.",
+  "theme": {
+    "preset": "night",
+    "ground": "#b9c6dc",
+    "line": "#d8323c",
+    "floor": "lines",
+    "mountains": false,
+    "moon": false
+  },
+  "background": "res://assets/stages/ring_boxeo.svg"
+}
