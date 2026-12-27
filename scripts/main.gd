@@ -6,6 +6,7 @@ const SCREENS := {
 	"controls": "res://scripts/controls_screen.gd",
 	"mods": "res://scripts/mods_screen.gd",
 	"updates": "res://scripts/repo_updates_screen.gd",
+	"engine_updates": "res://scripts/engine_updates_screen.gd",
 	"settings": "res://scripts/settings_screen.gd",
 	"fight": "res://scripts/fight_screen.gd",
 }
@@ -29,6 +30,8 @@ var _ui_back_serial := 0
 
 
 func _ready() -> void:
+	if await EngineUpdates.finish_desktop_update():
+		return
 	Game.main = self
 	get_tree().set_auto_accept_quit(false)
 	_transition_layer = CanvasLayer.new()
@@ -48,6 +51,7 @@ func _ready() -> void:
 		show_screen("select")
 		startup_complete = true
 		RepoUpdates.schedule_auto_check()
+		EngineUpdates.schedule_auto_check()
 
 
 func _show_boot_screen(landing: bool = false) -> void:
@@ -134,6 +138,7 @@ func _boot_mobile() -> void:
 	show_screen("select")
 	startup_complete = true
 	RepoUpdates.schedule_auto_check()
+	EngineUpdates.schedule_auto_check()
 
 
 ## IA data is only required by the fight/tournament/settings screens.

@@ -391,6 +391,7 @@ def publish(gh: GitHub, triple: dict[str, Run]):
             "", "Las APK normales y las variantes con personajes se pueden instalar en paralelo.",
             f"Commit exacto: `{sha}`. Paquetes rechazados: {rejected}.",
             "Descargas históricas: " + ", ".join(f"[{v.tag}](https://github.com/{gh.repo}/releases/tag/{v.tag})" for v in triple.values()),
+            "<!-- FIGHTCLASH_UPDATE_V1 " + json.dumps({"schema": 1, "commit": sha, "runs": {k: v.number for k, v in triple.items()}, "files": {name: {"sha256": h, "size": n} for name, (h, n) in checks.items() if name.startswith("FightCha")}}, separators=(",", ":")) + " -->",
         ]
         if not n_chars:
             rows = [line.replace(" | FightCha-cha.apk |", " | Sin catálogo |")

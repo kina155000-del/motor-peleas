@@ -95,8 +95,10 @@ func _ready() -> void:
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
 	RepoUpdates.changed.connect(_repo_changed)
+	EngineUpdates.changed.connect(_engine_changed)
 	_refresh()
 	_repo_changed()
+	_engine_changed()
 
 
 func _repo_changed() -> void:
@@ -108,6 +110,17 @@ func _repo_changed() -> void:
 	if not RepoUpdates.available.is_empty() and not RepoUpdates.notified:
 		RepoUpdates.notified = true
 		_toast("¡Hay %d novedades! Entra en PERSONAJES .CHA para revisar." % RepoUpdates.available.size(), UI.C_YELLOW, 600)
+
+
+func _engine_changed() -> void:
+	if not is_inside_tree() or not is_instance_valid(toast_lbl):
+		return
+	for item in items:
+		if item.id == "engine_updates":
+			item.button.text = _item_text("engine_updates")
+	if EngineUpdates.state == "available" and not EngineUpdates.notified:
+		EngineUpdates.notified = true
+		_toast("¡Nueva actualización del motor! Abre ACTUALIZAR MOTOR.", UI.C_YELLOW, 600)
 
 
 func _exit_tree() -> void:
@@ -234,13 +247,13 @@ func _value_button(cb: Callable) -> Button:
 
 func _menu_ids() -> Array:
 	if Game.mode == "ai_tournament":
-		return ["fight", "mode", "exclusions", "settings", "controls", "mods", "help", "exit"]
+		return ["fight", "mode", "exclusions", "settings", "controls", "mods", "engine_updates", "help", "exit"]
 	var out := ["fight", "mode", "stage", "rounds", "time"]
 	if Game.mode == "ai_vs_ai":
 		out.append("fighter1")
 	if cpu:
 		out.append("rival")
-	out.append_array(["settings", "controls", "mods"])
+	out.append_array(["settings", "controls", "mods", "engine_updates"])
 	if not cpu:
 		out.append("swap")
 	out.append_array(["help", "exit"])
@@ -346,6 +359,7 @@ func _item_text(id: String) -> String:
 		"rival": return "RIVAL: %s" % CharDB.get_character(_ids()[idx[2]]).name
 		"settings": return "AJUSTES Y ENTRENAMIENTO IA"
 		"controls": return "CONTROLES"
+		"engine_updates": return "ACTUALIZAR MOTOR · NUEVO" if EngineUpdates.state == "available" or EngineUpdates.state == "ready" else "ACTUALIZAR MOTOR"
 		"mods": return "PERSONAJES .CHA · %d NUEVOS" % RepoUpdates.available.size() if not RepoUpdates.available.is_empty() else "PERSONAJES .CHA"
 		"swap": return "CAMBIAR J1 / J2"
 		"help": return "CÓMO JUGAR"
@@ -719,6 +733,9 @@ func _press_item(id: String, p: int = 1) -> void:
 		"mods":
 			_store_selection()
 			Game.goto("mods")
+		"engine_updates":
+			_store_selection()
+			Game.goto("engine_updates")
 		"swap":
 			Controls.swap_pads()
 			cursor = {1: cursor[2], 2: cursor[1]}

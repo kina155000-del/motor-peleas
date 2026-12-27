@@ -64,6 +64,7 @@ jobs:
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
           python3 tools/gen_characters.py
+          python3 tools/stamp_engine_build.py "${{ inputs.bundled && 'bundle' || 'normal' }}"
 
       - name: Verificar fusionador externo de memorias IA
         run: |
@@ -95,6 +96,15 @@ jobs:
         run: |
           set -o pipefail
           timeout -k 15s 240s godot --headless --path . --import 2>&1 | tee import.log
+
+      - name: Probar el actualizador del motor y su navegación
+        shell: bash
+        run: |
+          set -euo pipefail
+          XDG_DATA_HOME="$RUNNER_TEMP/engine-update" timeout -k 15s 90s godot --headless --path . res://tests/engine_updates.tscn 2>&1 | tee engine-updates.log
+          grep -E '^ENGINE UPDATE TOTAL [0-9]+ FAILS 0$' engine-updates.log
+          if grep -E "SCRIPT ERROR|Parse Error" engine-updates.log; then exit 1; fi
+          python3 tests/test_engine_update_transport.py
 
       - name: Probar arranque Android TV sin catálogo incluido
         shell: bash
@@ -428,6 +438,7 @@ jobs:
           BADGING=$("$AAPT" dump badging build/android/FightClash.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          echo "$BADGING" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
           NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
           echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null || { echo "::error::Falta soporte ARM de 32 bits (armeabi-v7a)"; exit 1; }
           echo "$NATIVE_CODE" | grep -F "arm64-v8a" >/dev/null || { echo "::error::Falta soporte ARM de 64 bits (arm64-v8a)"; exit 1; }
@@ -468,6 +479,7 @@ jobs:
           BADGING=$("$AAPT" dump badging build/android/FightClash-LowEnd.apk)
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.lite${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          echo "$BADGING" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
           NATIVE_CODE=$(echo "$BADGING" | grep -F "native-code:" || true)
           echo "$NATIVE_CODE" | grep -F "armeabi-v7a" >/dev/null
           echo "$NATIVE_CODE" | grep -F "arm64-v8a" >/dev/null
@@ -570,6 +582,7 @@ jobs:
           BADGING=$("$AAPT" dump badging "$APK")
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.tv${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          echo "$BADGING" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
           echo "$BADGING" | grep -F "sdkVersion:'21'"
           echo "$BADGING" | grep -F "targetSdkVersion:'34'"
           echo "$BADGING" | grep -F "leanback-launchable-activity:"
@@ -607,6 +620,7 @@ jobs:
           BADGING=$("$AAPT" dump badging "$APK")
           echo "$BADGING" | grep -F "package: name='com.kina.motorpeleas.firetv${BUNDLE_PACKAGE_SUFFIX}'"
           echo "$BADGING" | grep -F "versionCode='${{ github.run_number }}'"
+          echo "$BADGING" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
           echo "$BADGING" | grep -F "sdkVersion:'21'"
           echo "$BADGING" | grep -F "targetSdkVersion:'34'"
           echo "$BADGING" | grep -F "leanback-launchable-activity:"
@@ -687,6 +701,7 @@ jobs:
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
           python3 tools/gen_characters.py
+          python3 tools/stamp_engine_build.py "${{ inputs.bundled && 'bundle' || 'normal' }}"
 
       - name: Verificar fusionador externo de memorias IA
         run: |
@@ -804,6 +819,12 @@ jobs:
           mkdir -v -p build/linux
           timeout -k 15s 600s godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
           cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
+      - name: Probar la actualización real del ejecutable Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/test_desktop_self_update.py build/linux/FightClash.x86_64
+
       - name: Probar repertorio desde ejecutable Linux exportado
         if: inputs.bundled == true
         shell: bash
@@ -887,6 +908,7 @@ jobs:
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y ffmpeg python3 python3-pil python3-numpy python3-tk
           python3 tools/gen_characters.py
+          python3 tools/stamp_engine_build.py "${{ inputs.bundled && 'bundle' || 'normal' }}"
 
       - name: Pruebas del fusionador y del ZIP portable
         run: |

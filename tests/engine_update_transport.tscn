@@ -1,0 +1,4 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://tests/engine_update_transport.gd" id="1"]
+[node name="EngineTransportTest" type="Node"]
+script = ExtResource("1")

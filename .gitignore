@@ -12,3 +12,5 @@ __pycache__/
 
 # Catálogo generado exclusivamente al compilar la edición completa
 /bundled_characters/
+
+/engine_build.json

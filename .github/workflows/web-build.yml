@@ -89,6 +89,7 @@ jobs:
             test -n "$WEB_CHROMIUM"
           fi
           node tests/web_playwright.cjs build/web-release/site samples/sombra.cha build/web-release/web-smoke
+          node tests/engine_web_update.cjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

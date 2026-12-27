@@ -1,4 +1,6 @@
 import json
+import hashlib
+import re
 import sys
 import tempfile
 import unittest
@@ -35,6 +37,7 @@ class FakeGitHub:
         self.no_digest = False
         self.before_promotion_sha = None
         self.creates = []
+        self.notes = {}
         self.delay_draft = 0
         self.delay_assets = 0
         self.delay_public = 0
@@ -103,6 +106,7 @@ class FakeGitHub:
         elif args[1] == "create":
             assert "--draft" in args and "--latest=false" in args and "--verify-tag" in args
             self.creates.append(tag)
+            self.notes[tag]=Path(args[args.index("--notes-file")+1]).read_text()
             self.payloads[tag] = {}
             self.metadata[tag] = self.make_release(tag, {}, not self.public_on_create)
             self.pending_draft = self.delay_draft
@@ -231,6 +235,11 @@ class UnifiedTests(unittest.TestCase):
         provenance=json.loads(gh.payloads[tag]["Compilacion.json"])
         self.assertEqual(provenance["commit"],B)
         self.assertEqual(provenance["included_characters"],1)
+        marker=json.loads(re.search(r"<!-- FIGHTCLASH_UPDATE_V1 (.*?) -->",gh.notes[tag]).group(1))
+        self.assertEqual(marker["commit"],B)
+        self.assertEqual(marker["runs"],{k:v.number for k,v in t.items()})
+        for name,record in marker["files"].items():
+            self.assertEqual(record,{"sha256":hashlib.sha256(gh.payloads[tag][name]).hexdigest(),"size":len(gh.payloads[tag][name])})
         self.assertEqual(len(parse_sums(gh.payloads[tag]["SHA256SUMS.txt"].decode())),len(expected)-1)
         publish(gh,t)
         self.assertEqual(gh.uploads,[tag])
