@@ -59,6 +59,10 @@ func _ready() -> void:
 		while (portrait_view.texture == null or not CharDB._portrait_jobs.is_empty()) and Time.get_ticks_msec() < portrait_deadline:
 			await get_tree().process_frame
 		check("deferred preview renders the latest selection, not stale request", portrait_view.texture != null and portrait_view.texture == CharDB.get_portrait(preview_ids[1], main.current._skins_of(1)[main.current.skin_i[1]].id))
+		# Versus cards and some library rows are configured while hidden or
+		# detached. A discarded request must be retried on first visibility.
+		var old_ch: Dictionary = CharDB.get_character(preview_ids[0])
+		await _check_portrait_lifecycle(old_ch)
 	# Navigate immediately to controls, without waiting for AI or portraits.
 	main.current._open_controls()
 	var limit := Time.get_ticks_msec() + 5000
@@ -108,8 +112,13 @@ func _ready() -> void:
 				print("TV STARTUP index discrepancy ", row.id)
 				parity = false
 			var ch = CharDB.get_character(row.id)
-			if ch != null and ch.portrait_path != "":
-				portraits = portraits and CharDB.get_portrait(row.id) != null
+			if ch != null:
+				for skin in ch.skins:
+					if str(skin.get("portrait", "")) != "" or ch.portrait_path != "":
+						var actual := CharDB.get_portrait(row.id, str(skin.id))
+						if actual == null:
+							print("TV STARTUP missing portrait ", row.id, "/", skin.id)
+							portraits = false
 		check("every index equals full validation, including all abilities", parity)
 		var legacy_dir := "user://legacy_startup_test"
 		DirAccess.make_dir_recursive_absolute(legacy_dir)
@@ -129,6 +138,38 @@ func _ready() -> void:
 		var first := str(bundled[0].id)
 		var r := CharDB.import_cha(CharDB.bundled_archive_path(first))
 		check("personal override remains supported", r.ok and CharDB.get_character(first).source == "user")
+		if r.ok and str(r.character.get("portrait_path", "")) != "":
+			await _check_portrait_lifecycle(CharDB.get_character(first))
 		check("removing personal override restores bundle", CharDB.remove_user(first) and CharDB.get_character(first).source == "bundled")
 	print("TV STARTUP TOTAL %d FAILS %d" % [checks, fails])
 	get_tree().quit(0 if fails == 0 else 1)
+
+
+func _check_portrait_lifecycle(ch: Dictionary) -> void:
+	var holder := Control.new()
+	add_child(holder)
+	holder.hide()
+	var view := PortraitView.new()
+	view.set_character(ch, str(ch.skins[0].id))
+	holder.add_child(view)
+	for i in range(4):
+		await get_tree().process_frame
+	check("hidden card postpones portrait decode", view.texture == null)
+	holder.show()
+	for i in range(4):
+		await get_tree().process_frame
+	check("previously hidden card loads original portrait", view.texture != null and view.texture == CharDB.get_portrait(ch.id, str(ch.skins[0].id)))
+	# Hide during a request, change selection, then show without set_character.
+	CharDB.clear_cache()
+	view.set_character(ch, str(ch.skins[-1].id))
+	holder.hide()
+	for i in range(4):
+		await get_tree().process_frame
+	holder.show()
+	for i in range(4):
+		await get_tree().process_frame
+	check("hidden pending request resumes with latest skin", view.texture != null and view.texture == CharDB.get_portrait(ch.id, str(ch.skins[-1].id)))
+	var image := Image.create(80, 160, false, Image.FORMAT_RGBA8)
+	var rect := PortraitView.fitted_rect(ImageTexture.create_from_image(image), Rect2(0, 0, 100, 100))
+	check("legacy rectangular portrait preserves aspect ratio", rect == Rect2(25, 0, 50, 100))
+	holder.queue_free()

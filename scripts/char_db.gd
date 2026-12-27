@@ -89,6 +89,7 @@ var load_errors: Array = []
 var mod_log: Array = []
 var _perms: Array = []    # permisos del paquete que se está validando
 
+var portrait_revision := 0
 var _portrait_cache := {}   # "personaje/skin" -> Texture2D
 var _portrait_jobs := {}      # view ID -> weak view + latest request, one decode/frame
 var _portrait_worker_running := false
@@ -2052,6 +2053,7 @@ func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 # ---------------------------------------------------------------- carga diferida
 
 func clear_cache() -> void:
+	portrait_revision += 1
 	_portrait_cache.clear()
 	_skin_cache.clear()
 	_sound_cache.clear()
@@ -2207,7 +2209,9 @@ func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
 			elif tex == null and wanted != base_path and base_path != "":
 				tex = pack.texture(base_path)
 			pack.close()
-	_portrait_cache[key] = tex
+	# A transient archive failure must not poison future requests.
+	if tex != null:
+		_portrait_cache[key] = tex
 	if Game.deferred_startup():
 		while _portrait_cache.size() > TV_PORTRAIT_CACHE_LIMIT:
 			_portrait_cache.erase(_portrait_cache.keys()[0])

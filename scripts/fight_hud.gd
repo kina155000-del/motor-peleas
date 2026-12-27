@@ -13,8 +13,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if fight != null and fight.f1 != null:
-		portraits[0] = CharDB.get_portrait(fight.f1.data.id, Game.p1_skin)
-		portraits[1] = CharDB.get_portrait(fight.f2.data.id, Game.p2_skin)
+		portraits[0] = CharDB.get_portrait(fight.f1.data.id, str(fight.f1.skin.get("id", Game.p1_skin)))
+		portraits[1] = CharDB.get_portrait(fight.f2.data.id, str(fight.f2.skin.get("id", Game.p2_skin)))
 
 
 func _process(_delta: float) -> void:
@@ -77,7 +77,7 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		StickmanDraw.render(self, StickmanDraw.pose(ctx), col, 58.0, 0, ui_offset + Vector2(px + 36.0, 92.0) * ui_scale, ui_scale)
 		draw_set_transform(ui_offset, 0.0, Vector2(ui_scale, ui_scale))
 	elif tex != null:
-		draw_texture_rect(tex, box, false)
+		draw_texture_rect(tex, PortraitView.fitted_rect(tex, box), false)
 	else:
 		draw_rect(box, Color(f.data.color).darkened(0.5))
 		_text(str(f.data.name).substr(0, 1).to_upper(), Vector2(px, 74), 44, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 72)
