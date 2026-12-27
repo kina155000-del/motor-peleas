@@ -120,7 +120,7 @@ async function main() {
     let catalogHits=0,packageHits=0;
     // Route only the app's fixed trusted URLs. Godot still performs the real
     // HTTPRequest, streaming file write, size/SHA check and normal import.
-    await context.route(catalogURL,async route=>{
+    await context.route(url=>url.origin+url.pathname===catalogURL,async route=>{
       catalogHits++;
       await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
         schema:1,api:1,repository:'kina155000-del/motor-peleas',source_commit:commit,characters:[{
@@ -131,7 +131,11 @@ async function main() {
     });
     await context.route(packageURL,async route=>{
       packageHits++;
-      await route.fulfill({status:200,contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'},body:onlinePackage});
+      // First selection receives a same-length corrupt response. The actual
+      // Godot SHA verifier must reject it before any consent/install.
+      const payload=Buffer.from(onlinePackage);
+      if(packageHits===1)payload[payload.length-1]^=1;
+      await route.fulfill({status:200,contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'},body:payload});
     });
     page.on('console',m=>{
       const t=m.text(); if(m.type()==='error'||/SCRIPT ERROR|Parse Error/.test(t))errors.push(t);
@@ -178,6 +182,20 @@ async function main() {
       throw error;
     }
     await page.waitForTimeout(1800);
+    await shot('02b-online-rejected-corrupt');
+    const onlineKey=/\/characters\/sombra_en_linea[.]cha$/i;
+    assert(!(await databases(page)).some(k=>onlineKey.test(k)),'Corrupt package installed');
+    assert.equal(packageHits,1,'Corrupt package retried without user choice');
+    // Error re-focuses Search, Up selects the same individual row again.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    try {
+      await until(()=>packageHits===2,'Retry did not request the selected character after a corrupt response');
+    } catch(error) {
+      await shot('02b-online-retry-failed');
+      throw error;
+    }
+    await page.waitForTimeout(1800);
     await shot('02b-online-confirm');
     assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)),
       'Online package installed before confirmation');
@@ -185,7 +203,6 @@ async function main() {
     // exercise the same TV/controller-friendly confirmation focus graph.
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
-    const onlineKey=/\/characters\/sombra_en_linea[.]cha$/i;
     await until(async()=> (await databases(page)).some(k=>onlineKey.test(k)),
       'Online package not installed in IndexedDB after confirmation',30000);
     assert.equal(await storedHash(page,onlineKey),hash(onlinePackage),'Online package bytes changed');
@@ -217,7 +234,7 @@ async function main() {
     await page.locator('#status').waitFor({state:'hidden',timeout:120000});await page.waitForTimeout(2500);
     assert((await databases(page)).some(k=>/\/characters\/sombra[.]cha$/i.test(k)));
     assert.equal(await storedHash(page,onlineKey),hash(onlinePackage),'Online install missing or changed after reload');
-    assert.equal(packageHits,1,'Reload must not redownload or reinstall a character');
+    assert.equal(packageHits,2,'Reload must not redownload or reinstall a character');
     await shot('04-reload');
     report('Browser storage persists the .CHA after reload');
     // Start ordinary 2-player combat. User clicks canvas; no pad required.

@@ -141,7 +141,7 @@ func _confirm() -> void:
 	var ch: Dictionary = row.character
 	var note := "%s · versión %s · SHA-256 verificado" % [row.name,row.version]
 	if row.kind == "personal":
-		note += "\nReemplazará tu copia personal, incluidos audios/ajustes. Se guardará un respaldo."
+		note += "\nReemplazará tu copia personal, incluidos audios/ajustes. Se guardará un respaldo o se conservará el original con su otro nombre."
 	elif row.kind != "new":
 		note += "\nLa copia incluida seguirá intacta; se instalará una copia personal más reciente."
 	var warning := "" if row.warnings.is_empty() else str(row.warnings[0])

@@ -9,6 +9,11 @@ func check(label: String, ok: bool) -> void:
 		failed += 1
 
 func _ready() -> void:
+	# Direct execution of this test bypasses the real startup menu.
+	if Game.deferred_startup():
+		var no_progress := func(_message: String, _done: int, _total: int): pass
+		await CharDB.reload_for_startup(no_progress)
+		await AITraining.initialize_for_startup(no_progress)
 	var raw = JSON.parse_string(FileAccess.get_file_as_string(CharDB.BUNDLED_MANIFEST))
 	if not raw is Dictionary or raw.get("characters", []).is_empty():
 		print("BUNDLED CATALOG FAIL: missing or empty manifest")
@@ -19,7 +24,7 @@ func _ready() -> void:
 	for row in raw.characters:
 		var id := str(row.id)
 		var ch = CharDB.get_character(id)
-		var path := CharDB.BUNDLED_DIR.path_join(id + ".cha")
+		var path := CharDB.bundled_archive_path(id)
 		check(id + " packaged file exists", FileAccess.file_exists(path))
 		check(id + " original archive hash", FileAccess.get_sha256(path) == str(row.sha256))
 		check(id + " appears in selection", ch != null and CharDB.ids().has(id) and ch.source == "bundled")
@@ -33,7 +38,7 @@ func _ready() -> void:
 			first = id
 	check("no copies installed in personal storage", CharDB.user_package_files().is_empty())
 	if first != "":
-		var resource_id := CharDB.BUNDLED_DIR.path_join(first + ".cha")
+		var resource_id := CharDB.bundled_archive_path(first)
 		var imported := CharDB.import_cha(resource_id)
 		check("personal import can override included pack", imported.ok and CharDB.get_character(first).source == "user" and CharDB.ids().count(first) == 1)
 		check("remove custom override restores included pack", CharDB.remove_user(first) and CharDB.get_character(first).source == "bundled")

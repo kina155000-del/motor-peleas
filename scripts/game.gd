@@ -32,9 +32,18 @@ var tournament_excluded_ids: Array[String] = [] # selección local, independient
 var return_to := "select"         # pantalla a la que vuelve "Controles"
 
 
-## On TV the initial catalog and IA must not block the engine splash.
+## Android (also phone/Lite) and every edition with embedded characters must
+## never open archives or merge IA memory in the autoload/engine splash phase.
 func deferred_startup() -> bool:
-	return OS.has_feature("android_tv") or OS.has_feature("fire_tv") or OS.get_environment("FIGHTCLASH_TV_STARTUP_TEST") == "1"
+	var profile: Array[String] = []
+	for feature in ["mobile_lite", "android_tv", "fire_tv", "bundled_roster"]:
+		if OS.has_feature(feature):
+			profile.append(feature)
+	return needs_deferred_startup(OS.get_name(), profile) or OS.get_environment("FIGHTCLASH_TV_STARTUP_TEST") == "1"
+
+
+func needs_deferred_startup(platform: String, profile: Array) -> bool:
+	return platform == "Android" or profile.has("mobile_lite") or profile.has("android_tv") or profile.has("fire_tv") or profile.has("bundled_roster")
 
 
 func _ready() -> void:

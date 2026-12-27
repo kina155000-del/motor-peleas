@@ -49,10 +49,12 @@ def patch_gradle(path: Path) -> None:
     """Do not deflate already-compressed character archives inside TV APKs."""
     text = path.read_text(encoding="utf-8")
     marker = 'noCompress "cha" // Fight Clash: direct random access'
-    if marker in text:
+    jet_marker = 'noCompress "jet" // Fight Clash: direct random access'
+    if marker in text and jet_marker in text:
         return
+    needed = [entry for entry in (marker, jet_marker) if entry not in text]
     text, changed = re.subn(r"(?m)^(\s*)aaptOptions\s*\{\s*$",
-                            lambda m: m[0] + "\n" + m[1] + "    " + marker,
+                            lambda m: m[0] + "".join("\n" + m[1] + "    " + entry for entry in needed),
                             text, count=1)
     if changed != 1:
         raise ValueError("Godot template lacks aaptOptions; cannot guarantee directly seekable CHA")

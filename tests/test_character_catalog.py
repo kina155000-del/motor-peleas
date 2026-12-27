@@ -53,6 +53,16 @@ class CatalogTests(unittest.TestCase):
         o=self.build({"good.cha":{"ok":True,"warnings":["test warning"]},"reject.cha":{"ok":False,"error":"invalid skill"}})
         self.assertEqual(len(o["characters"]),1);self.assertEqual(o["invalid"][0]["reason"],"invalid skill")
         self.assertEqual(o["characters"][0]["warnings"],["test warning"])
+    def test_publish_engine_normalized_version_without_changing_source(self):
+        pack=self.source/"long.cha";fixture(pack,version="version-123456789012345")
+        original=pack.read_bytes()
+        o=self.build({"long.cha":{"ok":True,"warnings":[],"engine_version":"version-12345678"}})
+        row=o["characters"][0]
+        self.assertEqual(row["version"],"version-123456789012345")
+        self.assertEqual(row["engine_version"],"version-12345678")
+        self.assertEqual((self.release/row["asset"]).read_bytes(),original)
+        self.assertEqual(m.version_key("v1.02"),m.version_key("1.2"))
+        self.assertLess(m.version_key("alpha"),m.version_key("1"))
     def test_empty_no_bulk(self):
         o=self.build();self.assertIsNone(o["bulk"]);self.assertIsNone(o["release"])
         self.assertFalse((self.release/"FightClash-Personajes.zip").exists())

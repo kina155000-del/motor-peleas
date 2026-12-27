@@ -34,6 +34,15 @@ class FakeGitHub:
         self.omit_name = None
         self.no_digest = False
         self.before_promotion_sha = None
+        self.creates = []
+        self.delay_draft = 0
+        self.delay_assets = 0
+        self.delay_public = 0
+        self.pending_draft = 0
+        self.pending_assets = 0
+        self.pending_public = 0
+        self.public_on_create = False
+        self.wrong_tag_on_create = False
 
     def ancestor(self, older, newer):
         return [A,B,C].index(older) <= [A,B,C].index(newer)
@@ -41,7 +50,19 @@ class FakeGitHub:
     def catalog_files(self, sha): return {} if sha in self.empty else {"test_char.CHA":123}
     def latest(self): return self.metadata[self.live] if self.live else None
     def tag_sha(self, tag): return self.tags.get(tag)
-    def release(self, tag): return self.metadata.get(tag)
+    def release(self, tag):
+        release = self.metadata.get(tag)
+        if tag.startswith("release-") and release is not None:
+            if self.pending_draft:
+                self.pending_draft -= 1
+                return None
+            if self.pending_assets:
+                self.pending_assets -= 1
+                return dict(release, assets=release["assets"][:-1])
+            if self.pending_public:
+                self.pending_public -= 1
+                return dict(release, draft=True)
+        return release
     def runs(self, workflow, prefix):
         return next(self.groups[k] for k, spec in WORKFLOWS.items() if spec == (workflow,prefix))
     def install(self, triple):
@@ -58,7 +79,7 @@ class FakeGitHub:
     @staticmethod
     def make_release(tag, paths, draft):
         import hashlib
-        return {"tag_name":tag,"draft":draft,"prerelease":False,
+        return {"id":tag,"tag_name":tag,"draft":draft,"prerelease":False,
                 "assets":[{"name":n,"size":len(d),"state":"uploaded","digest":"sha256:"+hashlib.sha256(d).hexdigest()} for n,d in paths.items()]}
     def api(self, endpoint, *args, **kwargs):
         if endpoint == "git/refs":
@@ -81,8 +102,12 @@ class FakeGitHub:
                     (dest/name).write_bytes(data)
         elif args[1] == "create":
             assert "--draft" in args and "--latest=false" in args and "--verify-tag" in args
+            self.creates.append(tag)
             self.payloads[tag] = {}
-            self.metadata[tag] = self.make_release(tag, {}, True)
+            self.metadata[tag] = self.make_release(tag, {}, not self.public_on_create)
+            self.pending_draft = self.delay_draft
+            if self.wrong_tag_on_create:
+                self.tags[tag] = A
         elif args[1] == "upload":
             assert self.metadata[tag]["draft"]
             for filename in args[args.index("--clobber")+1:]:
@@ -97,15 +122,53 @@ class FakeGitHub:
                 self.tags["newer"] = self.before_promotion_sha
                 self.metadata["newer"] = self.make_release("newer", {}, False)
             self.uploads.append(tag)
+            self.pending_assets = self.delay_assets
         elif args[1] == "edit":
             assert "--draft=false" in args and "--latest" in args
             self.metadata[tag]["draft"] = False
             self.live = tag
             self.promotion = True
+            self.pending_public = self.delay_public
         else:
             raise AssertionError(args)
 
 class UnifiedTests(unittest.TestCase):
+    def setUp(self):
+        sleep_patcher = patch("unified.time.sleep")
+        self.sleep = sleep_patcher.start()
+        self.addCleanup(sleep_patcher.stop)
+
+    def test_delayed_draft_and_assets_visibility_only_retries_reads(self):
+        gh=FakeGitHub(); t=triples(B,2);gh.install(t)
+        gh.delay_draft=2;gh.delay_assets=3;gh.delay_public=1
+        publish(gh,t)
+        self.assertTrue(gh.promotion)
+        self.assertEqual(gh.creates,["release-2"])
+        self.assertEqual(gh.uploads,["release-2"])
+        self.assertEqual(self.sleep.call_count,6)
+
+    def test_draft_never_visible_fails_without_duplicate_create(self):
+        gh=FakeGitHub();t=triples(B,2);gh.install(t);gh.delay_draft=100
+        with self.assertRaisesRegex(ValueError,"No hay borrador seguro"):
+            publish(gh,t)
+        self.assertEqual(gh.creates,["release-2"])
+        self.assertEqual(gh.uploads,[])
+        self.assertFalse(gh.promotion)
+
+    def test_public_release_seen_before_upload_is_never_mutated(self):
+        gh=FakeGitHub();t=triples(B,2);gh.install(t);gh.public_on_create=True
+        with self.assertRaisesRegex(ValueError,"ya es pública"):
+            publish(gh,t)
+        self.assertEqual(gh.uploads,[])
+        self.assertFalse(gh.promotion)
+
+    def test_tag_changed_after_create_is_never_mutated(self):
+        gh=FakeGitHub();t=triples(B,2);gh.install(t);gh.wrong_tag_on_create=True
+        with self.assertRaisesRegex(ValueError,"commit esperado"):
+            publish(gh,t)
+        self.assertEqual(gh.uploads,[])
+        self.assertFalse(gh.promotion)
+
     def test_short_names_every_platform(self):
         self.assertEqual(set(FILES["bundle"].values()), {
             "FightCha-cha.apk","FightCha-lite-cha.apk","FightCha-tv-cha.apk",

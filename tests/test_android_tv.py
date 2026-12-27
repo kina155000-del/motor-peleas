@@ -54,7 +54,7 @@ class AndroidTVTest(unittest.TestCase):
             self.assertIn("tests/**", cfg[f"preset.{i}"]["exclude_filter"])
             self.assertIn("*.json", cfg[f"preset.{i}"]["include_filter"])
             if suffix:
-                self.assertIn("bundled_characters/*.cha", cfg[f"preset.{i}"]["include_filter"])
+                self.assertIn("bundled_characters/*.cha.jet", cfg[f"preset.{i}"]["include_filter"])
                 self.assertNotIn("bundled_characters/**", cfg[f"preset.{i}"]["exclude_filter"])
             else:
                 self.assertIn("bundled_characters/**", cfg[f"preset.{i}"]["exclude_filter"])
@@ -70,6 +70,7 @@ class AndroidTVTest(unittest.TestCase):
             patch_gradle(path)
             first = path.read_text()
             self.assertIn('noCompress "cha"', first)
+            self.assertIn('noCompress "jet"', first)
             self.assertIn('ignoreAssetsPattern "existing"', first)
             patch_gradle(path)
             self.assertEqual(first, path.read_text())

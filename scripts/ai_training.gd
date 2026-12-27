@@ -48,6 +48,9 @@ var replay_samples: Array = []
 var matchup_actions: Dictionary = {}
 var replay_seen := 0
 var _learning_dirty := false
+var startup_ready := false
+var _startup_loading := false
+signal startup_finished
 
 # record_round ya guarda el modelo. Cubrir también salidas antes del fin de ronda
 # y el paso de la aplicación a segundo plano en el móvil.
@@ -66,15 +69,25 @@ func _ready() -> void:
 		load_local()
 		_import_bundled_memories_once()
 		_start_checkpoint()
+		startup_ready = true
 
 
 func initialize_for_startup(progress: Callable) -> void:
+	if startup_ready:
+		return
+	if _startup_loading:
+		await startup_finished
+		return
+	_startup_loading = true
 	progress.call("Leyendo memoria de inteligencia artificial", 0, 0)
 	await get_tree().process_frame
 	load_local()
 	await get_tree().process_frame
 	await _import_bundled_memories_once(true, progress)
 	_start_checkpoint()
+	startup_ready = true
+	_startup_loading = false
+	startup_finished.emit()
 
 
 func _start_checkpoint() -> void:

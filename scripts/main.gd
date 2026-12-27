@@ -2,12 +2,12 @@ extends Node
 ## Gestor de pantallas. Cada pantalla se construye por código.
 
 const SCREENS := {
-	"select": preload("res://scripts/select_screen.gd"),
-	"controls": preload("res://scripts/controls_screen.gd"),
-	"mods": preload("res://scripts/mods_screen.gd"),
-	"updates": preload("res://scripts/repo_updates_screen.gd"),
-	"settings": preload("res://scripts/settings_screen.gd"),
-	"fight": preload("res://scripts/fight_screen.gd"),
+	"select": "res://scripts/select_screen.gd",
+	"controls": "res://scripts/controls_screen.gd",
+	"mods": "res://scripts/mods_screen.gd",
+	"updates": "res://scripts/repo_updates_screen.gd",
+	"settings": "res://scripts/settings_screen.gd",
+	"fight": "res://scripts/fight_screen.gd",
 }
 
 var current = null
@@ -18,6 +18,12 @@ var _transitioning := false
 var _boot_overlay: Control
 var _boot_label: Label
 var _boot_bar: ProgressBar
+var _boot_start_btn: Button
+var _boot_exit_btn: Button
+var _boot_started := false
+var _ai_gate := false
+signal ai_gate_finished
+var _boot_open_msec := 0
 var startup_complete := false
 var _ui_back_serial := 0
 
@@ -34,20 +40,21 @@ func _ready() -> void:
 	_transition_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_transition_layer.add_child(_transition_rect)
 	if Game.deferred_startup():
-		# Return from _ready so the renderer can replace the Godot splash before
-		# any archive or IA operation. Keep all game input behind the boot UI.
-		_show_boot_screen()
-		call_deferred("_boot_mobile")
+		# The engine's first frame shows an actual operable menu (A/Enter or
+		# touch). No catalog archive, index, portrait or IA memory is opened
+		# until the player chooses Jugar. Loading screens never use a fake %-timer.
+		_show_boot_screen(true)
 	else:
 		show_screen("select")
 		startup_complete = true
 		RepoUpdates.schedule_auto_check()
 
 
-func _show_boot_screen() -> void:
+func _show_boot_screen(landing: bool = false) -> void:
 	_boot_overlay = Control.new()
 	_boot_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_boot_overlay.theme = Game.ui_theme
+	_boot_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_boot_overlay)
 	_boot_overlay.add_child(UI.make_bg(Color("#080d19")))
 	var center := CenterContainer.new()
@@ -58,12 +65,47 @@ func _show_boot_screen() -> void:
 	box.add_theme_constant_override("separation", 20)
 	center.add_child(box)
 	box.add_child(UI.make_label("FIGHT CLASH", 56, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
-	_boot_label = UI.make_label("Preparando el juego…", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_boot_label = UI.make_label("El motor está listo." if landing else "Preparando inteligencia artificial…", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	box.add_child(_boot_label)
 	_boot_bar = ProgressBar.new()
 	_boot_bar.custom_minimum_size.y = 24
-	_boot_bar.show_percentage = false
+	_boot_bar.show_percentage = true
+	_boot_bar.visible = not landing
 	box.add_child(_boot_bar)
+	_boot_start_btn = null
+	_boot_exit_btn = null
+	if landing:
+		box.add_child(UI.make_label("Abre el repertorio para jugar. No se necesita Internet.", 18, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		_boot_start_btn = UI.primary(UI.make_button("JUGAR", _begin_catalog, Vector2(320, 70)))
+		box.add_child(_boot_start_btn)
+		_boot_exit_btn = UI.back_button(func(): get_tree().quit(), "SALIR", Vector2(320, 54))
+		box.add_child(_boot_exit_btn)
+		_boot_start_btn.grab_focus()
+		UI.wire_focus_navigation(_boot_overlay)
+		_boot_open_msec = Time.get_ticks_msec()
+
+
+func _begin_catalog() -> void:
+	if _boot_started or not is_instance_valid(_boot_overlay):
+		return
+	_boot_started = true
+	_boot_start_btn.disabled = true
+	_boot_start_btn.hide()
+	_boot_label.text = "Preparando personajes…"
+	_boot_bar.show()
+	# Allow quit even if a malformed personal archive takes too long.
+	_boot_exit_btn.grab_focus()
+	UI.wire_focus_navigation(_boot_overlay)
+	call_deferred("_boot_mobile")
+
+
+func _finish_boot_overlay() -> void:
+	if is_instance_valid(_boot_overlay):
+		_boot_overlay.hide()
+		_boot_overlay.queue_free()
+	_boot_overlay = null
+	_boot_start_btn = null
+	_boot_exit_btn = null
 
 
 func _boot_progress(message: String, done: int, total: int) -> void:
@@ -73,18 +115,56 @@ func _boot_progress(message: String, done: int, total: int) -> void:
 
 
 func _boot_mobile() -> void:
-	# Two frames give the device a chance to display the loading UI.
+	# Two frames give the GPU a chance to show feedback after the button.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await CharDB.reload_for_startup(_boot_progress)
-	await AITraining.initialize_for_startup(_boot_progress)
+	if CharDB.ids().is_empty():
+		_boot_label.text = "No se pudo abrir el catálogo. Reintenta o sal."
+		_boot_started = false
+		_boot_start_btn.disabled = false
+		_boot_start_btn.text = "REINTENTAR"
+		_boot_start_btn.show()
+		_boot_start_btn.grab_focus()
+		UI.wire_focus_navigation(_boot_overlay)
+		return
 	_boot_progress("Abriendo el menú", 1, 1)
 	await get_tree().process_frame
-	_boot_overlay.queue_free()
-	_boot_overlay = null
+	_finish_boot_overlay()
 	show_screen("select")
 	startup_complete = true
 	RepoUpdates.schedule_auto_check()
+
+
+## IA data is only required by the fight/tournament/settings screens.
+## Never allow a match or write to local memory while old memories are being
+## read: the gate is modal and restores the prior screen's input exactly.
+func ensure_ai_ready() -> void:
+	if _ai_gate:
+		await ai_gate_finished
+		return
+	if AITraining.startup_ready:
+		return
+	_ai_gate = true
+	var previous = current
+	var previous_mode := Node.PROCESS_MODE_INHERIT
+	if is_instance_valid(previous):
+		previous_mode = previous.process_mode
+		previous.process_mode = Node.PROCESS_MODE_DISABLED
+	_show_boot_screen(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await AITraining.initialize_for_startup(_boot_progress)
+	_finish_boot_overlay()
+	if is_instance_valid(previous) and previous == current:
+		previous.process_mode = previous_mode
+	_ai_gate = false
+	ai_gate_finished.emit()
+
+
+func _open_after_ai(screen: String) -> void:
+	await ensure_ai_ready()
+	show_screen(screen)
 
 
 func show_screen(screen: String) -> void:
@@ -93,6 +173,9 @@ func show_screen(screen: String) -> void:
 	if screen == "menu":
 		screen = "select"      # la selección es la pantalla principal
 	if not SCREENS.has(screen) or _transitioning:
+		return
+	if screen in ["fight", "settings"] and not AITraining.startup_ready:
+		_open_after_ai(screen)
 		return
 	if current == null:
 		_swap_screen(screen)
@@ -118,7 +201,8 @@ func _swap_screen(screen: String) -> void:
 		if leaving_fight:
 			CharDB.release_battle_resources()
 	current_name = screen
-	current = SCREENS[screen].new()
+	var script = load(SCREENS[screen])
+	current = script.new()
 	add_child(current)
 	if screen not in ["select", "fight"]:
 		call_deferred("_focus_screen_entry", current)

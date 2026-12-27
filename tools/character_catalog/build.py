@@ -48,6 +48,14 @@ def read_json(z, name, info):
         raise InvalidPackage(f"JSON inválido: {name.rsplit('/',1)[-1]}")
     return val
 
+def display_text_ok(value, limit):
+    return isinstance(value,str) and bool(value.strip()) and len(value)<=limit and all(ord(c)>=32 and ord(c)!=127 for c in value)
+
+def source_file_ok(value):
+    return 5<=len(value)<=240 and not any(c in value for c in ("\\",":")) and all(
+        part not in ("",".","..") and all(ord(c)>=32 and ord(c)!=127 for c in part)
+        for part in value.split("/")) and Path(value).suffix.lower() in (".cha",".zip")
+
 def inspect(path: Path) -> dict:
     if path.is_symlink() or not path.is_file():
         raise InvalidPackage("no es un archivo regular")
@@ -96,7 +104,7 @@ def inspect(path: Path) -> dict:
                 raise InvalidPackage("versión API incompatible")
             ver = m.get("version")
             name = m.get("name")
-            if not isinstance(ver,(str,int,float)) or isinstance(ver,bool) or not isinstance(name,str) or not name.strip():
+            if not isinstance(ver,(str,int,float)) or isinstance(ver,bool) or not isinstance(name,str) or not display_text_ok(name.strip()[:120],120) or not display_text_ok(str(ver)[:80],80):
                 raise InvalidPackage("nombre o versión inválidos")
             slots = c.get("slots")
             if not isinstance(slots,dict):
@@ -126,7 +134,7 @@ def inspect(path: Path) -> dict:
 
 def version_key(v):
     # Numeric precedence for common versions and conservative lexical fallback.
-    return tuple((1,int(p)) if p.isdigit() else (0,p.lower()) for p in re.findall(r"\d+|[^\d]+",re.sub(r"^[vV]","",v)))
+    return tuple((1,int(p)) if p.isascii() and p.isdigit() else (0,p.lower()) for p in re.findall(r"[0-9]+|[^0-9]+",re.sub(r"^[vV]","",v)))
 
 def asset_name(meta,path):
     base=re.sub(r"[^A-Za-z0-9_.-]+","_",path.stem).strip("._")[:70] or meta["id"]
@@ -145,6 +153,8 @@ def build(source, website, release, repo, tag, commit, generated, index, engine_
             continue
         p=f.relative_to(source).as_posix()
         try:
+            if not source_file_ok(p):
+                raise InvalidPackage("ruta del paquete no compatible con el catálogo")
             if any(x.is_symlink() for x in [f,*f.parents] if x!=source.parent and (x==f or source in x.parents)):
                 raise InvalidPackage("enlace simbólico no admitido")
             meta=inspect(f)
@@ -153,6 +163,9 @@ def build(source, website, release, repo, tag, commit, generated, index, engine_
                 if not check or not check.get('ok'):
                     raise InvalidPackage(str(check.get('error','no compatible con el motor') if check else 'no se pudo verificar con el motor')[:250])
                 meta['warnings']=[str(v)[:200] for v in check.get('warnings',[])][:12]
+                meta['engine_version']=str(check.get('engine_version',meta['version'][:16]))
+                if not display_text_ok(meta['engine_version'],16):
+                    raise InvalidPackage("versión del personaje inválida en el motor")
         except InvalidPackage as exc:
             invalid.append({"file":p[:200],"reason":str(exc)})
             continue

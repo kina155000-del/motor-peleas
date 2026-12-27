@@ -90,6 +90,10 @@ var mod_log: Array = []
 var _perms: Array = []    # permisos del paquete que se está validando
 
 var _portrait_cache := {}   # "personaje/skin" -> Texture2D
+var _portrait_jobs := {}      # view ID -> weak view + latest request, one decode/frame
+var _portrait_worker_running := false
+var bundled_validation_count := 0
+var bundled_asset_open_count := 0
 var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
 var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
 var _audio_load_warnings := {} # personaje -> errores de decodificación de audio
@@ -270,6 +274,7 @@ func _reload_catalog(incremental: bool = false, progress: Callable = Callable())
 			load_errors.append("%s: %s" % [d, r.error])
 			push_warning("Personaje integrado inválido %s: %s" % [d, r.error])
 
+	_recover_interrupted_imports()
 	var files := Array(DirAccess.get_files_at(USER_DIR))
 	files.sort()
 	for f in files:
@@ -282,6 +287,10 @@ func _reload_catalog(incremental: bool = false, progress: Callable = Callable())
 		if r.ok:
 			if not characters.has(r.character.id):
 				_register(r.character)
+			elif characters[r.character.id].source=="user" and f==r.character.id+".cha":
+				# A manually copied old filename must not hide a canonical online
+				# update after restart. Keep both files; one ID remains registered.
+				characters[r.character.id]=r.character
 		else:
 			load_errors.append("%s: %s" % [f, r.error])
 			push_warning("Paquete inválido %s: %s" % [f, r.error])
@@ -318,7 +327,7 @@ func _register_bundled(incremental: bool = false, progress: Callable = Callable(
 		var id := str(row.get("id", ""))
 		if rx.search(id) == null or characters.has(id):
 			continue
-		var path := BUNDLED_DIR.path_join(id + ".cha")
+		var path := bundled_archive_path(id)
 		var r := _read_bundled_index(row, path) if Game.deferred_startup() else {}
 		if r.is_empty():
 			r = load_cha_file(path, "bundled", Game.deferred_startup())
@@ -332,6 +341,14 @@ func _register_bundled(incremental: bool = false, progress: Callable = Callable(
 			push_warning("Paquete incluido inválido %s: %s" % [id, why])
 
 
+## Internal packaged archives use .cha.jet so both the native Android
+## exporter and Gradle can mmap/seek without inflating an entire ZIP. The
+## bytes are untouched; older installations retain their original .cha path.
+func bundled_archive_path(id: String) -> String:
+	var stored := BUNDLED_DIR.path_join(id + ".cha.jet")
+	return stored if FileAccess.file_exists(stored) else BUNDLED_DIR.path_join(id + ".cha")
+
+
 ## Build-time data comes from the same real validator, not from arbitrary mods.
 ## Read only the signed res:// catalog; no objects or scripts can be deserialized.
 ## Older catalogs and invalid/missing sidecars fall back to normal ZIP validation.
@@ -339,7 +356,7 @@ func _read_bundled_index(row: Dictionary, path: String) -> Dictionary:
 	var checksum := str(row.get("startup_index_sha256", ""))
 	if checksum.length() != 64 or not FileAccess.file_exists(path):
 		return {}
-	var index_path := path.get_basename() + ".fci"
+	var index_path := path.get_base_dir().path_join(str(row.get("id", "")) + ".fci")
 	var f := FileAccess.open(index_path, FileAccess.READ)
 	if f == null or f.get_length() <= 0 or f.get_length() > MAX_BUNDLED_INDEX_BYTES:
 		return {}
@@ -430,7 +447,36 @@ func inspect_cha(path: String) -> Dictionary:
 	return r
 
 
-func import_cha(path: String, confirmed: bool = true, reload_after: bool = true, expected_id: String = "", allowed_permissions = null, expected_version: String = "") -> Dictionary:
+## Recover only engine-owned transaction artifacts. An interrupted rename may
+## leave the old character in .cha.bak and a staged file; restore rather than
+## loading an incomplete _importando or discarding the only previous copy.
+func _recover_interrupted_imports() -> void:
+	# Old engine versions staged to _importando.cha; that basename can
+	# also be a legitimate ID. Never delete a legacy file blindly.
+	var legacy := USER_DIR.path_join("_importando.cha")
+	if FileAccess.file_exists(legacy):
+		var old := load_cha_file(legacy,"user",true)
+		if not old.ok or old.character.id != "_importando":
+			var recovery := USER_DIR.path_join("_importando_recuperado-" + str(Time.get_unix_time_from_system()).replace(".","-") + ".bak")
+			if DirAccess.rename_absolute(legacy,recovery)!=OK:
+				load_errors.append("_importando.cha: archivo temporal anterior conservado; no se pudo mover")
+	DirAccess.remove_absolute(USER_DIR.path_join("_importando.tmp"))
+	var dir := DirAccess.open(USER_DIR)
+	if dir == null:
+		return
+	var rx := RegEx.new()
+	rx.compile("^[a-z0-9_]{2,32}\\.cha\\.bak$")
+	for filename in dir.get_files():
+		if rx.search(filename)==null or dir.is_link(filename):
+			continue
+		var backup := USER_DIR.path_join(filename)
+		var final_path := backup.trim_suffix(".bak")
+		if not FileAccess.file_exists(final_path) and not DirAccess.dir_exists_absolute(final_path):
+			if DirAccess.rename_absolute(backup,final_path)!=OK:
+				load_errors.append("%s: no se pudo restaurar el respaldo; se conserva %s" % [filename.trim_suffix(".bak"),filename])
+
+
+func import_cha(path: String, confirmed: bool = true, reload_after: bool = true, expected_id: String = "", allowed_permissions = null, expected_version: String = "", expected_sha256: String = "") -> Dictionary:
 	# La extensión no se exige: Android puede entregar rutas/nombres sin .cha.
 	# Copiar en bloques evita mantener el paquete completo en RAM (límite comprimido: 512 MB).
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -446,14 +492,21 @@ func import_cha(path: String, confirmed: bool = true, reload_after: bool = true,
 		return _err("El archivo no es un paquete .CHA válido (debe ser un ZIP, aunque tenga otra extensión)")
 	f.seek(0)
 
-	var tmp := USER_DIR.path_join("_importando.cha")
+	var tmp := USER_DIR.path_join("_importando.tmp")
 	if ProjectSettings.globalize_path(path).simplify_path() == ProjectSettings.globalize_path(tmp).simplify_path():
 		f.close()
 		return _err("El archivo temporal interno no se puede importar")
+	var storage := DirAccess.open(USER_DIR)
+	if storage==null or storage.is_link(tmp.get_file()):
+		f.close()
+		return _err("Almacenamiento de importación inválido. No se seguirá un enlace.")
 	var w := FileAccess.open(tmp, FileAccess.WRITE)
 	if w == null:
 		f.close()
 		return _err("No se pudo guardar el archivo temporal")
+	var digest := HashingContext.new()
+	if not expected_sha256.is_empty():
+		digest.start(HashingContext.HASH_SHA256)
 	var remaining := length
 	while remaining > 0:
 		var chunk_size := mini(1024 * 1024, remaining)
@@ -464,9 +517,28 @@ func import_cha(path: String, confirmed: bool = true, reload_after: bool = true,
 			DirAccess.remove_absolute(tmp)
 			return _err("No se pudo leer el archivo completo")
 		w.store_buffer(chunk)
+		if w.get_error()!=OK:
+			f.close()
+			w.close()
+			DirAccess.remove_absolute(tmp)
+			return _err("No se pudo escribir el paquete completo. Comprueba el almacenamiento.")
+		if not expected_sha256.is_empty():
+			digest.update(chunk)
 		remaining -= chunk.size()
 	f.close()
+	w.flush()
+	var write_error := w.get_error()
 	w.close()
+	var stored := FileAccess.open(tmp,FileAccess.READ)
+	var actual_length := stored.get_length() if stored!=null else -1
+	if stored!=null:
+		stored.close()
+	if write_error!=OK or actual_length!=length:
+		DirAccess.remove_absolute(tmp)
+		return _err("No se pudo guardar el paquete completo.")
+	if not expected_sha256.is_empty() and (digest.finish().hex_encode()!=expected_sha256 or FileAccess.get_sha256(tmp)!=expected_sha256):
+		DirAccess.remove_absolute(tmp)
+		return _err("El paquete guardado no coincide con la integridad verificada.")
 
 	var r := load_cha_file(tmp, "user")
 	if not r.ok:
@@ -489,18 +561,31 @@ func import_cha(path: String, confirmed: bool = true, reload_after: bool = true,
 		return _err("Ya existe un personaje integrado con el id '%s'" % id)
 	var final_path := USER_DIR.path_join(id + ".cha")
 	var backup_path := final_path + ".bak"
+	if storage.is_link(final_path.get_file()) or storage.is_link(backup_path.get_file()):
+		DirAccess.remove_absolute(tmp)
+		return _err("No se puede reemplazar un enlace de almacenamiento.")
 	var had_previous := FileAccess.file_exists(final_path)
-	if FileAccess.file_exists(backup_path):
-		DirAccess.remove_absolute(backup_path)
+	if not had_previous and FileAccess.file_exists(backup_path):
+		# The previous import was interrupted after moving the original.
+		if DirAccess.rename_absolute(backup_path,final_path)!=OK:
+			DirAccess.remove_absolute(tmp)
+			return _err("Hay un respaldo previo que no se pudo restaurar; se conserva intacto.")
+		had_previous = true
+	if FileAccess.file_exists(backup_path) and DirAccess.remove_absolute(backup_path)!=OK:
+		DirAccess.remove_absolute(tmp)
+		return _err("No se pudo liberar el respaldo temporal anterior. No se reemplazó nada.")
 	if had_previous and DirAccess.rename_absolute(final_path, backup_path) != OK:
 		DirAccess.remove_absolute(tmp)
 		return _err("No se pudo respaldar la importación anterior; no se modificó el personaje instalado")
 	if DirAccess.rename_absolute(tmp, final_path) != OK:
+		var restored := true
 		if had_previous and FileAccess.file_exists(backup_path):
-			DirAccess.rename_absolute(backup_path, final_path)
+			restored = DirAccess.rename_absolute(backup_path, final_path)==OK
 		if FileAccess.file_exists(tmp):
 			DirAccess.remove_absolute(tmp)
-		return _err("No se pudo instalar el paquete; se restauró la versión anterior")
+		if not restored:
+			return _err("No se pudo instalar ni restaurar ahora. La copia anterior se conserva en el respaldo .bak.")
+		return _err("No se pudo instalar el paquete; se conserva la versión anterior.")
 	if FileAccess.file_exists(backup_path):
 		DirAccess.remove_absolute(backup_path)
 	if reload_after:
@@ -581,6 +666,8 @@ func remove_user_packages(confirmed_files: PackedStringArray) -> Dictionary:
 
 
 func load_cha_file(path: String, source: String, lazy_portrait: bool = false) -> Dictionary:
+	if source == "bundled":
+		bundled_validation_count += 1
 	var z := ZIPReader.new()
 	if z.open(path) != OK:
 		return _err("No es un archivo .CHA (ZIP) válido")
@@ -2017,6 +2104,8 @@ func trim_cache(keep_ids: Array) -> void:
 
 
 func _open_pack(ch: Dictionary):
+	if ch.get("source") == "bundled":
+		bundled_asset_open_count += 1
 	var ref: Dictionary = ch.get("pack_ref", {})
 	if ref.is_empty():
 		return null
@@ -2062,6 +2151,30 @@ func phase_skin_id(ch: Dictionary, phase_id: String, selected_skin: String = "")
 	var phase: Dictionary = ch.get("phases", {}).get(phase_id, {})
 	var wanted := str(phase.get("skin_id", selected_skin))
 	return str(skin_spec(ch, wanted).id)
+
+
+## The character selection is visible before the bundled ZIP portraits are
+## decoded. At most one still-visible request is opened per process frame;
+## outdated requests (rapid navigation, screen changes) are discarded.
+func request_portrait(view: Control, char_id: String, skin_id: String, ticket: int) -> void:
+	_portrait_jobs[view.get_instance_id()] = {"view": weakref(view), "id": char_id, "skin": skin_id, "ticket": ticket}
+	if not _portrait_worker_running:
+		_portrait_worker_running = true
+		call_deferred("_drain_portraits")
+
+
+func _drain_portraits() -> void:
+	while not _portrait_jobs.is_empty():
+		await get_tree().process_frame
+		if _portrait_jobs.is_empty():
+			break
+		var next = _portrait_jobs.keys()[0]
+		var req: Dictionary = _portrait_jobs[next]
+		_portrait_jobs.erase(next)
+		var view = req.view.get_ref()
+		if is_instance_valid(view) and view.is_inside_tree() and view.is_visible_in_tree() and view._portrait_ticket == req.ticket:
+			view.apply_deferred_portrait(req.ticket, get_portrait(req.id, req.skin))
+	_portrait_worker_running = false
 
 
 ## Retrato de una skin (barato: solo carga una imagen). Cae al retrato del personaje.

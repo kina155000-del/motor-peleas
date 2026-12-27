@@ -251,13 +251,25 @@ static func rebuild() -> void:
 			if st.is_empty():
 				continue
 		_register(st.id, st, "")
-	for cid in CharDB.ids():
+	var owner_ids := CharDB.ids()
+	owner_ids.sort()
+	for cid in owner_ids:
 		var ch = CharDB.get_character(cid)
 		for st in ch.get("stage_defs", []):
 			_register("%s/%s" % [cid, st.id], st, str(ch.name))
+	# Integrated maps first, then sorted namespaced maps. Rebuilding after
+	# a character install cannot shuffle the relative order of existing IDs.
+	_order.sort_custom(func(a, b):
+		var a_custom := str(a).contains("/")
+		var b_custom := str(b).contains("/")
+		return not a_custom if a_custom != b_custom else str(a).naturalnocasecmp_to(str(b)) < 0)
 
 
 static func _register(full_id: String, st: Dictionary, owner_name: String) -> void:
+	# Duplicate IDs make find() return an earlier occurrence and break
+	# reversibility. "random" is reserved for the explicit menu choice.
+	if _cache.has(full_id) or full_id == "random":
+		return
 	var s: Dictionary = st.duplicate(true)
 	s["id"] = full_id
 	s["owner"] = owner_name

@@ -523,6 +523,7 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/repo-updates-test" timeout -k 15s 120s godot --headless --path . res://tests/repo_updates.tscn 2>&1 | tee repo-updates.log
           grep -E '^REPO UPDATE TOTAL [0-9]+ FAILS 0$' repo-updates.log
           if grep -E "SCRIPT ERROR|Parse Error" repo-updates.log; then exit 1; fi
+          python3 tests/test_repo_transport.py 2>&1 | tee repo-transport.log
 
       - name: Preparar plantilla Gradle de Android TV
         shell: bash

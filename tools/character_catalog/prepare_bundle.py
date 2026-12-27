@@ -18,6 +18,7 @@ from zipfile import ZipFile, ZIP_STORED
 from build import inspect, InvalidPackage, version_key
 
 MANIFEST = "manifest.json"
+PACK_SUFFIX = ".cha.jet"  # Godot native Android/AAPT unconditionally store .jet; bytes remain CHA ZIP
 FEATURE = "bundled_roster"
 NATIVE = {"Android", "Android Low-End", "Android TV", "Fire TV", "Windows Desktop", "Linux"}
 
@@ -58,7 +59,7 @@ def select(rows, checks, rejected):
         old = chosen.get(row["id"])
         if old is None or (version_key(row["version"]), row["file"]) > (version_key(old["version"]), old["file"]):
             chosen[row["id"]] = row
-    return [chosen[k] for k in sorted(chosen)]
+    return [dict(chosen[k],version=str(checks[chosen[k]["file"]].get("engine_version",chosen[k]["version"][:16]))) for k in sorted(chosen)]
 
 
 def prepare(root: Path, source: Path, engine: str, commit: str):
@@ -93,7 +94,7 @@ def prepare(root: Path, source: Path, engine: str, commit: str):
         output.mkdir()
         for row in chosen:
             path = source / row["file"]
-            dest = output/(row["id"]+".cha")
+            dest = output/(row["id"]+PACK_SUFFIX)
             shutil.copyfile(path, dest)
             if digest(dest) != row["sha256"]:
                 raise ValueError(f"El archivo cambió durante la copia: {row['file']}")
@@ -134,7 +135,7 @@ def modify_presets(path: Path):
             if count != 1:
                 raise ValueError(f"Falta {field} en {m[1]}")
         append("custom_features", FEATURE)
-        append("include_filter", "bundled_characters/*.cha")
+        append("include_filter", "bundled_characters/*"+PACK_SUFFIX)
         append("include_filter", "bundled_characters/*.fci")
         # manifest.json is included by existing *.json filter; ensure not excluded.
         section = re.sub(r'^exclude_filter="([^"]*)"$',
@@ -162,13 +163,13 @@ def verify_apk(manifest: Path, apk: Path):
             raise ValueError("manifiesto incluido faltante o distinto")
         expected = {p+MANIFEST}
         for row in data["characters"]:
-            name = p+row["id"]+".cha"
+            name = p+row["id"]+PACK_SUFFIX
             expected.add(name)
             if names.count(name)!=1 or z.getinfo(name).file_size!=row["size"]:
                 raise ValueError(f"personaje faltante o duplicado: {name}")
-            # Gradle TV must keep a ZIP within the APK directly seekable.
-            if ("AndroidTV" in apk.name or "FireTV" in apk.name) and z.getinfo(name).compress_type != ZIP_STORED:
-                raise ValueError(f"Paquete TV doblemente comprimido: {name}")
+            # All four Android exports must keep archives directly seekable.
+            if z.getinfo(name).compress_type != ZIP_STORED:
+                raise ValueError(f"Paquete Android doblemente comprimido: {name}")
             index_hash = row.get("startup_index_sha256")
             if index_hash:
                 index_name = p+row["id"]+".fci"

@@ -265,6 +265,50 @@ def public_assets_ok(release, expected: dict[str, tuple[str, int]]) -> bool:
             return False
     return True
 
+def wait_release(gh: GitHub, tag: str, sha: str, *, draft: bool,
+                 checks: dict[str, tuple[str, int]] | None = None,
+                 release_id: int | None = None):
+    """Wait only for GitHub read visibility; never retry a mutating operation."""
+    for delay in (0, 5, 10, 20, 40):
+        if delay:
+            time.sleep(delay)
+        try:
+            release = gh.release(tag)
+            tagged = gh.tag_sha(tag)
+        except RuntimeError:
+            # API transport/5xx may be transient. Fail closed after bounded
+            # retries rather than assuming the release is still a draft.
+            continue
+        if tagged is not None and tagged != sha:
+            raise ValueError("La etiqueta dejó de apuntar al commit esperado")
+        if release is None or tagged is None:
+            continue
+        if release["tag_name"] != tag or release.get("prerelease"):
+            raise ValueError("Publicación inesperada")
+        if release_id is not None and release.get("id") != release_id:
+            raise ValueError("Cambió la identidad de la publicación")
+        if draft and release["draft"] is not True:
+            raise ValueError("La publicación ya es pública; no se modifica")
+        if release["draft"] is not draft:
+            continue
+        if checks is not None and not public_assets_ok(release, checks):
+            # A successful upload may not immediately expose every asset or
+            # its final digest. Never re-upload or promote before exact checks.
+            continue
+        if not draft:
+            try:
+                latest = gh.latest()
+            except RuntimeError:
+                continue
+            if latest is None or latest["tag_name"] != tag:
+                continue
+        return release
+    if draft and checks is None:
+        raise ValueError("No hay borrador seguro para cargar")
+    if draft:
+        raise ValueError("El borrador no contiene todos los archivos íntegros")
+    raise ValueError("Verificación final de publicación incompleta")
+
 def safe_to_promote(gh: GitHub, sha: str) -> bool:
     if not gh.ancestor(sha, gh.main_sha()):
         return False
@@ -357,19 +401,26 @@ def publish(gh: GitHub, triple: dict[str, Run]):
                         .replace(" | FightCha-lin-cha.zip |", " | Sin catálogo |")
                     for line in rows if "variantes con personajes se pueden instalar" not in line]
         notes.write_text("\n".join(rows)+"\n", encoding="utf8")
+        # Refresh after the potentially long downloads. Create at most once;
+        # the read-only visibility retry must not create a second release.
+        current = gh.release(tag)
+        if current is not None:
+            if existing is not None and current.get("id") != existing.get("id"):
+                raise ValueError("Cambió la identidad de la publicación")
+            existing = current
         if existing is None:
             gh.gh("release", "create", tag, "--repo", gh.repo, "--verify-tag",
                   "--draft", "--latest=false", "--title", f"Fight Clash · compilación {triple['normal'].number}",
                   "--notes-file", str(notes))
-        # Retry only against a *draft*. Public assets never get deleted/rewritten.
-        draft = gh.release(tag)
-        if draft is None or not draft["draft"]:
-            raise ValueError("No hay borrador seguro para cargar")
+        # GitHub's by-tag and listing APIs can briefly hide a just-created
+        # draft. Wait for the exact commit and draft state before any upload.
+        draft = wait_release(gh, tag, sha, draft=True,
+                             release_id=existing.get("id") if existing else None)
+        draft_id = draft.get("id")
         gh.gh("release", "upload", tag, "--repo", gh.repo, "--clobber",
               *(str(output / name) for name in sorted(checks)))
-        draft = gh.release(tag)
-        if draft is None or not draft["draft"] or not public_assets_ok(draft, checks):
-            raise ValueError("El borrador no contiene todos los archivos íntegros")
+        draft = wait_release(gh, tag, sha, draft=True, checks=checks,
+                             release_id=draft_id)
         # Older GitHub clients/instances may omit asset digest. Verify actual
         # downloaded bytes in that case, not merely filename/length.
         missing_digest = [n for n,a in assets_of(draft).items() if not a.get("digest")]
@@ -381,15 +432,17 @@ def publish(gh: GitHub, triple: dict[str, Run]):
             for n in missing_digest:
                 if digest(verify / n) != checks[n][0]:
                     raise ValueError("Hash remoto diferente: "+n)
+        # Re-check immediately before promotion, including after a potentially
+        # long roundtrip download when asset digests are absent.
+        wait_release(gh, tag, sha, draft=True, checks=checks,
+                     release_id=draft_id)
         if not safe_to_promote(gh, sha):
             print("Publicación superada durante la carga; borrador conservado sin publicar.")
             return
         gh.gh("release", "edit", tag, "--repo", gh.repo, "--draft=false", "--latest",
               "--notes-file", str(notes))
-        rel = gh.release(tag)
-        latest = gh.latest()
-        if rel is None or rel["draft"] or not latest or latest["tag_name"] != tag or not public_assets_ok(rel, checks):
-            raise ValueError("Verificación final de publicación incompleta")
+        wait_release(gh, tag, sha, draft=False, checks=checks,
+                     release_id=draft_id)
         print(f"RELEASE OK: {tag}; {len(checks)} archivos; {n_chars} personajes; {sha}")
 
 def main():

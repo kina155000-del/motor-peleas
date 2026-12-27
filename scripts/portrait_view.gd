@@ -6,6 +6,8 @@ var texture: Texture2D = null
 var color := Color("#5aa9ff")
 var initial := "?"
 var stickman := false
+var _portrait_ticket := 0
+var _portrait_key := ""
 var custom := Color(0, 0, 0, 0)     # alfa 0 = sin color personalizado
 
 
@@ -17,13 +19,31 @@ func set_character(ch, skin_id: String = "", custom_color: String = "") -> void:
 	stickman = ch != null and str(ch.get("visual_mode", "")) == "stickman"
 	custom = Color.html(custom_color) if ch != null and ch.get("customizable_color", false) and custom_color != "" and Color.html_is_valid(custom_color) else Color(0, 0, 0, 0)
 	if ch == null:
+		_portrait_ticket += 1
+		_portrait_key = ""
 		texture = null
 		initial = "?"
 	else:
-		texture = CharDB.get_portrait(ch.id, skin_id)
+		if Game.deferred_startup() and ch.source != "builtin":
+			var key := "%s/%s/%s" % [ch.id, ch.version, CharDB.skin_spec(ch, skin_id).id]
+			if key != _portrait_key:
+				_portrait_key = key
+				_portrait_ticket += 1
+				texture = null
+				CharDB.request_portrait(self, ch.id, skin_id, _portrait_ticket)
+		else:
+			_portrait_key = ""
+			_portrait_ticket += 1
+			texture = CharDB.get_portrait(ch.id, skin_id)
 		color = CharDB.skin_spec(ch, skin_id).color
 		initial = str(ch.name).substr(0, 1).to_upper()
 	queue_redraw()
+
+
+func apply_deferred_portrait(ticket: int, image: Texture2D) -> void:
+	if ticket == _portrait_ticket:
+		texture = image
+		queue_redraw()
 
 
 func _draw() -> void:

@@ -22,12 +22,14 @@ func _ready() -> void:
 			continue
 		var checked := CharDB.inspect_cha(path)
 		var report := {"file":rel,"ok":checked.ok,"error":checked.error,"warnings":checked.warnings}
+		if checked.ok:
+			report["engine_version"] = str(checked.character.version)
 		if checked.ok and index_dir != "":
 			var ch: Dictionary = checked.character.duplicate(true)
 			var digest := FileAccess.get_sha256(path)
 			ch.portrait = null
 			ch.source = "bundled"
-			ch.pack_ref.path = CharDB.BUNDLED_DIR.path_join(ch.id + ".cha")
+			ch.pack_ref.path = CharDB.BUNDLED_DIR.path_join(ch.id + ".cha.jet")
 			var index_path := index_dir.path_join(digest + ".fci")
 			var index_file := FileAccess.open(index_path, FileAccess.WRITE)
 			if index_file == null:

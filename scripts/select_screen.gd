@@ -10,6 +10,8 @@ const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#
 const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
 const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
 const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
+const CYCLE_ITEMS := ["mode", "stage", "rounds", "time", "fighter1", "rival"]
+const DIRECTIONS := ["left", "right", "up", "down"]
 const STRIP := 5                      # retratos visibles en la tira de cada jugador
 
 var idx := {1: 0, 2: 0}
@@ -22,6 +24,8 @@ var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el d
 var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
 var row := {1: 0, 2: 0}               # 0 luchador, 1 skin, 2 color, 3 fase, 4 listo
 var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
+var _direction_sources := {}          # dev -> {source: cmd}; hat may also emit axis
+var _custom_swatch := {1: "", 2: ""}
 var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
 var items_box: VBoxContainer
@@ -45,6 +49,10 @@ func _ready() -> void:
 	Controls.clear_menu_suppression()
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not MODES.has(Game.mode):
+		Game.mode = MODES[0]
+	if Game.stage_id != "random" and not StageDB.ids().has(Game.stage_id):
+		Game.stage_id = StageDB.DEFAULT_ID
 	_apply_mode()
 	var ids := _ids()
 	if ids.is_empty():
@@ -111,6 +119,7 @@ func _on_pads_changed(dev: int, connected: bool) -> void:
 	if not connected:
 		# No repetir una dirección tras desenchufar y reconectar el mando.
 		_held.erase(dev)
+		_direction_sources.erase(dev)
 		for axis_key in _axis.keys():
 			if str(axis_key).begins_with("%d_" % dev):
 				_axis.erase(axis_key)
@@ -176,17 +185,20 @@ func _build_player(p: int) -> Control:
 		minis.append(m)
 
 	var skin_b := _value_button(func(): _tap_row(p, 1))
-	box.add_child(skin_b)
+	var skin_cycle := _cycle_row(skin_b, _tap_delta.bind(p, 1, -1), _tap_delta.bind(p, 1, 1))
+	box.add_child(skin_cycle.row)
 	var color_b := _value_button(func(): _tap_row(p, 2))
-	box.add_child(color_b)
+	var color_cycle := _cycle_row(color_b, _tap_delta.bind(p, 2, -1), _tap_delta.bind(p, 2, 1))
+	box.add_child(color_cycle.row)
 	var phase_b := _value_button(func(): _tap_row(p, 3))
-	box.add_child(phase_b)
+	var phase_cycle := _cycle_row(phase_b, _tap_delta.bind(p, 3, -1), _tap_delta.bind(p, 3, 1))
+	box.add_child(phase_cycle.row)
 	var ready_b := _value_button(func(): _tap_row(p, 4))
 	ready_b.custom_minimum_size.y = 50
 	box.add_child(ready_b)
 
 	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad, "minis": minis,
-		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b}
+		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b, "cycles": [skin_cycle, color_cycle, phase_cycle]}
 	return panel
 
 
@@ -195,6 +207,22 @@ func _arrow(text: String, cb: Callable) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
+
+
+## Separate real arrow buttons: previously both drawn arrows were part
+## of the same "next" button. Preserve the central button for A/Enter.
+func _cycle_row(value: Button, previous: Callable, following: Callable, height: int = 36) -> Dictionary:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 3)
+	var prev := UI.make_small_button("◀", previous, Vector2(34, height), 16)
+	var next := UI.make_small_button("▶", following, Vector2(34, height), 16)
+	for arrow in [prev, next]:
+		arrow.focus_mode = Control.FOCUS_NONE
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(prev)
+	line.add_child(value)
+	line.add_child(next)
+	return {"row": line, "prev": prev, "next": next}
 
 
 func _value_button(cb: Callable) -> Button:
@@ -234,8 +262,13 @@ func _build_menu() -> void:
 		b.clip_text = true
 		if id == "fight":
 			b.custom_minimum_size.y = 40
-		items_box.add_child(b)
-		items.append({"id": id, "button": b})
+		if id in CYCLE_ITEMS:
+			var controls := _cycle_row(b, _change_item.bind(id, -1), _change_item.bind(id, 1), 30)
+			items_box.add_child(controls.row)
+			items.append({"id": id, "button": b, "prev": controls.prev, "next": controls.next})
+		else:
+			items_box.add_child(b)
+			items.append({"id": id, "button": b})
 
 
 func _build_stage_preview() -> void:
@@ -284,9 +317,13 @@ func _pads_missing() -> int:
 
 
 func _stage_name() -> String:
-	if Game.stage_id == "random" or not StageDB.ids().has(Game.stage_id):
+	if Game.stage_id == "random":
 		return "ALEATORIO"
 	return str(StageDB.get_stage(Game.stage_id).name).to_upper()
+
+
+func _stage_options() -> Array:
+	return ["random"] + StageDB.ids()
 
 
 func _item_text(id: String) -> String:
@@ -295,16 +332,18 @@ func _item_text(id: String) -> String:
 			if ready_flag[1] and ready_flag[2]:
 				return "¡PREPARADOS!"
 			if Game.mode == "ai_tournament":
+				if not AITraining.startup_ready:
+					return "ABRIR TORNEO"
 				return "REANUDAR TORNEO" if AITraining.tournament.get("active", false) else "INICIAR TORNEO"
 			return "PELEAR"
 		"exclusions":
 			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
-		"mode": return "◀  %s  ▶" % MODE_NAMES[MODES.find(Game.mode)]
-		"stage": return "◀  MAPA: %s  ▶" % _stage_name()
-		"rounds": return "◀  %s  ▶" % ("UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1))
-		"time": return "◀  %s  ▶" % ("SIN TIEMPO" if Game.unlimited_time else "99 SEGUNDOS")
-		"fighter1": return "◀  CPU 1: %s  ▶" % CharDB.get_character(_ids()[idx[1]]).name
-		"rival": return "◀  RIVAL: %s  ▶" % CharDB.get_character(_ids()[idx[2]]).name
+		"mode": return "%s" % MODE_NAMES[maxi(0, MODES.find(Game.mode))]
+		"stage": return "MAPA: %s" % _stage_name()
+		"rounds": return "%s" % ("UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1))
+		"time": return "%s" % ("SIN TIEMPO" if Game.unlimited_time else "99 SEGUNDOS")
+		"fighter1": return "CPU 1: %s" % CharDB.get_character(_ids()[idx[1]]).name
+		"rival": return "RIVAL: %s" % CharDB.get_character(_ids()[idx[2]]).name
 		"settings": return "AJUSTES Y ENTRENAMIENTO IA"
 		"controls": return "CONTROLES"
 		"mods": return "PERSONAJES .CHA · %d NUEVOS" % RepoUpdates.available.size() if not RepoUpdates.available.is_empty() else "PERSONAJES .CHA"
@@ -334,7 +373,7 @@ func _refresh() -> void:
 			v.name.text = "SELECCIÓN ALEATORIA"
 			v.meta.text = "%d PERSONAJES HABILITADOS · 1 RONDA" % AITraining.tournament_eligible(ids).size()
 		else:
-			v.name.text = "◀  %s  ▶" % ch.name
+			v.name.text = "%s" % ch.name
 			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else ("INCLUIDO" if ch.source == "bundled" else "MOD")]
 		if Game.mode in ["ai_vs_ai", "ai_tournament"]:
 			v.head.text = "CPU %d" % p
@@ -353,7 +392,7 @@ func _refresh() -> void:
 			var mini_view: PortraitView = v.minis[i]
 			mini_view.set_character(CharDB.get_character(ids[j]), "", "")
 			mini_view.modulate = Color.WHITE if i == STRIP / 2 else Color(1, 1, 1, 0.35)
-		v.skin.text = "◀  %s  ▶" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
+		v.skin.text = "%s" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
 		v.skin.disabled = ch.skins.size() <= 1
 		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
 		var custom: bool = SWATCHES.find(str(color_sel[p])) < 0
@@ -369,11 +408,17 @@ func _refresh() -> void:
 		if mixing:
 			var m: Dictionary = mixer[p]
 			v.pad.text = "COLOR A TU GUSTO · A guardar · B cancelar"
-			v.skin.text = "◀  TONO %d°  ▶" % int(round(m.h * 360.0))
-			v.color.text = "◀  SATURACIÓN %d %%  ▶" % int(round(m.s * 100.0))
+			v.skin.text = "TONO %d°" % int(round(m.h * 360.0))
+			v.color.text = "SATURACIÓN %d %%" % int(round(m.s * 100.0))
 			v.ready_btn.text = "◀  BRILLO %d %%  ▶" % int(round(m.v * 100.0))
 			v.skin.disabled = false
 			v.color.disabled = false
+		for i in range(v.cycles.size()):
+			var blocked: bool = _locked(p) or (p == 2 and cpu and i != 2) or [v.skin.disabled, v.color.disabled, v.phase.disabled][i]
+			if mixing and i in [0, 1]:
+				blocked = false
+			v.cycles[i].prev.disabled = blocked
+			v.cycles[i].next.disabled = blocked
 		var buttons: Array = [v.name, v.skin, v.color, v.phase, v.ready_btn]
 		var marked: int = ([1, 2, 4][mixer[p].row] if mixing else row[p])
 		for i in range(buttons.size()):
@@ -395,8 +440,9 @@ func _refresh() -> void:
 		b.disabled = items[i].id == "fight" and Game.mode == "ai_tournament" and AITraining.tournament_eligible(ids).size() < 2
 		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
 	if stage_preview != null:
-		var random := Game.stage_id == "random" or not StageDB.ids().has(Game.stage_id)
-		stage_preview.show_stage({} if random else StageDB.get_stage(Game.stage_id))
+		# An empty preview denotes only the actual Aleatorio selection.
+		stage_preview.show_stage({} if Game.stage_id == "random" else StageDB.get_stage(Game.stage_id))
+
 	if toast_t <= 0:
 		var missing := _pads_missing()
 		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"
@@ -448,8 +494,13 @@ func _next_skin(p: int, d: int) -> void:
 func _next_color(p: int, d: int) -> void:
 	if _locked(p) or not CharDB.get_character(_ids()[idx[p]]).customizable_color:
 		return
-	var i := maxi(0, SWATCHES.find(str(color_sel[p])))
-	color_sel[p] = SWATCHES[posmod(i + d, SWATCHES.size())]
+	if not SWATCHES.has(str(color_sel[p])):
+		_custom_swatch[p] = str(color_sel[p])
+	var options := SWATCHES.duplicate()
+	if _custom_swatch[p] != "" and not options.has(_custom_swatch[p]):
+		options.append(_custom_swatch[p])
+	var i := maxi(0, options.find(str(color_sel[p])))
+	color_sel[p] = options[posmod(i + d, options.size())]
 	_refresh()
 
 
@@ -546,6 +597,20 @@ func _mixer_command(p: int, cmd: String) -> void:
 	_refresh()
 
 
+func _tap_delta(p: int, i: int, d: int) -> void:
+	if (p == 2 and cpu and i != 3) or _locked(p):
+		return
+	if not mixer[p].is_empty():
+		if i in [1, 2]:
+			mixer[p].row = [1, 2].find(i)
+			_mixer_command(p, "left" if d < 0 else "right")
+		return
+	match i:
+		1: _next_skin(p, d)
+		2: _next_color(p, d)
+		3: _next_phase(p, d)
+
+
 ## Toque o clic sobre un botón de la tarjeta.
 func _tap_row(p: int, i: int) -> void:
 	if p == 2 and cpu and i != 3:
@@ -606,15 +671,18 @@ func _card_command(p: int, cmd: String) -> void:
 func _change_item(id: String, d: int) -> void:
 	match id:
 		"mode":
-			Game.mode = MODES[posmod(MODES.find(Game.mode) + d, MODES.size())]
+			Game.mode = MODES[posmod(maxi(0, MODES.find(Game.mode)) + d, MODES.size())]
 			_apply_mode()
 			_build_menu()
 			for p in [1, 2]:
 				if cursor[p] >= 0:
 					cursor[p] = _menu_ids().find("mode")
 		"stage":
-			var list: Array = ["random"] + Array(StageDB.ids())
-			Game.stage_id = str(list[posmod(maxi(0, list.find(Game.stage_id)) + d, list.size())])
+			var list := _stage_options()
+			var current := list.find(Game.stage_id)
+			if current < 0:
+				current = maxi(0, list.find(StageDB.DEFAULT_ID))
+			Game.stage_id = str(list[posmod(current + d, list.size())])
 		"rounds":
 			Game.rounds_to_win = posmod(Game.rounds_to_win - 1 + d, 4) + 1
 		"time":
@@ -893,12 +961,6 @@ func _input(event: InputEvent) -> void:
 			_release(event.device, event.button_index)
 			return
 		Controls.note_ui_cancel(event)
-		var who := _player_of(event.device)
-		if who.p == 0:
-			return
-		if who.joined:
-			_refresh()
-			return
 		var cmd := ""
 		match event.button_index:
 			JOY_BUTTON_DPAD_LEFT: cmd = "left"
@@ -910,9 +972,16 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_START: cmd = "menu"
 			JOY_BUTTON_LEFT_SHOULDER: cmd = "lb"
 			JOY_BUTTON_RIGHT_SHOULDER: cmd = "rb"
-		if cmd != "":
+		var who := _player_of(event.device)
+		if who.p == 0:
+			return
+		if cmd in DIRECTIONS:
+			_direction_press(event.device, who.p, cmd, event.button_index, not who.joined)
+		if who.joined:
+			_refresh()
+			return
+		if cmd != "" and not cmd in DIRECTIONS:
 			_command(who.p, cmd)
-			_hold(event.device, cmd, event.button_index)
 	elif event is InputEventJoypadMotion:
 		if event.axis != JOY_AXIS_LEFT_X and event.axis != JOY_AXIS_LEFT_Y:
 			return
@@ -931,27 +1000,54 @@ func _input(event: InputEvent) -> void:
 			_release(event.device, 100 + event.axis)
 			return
 		var who := _player_of(event.device)
-		if who.p == 0 or who.joined:
-			_refresh()
+		if who.p == 0:
 			return
 		var dir := ""
 		if event.axis == JOY_AXIS_LEFT_X:
 			dir = "left" if now < 0 else "right"
 		else:
 			dir = "up" if now < 0 else "down"
-		_command(who.p, dir)
-		_hold(event.device, dir, 100 + event.axis)
+		_direction_press(event.device, who.p, dir, 100 + event.axis, not who.joined)
+		if who.joined:
+			_refresh()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_key_input(event)
 
 
-func _hold(dev: int, cmd: String, source: int) -> void:
-	if cmd in ["left", "right", "up", "down"]:
+func _direction_press(dev: int, p: int, cmd: String, source: int, execute: bool) -> void:
+	var channels: Dictionary = _direction_sources.get(dev, {})
+	if channels.get(source, "") == cmd:
+		return
+	# A stick may cross an axis directly without a neutral event.
+	if channels.has(source):
+		_release(dev, source, false)
+		channels = _direction_sources.get(dev, {})
+	# One physical direction may arrive as both D-pad and axis. The first
+	# moves once; duplicates don't move or reset the repeat timer.
+	var repeated := channels.values().has(cmd)
+	channels[source] = cmd
+	_direction_sources[dev] = channels
+	if not repeated and execute:
+		_command(p, cmd)
 		_held[dev] = {"cmd": cmd, "source": source, "wait": REPEAT_DELAY}
 
 
-func _release(dev: int, source: int) -> void:
+func _release(dev: int, source: int, reset_axis: bool = true) -> void:
+	if reset_axis and source >= 100:
+		_axis.erase("%d_%d" % [dev, source - 100])
+	var channels: Dictionary = _direction_sources.get(dev, {})
+	channels.erase(source)
+	if channels.is_empty():
+		_direction_sources.erase(dev)
+	else:
+		_direction_sources[dev] = channels
 	if _held.has(dev) and _held[dev].source == source:
+		# Preserve the same direction reported through another source;
+		# never resume a different previously held arrow.
+		for other in channels:
+			if channels[other] == _held[dev].cmd:
+				_held[dev].source = other
+				return
 		_held.erase(dev)
 
 
@@ -967,7 +1063,7 @@ func _repeat(delta: float) -> void:
 			var axis_sign := -1.0 if h.cmd in ["left", "up"] else 1.0
 			var still_held := Input.is_joy_button_pressed(dev, source as JoyButton) if source < 100 else Input.get_joy_axis(dev, (source - 100) as JoyAxis) * axis_sign > 0.3
 			if not still_held:
-				_held.erase(dev)
+				_release(dev, source)
 				continue
 		h.wait -= delta
 		if h.wait > 0.0:
@@ -1075,6 +1171,10 @@ func _open_controls() -> void:
 
 
 func _start_fight() -> void:
+	# Resume a saved tournament only after persisted learning is available.
+	# Other screens may play immediately; Main gates actual fight and settings.
+	if not AITraining.startup_ready and is_instance_valid(Game.main):
+		await Game.main.ensure_ai_ready()
 	var ids := _ids()
 	if CharDB.get_character(ids[idx[1]]) == null or CharDB.get_character(ids[idx[2]]) == null:
 		_toast("Algún personaje no es válido", Color("#ff5a5a"), 180)
@@ -1117,4 +1217,5 @@ func _toast(text: String, col: Color, frames: int = 240) -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		_held.clear()
+		_direction_sources.clear()
 		_axis.clear()

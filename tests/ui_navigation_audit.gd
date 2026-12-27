@@ -66,6 +66,166 @@ func graph_valid(root: Control) -> bool:
 				return false
 	return not controls.is_empty()
 
+func direction_event(button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = PAD
+	e.button_index = button
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await frames(1)
+
+
+func direction_axis(value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.device = PAD
+	e.axis = JOY_AXIS_LEFT_X
+	e.axis_value = value
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await frames(1)
+
+
+func selector_order(screen: Control) -> void:
+	var old_stage := Game.stage_id
+	var old_rounds := Game.rounds_to_win
+	var old_time := Game.unlimited_time
+	var old_colors: Dictionary = screen.color_sel.duplicate()
+	var old_idx: Dictionary = screen.idx.duplicate()
+	var original := StageDB.ids()
+	var unique := {}
+	for id in original:
+		unique[id] = true
+	var arena := StageDB.get_stage("arena").duplicate(true)
+	StageDB._register("arena", arena, "duplicate")
+	StageDB._register("random", arena, "reserved")
+	var deduplicated := StageDB.ids() == original
+	StageDB.rebuild()
+	check("stage order stable, duplicate IDs and Aleatorio sentinel are unique", deduplicated and unique.size() == original.size() and not original.has("random") and StageDB.ids() == original)
+	check("nine new map IDs in stable selector", ["azoteas_neon","coliseo_dorado","dojo_cerezos","dunas_coloso","fondo_abisal","glaciar_roto","islas_cielo","torre_reloj","tren_expreso"].all(func(id): return StageDB.ids().has(id)))
+	var maps: Array = screen._stage_options()
+	Game.stage_id = "arena"
+	var pos := maps.find(Game.stage_id)
+	var good := true
+	for i in range(maps.size()):
+		var before := Game.stage_id
+		screen._change_item("stage", 1)
+		good = good and Game.stage_id == maps[posmod(pos + i + 1, maps.size())] and (screen.stage_preview.stage.is_empty() if Game.stage_id == "random" else screen.stage_preview.stage.id == Game.stage_id)
+		screen._change_item("stage", -1)
+		good = good and Game.stage_id == before
+		screen._change_item("stage", 1)
+	check("all maps cycle right then left to exact previous, wraps", good and Game.stage_id == "arena")
+	good = true
+	for i in range(maps.size()):
+		var before := Game.stage_id
+		screen._change_item("stage", -1)
+		good = good and Game.stage_id == maps[posmod(pos - i - 1, maps.size())]
+		screen._change_item("stage", 1)
+		good = good and Game.stage_id == before
+		screen._change_item("stage", -1)
+	check("all maps cycle left then right to exact previous, wraps", good and Game.stage_id == "arena")
+	Game.stage_id = "random"
+	screen._refresh()
+	check("Aleatorio explicit, no misleading selected map preview", screen.stage_preview.stage.is_empty() and screen._stage_name() == "ALEATORIO" and StageDB.ids().has(StageDB.resolve("random", 123).id))
+	Game.stage_id = "arena"
+	screen._refresh()
+	# Actual independent controls wired to previous/next; emitting pressed
+	# verifies their signal bindings without depending on a physical pointer.
+	var item: Dictionary = screen.items[screen._menu_ids().find("stage")]
+	item.prev.pressed.emit()
+	var previous := str(maps[posmod(pos - 1, maps.size())])
+	var clicked_back := Game.stage_id == previous
+	item.next.pressed.emit()
+	check("distinct arrow button signal bindings go opposite directions", clicked_back and Game.stage_id == "arena" and item.prev != item.next and item.prev.is_visible_in_tree() and item.next.is_visible_in_tree())
+	screen.cursor[1] = screen._menu_ids().find("stage")
+	await key(KEY_RIGHT)
+	var stepped: bool = Game.stage_id == maps[posmod(pos + 1, maps.size())]
+	await key(KEY_LEFT)
+	check("remote arrow right then left exact map", stepped and Game.stage_id == "arena")
+	Controls.claim_pad(1, PAD)
+	await direction_event(JOY_BUTTON_DPAD_RIGHT, true)
+	await direction_event(JOY_BUTTON_DPAD_RIGHT, true)
+	await direction_axis(1.0)
+	var single: bool = Game.stage_id == maps[posmod(pos + 1, maps.size())]
+	await direction_event(JOY_BUTTON_DPAD_RIGHT, false)
+	await direction_axis(0.0)
+	await pad(JOY_BUTTON_DPAD_LEFT)
+	check("duplicate D-pad+axis and repeated press coalesce; reverse restores map", single and Game.stage_id == "arena" and not screen._held.has(PAD))
+	var modes: Array = screen.MODES
+	good = true
+	for i in range(modes.size()):
+		var before := Game.mode
+		screen._change_item("mode", 1)
+		good = good and Game.mode == modes[posmod(i + 1,modes.size())]
+		screen._change_item("mode", -1)
+		good = good and Game.mode == before
+		screen._change_item("mode", 1)
+	check("all modes have a reversible fixed order including tournament", good and Game.mode == "versus")
+	Game.rounds_to_win = 1
+	good = true
+	for i in range(4):
+		var before := Game.rounds_to_win
+		screen._change_item("rounds", -1)
+		good = good and Game.rounds_to_win == posmod(before - 2,4)+1
+		screen._change_item("rounds", 1)
+		good = good and Game.rounds_to_win == before
+		screen._change_item("rounds", -1)
+	check("rounds and wrap reversible", good and Game.rounds_to_win == 1)
+	Game.unlimited_time = true
+	screen._change_item("time", -1)
+	good = not Game.unlimited_time
+	screen._change_item("time", 1)
+	check("time selector reversible", good and Game.unlimited_time)
+	var ids := CharDB.ids()
+	good = true
+	for p in [1, 2]:
+		for i in range(ids.size()):
+			var before: int = screen.idx[p]
+			screen._move(p, 1)
+			good = good and screen.idx[p] == posmod(before + 1, ids.size())
+			screen._move(p, -1)
+			good = good and screen.idx[p] == before
+			screen._move(p, 1)
+	check("fighter lists both sides cycle in fixed reversible order", good and screen.idx == old_idx)
+	var multi_skin := ids.filter(func(id): return CharDB.get_character(id).skins.size() > 1)
+	if not multi_skin.is_empty():
+		screen.idx[1] = ids.find(multi_skin[0])
+		screen.skin_i[1] = 0
+		var n: int = screen._skins_of(1).size()
+		screen._next_skin(1, -1)
+		good = screen.skin_i[1] == n-1
+		screen._next_skin(1, 1)
+		check("skin wraps and reverses", good and screen.skin_i[1] == 0)
+	var multi_phase := ids.filter(func(id): return CharDB.get_character(id).get("phases",{}).size() > 0)
+	if not multi_phase.is_empty():
+		screen.idx[1] = ids.find(multi_phase[0])
+		screen.phase_sel[1] = "base"
+		var phases: Array = screen._phase_ids(CharDB.get_character(multi_phase[0]))
+		screen._next_phase(1, -1)
+		good = screen.phase_sel[1] == phases.back()
+		screen._next_phase(1, 1)
+		check("phase wraps and reverses", good and screen.phase_sel[1] == "base")
+	var color_ids := ids.filter(func(id): return CharDB.get_character(id).customizable_color)
+	if not color_ids.is_empty():
+		screen.idx[1] = ids.find(color_ids[0])
+		screen.color_sel[1] = "#123456"
+		screen._next_color(1, 1)
+		good = screen.color_sel[1] != "#123456"
+		screen._next_color(1, -1)
+		check("custom color remains part of reversible palette", good and screen.color_sel[1] == "#123456")
+	Game.stage_id = old_stage
+	Game.rounds_to_win = old_rounds
+	Game.unlimited_time = old_time
+	screen.idx = old_idx
+	screen.color_sel = old_colors
+	screen.skin_i = {1:0, 2:0}
+	screen.phase_sel = {1:"base",2:"base"}
+	screen.cursor = {1:-1,2:-1}
+	screen._apply_mode()
+	screen._build_menu()
+	screen._refresh()
+
+
 func finish() -> void:
 	print("UI AUDIT TOTAL %d FAILS %d" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
@@ -75,12 +235,15 @@ func _ready() -> void:
 	Game.show_vs_intro = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	if not main.startup_complete:
+		main._begin_catalog()
 	if not await await_screen("select"):
 		check("boot selection", false)
 		finish()
 		return
 	check("actual boot into selection", main.startup_complete)
 	var screen = main.current
+	await selector_order(screen)
 	Controls.claim_pad(1, PAD)
 	Controls.claim_pad(2, 7)
 	Controls.device = {1:7, 2:PAD}
