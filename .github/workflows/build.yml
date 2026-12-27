@@ -6,6 +6,7 @@ on:
     # Keep all three release builders on the same source commit.
     paths-ignore:
       - 'index.html'
+      - 'catalog.json'
       - 'catalog/**'
       - 'docs/**'
       - 'README.md'

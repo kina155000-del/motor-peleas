@@ -39,6 +39,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       has_packages: ${{ steps.package.outputs.has_packages }}
+      catalog_sha: ${{ steps.package.outputs.catalog_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,10 +80,17 @@ jobs:
         run: |
           if [ ! -f /tmp/catalog-engine-results.json ]; then printf '[]\n' > /tmp/catalog-engine-results.json; fi
           python3 tools/character_catalog/build.py --source character-packs --website /tmp/catalog-site --release /tmp/catalog-release --repository "$GITHUB_REPOSITORY" --tag "characters-$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA" --generated "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --index index.html --engine-results /tmp/catalog-engine-results.json
+          echo "catalog_sha=$(sha256sum /tmp/catalog-site/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: FightClash-Catalogo-Personajes
           path: /tmp/catalog-release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: FightClash-Pages-Mirror
+          path: /tmp/catalog-site/catalog.json
           if-no-files-found: error
       - name: Preparar sitio estático
         if: github.event_name != 'pull_request'
@@ -119,10 +127,145 @@ jobs:
           files: |
             dist/*
 
+  # Keep the root endpoint valid even if a branch-based Pages deployment
+  # later replaces the Actions artifact. This job has its own write permission
+  # and runs only for validated, successfully published main-branch catalogs.
+  mirror:
+    name: Conservar catálogo verificado en la raíz
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.validate.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.validate.outputs.has_packages == 'false'))
+    needs: [validate, publish]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      ready: ${{ steps.sync.outputs.ready }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: FightClash-Pages-Mirror
+          path: mirror
+      - name: Sincronizar sólo el catálogo publicado y vigente
+        id: sync
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CATALOG_SHA: ${{ needs.validate.outputs.catalog_sha }}
+          HAS_PACKAGES: ${{ needs.validate.outputs.has_packages }}
+          RELEASE_TAG: characters-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, json, os, time, urllib.request, urllib.error
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          source = os.environ["GITHUB_SHA"]
+          token = os.environ["GH_TOKEN"]
+          expected = os.environ["CATALOG_SHA"]
+          tag = os.environ["RELEASE_TAG"]
+          has_packages = os.environ["HAS_PACKAGES"] == "true"
+          body = Path("mirror/catalog.json").read_bytes()
+          catalog = json.loads(body)
+          digest = hashlib.sha256(body).hexdigest()
+          if (digest != expected or catalog.get("repository") != repo or
+                  catalog.get("source_commit") != source or catalog.get("schema") != 1 or
+                  catalog.get("api") != 1 or bool(catalog.get("characters")) != has_packages or
+                  catalog.get("release") != (tag if has_packages else None)):
+              raise SystemExit("El catálogo no corresponde al artefacto validado.")
+
+          def api(method, path, payload=None, conflict=False):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/{path}",
+                  data=json.dumps(payload).encode() if payload is not None else None,
+                  method=method, headers={"Authorization": "Bearer " + token,
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json", "User-Agent": "FightClash-catalog-mirror"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  if conflict and exc.code in (409, 422):
+                      return None
+                  raise RuntimeError(f"GitHub API {method} {path}: HTTP {exc.code}") from None
+
+          # Verify the digest of the actual published release asset before
+          # making it the canonical root file. Empty catalogs have no release.
+          if has_packages:
+              for attempt in range(5):
+                  release = api("GET", f"releases/tags/{tag}")
+                  asset = next((a for a in release.get("assets", []) if a["name"] == "catalog.json"), None)
+                  if asset and asset.get("digest") == "sha256:" + digest and asset.get("size") == len(body):
+                      break
+                  if asset and asset.get("digest") and asset["digest"] != "sha256:" + digest:
+                      raise SystemExit("El archivo publicado no coincide con el catálogo validado.")
+                  time.sleep(3)
+              else:
+                  raise SystemExit("No se pudo verificar el catálogo publicado.")
+
+          def entries(tree):
+              return {e["path"]: e["sha"] for e in api("GET", f"git/trees/{tree}")["tree"]}
+
+          def scope(tree):
+              e = entries(tree)
+              tools = entries(e["tools"]) if "tools" in e else {}
+              tests = entries(e["tests"]) if "tests" in e else {}
+              workflows = entries(e[".github"]) if ".github" in e else {}
+              workflows = entries(workflows["workflows"]) if "workflows" in workflows else {}
+              return (e.get("character-packs"), e.get("index.html"), e.get("catalog"),
+                      tools.get("character_catalog"), tests.get("catalog_import_probe.gd"),
+                      tests.get("catalog_import_probe.tscn"), tests.get("test_character_catalog.py"),
+                      tests.get("test_catalog_upload.cjs"), workflows.get("character-catalog.yml"))
+
+          source_tree = api("GET", f"git/commits/{source}")["tree"]["sha"]
+          source_scope = scope(source_tree)
+          # Compute Git blob SHA to avoid any write at all for identical bytes.
+          blob = hashlib.sha1(f"blob {len(body)}\0".encode() + body).hexdigest()
+          uploaded = False
+
+          def ready(value):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                  f.write("ready=" + ("true" if value else "false") + "\n")
+
+          for attempt in range(5):
+              head = api("GET", "git/ref/heads/main")["object"]["sha"]
+              tree = api("GET", f"git/commits/{head}")["tree"]["sha"]
+              if scope(tree) != source_scope:
+                  print("El catálogo pertenece a una revisión anterior; una ejecución vigente publicará los cambios.")
+                  ready(False)
+                  break
+              if entries(tree).get("catalog.json") == blob:
+                  print("catalog.json ya coincide byte por byte.")
+                  ready(True)
+                  break
+              if not uploaded:
+                  created = api("POST", "git/blobs", {"encoding": "base64",
+                      "content": base64.b64encode(body).decode()})["sha"]
+                  if created != blob:
+                      raise SystemExit("La huella Git del catálogo no coincide.")
+                  uploaded = True
+              new_tree = api("POST", "git/trees", {"base_tree": tree, "tree": [
+                  {"path": "catalog.json", "mode": "100644", "type": "blob", "sha": blob}
+              ]})["sha"]
+              new_commit = api("POST", "git/commits", {"tree": new_tree, "parents": [head],
+                  "message": "Actualizar catálogo verificado de personajes"})["sha"]
+              # Fast-forward only: a concurrent main update rejects this CAS.
+              # Re-read and compare the complete relevant source scope before retrying.
+              updated = api("PATCH", "git/refs/heads/main", {"sha": new_commit, "force": False}, conflict=True)
+              if updated is not None:
+                  print("Catálogo raíz verificado:", digest, "commit:", new_commit)
+                  ready(True)
+                  break
+              time.sleep(2)
+          else:
+              raise SystemExit("No se pudo sincronizar el catálogo sin sobrescribir cambios concurrentes.")
+          PY
+
   deploy:
     name: Actualizar GitHub Pages
-    if: always() && github.event_name != 'pull_request' && needs.validate.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.validate.outputs.has_packages == 'false'))
-    needs: [validate, publish]
+    if: always() && needs.mirror.result == 'success' && needs.mirror.outputs.ready == 'true'
+    needs: [validate, mirror]
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -144,3 +287,22 @@ jobs:
         if: steps.config.outcome != 'success'
         run: |
           echo "::warning::Activa Settings > Pages > Build and deployment > Source: GitHub Actions. Después vuelve a ejecutar este flujo. Las descargas independientes se conservan."
+      - name: Verificar catálogo público y CORS
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.validate.outputs.catalog_sha }}
+        run: |
+          set -euo pipefail
+          REPO_NAME="$GITHUB_REPOSITORY"
+          REPO_NAME="${REPO_NAME#*/}"
+          URL="https://$GITHUB_REPOSITORY_OWNER.github.io/$REPO_NAME/catalog.json"
+          for attempt in $(seq 1 15); do
+            code=$(curl --silent --show-error --max-time 6 -H 'Origin: https://fightclash.invalid' -D /tmp/catalog-live.headers -o /tmp/catalog-live.json -w '%{http_code}' "$URL?verificar=$GITHUB_RUN_ID-$attempt" || true)
+            if [ "$code" = "200" ] && grep -Eiq '^access-control-allow-origin:[[:space:]]*\*[[:space:]]*$' /tmp/catalog-live.headers && [ "$(sha256sum /tmp/catalog-live.json | cut -d ' ' -f 1)" = "$EXPECTED_SHA" ]; then
+              echo "Catálogo público exacto, HTTP 200 y CORS permitido: $EXPECTED_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::El catálogo publicado no coincide todavía con la URL pública del juego."
+          exit 1
