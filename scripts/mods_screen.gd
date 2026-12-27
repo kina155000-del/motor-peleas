@@ -49,6 +49,12 @@ func _ready() -> void:
 	delete_all_btn.add_theme_font_size_override("font_size", 18)
 	delete_all_btn.tooltip_text = "Eliminar todas las copias importadas; conserva los personajes integrados"
 	status_row.add_child(delete_all_btn)
+	var repo_btn := UI.primary(UI.make_button("Catálogo en línea", func():
+		if not _batch_active:
+			RepoUpdates.return_screen = "mods"
+			Game.goto("updates"), Vector2(190,44)))
+	repo_btn.add_theme_font_size_override("font_size",18)
+	status_row.add_child(repo_btn)
 
 	list_box = VBoxContainer.new()
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

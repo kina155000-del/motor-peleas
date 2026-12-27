@@ -3,7 +3,7 @@
  * confirms installed .CHA in IndexedDB, then starts and plays a fight.
  */
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
@@ -18,6 +18,58 @@ const log = [];
 const report = s => { console.log(s); log.push(s); };
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const wait = ms => new Promise(r=>setTimeout(r,ms));
+async function until(predicate,message,ms=20000) {
+  const end=Date.now()+ms;
+  while(Date.now()<end){ if(await predicate())return; await wait(250); }
+  throw new Error(message);
+}
+function buildOnlineFixture(){
+  // Use the existing harmless sample as a second ID; no third-party download.
+  const dst=path.join(out,'online-fixture.cha');
+  const code=`import json,sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED) as dst:
+    for item in src.infolist():
+        data=src.read(item.filename)
+        if item.filename=='manifest.json':
+            manifest=json.loads(data);manifest.update(id='sombra_en_linea',name='Sombra en linea')
+            data=json.dumps(manifest).encode()
+        dst.writestr(item.filename,data)
+`;
+  const result=spawnSync('python3',['-c',code,fixture,dst],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  return fs.readFileSync(dst);
+}
+async function storedHash(page,re){
+  return page.evaluate(async pattern=>{
+    const rx=new RegExp(pattern,'i');
+    for (const meta of await indexedDB.databases()) {
+      const db=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open(meta.name);
+        req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+      try{
+        for(const name of db.objectStoreNames){
+          const keys=await new Promise((resolve,reject)=>{
+            const req=db.transaction(name,'readonly').objectStore(name).getAllKeys();
+            req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+          });
+          const key=keys.find(k=>rx.test(String(k)));
+          if(!key)continue;
+          const row=await new Promise((resolve,reject)=>{
+            const req=db.transaction(name,'readonly').objectStore(name).get(key);
+            req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+          });
+          const bytes=row?.contents??row?.data??row;
+          if(ArrayBuffer.isView(bytes)||bytes instanceof ArrayBuffer){
+            return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+              .map(x=>x.toString(16).padStart(2,'0')).join('');
+          }
+        }
+      }finally{db.close();}
+    }
+    return null;
+  },re.source);
+}
 async function port() {
   const server = net.createServer();
   await new Promise((res,rej)=>server.listen(0,'127.0.0.1',res).on('error',rej));
@@ -61,6 +113,26 @@ async function main() {
     });
     const context=await browser.newContext({viewport:{width:1280,height:720},acceptDownloads:true});
     const page=await context.newPage(), errors=[];
+    const onlinePackage=buildOnlineFixture();
+    const commit='a'.repeat(40);
+    const catalogURL='https://kina155000-del.github.io/motor-peleas/catalog.json';
+    const packageURL='https://raw.githubusercontent.com/kina155000-del/motor-peleas/'+commit+'/character-packs/sombra_en_linea.cha';
+    let catalogHits=0,packageHits=0;
+    // Route only the app's fixed trusted URLs. Godot still performs the real
+    // HTTPRequest, streaming file write, size/SHA check and normal import.
+    await context.route(catalogURL,async route=>{
+      catalogHits++;
+      await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({
+        schema:1,api:1,repository:'kina155000-del/motor-peleas',source_commit:commit,characters:[{
+          id:'sombra_en_linea',name:'Sombra en linea',version:'1.0.0',api:1,latest:true,
+          file:'sombra_en_linea.cha',size:onlinePackage.length,sha256:hash(onlinePackage)
+        }]
+      })});
+    });
+    await context.route(packageURL,async route=>{
+      packageHits++;
+      await route.fulfill({status:200,contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'},body:onlinePackage});
+    });
     page.on('console',m=>{
       const t=m.text(); if(m.type()==='error'||/SCRIPT ERROR|Parse Error/.test(t))errors.push(t);
       if(m.type()==='error'||m.type()==='warning'||/Godot Engine|OpenGL API/.test(t))report('browser '+m.type()+': '+t);
@@ -81,6 +153,32 @@ async function main() {
     await page.mouse.click(640,437);
     await page.waitForTimeout(1000);
     const mods=await shot('02-mods');assert.notEqual(mods,menu);
+    // New catalog button (actual 1280×720 Godot layout). Search is asynchronous;
+    // the app must not download or install any package until explicitly chosen.
+    await page.mouse.click(1160,160);
+    await until(()=>catalogHits>0,'Updater never requested the official catalog');
+    await page.waitForTimeout(1600);
+    await shot('02a-online-catalog');
+    assert.equal(packageHits,0,'Online package downloaded automatically');
+    assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)));
+    await page.mouse.click(1150,322);
+    await until(()=>packageHits===1,'Updater did not request the individually selected package');
+    await page.waitForTimeout(1800);
+    await shot('02b-online-confirm');
+    assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)),
+      'Online package installed before confirmation');
+    // Safe Cancel is initially focused; the actual right/accept actions
+    // exercise the same TV/controller-friendly confirmation focus graph.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    const onlineKey=/\/characters\/sombra_en_linea[.]cha$/i;
+    await until(async()=> (await databases(page)).some(k=>onlineKey.test(k)),
+      'Online package not installed in IndexedDB after confirmation',30000);
+    assert.equal(await storedHash(page,onlineKey),hash(onlinePackage),'Online package bytes changed');
+    await shot('02c-online-installed');
+    report('Official catalog → selected HTTPS package → SHA verification → explicit consent → identical IndexedDB file');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(900);
     await page.mouse.click(500,670);
     await page.locator('#fight-clash-file-select').waitFor({state:'visible',timeout:20000});
     const chooser=page.waitForEvent('filechooser',{timeout:20000});
@@ -104,6 +202,8 @@ async function main() {
     await page.reload({waitUntil:'load'});await restart;
     await page.locator('#status').waitFor({state:'hidden',timeout:120000});await page.waitForTimeout(2500);
     assert((await databases(page)).some(k=>/\/characters\/sombra[.]cha$/i.test(k)));
+    assert.equal(await storedHash(page,onlineKey),hash(onlinePackage),'Online install missing or changed after reload');
+    assert.equal(packageHits,1,'Reload must not redownload or reinstall a character');
     await shot('04-reload');
     report('Browser storage persists the .CHA after reload');
     // Start ordinary 2-player combat. User clicks canvas; no pad required.
@@ -114,7 +214,7 @@ async function main() {
     await page.keyboard.press('KeyF');await page.waitForTimeout(600);
     const after=await shot('06-fight-input');assert.notEqual(after,battle,'fight did not react/change');
     assert(!errors.some(x=>/SCRIPT ERROR|Parse Error|Failed to load|Uncaught|RuntimeError|abort\(/i.test(x)), JSON.stringify(errors));
-    report('WEB SMOKE OK: browser menu, import persistence, fight and input');
+    report('WEB SMOKE OK: browser menu, online catalog, explicit install and persistence, local import, fight and input');
   }finally{
     if(browser)await browser.close();
     server.kill();

@@ -21,17 +21,34 @@ Pega ese contenido como `WINDOWS_SIGNING_CERTIFICATE_BASE64` y guarda la contras
 
 Si no existen ambos secretos, la compilación continúa y publica los ejecutables sin firma (GitHub Actions lo advierte en el registro). El workflow verifica la firma cuando está configurada y empaqueta los ZIP después de firmar. El fusionador de memorias incluye un ejecutable independiente generado en Windows; no se firma con el paso opcional de los ejecutables del motor.
 
-## Descargar el APK
+## Descargar Fight Clash
 
-Cada vez que se sube código a `main`, GitHub Actions compila y publica una *Release* con:
+[**Todas las descargas (última compilación estable)**](https://github.com/kina155000-del/motor-peleas/releases/latest).
 
-- `FightClash.apk` → instalar en Android (permitir "instalar apps desconocidas").
-- `FightClash-LowEnd.apk` → versión optimizada para móviles de bajos recursos; conserva todas las mecánicas.
-- `FightClash-AndroidTV.apk` → Android TV / Google TV, API 21 o superior y ARM de 32 o 64 bits (compatible con OpenGL ES 3.0). Aparece en el lanzador de la TV; conecta un mando Bluetooth/USB para jugar. Tiene ID propio (`com.kina.motorpeleas.tv`) y mantiene sus partidas y personajes por separado; no sustituye ninguna APK móvil.
-- `FightClash-FireTV.apk` → Fire TV Stick/Fire TV con **Fire OS basado en Android**, ARM de 32 o 64 bits y OpenGL ES 3.0. Identificador separado `com.kina.motorpeleas.firetv`; utiliza un mando de juego Bluetooth/USB. No compatible con dispositivos que ejecuten Vega OS (no admite APK Android).
+GitHub Actions publica en un mismo menú las versiones normales, las que incluyen los personajes del catálogo y la versión Web, verificadas para el mismo commit. La edición con personajes lleva el sufijo `-cha` y su APK se puede instalar junto a la normal. La publicación actual solo cambia después de que todos los archivos están listos y verificados.
+
+| Plataforma | Normal | Personajes cargados |
+|---|---|---|
+| Android | `FightCha.apk` | `FightCha-cha.apk` |
+| Android ligero | `FightCha-lite.apk` | `FightCha-lite-cha.apk` |
+| Android TV / Google TV | `FightCha-tv.apk` | `FightCha-tv-cha.apk` |
+| Fire TV Stick | `FightCha-Frt.apk` | `FightCha-Frt-cha.apk` |
+| Windows | `FightCha-win.zip` | `FightCha-win-cha.zip` |
+| Linux | `FightCha-lin.zip` | `FightCha-lin-cha.zip` |
+
+La versión HTML está en `FightCha-web.zip`. También se incluyen los tres programas independientes para Windows: editor de personajes, editor de audio y fusionador IA. `Catalogo-Incluido.json` indica los personajes preinstalados y `SHA256SUMS.txt` permite comprobar todas las descargas.
+
+Los enlaces previos de las etiquetas históricas `build-*`, `bundle-*` y `web-build-*` se conservan.
+
+**Compatibilidad de las versiones Android:**
+
+- `FightCha.apk` → instalar en Android (permitir "instalar apps desconocidas").
+- `FightCha-lite.apk` → versión optimizada para móviles de bajos recursos; conserva todas las mecánicas.
+- `FightCha-tv.apk` → Android TV / Google TV, API 21 o superior y ARM de 32 o 64 bits (compatible con OpenGL ES 3.0). Aparece en el lanzador de la TV; conecta un mando Bluetooth/USB para jugar. Tiene ID propio (`com.kina.motorpeleas.tv`) y mantiene sus partidas y personajes por separado; no sustituye ninguna APK móvil.
+- `FightCha-Frt.apk` → Fire TV Stick/Fire TV con **Fire OS basado en Android**, ARM de 32 o 64 bits y OpenGL ES 3.0. Identificador separado `com.kina.motorpeleas.firetv`; utiliza un mando de juego Bluetooth/USB. No compatible con dispositivos que ejecuten Vega OS (no admite APK Android).
 
 **Rendimiento móvil/TV:** los APK Android se compilan en modo release. Lite, Android TV y Fire TV rasterizan el juego a su resolución lógica original de 1280×720 antes de escalar a la pantalla; mantienen la física a 60 ticks/s, las mecánicas, archivos de personajes, efectos, animaciones, audio y las cuatro memorias originales de IA. Android normal conserva el renderizado a resolución de salida. El motor reutiliza dibujo estático, evita redibujar capas vacías, reduce operaciones repetidas de IA sin cambiar sus pesos y libera cachés de combate al salir al menú. El control remoto de TV puede recorrer los menús; conecta un mando de juego para combatir.
-- `FightClash-Windows.zip` / `FightClash-Linux.zip` → versiones para PC.
+- `FightCha-win.zip` / `FightCha-lin.zip` → versiones para PC.
 
 También en la pestaña **Actions → última ejecución → Artifacts**.
 

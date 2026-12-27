@@ -2,21 +2,13 @@ name: Compilar edición completa
 on:
   push:
     branches: [main]
-    paths:
-      - 'character-packs/**'
-      - 'scripts/**'
-      - 'scenes/**'
-      - 'characters/**'
-      - 'assets/**'
-      - 'stages/**'
-      - 'music/**'
-      - 'memorias ia/**'
-      - 'tools/**'
-      - 'tests/**'
-      - 'project.godot'
-      - 'export_presets.cfg'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/bundled-build.yml'
+    # Keep all three release builders on the same source commit.
+    paths-ignore:
+      - 'index.html'
+      - 'catalog/**'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/character-catalog.yml'
   workflow_dispatch:
     inputs:
       verification_only:

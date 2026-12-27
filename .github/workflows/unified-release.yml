@@ -1,0 +1,43 @@
+name: Publicar todas las versiones juntas
+on:
+  workflow_run:
+    workflows: [Compilar, Compilar edición completa, Compilar Web (HTML)]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One publisher across all commits. The script searches all completed
+# triples, not just the event SHA: GitHub can replace a pending run.
+concurrency:
+  group: fightclash-unified-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # workflow_run is privileged: only execute the script from the main
+      # branch, never from a triggering artifact or arbitrary head commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            tools/release
+            tests/test_unified_release.py
+          sparse-checkout-cone-mode: false
+      - name: Probar coordinación y verificación de descargas
+        run: python3 -m unittest discover -s tests -p test_unified_release.py -v
+      - name: Publicar solo cuando las tres compilaciones coinciden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release/unified.py

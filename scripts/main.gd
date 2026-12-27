@@ -5,6 +5,7 @@ const SCREENS := {
 	"select": preload("res://scripts/select_screen.gd"),
 	"controls": preload("res://scripts/controls_screen.gd"),
 	"mods": preload("res://scripts/mods_screen.gd"),
+	"updates": preload("res://scripts/repo_updates_screen.gd"),
 	"settings": preload("res://scripts/settings_screen.gd"),
 	"fight": preload("res://scripts/fight_screen.gd"),
 }
@@ -40,6 +41,7 @@ func _ready() -> void:
 	else:
 		show_screen("select")
 		startup_complete = true
+		RepoUpdates.schedule_auto_check()
 
 
 func _show_boot_screen() -> void:
@@ -82,6 +84,7 @@ func _boot_mobile() -> void:
 	_boot_overlay = null
 	show_screen("select")
 	startup_complete = true
+	RepoUpdates.schedule_auto_check()
 
 
 func show_screen(screen: String) -> void:

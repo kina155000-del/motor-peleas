@@ -88,7 +88,20 @@ func _ready() -> void:
 
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
+	RepoUpdates.changed.connect(_repo_changed)
 	_refresh()
+	_repo_changed()
+
+
+func _repo_changed() -> void:
+	if not is_inside_tree() or not is_instance_valid(toast_lbl):
+		return
+	for item in items:
+		if item.id == "mods":
+			item.button.text = _item_text("mods")
+	if not RepoUpdates.available.is_empty() and not RepoUpdates.notified:
+		RepoUpdates.notified = true
+		_toast("¡Hay %d novedades! Entra en PERSONAJES .CHA para revisar." % RepoUpdates.available.size(), UI.C_YELLOW, 600)
 
 
 func _exit_tree() -> void:
@@ -317,7 +330,7 @@ func _item_text(id: String) -> String:
 		"rival": return "◀  RIVAL: %s  ▶" % CharDB.get_character(_ids()[idx[2]]).name
 		"settings": return "AJUSTES Y ENTRENAMIENTO IA"
 		"controls": return "CONTROLES"
-		"mods": return "PERSONAJES .CHA"
+		"mods": return "PERSONAJES .CHA · %d NUEVOS" % RepoUpdates.available.size() if not RepoUpdates.available.is_empty() else "PERSONAJES .CHA"
 		"swap": return "CAMBIAR J1 / J2"
 		"help": return "CÓMO JUGAR"
 		"exit": return "SALIR"

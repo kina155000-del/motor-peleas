@@ -38,6 +38,25 @@ func _ready() -> void:
 		check("personal import can override included pack", imported.ok and CharDB.get_character(first).source == "user" and CharDB.ids().count(first) == 1)
 		check("remove custom override restores included pack", CharDB.remove_user(first) and CharDB.get_character(first).source == "bundled")
 		check("included pack is read-only", not CharDB.remove_user(first) and CharDB.get_character(first) != null)
+		# Online updater compares read-only metadata, not every bundled archive.
+		# The actual full roster is loaded by the same engine above.
+		var included: Dictionary = {}
+		for row in raw.characters:
+			if row.id == first:
+				included = row.duplicate()
+				break
+		var catalog: Array[Dictionary] = [included]
+		await RepoUpdates._compare(catalog, RepoUpdates._serial)
+		check("online catalog skips identical bundled package", RepoUpdates.available.is_empty())
+		var revision := included.duplicate()
+		revision.sha256 = "f".repeat(64)
+		catalog = [revision]
+		await RepoUpdates._compare(catalog, RepoUpdates._serial)
+		check("online catalog offers same-version bundled revision", RepoUpdates.available.size() == 1 and RepoUpdates.available[0].kind == "revision")
+		revision.version = "999.0"
+		catalog = [revision]
+		await RepoUpdates._compare(catalog, RepoUpdates._serial)
+		check("online catalog offers newer bundled version without modifying included archive", RepoUpdates.available.size() == 1 and RepoUpdates.available[0].kind == "update" and CharDB.user_package_files().is_empty() and FileAccess.get_sha256(resource_id) == included.sha256)
 		# Actual character loads and enters a fight, not only manifest parsing.
 		Game.show_vs_intro = false
 		Game.announcer = false

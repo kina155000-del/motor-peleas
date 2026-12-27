@@ -2,13 +2,13 @@ name: Compilar Web (HTML)
 on:
   push:
     branches: [main]
+    # Keep all three release builders on the same source commit.
     paths-ignore:
-      - 'character-packs/**'
-      - 'catalog/**'
       - 'index.html'
-      - 'tools/character_catalog/**'
+      - 'catalog/**'
+      - 'docs/**'
+      - 'README.md'
       - '.github/workflows/character-catalog.yml'
-      - 'bundled_characters/**'
   pull_request:
     branches: [main]
     paths:

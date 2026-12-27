@@ -3,16 +3,13 @@ name: Compilar
 on:
   push:
     branches: [main]
+    # Keep all three release builders on the same source commit.
     paths-ignore:
-      - 'character-packs/**'
       - 'index.html'
       - 'catalog/**'
-      - 'tools/character_catalog/**'
-      - 'tests/test_character_catalog.py'
-      - 'tests/test_catalog_upload.cjs'
-      - 'tests/catalog_import_probe.*'
+      - 'docs/**'
+      - 'README.md'
       - '.github/workflows/character-catalog.yml'
-      - 'docs/CHARACTER_CATALOG.md'
   pull_request:
     branches: [main]
     paths:
@@ -518,6 +515,14 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/controller-release" timeout -k 15s 120s godot --headless --path . res://tests/controller_release.tscn 2>&1 | tee controller-release.log
           grep -E '^INPUT RELEASE TOTAL [0-9]+ FAILS 0$' controller-release.log
           if grep -E "SCRIPT ERROR|Parse Error" controller-release.log; then exit 1; fi
+
+      - name: Regresión del catálogo en línea de personajes
+        shell: bash
+        run: |
+          set -euo pipefail
+          XDG_DATA_HOME="$RUNNER_TEMP/repo-updates-test" timeout -k 15s 120s godot --headless --path . res://tests/repo_updates.tscn 2>&1 | tee repo-updates.log
+          grep -E '^REPO UPDATE TOTAL [0-9]+ FAILS 0$' repo-updates.log
+          if grep -E "SCRIPT ERROR|Parse Error" repo-updates.log; then exit 1; fi
 
       - name: Preparar plantilla Gradle de Android TV
         shell: bash
@@ -1344,7 +1349,7 @@ jobs:
         with:
           tag_name: ${{ inputs.bundled && 'bundle' || 'build' }}-${{ github.run_number }}
           name: Fight Clash · compilación ${{ github.run_number }}${{ inputs.bundled && ' / Personajes cargados' || '' }}
-          make_latest: ${{ inputs.bundled && 'false' || 'true' }}
+          make_latest: false
           body: "${{ inputs.bundled && 'Edición completa: incluye los paquetes compatibles del catálogo en el momento de esta compilación. Consulta Catalogo-Incluido.json. APK instalables en paralelo a las normales.' || 'Fight Clash para Android, Android TV / Google TV, Fire TV Stick (Fire OS), Windows y Linux. Incluye Fight Clash Character Studio, Fight Clash Audio Studio y el fusionador de memorias IA como aplicaciones independientes para Windows.' }}"
           fail_on_unmatched_files: true
           files: paquetes/*

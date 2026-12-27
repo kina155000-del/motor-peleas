@@ -511,6 +511,25 @@ func import_cha(path: String, confirmed: bool = true, reload_after: bool = true,
 	return {"ok": true, "character": characters.get(id, r.character) if reload_after else r.character, "warnings": r.warnings, "error": ""}
 
 
+## Publicar solo la copia ya validada por import_cha(..., reload_after=false).
+## El catálogo en línea no vuelve a descomprimir los 45 paquetes al instalar uno.
+func refresh_installed_character(ch: Dictionary) -> void:
+	if ch.get("source") != "user" or str(ch.get("pack_ref",{}).get("path","")) != USER_DIR.path_join(str(ch.id) + ".cha"):
+		return
+	if characters.has(ch.id) and characters[ch.id].source == "builtin":
+		return
+	clear_cache()
+	if characters.has(ch.id):
+		characters[ch.id] = ch
+		StageDB._cache.clear()
+	else:
+		_register(ch)
+	var prefix := str(ch.id) + ".cha:"
+	for i in range(load_errors.size() - 1, -1, -1):
+		if str(load_errors[i]).begins_with(prefix):
+			load_errors.remove_at(i)
+
+
 ## Elimina un personaje importado por el usuario (nunca uno integrado).
 func remove_user(id: String) -> bool:
 	if not characters.has(id) or characters[id].source != "user":
