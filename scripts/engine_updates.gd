@@ -294,8 +294,8 @@ func _apply_web() -> bool:
 	var sizes = CharDB._zip_sizes(PART)
 	if sizes == null:
 		return false
-	var required := ["index.html","index.js","index.wasm","index.pck","fc-engine-web.js"]
-	var allowed := required + ["index.audio.worklet.js","index.audio.position.worklet.js","index.png","index.icon.png","index.apple-touch-icon.png","fc-engine-sw.js","LEEME.md","DejaVu-LICENSE.txt"]
+	var required := ["index.html","index.js","index.wasm","index.pck","index.audio.worklet.js","index.audio.position.worklet.js","fc-engine-web.js"]
+	var allowed := required + ["index.png","index.icon.png","index.apple-touch-icon.png","fc-engine-sw.js","LEEME.md","DejaVu-LICENSE.txt"]
 	for name in required:
 		if not sizes.has(name):
 			return false

@@ -50,6 +50,8 @@ const server=http.createServer((req,res)=>{
   await put('index.js','// new');
   await put('index.wasm','new-wasm');
   await put('index.pck','new-pck');
+  await put('index.audio.worklet.js','// new audio');
+  await put('index.audio.position.worklet.js','// new audio positions');
   await put('fc-engine-web.js',helper);
   assert.equal((await callback('fcEngineCommit')).ok,true);
   await page.reload();

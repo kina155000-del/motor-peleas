@@ -12,7 +12,7 @@
     'index.audio.worklet.js':'application/javascript','index.audio.position.worklet.js':'application/javascript',
     'fc-engine-web.js':'application/javascript'
   };
-  let key, cache, pieces = [], current = '';
+  let key, cache, pieces = [], current = '', committing=false, committed=false;
   let registration = null;
   if ('serviceWorker' in navigator && 'caches' in window && window.isSecureContext) {
     registration = navigator.serviceWorker.register(new URL('fc-engine-sw.js',scope),{scope}).catch(() => null);
@@ -37,6 +37,7 @@
       if (!/^release-[1-9][0-9]{0,9}$/.test(tag) || !registration || !(await registration)) throw Error('Almacenamiento web no disponible');
       await navigator.serviceWorker.ready;
       key = prefix+'version-'+tag+'-'+Date.now();
+      committing=false;committed=false;
       cache = await caches.open(key);
       cb(true,'');
     } catch(e) { cb(false,String(e)); }
@@ -62,20 +63,28 @@
   };
   window.fcEngineCommit = async (cb) => {
     try {
-      if (!cache || !key) throw Error('Sin caché de actualización');
-      for (const name of ['index.html','index.js','index.wasm','index.pck','fc-engine-web.js'])
+      if (!cache || !key || committing || committed) throw Error('Sin caché de actualización');
+      committing=true;
+      for (const name of ['index.html','index.js','index.wasm','index.pck','index.audio.worklet.js','index.audio.position.worklet.js','fc-engine-web.js'])
         if (!(await cache.match(new URL(name,scope)))) throw Error('Falta '+name);
       const previous = await caches.open(meta);
       const oldResponse = await previous.match(marker);
       const old = oldResponse ? await oldResponse.text() : '';
       await previous.put(marker,new Response(key));
-      // Keep the preceding version for rollback; prune only our own older caches.
-      for (const name of await caches.keys())
-        if (name.startsWith(prefix+'version-') && name!==key && name!==old) await caches.delete(name);
+      committed=true;committing=false;
       cb(true,'');
-    } catch(e) { cb(false,String(e)); }
+      // Housekeeping is best-effort after the atomic pointer is committed.
+      // A cleanup error must never turn an installed release into a failure.
+      try {
+        for (const name of await caches.keys())
+          if (name.startsWith(prefix+'version-') && name!==key && name!==old) await caches.delete(name);
+      } catch (_) {}
+    } catch(e) { committing=false;cb(false,String(e)); }
   };
   window.fcEngineAbort = () => {
+    // An in-flight pointer write may already have succeeded. Never delete
+    // that cache merely because the caller timed out or navigated away.
+    if(committing || committed) return;
     if(key) caches.delete(key);
     key=null;cache=null;pieces=[];current='';
   };
