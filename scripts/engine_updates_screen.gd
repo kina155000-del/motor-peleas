@@ -104,7 +104,7 @@ func go_back() -> void:
 	if EngineUpdates.busy() or EngineUpdates.state == "ready":
 		EngineUpdates.cancel()
 		return
-	Game.goto("select")
+	Game.goto(Game.submenu_parent)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():

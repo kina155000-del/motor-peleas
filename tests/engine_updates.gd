@@ -97,8 +97,13 @@ func _ready() -> void:
 		await get_tree().process_frame
 	check("selection ready",main.current_name=="select")
 	if main.current_name=="select":
-		check("menu includes updater",main.current._menu_ids().has("engine_updates"))
-		main.current._press_item("engine_updates")
+		check("menu includes configuration",main.current._menu_ids().has("config"))
+		main.current._press_item("config")
+		until=Time.get_ticks_msec()+5000
+		while (main.current_name!="config" or main._transitioning) and Time.get_ticks_msec()<until:
+			await get_tree().process_frame
+		check("configuration includes updater",main.current_name=="config" and main.current.engine_btn.visible)
+		main.current.engine_btn.pressed.emit()
 		until=Time.get_ticks_msec()+5000
 		while (main.current_name!="engine_updates" or main._transitioning) and Time.get_ticks_msec()<until:
 			await get_tree().process_frame
@@ -106,8 +111,8 @@ func _ready() -> void:
 		if main.current_name=="engine_updates":
 			main.current.go_back()
 			until=Time.get_ticks_msec()+5000
-			while main.current_name!="select" and Time.get_ticks_msec()<until:
+			while main.current_name!="config" and Time.get_ticks_msec()<until:
 				await get_tree().process_frame
-			check("back navigation",main.current_name=="select")
+			check("back navigation",main.current_name=="config")
 	print("ENGINE UPDATE TOTAL %d FAILS %d"%[count,fails])
 	get_tree().quit(0 if fails==0 else 1)

@@ -1,11 +1,9 @@
 extends Control
-## Ajustes globales de audio y administración del paquete de aprendizaje de IA.
-var music_value: HSlider
-var voice_value: HSlider
-var effects_value: HSlider
+## Administración del paquete de aprendizaje de IA.
 var status_label: Label
 var training_stats: Label
 var file_dialog: FileDialog
+var export_btn: Button
 var import_mode := false
 var _file_return_focus: Control
 
@@ -18,15 +16,7 @@ func _ready() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 14)
 	margin.add_child(page)
-	page.add_child(UI.make_label("AJUSTES", 40, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
-	page.add_child(UI.make_label("VOLUMEN DE AUDIO", 22, Color.WHITE))
-	music_value = _add_slider(page, "Música del juego", Game.music_volume)
-	voice_value = _add_slider(page, "Voces de personajes", Game.voice_volume)
-	effects_value = _add_slider(page, "Efectos y sonidos de combate", Game.sfx_volume)
-	music_value.value_changed.connect(func(v): Game.music_volume = v; Game.save_settings(); AudioManager.apply_volumes())
-	voice_value.value_changed.connect(func(v): Game.voice_volume = v; Game.save_settings())
-	effects_value.value_changed.connect(func(v): Game.sfx_volume = v; Game.save_settings())
-	page.add_child(UI.make_label("ENTRENAMIENTO COMPARTIDO DE LA IA", 22, Color.WHITE))
+	page.add_child(UI.make_label("ENTRENAMIENTO DE LA IA", 36, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
 	page.add_child(UI.make_label("Ambos luchadores alimentan la misma memoria. El aprendizaje se guarda automáticamente en este dispositivo.", 14, Color("#aab5d0")))
 	training_stats = UI.make_label("", 15, Color("#ffd166"))
 	training_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -36,7 +26,8 @@ func _ready() -> void:
 	row.alignment = FlowContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("h_separation", 10)
 	page.add_child(row)
-	row.add_child(UI.make_small_button("EXPORTAR BLOQUE IA", _choose_export, Vector2(220, 48), 14))
+	export_btn = UI.make_small_button("EXPORTAR BLOQUE IA", _choose_export, Vector2(220, 48), 14)
+	row.add_child(export_btn)
 	row.add_child(UI.make_small_button("IMPORTAR BLOQUE IA", _choose_import, Vector2(220, 48), 14))
 	row.add_child(UI.make_small_button("GUARDAR MEMORIA", func(): _save_memory(), Vector2(190, 48), 14))
 	status_label = UI.make_label("", 14, Color("#7bd957"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -47,7 +38,7 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(spacer)
-	page.add_child(UI.make_small_button("VOLVER", func(): Game.goto("select"), Vector2(240, 50), 18))
+	page.add_child(UI.make_small_button("VOLVER", go_back, Vector2(240, 50), 18))
 	file_dialog = FileDialog.new()
 	file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -57,20 +48,6 @@ func _ready() -> void:
 		Controls.note_ui_cancel()
 		_restore_file_focus())
 	add_child(file_dialog)
-
-func _add_slider(parent: VBoxContainer, caption: String, initial: float) -> HSlider:
-	var line := VBoxContainer.new()
-	line.add_theme_constant_override("separation", 3)
-	parent.add_child(line)
-	line.add_child(UI.make_label(caption, 17, Color("#e6eaf5")))
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.01
-	slider.value = initial
-	slider.custom_minimum_size = Vector2(300, 28)
-	line.add_child(slider)
-	return slider
 
 func _choose_export() -> void:
 	import_mode = false
@@ -127,7 +104,7 @@ func _status(message: String, success: bool = true) -> void:
 	status_label.add_theme_color_override("font_color", Color("#7bd957") if success else Color("#ff9b91"))
 
 func _restore_file_focus() -> void:
-	var target: Control = _file_return_focus if is_instance_valid(_file_return_focus) and is_ancestor_of(_file_return_focus) else music_value
+	var target: Control = _file_return_focus if is_instance_valid(_file_return_focus) and is_ancestor_of(_file_return_focus) else export_btn
 	target.grab_focus.call_deferred()
 	_file_return_focus = null
 
@@ -138,7 +115,7 @@ func go_back() -> void:
 		Controls.note_ui_cancel()
 		_restore_file_focus()
 		return
-	Game.goto("select")
+	Game.goto(Game.submenu_parent)
 
 
 func _unhandled_input(event: InputEvent) -> void:

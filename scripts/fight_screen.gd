@@ -23,6 +23,7 @@ var f2: Fighter
 var projectiles: Array = []
 var ultimate_fields: Array = []
 var meteor_impacts: Array = []
+var stage_events := StageEvents.new()
 var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
 const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
@@ -332,6 +333,7 @@ func _start_round() -> void:
 	beam_clash_burst.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
+	stage_events.reset(self, hash([match_seed, round_no, "events"]))
 	reflected_beams.clear()
 	pending_reflected_beams.clear()
 	snap_flash = 0
@@ -1176,6 +1178,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_tick_projectiles()
 	_tick_entities()
 	_tick_hazards()
+	stage_events.tick(self)
 	_tick_visual_fx()
 	_tick_round_protection()
 	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
@@ -3915,6 +3918,9 @@ func _end_round() -> void:
 	projectiles.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
+	stage_events.items.clear()
+	stage_events.banner_ticks = 0
+	stage_gravity = float(stage.get("gravity", 1.0))
 	reflected_beams.clear()
 	pending_reflected_beams.clear()
 	_clear_entities()

@@ -153,9 +153,12 @@ func _ready() -> void:
 	check("startup opens selection",await wait_screen("select") and main.startup_complete)
 	check("one per-session notification",RepoUpdates.notified and main.current.toast_lbl.text.contains("novedades"))
 	await key(KEY_MENU)
-	for i in range(main.current._menu_ids().find("mods")):
+	for i in range(main.current._menu_ids().find("config")):
 		await key(KEY_DOWN)
 	await key(KEY_ENTER)
+	check("TV remote opens Configuration",await wait_screen("config"))
+	main.current.mods_btn.grab_focus()
+	await press(JOY_BUTTON_A)
 	check("TV remote opens Mods",await wait_screen("mods"))
 	if main.current_name != "mods":
 		get_tree().quit(1)

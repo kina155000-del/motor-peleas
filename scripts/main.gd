@@ -8,6 +8,7 @@ const SCREENS := {
 	"updates": "res://scripts/repo_updates_screen.gd",
 	"engine_updates": "res://scripts/engine_updates_screen.gd",
 	"settings": "res://scripts/settings_screen.gd",
+	"config": "res://scripts/config_screen.gd",
 	"fight": "res://scripts/fight_screen.gd",
 }
 

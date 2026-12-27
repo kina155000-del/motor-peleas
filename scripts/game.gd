@@ -28,6 +28,10 @@ var announcer := true            # voz "<nombre> wins" al ganar (usa la voz del 
 var stage_id := "arena"          # id de escenario o "random"
 var match_seed := 0             # 0 = aleatoria en cada combate
 var ui_theme: Theme
+var random_events := true          # meteoritos, rayos, etc. en los mapas
+var event_frequency := 1           # 0 pocos, 1 normal, 2 muchos
+var disabled_events: Array[String] = [] # tipos de StageEvents apagados
+var submenu_parent := "select"     # a dónde vuelven .CHA, motor y entrenamiento IA
 var tournament_excluded_ids: Array[String] = [] # selección local, independiente de la memoria IA
 var return_to := "select"         # pantalla a la que vuelve "Controles"
 
@@ -68,6 +72,16 @@ func _load_settings() -> void:
 		music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "effects", sfx_volume)), 0.0, 1.0)
 		voice_volume = clampf(float(cfg.get_value("audio", "voices", voice_volume)), 0.0, 1.0)
+		show_vs_intro = bool(cfg.get_value("match", "vs_intro", show_vs_intro))
+		announcer = bool(cfg.get_value("match", "announcer", announcer))
+		random_events = bool(cfg.get_value("events", "enabled", random_events))
+		event_frequency = clampi(int(cfg.get_value("events", "frequency", event_frequency)), 0, 2)
+		var off: Variant = cfg.get_value("events", "disabled", [])
+		disabled_events.clear()
+		if off is Array or off is PackedStringArray:
+			for kind in off:
+				if kind is String and not disabled_events.has(kind):
+					disabled_events.append(kind)
 		var excluded: Variant = cfg.get_value("tournament", "excluded_ids", [])
 		tournament_excluded_ids.clear()
 		if excluded is Array or excluded is PackedStringArray:
@@ -90,6 +104,11 @@ func save_settings() -> Error:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "effects", sfx_volume)
 	cfg.set_value("audio", "voices", voice_volume)
+	cfg.set_value("match", "vs_intro", show_vs_intro)
+	cfg.set_value("match", "announcer", announcer)
+	cfg.set_value("events", "enabled", random_events)
+	cfg.set_value("events", "frequency", event_frequency)
+	cfg.set_value("events", "disabled", disabled_events)
 	cfg.set_value("tournament", "excluded_ids", tournament_excluded_ids)
 	return cfg.save("user://settings.cfg")
 

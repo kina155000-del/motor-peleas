@@ -107,44 +107,41 @@ func _run()->void:
 	btn(PAD1,JOY_BUTTON_DPAD_RIGHT,false);await frames(3)
 	await tap(PAD1,JOY_BUTTON_START)
 	check("Start enters central menu",select.cursor[1]==0)
-	var target_idx:int=select._menu_ids().find("settings")
+	var target_idx:int=select._menu_ids().find("config")
 	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
-	check("Dpad reaches Settings menu",select.cursor[1]>=0 and select.cursor[1]<select.items.size() and select.items[select.cursor[1]].id=="settings")
+	check("Dpad reaches Configuration menu",select.cursor[1]>=0 and select.cursor[1]<select.items.size() and select.items[select.cursor[1]].id=="config")
 	await tap(PAD1,JOY_BUTTON_A)
-	if not check("Settings via A",await await_screen("settings")):
+	if not check("Configuration via A",await await_screen("config")):
 		finish();return
-	var settings=main.current
+	var config=main.current
 	await frames(4)
-	check("Settings initial focus usable",focus()!=null and settings.is_ancestor_of(focus()))
-	var old:float=settings.music_value.value
+	check("Configuration initial focus usable",focus()!=null and config.is_ancestor_of(focus()))
+	config.music_value.grab_focus()
+	var old:float=config.music_value.value
 	await tap(PAD1,JOY_BUTTON_DPAD_RIGHT)
-	check("Dpad edits focused slider",settings.music_value.value>old)
+	check("Dpad edits focused slider",config.music_value.value>old)
 	await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
-	check("Dpad moves between sliders",focus()==settings.voice_value)
-	await tap(PAD1,JOY_BUTTON_B)
-	if not check("Settings B returns selection",await await_screen("select")):
-		finish();return
-	select=main.current
-	await tap(PAD1,JOY_BUTTON_START)
-	target_idx=select._menu_ids().find("controls")
-	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
+	check("Dpad moves between sliders",focus()==config.voice_value)
+	config.controls_btn.grab_focus()
 	await tap(PAD1,JOY_BUTTON_A)
 	if not check("Controls menu via pad",await await_screen("controls")):
 		finish();return
 	await frames(4);check("Controls focus valid",focus()!=null and main.current.is_ancestor_of(focus()))
 	await tap(PAD1,JOY_BUTTON_B)
-	if not check("Controls B returns selection",await await_screen("select")):
+	if not check("Controls B returns configuration",await await_screen("config")):
 		finish();return
-	select=main.current
-	await tap(PAD1,JOY_BUTTON_START)
-	target_idx=select._menu_ids().find("mods")
-	for i in range(target_idx):await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
+	await frames(4)
+	main.current.mods_btn.grab_focus()
 	await tap(PAD1,JOY_BUTTON_A)
 	if not check("Mods menu via pad",await await_screen("mods")):
 		finish();return
 	await frames(4);check("Mods initial focus valid",focus()!=null and main.current.is_ancestor_of(focus()))
 	await tap(PAD1,JOY_BUTTON_B)
-	if not check("Mods B returns selection",await await_screen("select")):
+	if not check("Mods B returns configuration",await await_screen("config")):
+		finish();return
+	await frames(4)
+	await tap(PAD1,JOY_BUTTON_B)
+	if not check("Configuration B returns selection",await await_screen("select")):
 		finish();return
 	select=main.current
 	await tap(PAD1,JOY_BUTTON_START)

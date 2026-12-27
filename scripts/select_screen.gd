@@ -10,7 +10,7 @@ const SWATCHES := ["", "#f4f4f4", "#ffe83a", "#ff4a55", "#ff8a3d", "#7bd957", "#
 const COLOR_NAMES := ["ORIGINAL", "BLANCO", "AMARILLO", "ROJO", "NARANJA", "VERDE", "CELESTE", "AZUL", "MORADO", "ROSA", "NEGRO"]
 const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
 const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
-const CYCLE_ITEMS := ["mode", "stage", "rounds", "time", "fighter1", "rival"]
+const CYCLE_ITEMS := ["mode", "stage", "fighter1", "rival"]
 const DIRECTIONS := ["left", "right", "up", "down"]
 const STRIP := 5                      # retratos visibles en la tira de cada jugador
 
@@ -46,6 +46,7 @@ var _axis := {}                       # "dev_eje" -> -1, 0 o 1
 
 
 func _ready() -> void:
+	Game.submenu_parent = "select"
 	Controls.clear_menu_suppression()
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -105,11 +106,11 @@ func _repo_changed() -> void:
 	if not is_inside_tree() or not is_instance_valid(toast_lbl):
 		return
 	for item in items:
-		if item.id == "mods":
-			item.button.text = _item_text("mods")
+		if item.id == "config":
+			item.button.text = _item_text("config")
 	if not RepoUpdates.available.is_empty() and not RepoUpdates.notified:
 		RepoUpdates.notified = true
-		_toast("¡Hay %d novedades! Entra en PERSONAJES .CHA para revisar." % RepoUpdates.available.size(), UI.C_YELLOW, 600)
+		_toast("¡Hay %d novedades! Entra en CONFIGURACIÓN > PERSONAJES .CHA para revisar." % RepoUpdates.available.size(), UI.C_YELLOW, 600)
 
 
 func _engine_changed() -> void:
@@ -247,16 +248,13 @@ func _value_button(cb: Callable) -> Button:
 
 func _menu_ids() -> Array:
 	if Game.mode == "ai_tournament":
-		return ["fight", "mode", "exclusions", "settings", "controls", "mods", "engine_updates", "help", "exit"]
-	var out := ["fight", "mode", "stage", "rounds", "time"]
+		return ["fight", "mode", "exclusions", "config", "help", "exit"]
+	var out := ["fight", "mode", "stage"]
 	if Game.mode == "ai_vs_ai":
 		out.append("fighter1")
 	if cpu:
 		out.append("rival")
-	out.append_array(["settings", "controls", "mods", "engine_updates"])
-	if not cpu:
-		out.append("swap")
-	out.append_array(["help", "exit"])
+	out.append_array(["config", "help", "exit"])
 	return out
 
 
@@ -353,15 +351,11 @@ func _item_text(id: String) -> String:
 			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
 		"mode": return "%s" % MODE_NAMES[maxi(0, MODES.find(Game.mode))]
 		"stage": return "MAPA: %s" % _stage_name()
-		"rounds": return "%s" % ("UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1))
-		"time": return "%s" % ("SIN TIEMPO" if Game.unlimited_time else "99 SEGUNDOS")
 		"fighter1": return "CPU 1: %s" % CharDB.get_character(_ids()[idx[1]]).name
 		"rival": return "RIVAL: %s" % CharDB.get_character(_ids()[idx[2]]).name
-		"settings": return "AJUSTES Y ENTRENAMIENTO IA"
-		"controls": return "CONTROLES"
-		"engine_updates": return "ACTUALIZAR MOTOR · NUEVO" if EngineUpdates.state == "available" or EngineUpdates.state == "ready" else "ACTUALIZAR MOTOR"
-		"mods": return "PERSONAJES .CHA · %d NUEVOS" % RepoUpdates.available.size() if not RepoUpdates.available.is_empty() else "PERSONAJES .CHA"
-		"swap": return "CAMBIAR J1 / J2"
+		"config":
+			var news: bool = not RepoUpdates.available.is_empty() or EngineUpdates.state in ["available", "ready"]
+			return "CONFIGURACIÓN · NOVEDADES" if news else "CONFIGURACIÓN"
 		"help": return "CÓMO JUGAR"
 		"exit": return "SALIR"
 	return id
@@ -697,10 +691,6 @@ func _change_item(id: String, d: int) -> void:
 			if current < 0:
 				current = maxi(0, list.find(StageDB.DEFAULT_ID))
 			Game.stage_id = str(list[posmod(current + d, list.size())])
-		"rounds":
-			Game.rounds_to_win = posmod(Game.rounds_to_win - 1 + d, 4) + 1
-		"time":
-			Game.unlimited_time = not Game.unlimited_time
 		"fighter1":
 			_move(1, d)
 		"rival":
@@ -725,21 +715,9 @@ func _press_item(id: String, p: int = 1) -> void:
 			_refresh()
 		"exclusions":
 			_open_exclusions()
-		"settings":
+		"config":
 			_store_selection()
-			Game.goto("settings")
-		"controls":
-			_open_controls()
-		"mods":
-			_store_selection()
-			Game.goto("mods")
-		"engine_updates":
-			_store_selection()
-			Game.goto("engine_updates")
-		"swap":
-			Controls.swap_pads()
-			cursor = {1: cursor[2], 2: cursor[1]}
-			_refresh()
+			Game.goto("config")
 		"help":
 			_show_help()
 		"exit":

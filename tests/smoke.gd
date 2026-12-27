@@ -5,6 +5,7 @@ extends Node
 func _ready() -> void:
 	Game.show_vs_intro = false
 	Game.announcer = false
+	Game.random_events = false # los eventos tienen su propia prueba
 	var fails := _android_pages_test()
 
 	# Las cuatro memorias incluidas deben estar fusionadas al arrancar el autoload.
@@ -579,8 +580,78 @@ func _ready() -> void:
 	fails += await _ai_music_lifecycle_tests()
 	fails += await _custom_ko_visual_tests()
 
+	fails += await _stage_events_test()
+
 	print("SMOKE OK" if fails == 0 else "SMOKE FAIL (%d)" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
+
+
+func _stage_events_test() -> int:
+	var fails := 0
+	Game.mode = "versus"
+	Game.stage_id = "arena"
+	Game.match_seed = 4242
+	Game.random_events = true
+	Game.event_frequency = 2
+	Game.disabled_events.clear()
+	var fight = load("res://scripts/fight_screen.gd").new()
+	add_child(fight)
+	await get_tree().process_frame
+	fight.phase = "fight"
+	var events: StageEvents = fight.stage_events
+	events.reset(fight, 99)
+	fails += _ok("eventos: los cinco tipos activos", events.enabled.size() == StageEvents.KINDS.size())
+	var first := events.next_in
+	events.reset(fight, 99)
+	fails += _ok("eventos: misma semilla, mismo calendario", events.next_in == first)
+	for f in [fight.f1, fight.f2]:
+		f.round_protection = 0
+	for kind in ["meteors", "lightning", "quake"]:
+		events.items.clear()
+		events.enabled.clear()
+		fight.f1.health = fight.f1.max_health
+		fight.f2.health = fight.f2.max_health
+		events.start(fight, kind)
+		# Fuerza cada golpe sobre J1 para comprobar el daño.
+		for item in events.items:
+			if item.has("x"):
+				item.x = fight.f1.pos.x
+				item.floor = fight.stage_spawn_y(fight.f1.pos.x)
+		for i in range(400):
+			events.tick(fight)
+		fails += _ok("eventos: %s daña y termina" % kind, fight.f1.health < fight.f1.max_health and events.items.is_empty())
+	events.start(fight, "medkit")
+	events.items[0].x = fight.f1.pos.x
+	events.items[0].floor = fight.f1.pos.y
+	fight.f1.health = fight.f1.max_health * 0.5
+	for i in range(200):
+		events.tick(fight)
+	fails += _ok("eventos: botiquín cura", fight.f1.health > fight.f1.max_health * 0.5 and events.items.is_empty())
+	var normal: float = fight.stage_gravity
+	events.start(fight, "low_gravity")
+	fails += _ok("eventos: gravedad baja", fight.stage_gravity < normal)
+	for i in range(StageEvents.LOW_GRAVITY_LENGTH + 1):
+		events.tick(fight)
+	fails += _ok("eventos: gravedad restaurada", is_equal_approx(fight.stage_gravity, normal))
+	Game.disabled_events.assign(["meteors", "quake"])
+	events.reset(fight, 5)
+	fails += _ok("eventos: tipos apagados no salen", events.enabled.size() == 3 and not events.enabled.has("meteors"))
+	Game.save_settings()
+	Game.disabled_events.clear()
+	Game._load_settings()
+	fails += _ok("eventos: ajustes persisten", Game.random_events and Game.event_frequency == 2 and Game.disabled_events.has("quake"))
+	Game.random_events = false
+	events.reset(fight, 5)
+	for i in range(3000):
+		events.tick(fight)
+	fails += _ok("eventos: desactivados no ocurre nada", events.enabled.is_empty() and events.items.is_empty())
+	Game.disabled_events.clear()
+	Game.event_frequency = 1
+	Game.match_seed = 0
+	Game.save_settings()
+	fight.queue_free()
+	await get_tree().process_frame
+	return fails
 
 
 # ================================================================ dos mandos a la vez

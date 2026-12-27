@@ -23,6 +23,8 @@ func _has_effects() -> bool:
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:
 			return true
+	if fight.stage_events.active():
+		return true
 	if not fight.stage.get("weather", {}).is_empty() or not fight.stage.get("wind", {}).is_empty():
 		return true
 	return not (fight.stage.get("hazards", []).is_empty()
@@ -41,6 +43,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
 	_draw_weather(font)
+	fight.stage_events.draw(self, font)
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:
 			var center: Vector2 = victim.pos - Vector2(0, victim.data.h * 0.5)

@@ -101,7 +101,7 @@ func go_back() -> void:
 	if confirm_box != null:
 		_close_confirm()
 		return
-	Game.goto("menu")
+	Game.goto(Game.submenu_parent)
 
 
 func _unhandled_input(event: InputEvent) -> void:

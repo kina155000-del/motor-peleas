@@ -161,21 +161,30 @@ func selector_order(screen: Control) -> void:
 		good = good and Game.mode == before
 		screen._change_item("mode", 1)
 	check("all modes have a reversible fixed order including tournament", good and Game.mode == "versus")
+	var cfg = load("res://scripts/config_screen.gd").new()
+	add_child(cfg)
 	Game.rounds_to_win = 1
 	good = true
 	for i in range(4):
 		var before := Game.rounds_to_win
-		screen._change_item("rounds", -1)
+		cfg.change_rounds(-1)
 		good = good and Game.rounds_to_win == posmod(before - 2,4)+1
-		screen._change_item("rounds", 1)
+		cfg.change_rounds(1)
 		good = good and Game.rounds_to_win == before
-		screen._change_item("rounds", -1)
+		cfg.change_rounds(-1)
 	check("rounds and wrap reversible", good and Game.rounds_to_win == 1)
 	Game.unlimited_time = true
-	screen._change_item("time", -1)
+	cfg.toggle_time()
 	good = not Game.unlimited_time
-	screen._change_item("time", 1)
+	cfg.toggle_time()
 	check("time selector reversible", good and Game.unlimited_time)
+	var events_before := Game.random_events
+	cfg.events_btn.pressed.emit()
+	check("random events button toggles and locks sub-options", Game.random_events != events_before and cfg.frequency_btn.disabled == not Game.random_events)
+	cfg.events_btn.pressed.emit()
+	remove_child(cfg)
+	cfg.queue_free()
+	Game.submenu_parent = "select"
 	var ids := CharDB.ids()
 	good = true
 	for p in [1, 2]:
@@ -260,9 +269,15 @@ func _ready() -> void:
 	check("TV remote direction works on J1", screen.idx[1] != old)
 	await key(KEY_MENU)
 	check("TV remote opens central menu", screen.cursor[1] == 0)
-	for i in range(screen._menu_ids().find("mods")):
+	for i in range(screen._menu_ids().find("config")):
 		await key(KEY_DOWN)
-	check("remote reaches mod manager item", screen.items[screen.cursor[1]].id == "mods")
+	check("remote reaches configuration item", screen.items[screen.cursor[1]].id == "config")
+	await key(KEY_ENTER)
+	if not check("remote opens configuration", await await_screen("config")):
+		finish()
+		return
+	check("configuration graph valid", graph_valid(main.current))
+	main.current.mods_btn.grab_focus()
 	await key(KEY_ENTER)
 	if not check("remote opens mod manager", await await_screen("mods")):
 		finish()
@@ -364,16 +379,13 @@ func _ready() -> void:
 		return
 	var settings = main.current
 	check("settings graph valid", graph_valid(settings))
-	var value: float = settings.music_value.value
-	settings.music_value.grab_focus()
-	await pad(JOY_BUTTON_DPAD_RIGHT)
-	check("settings slider responds", settings.music_value.value > value)
+	settings.export_btn.grab_focus()
 	settings._choose_import()
 	await frames()
 	check("AI import file picker visible", settings.file_dialog.visible)
 	settings.go_back()
 	await frames()
-	check("Back closes file picker but stays in settings", not settings.file_dialog.visible and main.current_name == "settings" and get_viewport().gui_get_focus_owner() == settings.music_value)
+	check("Back closes file picker but stays in settings", not settings.file_dialog.visible and main.current_name == "settings" and get_viewport().gui_get_focus_owner() == settings.export_btn)
 
 	Game.mode = "ai_tournament"
 	main.show_screen("select")
