@@ -618,6 +618,58 @@ def ring_boxeo(s):
         s.circle(x, 420, 13, "#d9dce8")
 
 
+def luna(s):
+    s.sky("#010207", "#050a18", "#0d1426")
+    s.glow(330, 420, 520, "#5a3f9e", 0.18)
+    s.stars(420, 560)
+    for _ in range(14):
+        x, y = s.rng.uniform(40, W - 40), s.rng.uniform(30, 420)
+        s.glow(x, y, 10, "#cfe0ff", 0.9)
+        s.line(x - 7, y, x + 7, y, "#ffffff", 1, 0.7)
+        s.line(x, y - 7, x, y + 7, "#ffffff", 1, 0.7)
+    # planeta Tierra
+    cx, cy, r = 930, 220, 150
+    s.glow(cx, cy, r * 1.55, "#59b8ff", 0.75)
+    s.circle(cx, cy, r, s.grad([(0, "#4aa8ee", 1), (0.6, "#1f6fc4", 1), (1, "#0c3a7a", 1)]))
+
+    def land(points, color="#4f9d5d"):
+        pts = [(cx + px * r, cy + py * r) for px, py in points]
+        d = f"M{(pts[-1][0] + pts[0][0]) / 2:.0f} {(pts[-1][1] + pts[0][1]) / 2:.0f}"
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            d += f" Q{x0:.0f} {y0:.0f} {(x0 + x1) / 2:.0f} {(y0 + y1) / 2:.0f}"
+        s.path(d + "Z", color)
+
+    # América del Norte y del Sur, y el borde de África
+    land([(-0.72, -0.45), (-0.42, -0.72), (0.02, -0.66), (-0.08, -0.45), (0.08, -0.36), (-0.16, -0.2),
+          (-0.2, -0.02), (-0.34, -0.16), (-0.52, -0.2)])
+    land([(-0.2, 0.02), (0.02, 0.06), (0.28, 0.22), (0.16, 0.42), (0.02, 0.5), (-0.08, 0.82), (-0.18, 0.5),
+          (-0.3, 0.2)])
+    land([(0.56, -0.3), (0.78, -0.34), (0.92, -0.1), (0.82, 0.2), (0.66, 0.12), (0.5, -0.04)], "#7da65a")
+    s.ellipse(cx - 6, cy - r * 0.88, r * 0.3, r * 0.08, "#eef8ff", 0.9)
+    for dx, dy, rx, ry in [(-0.45, -0.3, 0.3, 0.05), (0.2, -0.52, 0.34, 0.06), (0.35, 0.02, 0.3, 0.045),
+                           (-0.5, 0.42, 0.26, 0.05), (0.18, 0.66, 0.34, 0.055), (-0.1, -0.08, 0.2, 0.035)]:
+        s.ellipse(cx + dx * r, cy + dy * r, rx * r, ry * r, "#ffffff", 0.6)
+    # lado en sombra
+    s.path(f"M{cx} {cy - r} A{r} {r} 0 0 1 {cx} {cy + r} A{r * 1.5:.0f} {r * 1.1:.0f} 0 0 0 {cx} {cy - r}Z", "#020616", 0.5)
+    # horizonte lunar con montes y cráteres
+    s.ridge(545, 90, 130, "#4c505e")
+    s.ridge(590, 45, 80, "#6d7180")
+    for x, y, rx in [(150, 585, 46), (430, 572, 28), (760, 590, 60), (1120, 578, 34)]:
+        s.ellipse(x, y, rx, rx * 0.22, "#8b8f9e")
+        s.ellipse(x, y + 2, rx * 0.72, rx * 0.14, "#474b58")
+    # bandera y módulo de aterrizaje
+    s.line(230, 578, 230, 470, "#c9ccd6", 5)
+    s.rect(232, 472, 66, 40, "#e6e8ee")
+    for k in range(3):
+        s.rect(232, 480 + k * 12, 66, 5, "#c94b55")
+    for x0, x1 in [(1062, 1035), (1118, 1145)]:
+        s.line(x0, 535, x1, 580, "#b8bcc8", 5)
+        s.ellipse(x1, 581, 13, 4, "#b8bcc8")
+    s.rect(1055, 500, 70, 42, "#c9a449", 1, 4)
+    s.poly([(1064, 500), (1072, 466), (1108, 466), (1116, 500)], "#b8bcc8")
+    s.circle(1090, 483, 9, "#27314d")
+
+
 def islas_cielo(s):
     s.sky("#4a3f9e", "#c488c9", "#ffd8b8")
     s.stars(60, 180)
@@ -638,7 +690,7 @@ BACKGROUNDS = [arena, bosque, volcan, hielo, vacio, pozo, tormenta, atardecer, p
                trampa_mortal, laboratorio_cinetico, puente_aereo, isla_flotante,
                azoteas_neon, dojo_cerezos, dunas_coloso, fondo_abisal, glaciar_roto,
                torre_reloj, tren_expreso, coliseo_dorado, islas_cielo,
-               ring_boxeo]
+               ring_boxeo, luna]
 
 
 # ======================================================================
@@ -656,7 +708,19 @@ def seg(x, y, w, color, top):
     return {"x": x, "y": y, "w": w, "thickness": 22, "color": color, "top_color": top}
 
 
+def crater(x, y, rx, ry):
+    def oval(kx, ky, dy, color):
+        pts = [[round(x + rx * kx * math.cos(i * math.pi / 9)), round(y + dy + ry * ky * math.sin(i * math.pi / 9))] for i in range(18)]
+        return {"shape": "polygon", "layer": "front", "points": pts, "color": color}
+    return [oval(1, 1, 0, "#989ca8"), oval(0.74, 0.62, 2, "#5b5f6c")]
+
+
 NEW_STAGES = [
+    {"id": "luna", "name": "Superficie Lunar", "description": "Pelea en la Luna con la Tierra de fondo. Gravedad muy baja.",
+     "theme": theme("void", "#7b7f8c", "#c9ccd6", "sand"), "gravity": 0.55,
+     "platforms": [plat(220, 420, 180, "#686c79", "#d5d8e2"), plat(880, 420, 180, "#686c79", "#d5d8e2")],
+     "decorations": crater(190, 650, 85, 18) + crater(470, 692, 60, 13) + crater(700, 640, 46, 10)
+                    + crater(930, 680, 100, 21) + crater(1190, 635, 52, 11)},
     {"id": "ring_boxeo", "name": "Ring de Boxeo", "description": "Cuadrilátero profesional: sin plataformas ni trampas, solo puños.",
      "theme": theme("night", "#b9c6dc", "#d8323c", "lines"), "bounds": {"left": 150, "right": 1130}},
     {"id": "azoteas_neon", "name": "Azoteas Neón", "description": "Lluvia, neones y tres cornisas. Terreno ideal para combos aéreos.",

@@ -2743,7 +2743,7 @@ func _stage_tests() -> int:
 	print("--- escenarios")
 	StageDB.rebuild()
 	var sids := StageDB.ids()
-	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer", "plataformas", "laboratorio_cinetico", "puente_aereo", "isla_flotante", "distrito_plataformas", "estacion_espacial", "fabrica_lava", "templo_ruinas", "trampa_mortal", "azoteas_neon", "dojo_cerezos", "dunas_coloso", "fondo_abisal", "glaciar_roto", "torre_reloj", "tren_expreso", "coliseo_dorado", "islas_cielo", "ring_boxeo"]:
+	for need in ["arena", "volcan", "hielo", "vacio", "bosque", "pozo", "tormenta", "atardecer", "plataformas", "laboratorio_cinetico", "puente_aereo", "isla_flotante", "distrito_plataformas", "estacion_espacial", "fabrica_lava", "templo_ruinas", "trampa_mortal", "azoteas_neon", "dojo_cerezos", "dunas_coloso", "fondo_abisal", "glaciar_roto", "torre_reloj", "tren_expreso", "coliseo_dorado", "islas_cielo", "ring_boxeo", "luna"]:
 		fails += _ok("escenario integrado '%s' cargado" % need, sids.has(need))
 	for sid in sids:
 		var raw = StageDB._read_file("res://stages/%s.json" % sid)
