@@ -113,6 +113,15 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		ecol = Color("#ffd166").lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 0.2))
 	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else "ULTI", 12)
 
+	# La columna libre al final de las barras evita tapar victorias y estados.
+	var meter: Dictionary = f.data.get("script_meter", {})
+	if not meter.is_empty() and f.runner != null:
+		var ratio := clampf(float(f.runner.vars.get(meter.variable, 0.0)) / meter.maximum, 0.0, 1.0)
+		var fill: Color = meter.color
+		if ratio >= 1.0:
+			fill = fill.lerp(Color.WHITE, 0.18 + 0.12 * sin(_t * 0.15))
+		_bar(Rect2(bx + bw * 0.73, 65, bw * 0.27, 26), ratio, fill, right, -1.0, "%s %d%%" % [meter.label, roundi(ratio * 100)], 12)
+
 	# Victorias de la serie: debajo de las tres barras de este jugador.
 	for i in range(maxi(1, Game.rounds_to_win)):
 		var vx := bx + (bw - 10.0 - i * 22.0 if right else 10.0 + i * 22.0)

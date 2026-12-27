@@ -835,6 +835,21 @@ func _norm_code_visual(raw, errors: Array) -> Dictionary:
 	return out
 
 
+## Recurso opcional de solo lectura para una variable de ScriptRunner.
+func _norm_script_meter(raw, errors: Array) -> Dictionary:
+	if raw == null:
+		return {}
+	if typeof(raw) != TYPE_DICTIONARY or typeof(raw.get("variable")) != TYPE_STRING or raw.variable.strip_edges().is_empty() or raw.variable.length() > 16:
+		errors.append("script_meter requiere variable de 1 a 16 caracteres")
+		return {}
+	return {
+		"variable": raw.variable,
+		"label": str(raw.get("label", "CARGA")).strip_edges().substr(0, 8),
+		"maximum": _num(raw, "maximum", 1, 999, 100, "script_meter", errors, true),
+		"color": _color(raw.get("color", ""), Color("#ef663f")),
+	}
+
+
 func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = false) -> Dictionary:
 	var warnings: Array = []
 	var man = _read_json(pack, "manifest.json")
@@ -905,6 +920,7 @@ func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = fa
 		"api_version": int(api_number),
 		"portrait_path": "",
 		"skins": [],
+		"script_meter": _norm_script_meter(cj.get("script_meter"), errors),
 		"flight": bool(cj.get("flight", false)) and perms.has("movement"),
 		"customizable_color": bool(cj.get("customizable_color", false)),
 		"visual_mode": str(cj.get("visual_mode", man.get("visual_mode", "assets"))).to_lower(),
