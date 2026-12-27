@@ -7,6 +7,7 @@ var status_label: Label
 var training_stats: Label
 var file_dialog: FileDialog
 var import_mode := false
+var _file_return_focus: Control
 
 func _ready() -> void:
 	theme = Game.ui_theme
@@ -52,6 +53,9 @@ func _ready() -> void:
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.add_filter("*.json", "Bloque de entrenamiento Fight Clash")
 	file_dialog.file_selected.connect(_on_file_selected)
+	file_dialog.canceled.connect(func():
+		Controls.note_ui_cancel()
+		_restore_file_focus())
 	add_child(file_dialog)
 
 func _add_slider(parent: VBoxContainer, caption: String, initial: float) -> HSlider:
@@ -81,6 +85,7 @@ func _choose_export() -> void:
 				return
 		_status("No se pudo exportar el bloque de IA.", false)
 		return
+	_file_return_focus = get_viewport().gui_get_focus_owner()
 	file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file_dialog.current_file = "fight_clash_ai_training.json"
 	file_dialog.popup_centered_ratio(0.75)
@@ -90,10 +95,12 @@ func _choose_import() -> void:
 	if OS.has_feature("web"):
 		BrowserFiles.pick(self, _on_file_selected, "single", ".json", AITraining.MAX_MEMORY_BYTES)
 		return
+	_file_return_focus = get_viewport().gui_get_focus_owner()
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.popup_centered_ratio(0.75)
 
 func _on_file_selected(path: String) -> void:
+	_restore_file_focus()
 	var ok := AITraining.import_file(path, true) if import_mode else AITraining.export_file(path)
 	if ok:
 		var message := "Bloque de IA exportado."
@@ -119,15 +126,24 @@ func _status(message: String, success: bool = true) -> void:
 	status_label.text = message
 	status_label.add_theme_color_override("font_color", Color("#7bd957") if success else Color("#ff9b91"))
 
+func _restore_file_focus() -> void:
+	var target: Control = _file_return_focus if is_instance_valid(_file_return_focus) and is_ancestor_of(_file_return_focus) else music_value
+	target.grab_focus.call_deferred()
+	_file_return_focus = null
+
+
 func go_back() -> void:
 	if is_instance_valid(file_dialog) and file_dialog.visible:
 		file_dialog.hide()
+		Controls.note_ui_cancel()
+		_restore_file_focus()
 		return
 	Game.goto("select")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		Controls.note_ui_cancel(event)
 		get_viewport().set_input_as_handled()
 		go_back()
 

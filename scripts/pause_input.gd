@@ -51,6 +51,10 @@ func _input(event: InputEvent) -> void:
 	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.pressed)
 	if not pressed:
 		return
+	if event is InputEventKey and event.keycode == KEY_BACK:
+		get_viewport().set_input_as_handled()
+		schedule_android_back()
+		return
 	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
 		_last_b_msec = Time.get_ticks_msec()
 		if can_cancel.is_valid() and can_cancel.call() and back_cb.is_valid():

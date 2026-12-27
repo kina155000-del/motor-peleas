@@ -2267,7 +2267,7 @@ func preflight_character_resources(char_id: String, skin_id: String = "") -> Dic
 
 ## Informe de compatibilidad de un personaje (para el autor): cada entrada es
 ## {"level": "error"|"warn"|"info", "text": String}. No modifica nada ni cambia mecánicas.
-func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true) -> Array:
+func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true, metadata_only: bool = false) -> Array:
 	var out: Array = []
 	var ch = characters.get(char_id, null)
 	if ch == null:
@@ -2328,10 +2328,12 @@ func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true) 
 		var v: float = float(ch.get(pair[0], 0.0))
 		if v < pair[1] or v > pair[2]:
 			out.append({"level": "warn", "text": "%s=%s está fuera del rango recomendado %s–%s" % [pair[0], str(v), str(pair[1]), str(pair[2])]})
-	# The manager's card builds only its selected base skin for speed; opening
-	# the report checks every phase, freeing textures loaded solely for audit.
+	# List cards never decode sprites; the explicit report checks every phase.
+	# With a progress callback, yield between phases and permit cancellation.
 	var selected := str(skin_spec(ch, skin_id).id)
 	for id in forms:
+		if metadata_only:
+			break
 		var resolved := phase_skin_id(ch, id, selected)
 		if not full_visuals and id != "base":
 			continue
@@ -2352,7 +2354,7 @@ func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true) 
 		var skin := get_skin_res(char_id, resolved)
 		var prefix := "" if id == "base" else "Fase %s · " % forms[id].name
 		_diagnose_visual(ch, skin, forms[id].slots, prefix, out)
-		if full_visuals and id != "base" and not cached:
+		if full_visuals and not cached:
 			_skin_cache.erase(key)
 	# Empty audio placeholders are intentionally editable/silent, not unsupported.
 	var snd: Dictionary = ch.sounds
@@ -2373,8 +2375,44 @@ func diagnose(char_id: String, skin_id: String = "", full_visuals: bool = true) 
 			out.append({"level": "info", "text": "%d ranuras de audio editables todavía vacías." % empty_events.size()})
 	for w in _audio_load_warnings.get(char_id, []):
 		out.append({"level": "warn", "text": str(w)})
-	if not out.any(func(d): return d.level == "error" or d.level == "warn"):
+	if not metadata_only and not out.any(func(d): return d.level == "error" or d.level == "warn"):
 		out.push_front({"level": "info", "text": "Compatible con el motor: sin errores ni avisos de compatibilidad%s." % (" (base y %d fases)" % (forms.size() - 1) if full_visuals and forms.size() > 1 and skin_id == "" else "")})
+	if metadata_only:
+		out.append({"level": "info", "text": "Resumen de datos; abre Diagnóstico para comprobar las hojas de animación."})
+	return out
+
+
+## Full report requested explicitly from the Mods modal. Metadata validation
+## remains synchronous (also used by tools/tests); only the visual audit yields,
+## one phase at a time. The callback can cancel between phases.
+func diagnose_incremental(char_id: String, progress: Callable) -> Array:
+	var ch = characters.get(char_id, null)
+	var out := diagnose(char_id, "", true, true)
+	if ch == null:
+		return out
+	out.pop_back() # metadata-only informational footer
+	var selected := str(skin_spec(ch, "").id)
+	var ids: Array = ["base"]
+	ids.append_array(ch.get("phases", {}).keys())
+	for id in ids:
+		var name: String = "Base" if id == "base" else str(ch.phases[id].name)
+		if not bool(progress.call("Revisando " + name)):
+			return []
+		await get_tree().process_frame
+		if not bool(progress.call("Revisando " + name)):
+			return []
+		var slots: Dictionary = ch.slots.duplicate(false)
+		if id != "base":
+			slots.merge(ch.phases[id].slots, true)
+		var resolved := phase_skin_id(ch, id, selected)
+		var key := "%s/%s" % [char_id, resolved]
+		var cached := _skin_cache.has(key)
+		var skin := get_skin_res(char_id, resolved)
+		_diagnose_visual(ch, skin, slots, "" if id == "base" else "Fase %s · " % name, out)
+		if not cached:
+			_skin_cache.erase(key)
+	if not out.any(func(d): return d.level == "error" or d.level == "warn"):
+		out.push_front({"level":"info", "text":"Compatible con el motor: sin errores ni avisos de compatibilidad%s." % (" (base y %d fases)" % (ids.size() - 1) if ids.size() > 1 else "")})
 	return out
 
 

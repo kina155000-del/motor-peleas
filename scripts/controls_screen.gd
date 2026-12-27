@@ -79,7 +79,7 @@ func _wait(p: int, act: String, kind: String) -> void:
 func _cycle_device(p: int) -> void:
 	var order := [Controls.DEVICE_AUTO, Controls.DEVICE_ANY]
 	for id in Input.get_connected_joypads():
-		if not order.has(id):
+		if not order.has(id) and not (Controls.two_players and Controls.device[3 - p] == id):
 			order.append(id)
 	Controls.device[p] = order[(order.find(Controls.device[p]) + 1) % order.size()]
 	_apply()
@@ -115,9 +115,13 @@ func _back() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if waiting != null:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_BACK]:
+		Controls.note_ui_cancel(event)
+		get_viewport().set_input_as_handled()
 		_back()
 	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
+		Controls.note_ui_cancel(event)
+		get_viewport().set_input_as_handled()
 		_back()
 
 
@@ -150,16 +154,21 @@ func _input(event: InputEvent) -> void:
 	var p: int = waiting.p
 	var act: String = waiting.act
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode != KEY_ESCAPE and waiting.kind == "key":
+		if event.keycode not in [KEY_ESCAPE, KEY_BACK] and waiting.kind == "key":
 			Controls.assign_binding(p, act, "key", event.physical_keycode if event.physical_keycode != 0 else event.keycode)
-		elif event.keycode != KEY_ESCAPE:
+		elif event.keycode not in [KEY_ESCAPE, KEY_BACK]:
 			return
+		Controls.note_ui_cancel(event)
 		waiting = null
 		_apply()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.pressed:
 		get_viewport().set_input_as_handled()
 		if waiting.kind != "joy":
+			if event.button_index == JOY_BUTTON_B:
+				Controls.note_ui_cancel(event)
+				waiting = null
+				_refresh()
 			return
 		Controls.assign_binding(p, act, "joy", event.button_index)
 		waiting = null

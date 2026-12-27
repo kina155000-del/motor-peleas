@@ -170,9 +170,14 @@ static func make_bg(color: Color) -> Control:
 static func wire_focus_navigation(root: Control) -> void:
 	var controls: Array[Control] = []
 	_collect_focusable(root, controls)
-	if controls.size() < 2:
+	if controls.is_empty():
 		return
-	for control in controls:
+	for i in range(controls.size()):
+		var control := controls[i]
+		# Even a one-button modal must not leak directional or Tab focus
+		# to controls underneath it.
+		control.focus_next = control.get_path_to(controls[posmod(i + 1, controls.size())])
+		control.focus_previous = control.get_path_to(controls[posmod(i - 1, controls.size())])
 		var rect := control.get_global_rect()
 		var center := rect.get_center()
 		control.focus_neighbor_left = _focus_neighbor_path(control, controls, center, Vector2.LEFT)
@@ -212,7 +217,7 @@ static func _focus_neighbor_path(source: Control, controls: Array[Control], orig
 			wrap = candidate
 			wrap_score = wrap_candidate_score
 	var target := best if best != null else wrap
-	return source.get_path_to(target) if target != null else NodePath()
+	return source.get_path_to(target) if target != null else NodePath(".")
 
 ## Márgenes de zona segura (muescas, barras del sistema) en unidades del viewport 1280x720.
 static func safe_insets() -> Dictionary:
@@ -304,7 +309,15 @@ static func pick_files(parent: Node, cb: Callable) -> void:
 		fd.filters = PackedStringArray(["*.cha ; Personajes CHA", "*.zip ; ZIP", "* ; Todos los archivos"])
 		fd.use_native_dialog = false
 		fd.title = "Elegir personajes .CHA"
-		fd.files_selected.connect(cb)
+		fd.files_selected.connect(func(paths: PackedStringArray):
+			if is_instance_valid(parent):
+				cb.call_deferred(paths)
+			fd.queue_free())
+		fd.canceled.connect(func():
+			Controls.note_ui_cancel()
+			fd.queue_free()
+			if is_instance_valid(parent) and parent.has_method("_refocus"):
+				parent.call_deferred("_refocus"))
 		parent.add_child(fd)
 		fd.popup_centered()
 
@@ -351,7 +364,11 @@ static func _pick_character_folder_internal(parent: Node, cb: Callable) -> void:
 		if is_instance_valid(parent):
 			cb.call_deferred(path)
 		fd.queue_free())
-	fd.canceled.connect(fd.queue_free)
+	fd.canceled.connect(func():
+		Controls.note_ui_cancel()
+		fd.queue_free()
+		if is_instance_valid(parent) and parent.has_method("_refocus"):
+			parent.call_deferred("_refocus"))
 	parent.add_child(fd)
 	fd.popup_centered()
 

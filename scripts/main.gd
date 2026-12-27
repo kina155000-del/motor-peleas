@@ -18,6 +18,7 @@ var _boot_overlay: Control
 var _boot_label: Label
 var _boot_bar: ProgressBar
 var startup_complete := false
+var _ui_back_serial := 0
 
 
 func _ready() -> void:
@@ -123,9 +124,13 @@ func _swap_screen(screen: String) -> void:
 ## Cada pantalla abre con un control alcanzable. El recorrido direccional lo resuelve
 ## el sistema de foco de Godot usando las acciones ui_* alimentadas por el mando.
 func _focus_screen_entry(screen: Node) -> void:
+	await get_tree().process_frame
 	if not is_instance_valid(screen) or screen != current:
 		return
 	UI.wire_focus_navigation(screen)
+	var prior := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(prior) and screen.is_ancestor_of(prior) and prior.is_visible_in_tree():
+		return
 	var first := _first_focusable(screen)
 	if first != null:
 		first.grab_focus()
@@ -151,9 +156,23 @@ func _notification(what: int) -> void:
 		if is_instance_valid(_boot_overlay):
 			return
 		if current != null and current.has_method("go_back"):
-			current.go_back()
+			if OS.get_name() == "Android" and current_name != "fight":
+				_schedule_ui_back(current)
+			else:
+				current.go_back()
 		else:
 			get_tree().paused = false
 			show_screen("select")
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		get_tree().quit()
+
+## Let a B event reach its own screen before acting on a duplicated Android
+## system Back request; don't close a second screen during a transition.
+func _schedule_ui_back(screen: Node) -> void:
+	if Controls.recent_ui_cancel():
+		return
+	_ui_back_serial += 1
+	var serial := _ui_back_serial
+	await get_tree().create_timer(0.17, true).timeout
+	if serial == _ui_back_serial and is_instance_valid(screen) and screen == current and not _transitioning and not Controls.recent_ui_cancel():
+		screen.go_back()

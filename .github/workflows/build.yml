@@ -105,6 +105,9 @@ jobs:
           FIGHTCLASH_TV_STARTUP_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/tv-startup-normal" timeout -k 15s 180s godot --headless --path . res://tests/tv_startup.tscn 2>&1 | tee tv-startup-normal.log
           grep -E '^TV STARTUP TOTAL [0-9]+ FAILS 0$' tv-startup-normal.log
           if grep -E "SCRIPT ERROR|Parse Error" tv-startup-normal.log; then exit 1; fi
+          FIGHTCLASH_TV_STARTUP_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/ui-audit-normal" timeout -k 15s 180s godot --headless --path . res://tests/ui_navigation_audit.tscn 2>&1 | tee ui-audit-normal.log
+          grep -E '^UI AUDIT TOTAL [0-9]+ FAILS 0$' ui-audit-normal.log
+          if grep -E "SCRIPT ERROR|Parse Error" ui-audit-normal.log; then exit 1; fi
 
       - name: Regresión de aprendizaje y persistencia IA
         shell: bash
@@ -391,6 +394,9 @@ jobs:
           FIGHTCLASH_TV_STARTUP_TEST=1 FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/tv-startup-bundle" timeout -k 15s 240s godot --headless --path . res://tests/tv_startup.tscn 2>&1 | tee tv-startup-bundle.log
           grep -E '^TV STARTUP TOTAL [0-9]+ FAILS 0$' tv-startup-bundle.log
           if grep -E "SCRIPT ERROR|Parse Error" tv-startup-bundle.log; then exit 1; fi
+          FIGHTCLASH_TV_STARTUP_TEST=1 FIGHTCLASH_BUNDLE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/ui-audit-bundle" timeout -k 15s 240s godot --headless --path . res://tests/ui_navigation_audit.tscn 2>&1 | tee ui-audit-bundle.log
+          grep -E '^UI AUDIT TOTAL [0-9]+ FAILS 0$' ui-audit-bundle.log
+          if grep -E "SCRIPT ERROR|Parse Error" ui-audit-bundle.log; then exit 1; fi
 
       - name: Exportar APK Android optimizada (release)
         env:

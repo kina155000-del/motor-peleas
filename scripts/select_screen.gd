@@ -821,6 +821,7 @@ func _exclusion_command(cmd: String) -> void:
 func _show_help() -> void:
 	if help_box != null:
 		return
+	start_t = -1
 	help_box = ColorRect.new()
 	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
 	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -882,12 +883,17 @@ func _command(p: int, cmd: String) -> void:
 ## Devuelve el jugador que usa ese mando; si el mando es nuevo, ocupa un lado libre.
 ## `joined` indica que esta pulsación solo sirvió para unirse.
 func _player_of(dev: int) -> Dictionary:
+	# Manual device assignments in the Controls screen take precedence over an
+	# old automatic menu slot; otherwise the menu and the fight use different J1.
 	for p in [1, 2]:
-		if Controls.slot[p] == dev:
+		if Controls.device[p] >= 0 and Controls.device_for(p) == dev:
+			return {"p": p, "joined": false}
+	for p in [1, 2]:
+		if Controls.device[p] < 0 and Controls.slot[p] == dev:
 			return {"p": p, "joined": false}
 	var free := [1, 2] if Game.mode == "versus" else [1]
 	for p in free:
-		if Controls.slot[p] < 0:
+		if Controls.device[p] < 0 and Controls.slot[p] < 0 and Controls.device[3 - p] != dev:
 			Controls.claim_pad(p, dev)
 			return {"p": p, "joined": true}
 	return {"p": 0, "joined": false}
@@ -899,6 +905,7 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed:
 			_release(event.device, event.button_index)
 			return
+		Controls.note_ui_cancel(event)
 		var who := _player_of(event.device)
 		if who.p == 0:
 			return
@@ -966,21 +973,33 @@ func _repeat(delta: float) -> void:
 		if not _held.has(dev):
 			continue
 		var h: Dictionary = _held[dev]
+		# If GUI consumed/lost a release, poll the actual connected pad.
+		# Synthetic direct menu tests have no physical device to poll.
+		if Input.get_connected_joypads().has(dev):
+			var source := int(h.source)
+			var axis_sign := -1.0 if h.cmd in ["left", "up"] else 1.0
+			var still_held := Input.is_joy_button_pressed(dev, source as JoyButton) if source < 100 else Input.get_joy_axis(dev, (source - 100) as JoyAxis) * axis_sign > 0.3
+			if not still_held:
+				_held.erase(dev)
+				continue
 		h.wait -= delta
 		if h.wait > 0.0:
 			continue
 		h.wait = REPEAT_EVERY
 		for p in [1, 2]:
-			if Controls.slot[p] == dev:
+			if (Controls.device[p] >= 0 and Controls.device_for(p) == dev) or (Controls.device[p] < 0 and Controls.slot[p] == dev):
 				_command(p, h.cmd)
 
 
-func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_tv") or OS.has_feature("fire_tv")) -> void:
+func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_tv") or OS.has_feature("fire_tv") or OS.get_environment("FIGHTCLASH_TV_STARTUP_TEST") == "1") -> void:
 	var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	var p := 0
 	var cmd := ""
 	if exclusions_box != null:
 		match k:
+			KEY_ESCAPE, KEY_BACK:
+				Controls.note_ui_cancel(event)
+				cmd = "back"
 			KEY_UP: cmd = "up"
 			KEY_DOWN: cmd = "down"
 			KEY_LEFT: cmd = "left"
@@ -993,7 +1012,8 @@ func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_
 			get_viewport().set_input_as_handled()
 			_exclusion_command(cmd)
 			return
-	if k == KEY_ESCAPE:
+	if k == KEY_ESCAPE or k == KEY_BACK:
+		Controls.note_ui_cancel(event)
 		p = 1
 		cmd = "back"
 	elif k == KEY_ENTER or k == KEY_KP_ENTER:
@@ -1025,7 +1045,7 @@ func _process(delta: float) -> void:
 		toast_t -= 1
 		if toast_t == 0:
 			_refresh()
-	if exclusions_box == null and ready_flag[1] and ready_flag[2]:
+	if exclusions_box == null and help_box == null and ready_flag[1] and ready_flag[2]:
 		if start_t < 0:
 			start_t = 45
 			_toast("¡Preparados!", Color("#ffd166"), 60)
@@ -1106,3 +1126,8 @@ func _toast(text: String, col: Color, frames: int = 240) -> void:
 	toast_lbl.text = text
 	toast_lbl.add_theme_color_override("font_color", col)
 	toast_t = frames
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_held.clear()
+		_axis.clear()

@@ -37,6 +37,7 @@ var _pending_edges := {}      # taps físicos breves entre ticks, nunca flancos 
 var _rearm := {}              # controles mantenidos al perder foco / pausar
 var _disconnected := {}
 var _focus_blocked := false
+var _last_ui_cancel_msec := -10000
 
 
 func _ready() -> void:
@@ -102,6 +103,11 @@ func _on_pad_changed(id: int, connected: bool) -> void:
 func _add_menu_buttons() -> void:
 	_add_ui_button("ui_accept", JOY_BUTTON_A)
 	_add_ui_button("ui_cancel", JOY_BUTTON_B)
+	# Android remotes may report KEY_BACK rather than WM_GO_BACK_REQUEST.
+	var back := InputEventKey.new()
+	back.physical_keycode = KEY_BACK
+	if not InputMap.action_has_event("ui_cancel", back):
+		InputMap.action_add_event("ui_cancel", back)
 	for entry in [
 		["ui_up", JOY_BUTTON_DPAD_UP, JOY_AXIS_LEFT_Y, -1.0],
 		["ui_down", JOY_BUTTON_DPAD_DOWN, JOY_AXIS_LEFT_Y, 1.0],
@@ -391,6 +397,22 @@ func _notification(what: int) -> void:
 		if _focus_blocked:
 			rearm_after_menu()
 			_focus_blocked = false
+
+
+## Android remotes/gamepads can send a Back notification alongside B.
+## Share the UI cancellation timestamp so one press closes only one layer.
+func note_ui_cancel(event: InputEvent = null) -> void:
+	if event == null or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B) or (event is InputEventKey and event.pressed and (event.keycode == KEY_BACK or event.physical_keycode == KEY_BACK)):
+		_last_ui_cancel_msec = Time.get_ticks_msec()
+
+
+func recent_ui_cancel() -> bool:
+	if Time.get_ticks_msec() - _last_ui_cancel_msec < 220:
+		return true
+	for id in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(id, JOY_BUTTON_B):
+			return true
+	return false
 
 
 func _menu_event_key(event: InputEvent) -> String:

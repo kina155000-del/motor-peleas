@@ -18,6 +18,10 @@ var _batch_ok := 0
 var _batch_failed: Array[String] = []
 var _batch_confirm: PermissionPrompt
 var _batch_report: Control
+var _diag_box: Control
+var _dialog_scroll: Control
+var _modal_return_focus: Control
+var _rewire_serial := 0
 
 
 func _ready() -> void:
@@ -71,10 +75,20 @@ func _ready() -> void:
 
 
 func go_back() -> void:
+	for child in get_children():
+		if child is FileDialog and child.visible:
+			child.hide()
+			child.canceled.emit()
+			_refocus()
+			return
+		if child is PermissionPrompt and not child._finished:
+			child._finish(false)
+			return
+	if is_instance_valid(_diag_box):
+		_close_diagnostic()
+		return
 	if is_instance_valid(_batch_report):
-		_batch_report.queue_free()
-		_batch_report = null
-		_refocus()
+		_close_batch_report()
 		return
 	if _batch_active:
 		return
@@ -85,10 +99,32 @@ func go_back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
+	var esc: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.keycode == KEY_BACK or event.physical_keycode == KEY_BACK)
 	var b: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
 	if esc or b:
+		get_viewport().set_input_as_handled()
+		Controls.note_ui_cancel(event)
 		go_back()
+
+
+# Report scrolling and modal cancellation are handled before GUI directional
+# focus can escape to "Importar" or a delete button behind the overlay.
+func _input(event: InputEvent) -> void:
+	if not (is_instance_valid(_diag_box) or is_instance_valid(_batch_report) or is_instance_valid(confirm_box)):
+		return
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		Controls.note_ui_cancel(event)
+		go_back()
+		return
+	if is_instance_valid(_dialog_scroll):
+		var direction := -1 if event.is_action_pressed("ui_up") else (1 if event.is_action_pressed("ui_down") else 0)
+		if direction != 0:
+			get_viewport().set_input_as_handled()
+			if _dialog_scroll is ScrollContainer:
+				_dialog_scroll.scroll_vertical += direction * 90
+			elif _dialog_scroll is TextEdit:
+				_dialog_scroll.scroll_vertical += direction * 3.0
 
 
 func _say(text: String, col: Color = Color("#aab3d6")) -> void:
@@ -124,6 +160,36 @@ func _rebuild() -> void:
 		list_box.add_child(l)
 	if status_lbl.text == "":
 		_say("%d personajes instalados · los integrados no se pueden eliminar" % ids.size())
+	_queue_focus_graph()
+
+
+func _queue_focus_graph() -> void:
+	_rewire_serial += 1
+	var serial := _rewire_serial
+	await get_tree().process_frame
+	if serial != _rewire_serial or not is_inside_tree() or _has_modal():
+		return
+	UI.wire_focus_navigation(self)
+	var focus := get_viewport().gui_get_focus_owner()
+	if not is_instance_valid(focus) or not is_ancestor_of(focus) or not focus.is_visible_in_tree() or (focus is BaseButton and focus.disabled):
+		_refocus()
+
+
+func _has_modal() -> bool:
+	return is_instance_valid(_diag_box) or is_instance_valid(_batch_report) or is_instance_valid(confirm_box) or is_instance_valid(_batch_confirm)
+
+
+func _capture_modal_focus() -> void:
+	_modal_return_focus = get_viewport().gui_get_focus_owner()
+
+
+func _restore_modal_focus() -> void:
+	if is_instance_valid(_modal_return_focus) and _modal_return_focus.is_inside_tree() and is_ancestor_of(_modal_return_focus) and _modal_return_focus.is_visible_in_tree() and not (_modal_return_focus is BaseButton and _modal_return_focus.disabled):
+		_modal_return_focus.grab_focus()
+	else:
+		_refocus()
+	_modal_return_focus = null
+	_queue_focus_graph()
 
 
 func _row(ch: Dictionary) -> Control:
@@ -154,7 +220,7 @@ func _row(ch: Dictionary) -> Control:
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(meta)
-	var diag := CharDB.diagnose(ch.id, "", false)
+	var diag := CharDB.diagnose(ch.id, "", false, true)
 	var n_err := 0
 	var n_warn := 0
 	for d in diag:
@@ -178,10 +244,11 @@ func _row(ch: Dictionary) -> Control:
 # ---------------------------------------------------------------- acciones
 
 func _show_diag(ch: Dictionary) -> void:
-	if _batch_active:
+	if _batch_active or _has_modal():
 		return
-	var report := CharDB.diagnose(ch.id)
+	_capture_modal_focus()
 	var shade := ColorRect.new()
+	_diag_box = shade
 	shade.color = Color(0, 0, 0, 0.6)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -205,10 +272,29 @@ func _show_diag(ch: Dictionary) -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(scroll)
+	_dialog_scroll = scroll
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
+	var loading := UI.make_label("Preparando diagnóstico…", 18, UI.C_MUTED)
+	list.add_child(loading)
+	var close := UI.make_button("CERRAR", _close_diagnostic, Vector2(0, 46))
+	vb.add_child(close)
+	UI.wire_focus_navigation(shade)
+	close.grab_focus()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(shade) or _diag_box != shade:
+		return
+	var report := await CharDB.diagnose_incremental(ch.id, func(message: String) -> bool:
+		if not is_instance_valid(shade) or _diag_box != shade:
+			return false
+		loading.text = message
+		return true)
+	if not is_instance_valid(shade) or _diag_box != shade:
+		return
+	loading.queue_free()
 	var colors := {"error": Color("#ff6b78"), "warn": Color("#ffd166"), "info": Color("#a9b6d5")}
 	var tags := {"error": "ERROR", "warn": "AVISO", "info": "INFO"}
 	for d in report:
@@ -216,9 +302,16 @@ func _show_diag(ch: Dictionary) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.add_child(l)
-	var close := UI.make_button("CERRAR", func(): shade.queue_free(), Vector2(0, 46))
-	vb.add_child(close)
-	close.grab_focus()
+
+
+func _close_diagnostic() -> void:
+	if not is_instance_valid(_diag_box):
+		return
+	_diag_box.hide()
+	_diag_box.queue_free()
+	_diag_box = null
+	_dialog_scroll = null
+	_restore_modal_focus()
 
 
 func _import(path: String) -> void:
@@ -371,7 +464,9 @@ func _install_batch(entries: Array, allow_permissions: bool) -> void:
 
 func _show_batch_report() -> void:
 	if is_instance_valid(_batch_report):
+		_batch_report.hide()
 		_batch_report.queue_free()
+	_capture_modal_focus()
 	var shade := ColorRect.new()
 	_batch_report = shade
 	shade.color = Color(0, 0, 0, 0.72)
@@ -396,17 +491,27 @@ func _show_batch_report() -> void:
 	vb.add_child(UI.make_label("%d instalados · %d omitidos" % [_batch_ok, _batch_failed.size()], 21, Color.WHITE))
 	var results := TextEdit.new()
 	results.editable = false
+	results.focus_mode = Control.FOCUS_NONE
+	_dialog_scroll = results
 	results.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	results.text = "
 ".join(_batch_failed)
 	results.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(results)
-	var close := UI.make_button("CERRAR", func():
-		shade.queue_free()
-		_batch_report = null
-		_refocus(), Vector2(0, 50))
+	var close := UI.make_button("CERRAR", _close_batch_report, Vector2(0, 50))
 	vb.add_child(close)
+	UI.wire_focus_navigation(shade)
 	close.grab_focus()
+
+
+func _close_batch_report() -> void:
+	if not is_instance_valid(_batch_report):
+		return
+	_batch_report.hide()
+	_batch_report.queue_free()
+	_batch_report = null
+	_dialog_scroll = null
+	_restore_modal_focus()
 
 
 func _on_import_done(r: Dictionary) -> void:
@@ -465,7 +570,9 @@ func _ask_delete(ch: Dictionary) -> void:
 
 func _open_delete_confirmation(title_text: String, detail_text: String, action: Callable) -> void:
 	_close_confirm()
+	_capture_modal_focus()
 	confirm_box = Control.new()
+	confirm_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	confirm_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.76)
@@ -500,6 +607,11 @@ func _open_delete_confirmation(title_text: String, detail_text: String, action: 
 	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(yes)
 	add_child(confirm_box)
+	# Two safe, deterministic choices even before layout is calculated.
+	for b in [no, yes]:
+		var other: Button = yes if b == no else no
+		for property in ["focus_neighbor_left", "focus_neighbor_right", "focus_neighbor_top", "focus_neighbor_bottom", "focus_next", "focus_previous"]:
+			b.set(property, b.get_path_to(other))
 	no.grab_focus()
 
 
@@ -514,9 +626,10 @@ func _delete(ch: Dictionary) -> void:
 
 func _close_confirm() -> void:
 	if confirm_box != null:
+		confirm_box.hide()
 		confirm_box.queue_free()
 		confirm_box = null
-		_refocus()
+		_restore_modal_focus()
 
 
 ## Sin un botón enfocado el mando no puede moverse: vuelve a "Importar".

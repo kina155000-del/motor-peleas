@@ -193,6 +193,7 @@ func _finish(approve: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
+	if (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_BACK]) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
+		Controls.note_ui_cancel(event)
 		get_viewport().set_input_as_handled()
 		_finish(false)
