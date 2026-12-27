@@ -211,12 +211,22 @@ async function main() {
     const shot=async(name)=>{const b=await page.screenshot({path:path.join(out,name+'.png')});assert(b.length>20000,'blank screenshot: '+name);return hash(b);};
     const menu=await shot('01-menu');
     report('WEBGL2 menu rendered without cross-origin isolation');
-    // Default versus selector: Tab opens the central menu at PELEAR;
-    // seven J1 down actions select PERSONAJES .CHA independent of layout.
+    // Default versus selector: Tab opens the central menu at PELEAR.
+    // The unified settings screen now contains PERSONAJES .CHA. Navigate
+    // the real focus order: PELEAR → MODO → MAPA → CONFIGURACIÓN.
     await focusCanvas(page);
     await page.keyboard.press('Tab');
-    for(let i=0;i<7;i++){await page.keyboard.press('KeyS');await wait(80);}
-    await shot('01a-mods-selected');
+    for(let i=0;i<3;i++){await page.keyboard.press('KeyS');await wait(100);}
+    await shot('01a-config-selected');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1200);
+    const config=await shot('01b-config');
+    assert.notEqual(config,menu,'Configuration did not open');
+    // Configuration focuses RONDAS on entry. Its explicit reverse focus
+    // graph wraps to VOLVER → IA → ACTUALIZAR MOTOR → PERSONAJES .CHA.
+    // Shift+Tab avoids changing sliders or depending on pixel coordinates.
+    for(let i=0;i<4;i++){await page.keyboard.press('Shift+Tab');await wait(120);}
+    await shot('01c-mods-selected');
     await page.keyboard.press('Enter');
     // The Mods screen has a large filled red Catalog button in its upper
     // right; settings has only thin red sliders. Validate the screen itself.

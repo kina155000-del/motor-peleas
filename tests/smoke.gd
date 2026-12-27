@@ -2302,7 +2302,17 @@ func _asset_tests() -> int:
 	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
 	# Arcano cambió a gráficos procedurales; Cronos mantiene las hojas reales.
 	var arcano = CharDB.get_character("arcano")
-	fails += _ok("arcano: modo procedural y poses", arcano.visual_mode == "code" and arcano.code_visual.has("idle") and arcano.code_visual.has("walk"))
+	# El árbol versionado tiene un Arcano procedural, mientras que el
+	# generador de assets de CI produce la variante clásica con hojas.
+	# Comprobar el renderer realmente declarado; nunca exigir que ambos
+	# formatos tengan las mismas claves.
+	var arcano_visual_ok := false
+	if arcano != null and arcano.visual_mode == "code":
+		arcano_visual_ok = arcano.code_visual.has("idle") and arcano.code_visual.has("walk") and not arcano.code_visual.idle.frames.is_empty() and not arcano.code_visual.walk.frames.is_empty()
+	elif arcano != null and arcano.visual_mode in ["assets", "hybrid"]:
+		var arcano_skin := CharDB.get_skin_res("arcano", "default")
+		arcano_visual_ok = arcano_skin.has_sprites and arcano_skin.anims.has("idle") and arcano_skin.anims.has("walk") and arcano_skin.attacks.has("ataque_1") and arcano_skin.anims.idle.frames > 0 and arcano_skin.anims.walk.frames > 0
+	fails += _ok("arcano: renderer declarado y poses de reposo/caminata válidas", arcano_visual_ok)
 	var sk := CharDB.get_skin_res("cronos", "default")
 	fails += _ok("cronos: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
 	fails += _ok("cronos: hoja de ataque, proyectil y cuadros", sk.attacks.has("ataque_1") and sk.projectiles.has("ataque_3") and sk.anims.idle.frames == 4 and sk.anims.idle.fw == 128)
