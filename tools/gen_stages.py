@@ -779,6 +779,27 @@ LAYOUT_DESCRIPTIONS = {
 }
 
 
+# Clima (solo visual) y viento (empuja a los luchadores) de cada mapa.
+def climate(kind, intensity=1.0, force=0.0, period=0, alternate=False):
+    out = {"weather": {"type": kind, "intensity": intensity}}
+    if force:
+        out["wind"] = {"force": force, "period": period, "alternate": alternate}
+    return out
+
+
+CLIMATES = {
+    "tormenta": climate("storm", 1.0, 1.6, 420, True),
+    "azoteas_neon": climate("rain"),
+    "hielo": climate("snow"),
+    "glaciar_roto": climate("snow", 1.4, 0.9, 600, True),
+    "dunas_coloso": climate("sand", 1.0, 1.4, 480),
+    "dojo_cerezos": climate("petals"),
+    "bosque": climate("leaves"),
+    "volcan": climate("embers"),
+    "puente_aereo": climate("fog", 0.8, 0.8, 540, True),
+}
+
+
 def main():
     ART.mkdir(parents=True, exist_ok=True)
     for fn in BACKGROUNDS:
@@ -788,6 +809,7 @@ def main():
 
     for stage in NEW_STAGES:
         data = {"bounds": {"left": 70, "right": 1210}, "gravity": 1, "friction": 0.82, **stage,
+                **CLIMATES.get(stage["id"], {}),
                 "background": f"res://assets/stages/{stage['id']}.svg"}
         (STAGES / f"{stage['id']}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
@@ -800,8 +822,6 @@ def main():
         data = json.loads(path.read_text())
         url = f"res://assets/stages/{fn.__name__}.svg"
         th = data.setdefault("theme", {})
-        if data.get("background") == url and th.get("moon") is False and th.get("mountains") is False:
-            continue
         data["background"] = url
         th["moon"] = False
         th["mountains"] = False
@@ -809,6 +829,7 @@ def main():
         if data["id"] in LAYOUTS:
             data["platforms"] = LAYOUTS[data["id"]]
             data["description"] = LAYOUT_DESCRIPTIONS.get(data["id"], data["description"])
+        data.update(CLIMATES.get(data["id"], {}))
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 

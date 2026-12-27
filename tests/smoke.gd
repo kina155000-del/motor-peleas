@@ -2854,6 +2854,28 @@ func _stage_tests() -> int:
 	fails += _ok("el manantial cura", sb.f1.health > 100.0)
 	sb.queue_free()
 	await get_tree().process_frame
+	errs = []
+	var windy := StageDB.normalize({"id": "ventoso", "weather": {"type": "snow"}, "wind": {"force": 2, "period": 200, "alternate": true}}, "ventoso", errs)
+	fails += _ok("clima y viento: se validan", errs.is_empty() and windy.weather.type == "snow" and windy.wind.force == 2.0)
+	errs = []
+	StageDB.normalize({"id": "raro", "weather": {"type": "meteoros"}}, "raro", errs)
+	fails += _ok("clima desconocido se rechaza", errs.size() > 0)
+	Game.stage_id = "arena"
+	var wf = _mk_fight("arcano", "filo", 11)
+	await get_tree().process_frame
+	wf.stage = windy
+	wf.stage_tick_count = 50
+	var gust: float = wf.wind_velocity()
+	wf.stage_tick_count = 150
+	var calm: float = wf.wind_velocity()
+	wf.stage_tick_count = 250
+	fails += _ok("viento: ráfaga, calma y cambio de lado", is_equal_approx(gust, 2.0) and calm == 0.0 and is_equal_approx(wf.wind_velocity(), -2.0))
+	wf.stage_tick_count = 50
+	wf.f1.pos = Vector2(600.0, Game.GROUND_Y - 200.0)
+	wf._apply_wind(wf.f1)
+	fails += _ok("viento: empuja en el aire", is_equal_approx(wf.f1.pos.x, 602.0))
+	wf.queue_free()
+	await get_tree().process_frame
 	Game.stage_id = "random"
 	var sr: Dictionary = StageDB.resolve("random", 12345)
 	fails += _ok("escenario aleatorio reproducible", sr.id == StageDB.resolve("random", 12345).id)

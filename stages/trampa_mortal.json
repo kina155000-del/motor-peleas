@@ -1,7 +1,7 @@
 {
   "id": "trampa_mortal",
   "name": "Trampa Mortal",
-  "description": "Pasillos con pinchos y zonas de daño. Mantente en movimiento.",
+  "description": "Sierras y pinchos a los lados: busca refugio en las pasarelas.",
   "theme": {
     "preset": "night",
     "top": "#1a1028",
@@ -24,9 +24,28 @@
   "fall_y": 850,
   "platforms": [
     {
-      "x": 360,
-      "y": 490,
-      "w": 560
+      "x": 110,
+      "y": 485,
+      "w": 200,
+      "thickness": 18,
+      "color": "#332535",
+      "top_color": "#e5b5c5"
+    },
+    {
+      "x": 470,
+      "y": 410,
+      "w": 340,
+      "thickness": 18,
+      "color": "#332535",
+      "top_color": "#e5b5c5"
+    },
+    {
+      "x": 970,
+      "y": 485,
+      "w": 200,
+      "thickness": 18,
+      "color": "#332535",
+      "top_color": "#e5b5c5"
     }
   ],
   "hazards": [

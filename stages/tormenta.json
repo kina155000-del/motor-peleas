@@ -12,5 +12,14 @@
     "left": 120,
     "right": 1160
   },
-  "background": "res://assets/stages/tormenta.svg"
+  "background": "res://assets/stages/tormenta.svg",
+  "weather": {
+    "type": "storm",
+    "intensity": 1.0
+  },
+  "wind": {
+    "force": 1.6,
+    "period": 420,
+    "alternate": true
+  }
 }

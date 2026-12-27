@@ -47,5 +47,14 @@
       "motion_speed": 0.018
     }
   ],
+  "weather": {
+    "type": "snow",
+    "intensity": 1.4
+  },
+  "wind": {
+    "force": 0.9,
+    "period": 600,
+    "alternate": true
+  },
   "background": "res://assets/stages/glaciar_roto.svg"
 }

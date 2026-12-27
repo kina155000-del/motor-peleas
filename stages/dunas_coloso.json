@@ -61,5 +61,14 @@
       "color": "#8a5a2a"
     }
   ],
+  "weather": {
+    "type": "sand",
+    "intensity": 1.0
+  },
+  "wind": {
+    "force": 1.4,
+    "period": 480,
+    "alternate": false
+  },
   "background": "res://assets/stages/dunas_coloso.svg"
 }

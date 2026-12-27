@@ -23,6 +23,8 @@ func _has_effects() -> bool:
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:
 			return true
+	if not fight.stage.get("weather", {}).is_empty() or not fight.stage.get("wind", {}).is_empty():
+		return true
 	return not (fight.stage.get("hazards", []).is_empty()
 		and fight.ultimate_fields.is_empty() and fight.zone_shakes.is_empty()
 		and fight.auras.is_empty() and fight.afterimages.is_empty()
@@ -38,6 +40,7 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
+	_draw_weather(font)
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:
 			var center: Vector2 = victim.pos - Vector2(0, victim.data.h * 0.5)
@@ -282,6 +285,56 @@ func _draw_versus(font: Font) -> void:
 	var tag2 := "JUGADOR 2" if Game.mode == "versus" else "CPU"
 	draw_string(font, Vector2(30 - ox, 654 + oy), tag1, HORIZONTAL_ALIGNMENT_LEFT, 300, 18, Color(1, 1, 1, 0.8))
 	draw_string(font, Vector2(950 + ox, 654 + oy), tag2, HORIZONTAL_ALIGNMENT_RIGHT, 300, 18, Color(1, 1, 1, 0.8))
+
+
+## Clima y viento. No guarda estado: cada partícula sale del tick actual.
+func _draw_weather(font: Font) -> void:
+	var weather: Dictionary = fight.stage.get("weather", {})
+	var wind: float = fight.wind_velocity()
+	var t := float(fight.stage_tick_count)
+	if not weather.is_empty():
+		var kind := str(weather.type)
+		var power := float(weather.intensity)
+		if kind == "fog":
+			for i in range(9):
+				var fx_x := fposmod(float(i) * 173.0 + t * (0.3 + 0.07 * (i % 3)), 1680.0) - 200.0
+				draw_set_transform(Vector2(fx_x, 430.0 + float((i * 67) % 190)), 0.0, Vector2(2.6, 0.55))
+				draw_circle(Vector2.ZERO, 90.0, Color(0.86, 0.9, 0.95, 0.07 * power))
+				draw_circle(Vector2.ZERO, 55.0, Color(0.86, 0.9, 0.95, 0.06 * power))
+				draw_set_transform(Vector2.ZERO)
+		else:
+			# velocidad de caída, deriva lateral, color y cantidad base
+			var look: Array = {"rain": [17.0, -2.0, Color(0.72, 0.84, 1.0, 0.55), 90],
+				"storm": [21.0, -5.0, Color(0.72, 0.84, 1.0, 0.6), 130],
+				"snow": [1.6, 0.3, Color(1, 1, 1, 0.85), 90],
+				"sand": [0.7, 9.0, Color(0.95, 0.8, 0.52, 0.6), 110],
+				"leaves": [1.7, 1.2, Color(0.55, 0.8, 0.38, 0.85), 34],
+				"petals": [1.3, 0.9, Color(1.0, 0.72, 0.82, 0.9), 45],
+				"embers": [-1.4, 0.4, Color(1.0, 0.62, 0.22, 0.85), 50]}[kind]
+			var drift: float = float(look[1]) + wind * 2.0
+			for i in range(mini(220, int(float(look[3]) * power))):
+				var speed := 0.75 + float((i * 37) % 50) / 100.0
+				var y := fposmod(float((i * 211) % 760) + t * float(look[0]) * speed, 760.0) - 20.0
+				var x := fposmod(float((i * 397) % 1360) + t * drift * speed, 1360.0) - 40.0
+				match kind:
+					"rain", "storm":
+						draw_line(Vector2(x, y), Vector2(x - drift * 1.3, y - float(look[0]) * 1.3), look[2], 1.5)
+					"sand":
+						draw_line(Vector2(x, y), Vector2(x - 12.0 - absf(wind) * 4.0, y), look[2], 2.0)
+					"leaves", "petals":
+						x += sin(t * 0.05 + i) * 18.0
+						draw_set_transform(Vector2(x, y), t * 0.04 * speed + i, Vector2(1.0, 0.5))
+						draw_circle(Vector2.ZERO, 4.0 + float(i % 3), look[2])
+						draw_set_transform(Vector2.ZERO)
+					_:
+						x += sin(t * 0.03 + i * 1.7) * 14.0
+						draw_circle(Vector2(x, y), 1.4 + float(i % 3), look[2])
+			# Relámpago suave y poco frecuente (unos 7 s) para no molestar a la vista.
+			if kind == "storm" and int(t) % 420 < 8:
+				draw_rect(Rect2(0, 0, 1280, 720), Color(0.85, 0.92, 1.0, 0.16 * (1.0 - float(int(t) % 420) / 8.0)))
+	if absf(wind) > 0.25:
+		var arrows := ">>>" if wind > 0.0 else "<<<"
+		draw_string(font, Vector2(540, 128), "VIENTO " + arrows, HORIZONTAL_ALIGNMENT_CENTER, 200, 20, Color(1, 1, 1, clampf(absf(wind) / 2.0, 0.35, 0.95)))
 
 
 func _draw_hazards() -> void:

@@ -14,6 +14,7 @@ const MAX_RIDGE_POINTS := 64
 const FLOORS := ["lines", "tiles", "grid", "ice", "hex", "metal", "wood", "sand", "neon"]
 const HAZARD_KINDS := ["damage", "heal", "status"]
 const FIELD_MIN_W := 300.0
+const WEATHER := ["rain", "storm", "snow", "fog", "sand", "leaves", "petals", "embers"]
 
 const PRESETS := {
 	"night": {"top": "#10182b", "horizon": "#3a2a5e", "ground": "#26233a", "ridge": "#1b2140", "line": "#5b4f8a"},
@@ -112,8 +113,29 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		left = 70.0
 		right = 1210.0
 
+	var weather := {}
+	var raw_weather = d.get("weather", null)
+	if raw_weather != null:
+		if typeof(raw_weather) != TYPE_DICTIONARY or not WEATHER.has(str(raw_weather.get("type", ""))):
+			errors.append("%s: 'weather.type' debe ser uno de: %s" % [label, ", ".join(WEATHER)])
+		else:
+			weather = {"type": str(raw_weather.type),
+				"intensity": CharDB._num(raw_weather, "intensity", 0.2, 2.0, 1.0, label + " clima", errors, true)}
+	var wind := {}
+	var raw_wind = d.get("wind", null)
+	if raw_wind != null:
+		if typeof(raw_wind) != TYPE_DICTIONARY:
+			errors.append("%s: 'wind' inválido" % label)
+		else:
+			# force: píxeles por tick (negativo = hacia la izquierda); period 0 = constante.
+			wind = {"force": CharDB._num(raw_wind, "force", -4.0, 4.0, 0.0, label + " viento", errors, true),
+				"period": int(CharDB._num(raw_wind, "period", 0.0, 3600.0, 0.0, label + " viento", errors, true)),
+				"alternate": bool(raw_wind.get("alternate", false))}
+
 	var out := {
 		"id": id,
+		"weather": weather,
+		"wind": wind,
 		"name": str(d.get("name", id)).substr(0, 40),
 		"description": str(d.get("description", "")).substr(0, 160),
 		"preset": preset, "colors": colors, "floor": floor_style, "moon": moon_out,

@@ -827,6 +827,34 @@ func platform_position(p: Dictionary, at_tick: int = -1) -> Vector2:
 	return Vector2(float(p.x) + sin(phase) * float(p.get("motion_x", 0.0)), float(p.y) + cos(phase) * float(p.get("motion_y", 0.0)))
 
 
+## Empuje del viento en este tick (determinista). Con 'period' sopla a ráfagas:
+## media vuelta en calma y media soplando; 'alternate' cambia de lado cada vez.
+func wind_velocity() -> float:
+	var wind: Dictionary = stage.get("wind", {})
+	if wind.is_empty():
+		return 0.0
+	var force := float(wind.force)
+	var period := int(wind.period)
+	if period <= 0:
+		return force
+	var gust := maxf(0.0, sin(TAU * float(stage_tick_count % period) / float(period)))
+	if bool(wind.alternate) and (stage_tick_count / period) % 2 == 1:
+		force = -force
+	return force * gust
+
+
+func _apply_wind(f: Fighter) -> void:
+	var push := wind_velocity()
+	if is_zero_approx(push) or f.state == Fighter.S.KO or f.motion_locked():
+		return
+	# En el suelo hay agarre: solo llega un tercio del empuje.
+	if f.grounded():
+		push *= 0.35
+	var old_pos: Vector2 = f.pos
+	f.pos.x = clampf(f.pos.x + push, Game.STAGE_LEFT, Game.STAGE_RIGHT)
+	resolve_solid_motion(f, old_pos)
+
+
 func _carry_stage_platform(f: Fighter) -> void:
 	if f.state == Fighter.S.KO or f.motion_locked():
 		return
@@ -1111,6 +1139,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	stage_tick_count += 1
 	_carry_stage_platform(f1)
 	_carry_stage_platform(f2)
+	_apply_wind(f1)
+	_apply_wind(f2)
 	_tick_domain_actor(f1, in1)
 	if snap_defeated != 0:
 		_end_round()

@@ -42,5 +42,9 @@
       "top_color": "#3df5ff"
     }
   ],
+  "weather": {
+    "type": "rain",
+    "intensity": 1.0
+  },
   "background": "res://assets/stages/azoteas_neon.svg"
 }

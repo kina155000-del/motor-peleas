@@ -51,5 +51,9 @@
       "color": "#ff6a3d"
     }
   ],
-  "background": "res://assets/stages/volcan.svg"
+  "background": "res://assets/stages/volcan.svg",
+  "weather": {
+    "type": "embers",
+    "intensity": 1.0
+  }
 }

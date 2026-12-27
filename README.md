@@ -318,6 +318,19 @@ El daño, empuje, aturdimiento y efectos salen de los campos normales del ataque
 Una barrera con `spawn.persistent: true` dura hasta ser destruida o terminar la ronda; no se reemplaza al llegar a los límites de entidades. Por defecto es sólida para ambos luchadores (también el dueño) y apilable: `spawn.solid` y `spawn.stackable` permiten configurar ese comportamiento. Cada nueva colocación sobre una columna se alinea con la anterior; los bloques pueden servir de plataformas. Un muro no persistente conserva su comportamiento anterior salvo que declare `solid: true`.
 El daño de las entidades repetitivas no tiene tope de balance (solo se rechazan valores absurdos, mayores de 10 millones).
 
+## Clima y viento en los escenarios
+
+Cualquier escenario (también los de un `.CHA`) puede llevar:
+
+```json
+"weather": { "type": "snow", "intensity": 1.0 },
+"wind": { "force": 1.5, "period": 480, "alternate": true }
+```
+
+- `weather.type`: `rain`, `storm`, `snow`, `fog`, `sand`, `leaves`, `petals` o `embers`. Es solo visual; `intensity` va de 0.2 a 2.
+- `wind.force`: de -4 a 4 (negativo sopla a la izquierda). Empuja a los luchadores; en el suelo llega un tercio.
+- `wind.period`: ticks de cada ráfaga (0 = constante). Con `alternate`, cambia de lado en cada ráfaga.
+
 ## Configuración de partida y reglas de recuperación
 
 En la pantalla de selección se define el formato de la serie y el temporizador. En modo ilimitado el HUD muestra `∞`; en modo limitado se utiliza el reloj de 99 segundos. La energía de la ulti se mantiene entre rondas de una misma serie. La curación y la carga pasivas avanzan durante el combate, no durante la presentación de fin de ronda.

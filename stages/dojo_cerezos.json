@@ -34,5 +34,9 @@
       "top_color": "#ffcf9a"
     }
   ],
+  "weather": {
+    "type": "petals",
+    "intensity": 1.0
+  },
   "background": "res://assets/stages/dojo_cerezos.svg"
 }

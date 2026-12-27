@@ -23,28 +23,27 @@
   "fall_y": 850,
   "platforms": [
     {
-      "x": 220,
-      "y": 505,
-      "w": 190,
+      "x": 230,
+      "y": 465,
+      "w": 170,
       "thickness": 18,
       "color": "#68482f",
       "top_color": "#d9b477"
     },
     {
-      "x": 520,
-      "y": 455,
-      "w": 220,
-      "motion_y": 32,
-      "motion_speed": 0.022,
-      "motion_phase": 0.8,
+      "x": 540,
+      "y": 385,
+      "w": 200,
       "thickness": 18,
       "color": "#68482f",
-      "top_color": "#e8c58a"
+      "top_color": "#e8c58a",
+      "motion_y": 28,
+      "motion_speed": 0.022
     },
     {
-      "x": 870,
-      "y": 505,
-      "w": 190,
+      "x": 880,
+      "y": 465,
+      "w": 170,
       "thickness": 18,
       "color": "#68482f",
       "top_color": "#d9b477"
@@ -92,5 +91,14 @@
       "top_color": "#e9c78c"
     }
   ],
-  "background": "res://assets/stages/puente_aereo.svg"
+  "background": "res://assets/stages/puente_aereo.svg",
+  "weather": {
+    "type": "fog",
+    "intensity": 0.8
+  },
+  "wind": {
+    "force": 0.8,
+    "period": 540,
+    "alternate": true
+  }
 }

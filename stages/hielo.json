@@ -14,5 +14,9 @@
     "mountains": false
   },
   "friction": 0.95,
-  "background": "res://assets/stages/hielo.svg"
+  "background": "res://assets/stages/hielo.svg",
+  "weather": {
+    "type": "snow",
+    "intensity": 1.0
+  }
 }

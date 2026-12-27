@@ -17,5 +17,9 @@
       "color": "#7dffb0"
     }
   ],
-  "background": "res://assets/stages/bosque.svg"
+  "background": "res://assets/stages/bosque.svg",
+  "weather": {
+    "type": "leaves",
+    "intensity": 1.0
+  }
 }
