@@ -4424,7 +4424,7 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 600, 1280, 6), line)
 	# Vacío visible en escenarios con caída lateral: el suelo termina en los
 	# límites reales y los cantos quedan iluminados para que el peligro se lea.
-	if bool(stage.get("pit_edges", false)):
+	if bool(stage.get("pit_edges", false)) and not bool(stage.get("custom_ground", false)):
 		var edge_left := float(stage.left)
 		var edge_right := float(stage.right)
 		var abyss := Color("#07101f")
@@ -4461,7 +4461,7 @@ func _draw() -> void:
 	_draw_stage_decorations("front")
 	_draw_domains()
 	# Límites laterales del campo (solo si no ocupan todo el ancho por defecto)
-	if Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0:
+	if not bool(stage.get("custom_ground", false)) and (Game.STAGE_LEFT > Game.DEFAULT_STAGE_LEFT + 1.0 or Game.STAGE_RIGHT < Game.DEFAULT_STAGE_RIGHT - 1.0):
 		for wx in [Game.STAGE_LEFT - 24.0, Game.STAGE_RIGHT + 24.0]:
 			draw_rect(Rect2(wx - 6, 440, 12, 160), Color(line, 0.55))
 			draw_rect(Rect2(wx - 6, 440, 12, 6), Color(line, 0.9))

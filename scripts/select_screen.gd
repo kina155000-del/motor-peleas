@@ -25,9 +25,7 @@ var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
 var mixer := {1: {}, 2: {}}           # mezclador de color abierto: {h, s, v, row, before}
 var items: Array = []                 # [{id, button}]
 var items_box: VBoxContainer
-var stage_preview: TextureRect
-var stage_preview_title: Label
-var stage_preview_desc: Label
+var stage_preview: StagePreview
 var help_box: Control = null
 var exclusions_box: Control = null
 var exclusion_draft: Array[String] = []
@@ -67,7 +65,7 @@ func _ready() -> void:
 	page.add_theme_constant_override("separation", 6)
 	margin.add_child(page)
 
-	page.add_child(UI.make_label("FIGHT CLASH", 46, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("FIGHT CLASH", 36, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -77,7 +75,7 @@ func _ready() -> void:
 	items_box = VBoxContainer.new()
 	items_box.custom_minimum_size.x = 300
 	items_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	items_box.add_theme_constant_override("separation", 5)
+	items_box.add_theme_constant_override("separation", 4)
 	row.add_child(items_box)
 	row.add_child(_build_player(2))
 
@@ -223,50 +221,29 @@ func _menu_ids() -> Array:
 
 func _build_menu() -> void:
 	stage_preview = null
-	stage_preview_title = null
-	stage_preview_desc = null
 	for c in items_box.get_children():
 		items_box.remove_child(c)
 		c.queue_free()
 	items.clear()
 	for id in _menu_ids():
-		var b := UI.make_small_button("", _press_item.bind(id), Vector2(0, 40), 18)
+		# La vista previa va justo encima del nombre del mapa.
+		if id == "stage":
+			_build_stage_preview()
+		var b := UI.make_small_button("", _press_item.bind(id), Vector2(0, 30), 16)
 		b.focus_mode = Control.FOCUS_NONE
 		b.clip_text = true
 		if id == "fight":
-			b.custom_minimum_size.y = 56
+			b.custom_minimum_size.y = 40
 		items_box.add_child(b)
 		items.append({"id": id, "button": b})
-	if _menu_ids().has("stage"):
-		var preview := PanelContainer.new()
-		preview.custom_minimum_size = Vector2(224, 88)
-		preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var preview_style := StyleBoxFlat.new()
-		preview_style.bg_color = Color("#101a2b")
-		preview_style.border_color = Color("#42617e")
-		preview_style.set_border_width_all(1)
-		preview_style.set_corner_radius_all(9)
-		preview_style.content_margin_left = 7
-		preview_style.content_margin_right = 7
-		preview_style.content_margin_top = 5
-		preview_style.content_margin_bottom = 5
-		preview.add_theme_stylebox_override("panel", preview_style)
-		var preview_box := VBoxContainer.new()
-		preview_box.add_theme_constant_override("separation", 2)
-		preview.add_child(preview_box)
-		stage_preview_title = UI.make_label("MAPA · VISTA PREVIA", 11, Color("#8deaff"), HORIZONTAL_ALIGNMENT_CENTER)
-		preview_box.add_child(stage_preview_title)
-		stage_preview = TextureRect.new()
-		stage_preview.custom_minimum_size = Vector2(204, 54)
-		stage_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		preview_box.add_child(stage_preview)
-		stage_preview_desc = UI.make_label("", 9, Color("#c4d1e8"), HORIZONTAL_ALIGNMENT_CENTER)
-		stage_preview_desc.clip_text = true
-		stage_preview_desc.custom_minimum_size.y = 12
-		preview_box.add_child(stage_preview_desc)
-		items_box.add_child(preview)
+
+
+func _build_stage_preview() -> void:
+	stage_preview = StagePreview.new()
+	stage_preview.custom_minimum_size = Vector2(240, 135)
+	stage_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stage_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	items_box.add_child(stage_preview)
 
 
 # ================================================================ refresco
@@ -418,11 +395,8 @@ func _refresh() -> void:
 		b.disabled = items[i].id == "fight" and Game.mode == "ai_tournament" and AITraining.tournament_eligible(ids).size() < 2
 		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
 	if stage_preview != null:
-		var selected_stage := StageDB.get_stage(Game.stage_id) if Game.stage_id != "random" else StageDB.get_stage("isla_flotante")
-		stage_preview_title.text = "VISTA PREVIA · %s" % str(selected_stage.get("name", "MAPA")).to_upper()
-		stage_preview_desc.text = str(selected_stage.get("description", ""))
-		var preview_path := str(selected_stage.get("background", ""))
-		stage_preview.texture = load(preview_path) as Texture2D if not preview_path.is_empty() and ResourceLoader.exists(preview_path) else null
+		var random := Game.stage_id == "random" or not StageDB.ids().has(Game.stage_id)
+		stage_preview.show_stage({} if random else StageDB.get_stage(Game.stage_id))
 	if toast_t <= 0:
 		var missing := _pads_missing()
 		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"

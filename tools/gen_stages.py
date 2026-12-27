@@ -117,7 +117,7 @@ class Svg:
 
     def save(self, name):
         # Velo inferior suave: separa a los luchadores del decorado.
-        self.rect(0, 380, W, 220, self.grad([(0, "#000000", 0), (1, "#000000", 0.22)]))
+        self.rect(0, 380, W, 340, self.grad([(0, "#000000", 0), (0.65, "#000000", 0.22), (1, "#000000", 0.22)]))
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
                f'<defs>{"".join(self.defs)}</defs>{"".join(self.body)}</svg>\n')
         (ART / f"{name}.svg").write_text(svg)
@@ -298,7 +298,8 @@ def estacion_espacial(s):
     s.path("M250 600 C250 180 1030 180 1030 600", "none", 0.8, "#4bdfff", 3)
     for i in range(1, 8):
         x = 250 + i * 97
-        s.line(x, 600, 640 + (x - 640) * 0.55, 330, "#2d3d66", 6, 0.8)
+        t = (x - 250) / 780
+        s.line(x, 600, x, 600 - 1260 * t * (1 - t), "#2d3d66", 6, 0.8)
 
 
 def fabrica_lava(s):
@@ -373,20 +374,32 @@ def laboratorio_cinetico(s):
 def puente_aereo(s):
     s.sky("#3d86b5", "#93cbd8", "#e4f2d8")
     s.orb(1020, 115, 52, "#fff0bd")
-    for x, y, sc in [(200, 130, 1.1), (560, 210, 0.8), (880, 280, 1.0)]:
+    for x, y, sc in [(230, 130, 1.1), (600, 200, 0.8), (900, 270, 1.0)]:
         s.cloud(x, y, sc, "#ffffff", 0.6)
-    s.ridge(470, 190, 130, "#6f9f93")
-    s.ridge(560, 120, 100, "#47806a")
-    for y, op in [(560, 0.5), (640, 0.7)]:
-        for x in range(60, W, 170):
-            s.cloud(x + s.rng.randint(-40, 40), y, 1.5, "#f2fbff", op)
-    for x0, x1 in [(0, 150), (1130, 1280)]:
-        s.poly([(x0, 330), (x1, 360), (x1, 720), (x0, 720)], "#3b5248")
-        s.rect(x0, 325, 150, 40, "#5c8a5a")
-    s.path("M140 390 Q640 500 1140 390", "none", 0.9, "#6d5036", 6)
-    for x in range(200, 1140, 80):
-        t = (x - 140) / 1000
-        s.line(x, 390 + 220 * t * (1 - t), x, 590, "#8a6a47", 3, 0.7)
+    s.ridge(500, 200, 130, "#7fada0")
+    s.ridge(600, 110, 100, "#4f8a72")
+    for x in range(40, W, 160):
+        s.cloud(x, 700, 1.6, "#f2fbff", 0.75)
+    # riscos con los postes que sostienen el puente
+    for x0, x1, edge in [(0, 118, 118), (1162, 1280, 1162)]:
+        face = [(x0, 548), (x1, 556), (x1 - 14 if x0 == 0 else x1, 610), (x1 - 4 if x0 == 0 else x1, 655), (x1 - 34 if x0 == 0 else x1, 720),
+                (x0 if x0 == 0 else x0 + 34, 720), (x0 if x0 == 0 else x0 + 4, 655), (x0 if x0 == 0 else x0 + 14, 610)]
+        s.poly(face, "#3b5248")
+        s.ellipse((x0 + x1) / 2, 556, 68, 16, "#5c8a5a")
+        s.rect(edge - 9, 455, 18, 100, "#5a3d27", 1, 4)
+    # pasamanos, tirantes y cuerdas entre los tramos de tablones
+    s.path("M118 462 Q640 640 1162 462", "none", 1, "#6d5036", 6)
+    for x in range(180, 1110, 58):
+        t = (x - 118) / 1044
+        hand = 462 + 356 * t * (1 - t)
+        deck = 535 if 530 <= x <= 770 else 570
+        if hand < deck:
+            s.line(x, hand, x, deck, "#8a6a47", 3, 0.9)
+    for x0, y0, x1, y1 in [(118, 548, 150, 572), (410, 576, 530, 541), (770, 541, 890, 576), (1130, 572, 1162, 548)]:
+        s.path(f"M{x0} {y0} Q{(x0 + x1) / 2} {max(y0, y1) + 22} {x1} {y1}", "none", 1, "#6d5036", 5)
+    for x, y, w in [(150, 570, 260), (530, 535, 240), (890, 570, 240)]:
+        for k in range(x, x + w - 10, 26):
+            s.rect(k, y + 12, 22, 24, "#5a3d27", 1, 3)
 
 
 def isla_flotante(s):
@@ -394,10 +407,13 @@ def isla_flotante(s):
     s.orb(1030, 130, 58, "#fff7c8")
     for x, y, sc in [(170, 170, 1.5), (760, 230, 1.1), (1120, 320, 1.4), (430, 90, 0.8)]:
         s.cloud(x, y, sc, "#ffffff", 0.65)
-    for x, y, w in [(30, 370, 190), (990, 330, 230), (480, 260, 150)]:
-        s.island(x, w, y, "#6f9bb0", "#7fc59b", 80)
-    s.ridge(690, 60, 110, "#ffffff", 0.8, False)
-    s.island(160, 960, 600, "#3f5d63", "#3f8a63", 118)
+    # islas lejanas: pequeñas y pálidas para no confundirlas con plataformas
+    for x, y, w in [(60, 290, 90), (1140, 240, 100), (590, 170, 70)]:
+        s.island(x, w, y, "#a9d3e8", "#b5dfc4", 40)
+    s.ridge(700, 60, 110, "#ffffff", 0.8, False)
+    s.island(160, 960, 600, "#3f5d63", "#3f8a63", 112)
+    for x in (260, 420, 860, 1010):
+        s.line(x, 626, x + s.rng.randint(-14, 14), 626 + s.rng.randint(30, 62), "#7fc59b", 4, 0.8)
 
 
 def azoteas_neon(s):
@@ -641,6 +657,24 @@ NEW_STAGES = [
 ]
 
 
+# Distribuciones corregidas de mapas antiguos.
+LAYOUTS = {
+    # Plataformas claramente por encima del puente (antes quedaban a 65 px).
+    "puente_aereo": [plat(230, 465, 170, "#68482f", "#d9b477"),
+                     plat(540, 385, 200, "#68482f", "#e8c58a", motion_y=28, motion_speed=0.022),
+                     plat(880, 465, 170, "#68482f", "#d9b477")],
+    "fabrica_lava": [plat(130, 495, 230, "#38201d", "#ff7a32"),
+                     plat(500, 400, 280, "#38201d", "#ff7a32"),
+                     plat(920, 495, 230, "#38201d", "#ff7a32")],
+    "trampa_mortal": [plat(110, 485, 200, "#332535", "#e5b5c5"),
+                      plat(470, 410, 340, "#332535", "#e5b5c5"),
+                      plat(970, 485, 200, "#332535", "#e5b5c5")],
+}
+LAYOUT_DESCRIPTIONS = {
+    "trampa_mortal": "Sierras y pinchos a los lados: busca refugio en las pasarelas.",
+}
+
+
 def main():
     ART.mkdir(parents=True, exist_ok=True)
     for fn in BACKGROUNDS:
@@ -668,6 +702,9 @@ def main():
         th["moon"] = False
         th["mountains"] = False
         data.pop("decorations", None)  # quedan integradas en el fondo
+        if data["id"] in LAYOUTS:
+            data["platforms"] = LAYOUTS[data["id"]]
+            data["description"] = LAYOUT_DESCRIPTIONS.get(data["id"], data["description"])
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
