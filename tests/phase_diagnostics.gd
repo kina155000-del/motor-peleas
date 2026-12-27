@@ -78,9 +78,14 @@ func _ready() -> void:
 	ch.phases.alien.slots.ulti.erase("rewind")
 	var screen = load("res://scripts/mods_screen.gd").new()
 	add_child(screen)
-	screen._show_diag(ch)
+	# The modal now performs real visual checks incrementally after painting
+	# its loading screen. Wait for that coroutine to finish, not an arbitrary
+	# number of render frames, before asserting the original report content.
+	await screen._show_diag(ch)
 	var labels := _labels(screen)
 	check("actual diagnostic GUI presents compatibility, optional slots", "Compatible con el motor" in labels and "4 ranuras de audio editables" in labels and "Permisos opcionales" in labels)
+	screen._close_diagnostic()
 	screen.queue_free()
+	await get_tree().process_frame
 	print("PHASE_DIAGNOSTICS: ", checks-fails, "/", checks)
 	get_tree().quit(0 if fails == 0 else 1)
