@@ -53,6 +53,7 @@ func _ready() -> void:
 		var b2 := NpcBrain.new(22)
 		var ticks := 0
 		var hits_seen := 0
+		var clash_seen := false
 		var ents_seen := 0
 		for i in range(4000):
 			var in1 := b1.think(fight.f1, fight.f2)
@@ -64,10 +65,13 @@ func _ready() -> void:
 			ents_seen = maxi(ents_seen, fight.entities.size())
 			if fight.f1.combo_t > 0 or fight.f2.combo_t > 0:
 				hits_seen += 1
+			clash_seen = clash_seen or not fight.projectile_clash_bursts.is_empty()
 			if fight.phase != "fight":
 				break
 		print("combate %s vs %s: ticks=%d hp1=%d hp2=%d frames_con_combo=%d fase=%s" % [c[0], c[1], ticks, int(fight.f1.health), int(fight.f2.health), hits_seen, fight.phase])
-		if hits_seen == 0:
+		# Un espejo puede acabar exclusivamente por daño ambiental de choques;
+		# no genera combos, pero sí debe producir daño real a ambos.
+		if hits_seen == 0 and not (clash_seen and fight.f1.health < fight.f1.max_health and fight.f2.health < fight.f2.max_health):
 			fails += 1
 		if (c[0] == "ingeniero" or c[1] == "ingeniero") and ents_seen == 0:
 			print("  el Ingeniero no creó ninguna entidad")
@@ -924,10 +928,10 @@ func _atk(d: Dictionary) -> Dictionary:
 	return a
 
 
-func _new_fight():
+func _new_fight(left_id: String = "arcano"):
 	Game.mode = "versus"
 	Game.stage_id = "arena" # el torneo IA deja "random"; estas pruebas no deben depender del mapa
-	Game.p1_id = "arcano"
+	Game.p1_id = left_id
 	Game.p2_id = "filo"
 	var fight = load("res://scripts/fight_screen.gd").new()
 	add_child(fight)
@@ -1333,9 +1337,10 @@ func _entity_tests() -> int:
 	var field := base.duplicate(true)
 	field.spawn = {"entity":"zone", "hex":true, "arm":0, "w":460, "x":0}
 	lab.f1.skin = lab.f1.skin.duplicate(true)
-	lab.f1.skin.entities["ataque_1"] = lab.f1.skin.anims.idle
+	var fixture_sheet: Dictionary = CharDB.get_skin_res("cronos").anims.idle
+	lab.f1.skin.entities["ataque_1"] = fixture_sheet
 	lab.spawn_entity(lab.f1, _atk(field))
-	fails += _ok("Hex: conserva hoja personalizada y rectángulo físico", lab.entities.back().anim == lab.f1.skin.anims.idle and lab.entity_rect(lab.entities.back()).size == Vector2(460, 460))
+	fails += _ok("Hex: conserva hoja personalizada y rectángulo físico", lab.entities.back().anim == fixture_sheet and lab.entity_rect(lab.entities.back()).size == Vector2(460, 460))
 	lab.f2.pos = lab.f1.pos + Vector2(150, 0)
 	fails += _ok("Hex cuadrado enemigo", lab.entities.back().h == 460 and lab.hex_power(lab.f1) == 1.0 and lab.hex_power(lab.f2) == 0.7)
 	lab.f2.pos.x += 200
@@ -1655,7 +1660,7 @@ func _entity_tests() -> int:
 	await get_tree().process_frame
 
 	# Las poses de vuelo son opcionales y no ocultan animaciones de daño ni ataques.
-	var fly_lab = _new_fight()
+	var fly_lab = _new_fight("cronos")
 	var flyer: Fighter = fly_lab.f1
 	flyer.skin = flyer.skin.duplicate(true)
 	flyer.skin.anims["fly"] = flyer.skin.anims.idle
@@ -2295,12 +2300,15 @@ func _asset_tests() -> int:
 	fails += _ok(".CHA: rechaza archivos que no tienen cabecera ZIP", not bad_signature_result.ok and str(bad_signature_result.error).contains("no es un paquete"))
 
 	# 1) Paquete integrado (carpeta): skins, herencia, retrato por skin
-	var sk := CharDB.get_skin_res("arcano", "default")
-	fails += _ok("arcano: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
-	fails += _ok("arcano: hoja de ataque, proyectil y cuadros", sk.attacks.has("ataque_1") and sk.projectiles.has("ataque_1") and sk.anims.idle.frames == 4 and sk.anims.idle.fw == 128)
-	var sk2 := CharDB.get_skin_res("arcano", "hielo")
-	fails += _ok("skin 'hielo' hereda hojas y cambia tinte", sk2.anims.has("idle") and sk2.tint != sk.tint and sk2.anims.idle.tex == sk.anims.idle.tex)
-	fails += _ok("retrato propio por skin", CharDB.get_portrait("arcano", "hielo") != CharDB.get_portrait("arcano", "default"))
+	# Arcano cambió a gráficos procedurales; Cronos mantiene las hojas reales.
+	var arcano = CharDB.get_character("arcano")
+	fails += _ok("arcano: modo procedural y poses", arcano.visual_mode == "code" and arcano.code_visual.has("idle") and arcano.code_visual.has("walk"))
+	var sk := CharDB.get_skin_res("cronos", "default")
+	fails += _ok("cronos: sprites idle/walk/air/hit/guard/ko cargados", sk.has_sprites and ["idle", "walk", "air", "hit", "guard", "ko"].all(func(k): return sk.anims.has(k)))
+	fails += _ok("cronos: hoja de ataque, proyectil y cuadros", sk.attacks.has("ataque_1") and sk.projectiles.has("ataque_3") and sk.anims.idle.frames == 4 and sk.anims.idle.fw == 128)
+	var sk2 := CharDB.get_skin_res("cronos", "paradoja")
+	fails += _ok("skin 'paradoja' hereda hojas y cambia tinte", sk2.anims.has("idle") and sk2.tint != sk.tint and sk2.anims.idle.tex == sk.anims.idle.tex)
+	fails += _ok("retrato propio por skin", CharDB.get_portrait("cronos", "paradoja") != CharDB.get_portrait("cronos", "default"))
 	fails += _ok("skin desconocida cae a la primera", CharDB.get_skin_res("arcano", "no_existe").id == "default")
 	var ing := CharDB.get_skin_res("ingeniero", "default")
 	fails += _ok("ingeniero: sprites de entidades por ranura", ing.entities.size() > 0)
@@ -2458,10 +2466,10 @@ func _asset_tests() -> int:
 	var ai_snapshot := _snapshot_ai_training()
 	var previous_seed: int = Game.match_seed
 	var previous_stage: String = Game.stage_id
-	for skins in [["default", "default"], ["hielo", "eclipse"]]:
+	for skins in [["default", "default"], ["paradoja", "default"]]:
 		_restore_ai_training(ai_snapshot)
 		Game.mode = "versus"
-		Game.p1_id = "arcano"
+		Game.p1_id = "cronos"
 		Game.p2_id = "filo"
 		Game.match_seed = 7654321
 		Game.stage_id = "arena"
@@ -2498,7 +2506,7 @@ func _asset_tests() -> int:
 		fails += _ok("skin %s: cuadros dentro de rango y animación de ataque usada" % skins[0], frame_ok and saw_attack_anim)
 		fails += _ok("skin %s: luchador usa la skin elegida" % skins[0], fight.f1.skin.id == skins[0])
 		fails += _ok("skin %s: sonidos reproducidos (%d)" % [skins[0], fight.sfx.played], fight.sfx.played > 0)
-		fails += _ok("caché liberada salvo los 2 personajes en combate", CharDB._skin_cache.keys().all(func(k): return k.begins_with("arcano/") or k.begins_with("filo/")))
+		fails += _ok("caché liberada salvo los 2 personajes en combate", CharDB._skin_cache.keys().all(func(k): return k.begins_with("cronos/") or k.begins_with("filo/")))
 		fight.queue_free()
 		await get_tree().process_frame
 	fails += _ok("la skin NO altera la simulación: mismos resultados %s == %s" % [str(results[0]), str(results[1])], results[0] == results[1])
@@ -2518,7 +2526,7 @@ func _asset_tests() -> int:
 	dash_fight.queue_free()
 	await get_tree().process_frame
 	# 4b) Enlace explícito de animaciones de guardia, ulti, proyectil y entidad.
-	var anim_fight = _new_fight()
+	var anim_fight = _new_fight("cronos")
 	anim_fight.f1.state = Fighter.S.GUARD
 	anim_fight.f1.sync_node()
 	var guard_anim = anim_fight.f1._current_anim()
@@ -2526,7 +2534,7 @@ func _asset_tests() -> int:
 	anim_fight.f1.start_attack("ulti")
 	var ulti_anim = anim_fight.f1._current_anim()
 	fails += _ok("ulti: usa la hoja de animación de la ranura definitiva", ulti_anim != null and ulti_anim == anim_fight.f1.skin.attacks.get("ulti"))
-	anim_fight.spawn_projectile(anim_fight.f1, anim_fight.f1.data.slots.ataque_1)
+	anim_fight.spawn_projectile(anim_fight.f1, anim_fight.f1.data.slots.ataque_3)
 	var projectile_anim_ok: bool = anim_fight.projectiles.size() == 1 and anim_fight.projectiles[0].anim != null
 	anim_fight._tick_projectiles()
 	projectile_anim_ok = projectile_anim_ok and int(anim_fight.projectiles[0].anim_t) == 1

@@ -4,12 +4,19 @@ extends Node2D
 
 var fight = null
 var _had_effects := false
+var _last_effect_physics_frame := -1
 
 
 func _process(_delta: float) -> void:
 	var active := _has_effects()
 	if active or _had_effects:
-		queue_redraw() # también limpia los comandos al desaparecer el último efecto
+		var physics_frame := Engine.get_physics_frames()
+		# Las posiciones/edades de FX solo cambian en ticks de simulación.
+		# Conservar todos los comandos entre ticks, incluidos meteoritos,
+		# rayos, climas y partículas. El último efecto desaparece al instante.
+		if not Game.tv_performance_enabled() or active != _had_effects or physics_frame != _last_effect_physics_frame:
+			queue_redraw()
+			_last_effect_physics_frame = physics_frame
 	_had_effects = active
 
 
@@ -31,7 +38,7 @@ func _has_effects() -> bool:
 		and fight.ultimate_fields.is_empty() and fight.zone_shakes.is_empty()
 		and fight.auras.is_empty() and fight.afterimages.is_empty()
 		and fight.portal_fx.is_empty() and fight.entities.is_empty()
-		and fight.meteor_impacts.is_empty() and fight.projectiles.is_empty()
+		and fight.meteor_impacts.is_empty() and fight.projectiles.is_empty() and fight.projectile_clash_bursts.is_empty()
 		and fight.reflected_beams.is_empty() and fight.shockwaves.is_empty()
 		and fight.visual_events.is_empty() and fight.particles.is_empty()
 		and fight.sparks.is_empty())
@@ -173,6 +180,7 @@ func _draw() -> void:
 		draw_line(beam.start, beam.finish, Color("#fff3ce", alpha), 2.8, true)
 		draw_circle(beam.start, 10.0 * alpha + 2.0, Color("#ffe0a1", alpha))
 	_draw_beam_clash()
+	_draw_projectile_clashes()
 	for wave in fight.shockwaves:
 		var ratio: float = float(wave.life) / float(wave.max)
 		var progress: float = 1.0 - ratio
@@ -315,15 +323,25 @@ func _draw_weather(font: Font) -> void:
 				"petals": [1.3, 0.9, Color(1.0, 0.72, 0.82, 0.9), 45],
 				"embers": [-1.4, 0.4, Color(1.0, 0.62, 0.22, 0.85), 50]}[kind]
 			var drift: float = float(look[1]) + wind * 2.0
+			var weather_lines := PackedVector2Array()
+			var batch := Game.tv_performance_enabled() and kind in ["rain", "storm", "sand"]
 			for i in range(mini(220, int(float(look[3]) * power))):
 				var speed := 0.75 + float((i * 37) % 50) / 100.0
 				var y := fposmod(float((i * 211) % 760) + t * float(look[0]) * speed, 760.0) - 20.0
 				var x := fposmod(float((i * 397) % 1360) + t * drift * speed, 1360.0) - 40.0
 				match kind:
 					"rain", "storm":
-						draw_line(Vector2(x, y), Vector2(x - drift * 1.3, y - float(look[0]) * 1.3), look[2], 1.5)
+						if batch:
+							weather_lines.append(Vector2(x, y))
+							weather_lines.append(Vector2(x - drift * 1.3, y - float(look[0]) * 1.3))
+						else:
+							draw_line(Vector2(x, y), Vector2(x - drift * 1.3, y - float(look[0]) * 1.3), look[2], 1.5)
 					"sand":
-						draw_line(Vector2(x, y), Vector2(x - 12.0 - absf(wind) * 4.0, y), look[2], 2.0)
+						if batch:
+							weather_lines.append(Vector2(x, y))
+							weather_lines.append(Vector2(x - 12.0 - absf(wind) * 4.0, y))
+						else:
+							draw_line(Vector2(x, y), Vector2(x - 12.0 - absf(wind) * 4.0, y), look[2], 2.0)
 					"leaves", "petals":
 						x += sin(t * 0.05 + i) * 18.0
 						draw_set_transform(Vector2(x, y), t * 0.04 * speed + i, Vector2(1.0, 0.5))
@@ -332,6 +350,8 @@ func _draw_weather(font: Font) -> void:
 					_:
 						x += sin(t * 0.03 + i * 1.7) * 14.0
 						draw_circle(Vector2(x, y), 1.4 + float(i % 3), look[2])
+			if not weather_lines.is_empty():
+				draw_multiline(weather_lines, look[2], 2.0 if kind == "sand" else 1.5)
 			# Relámpago suave y poco frecuente (unos 7 s) para no molestar a la vista.
 			if kind == "storm" and int(t) % 420 < 8:
 				draw_rect(Rect2(0, 0, 1280, 720), Color(0.85, 0.92, 1.0, 0.16 * (1.0 - float(int(t) % 420) / 8.0)))
@@ -680,3 +700,24 @@ func _draw_beam_clash() -> void:
 		for i in range(3):
 			draw_arc(center, r * (1.0 - i * 0.15), 0.0, TAU, 64, Color(color.lerp(Color.WHITE, 0.8), opacity * (0.85 - i * 0.21)), 7.0 - i * 2.0, true)
 		draw_circle(center, r * 0.32, Color(1.0, 1.0, 1.0, opacity * opacity))
+
+
+
+## Estallido instantáneo: dos coronas de los colores originales, núcleo blanco
+## y onda expansiva. No depende de FPS, rayos continuos ni recursos externos.
+func _draw_projectile_clashes() -> void:
+	for burst in fight.projectile_clash_bursts:
+		var center: Vector2 = burst.point
+		var progress := 1.0 - float(burst.life) / float(burst.max)
+		var opacity := 1.0 - progress
+		var r := lerpf(18.0, float(burst.radius), 1.0 - pow(1.0 - progress, 2.0))
+		var c1: Color = burst.color1
+		var c2: Color = burst.color2
+		var blend := c1.lerp(c2, 0.5)
+		draw_circle(center, r * 0.9, Color(blend.lerp(Color.WHITE, 0.5), 0.16 * opacity))
+		draw_circle(center, r * 0.32, Color(1.0, 1.0, 1.0, opacity * opacity))
+		for i in range(4):
+			var angle := float(i) * TAU / 4.0 + progress * 1.8
+			var color := c1 if i % 2 == 0 else c2
+			draw_arc(center, r, angle, angle + PI * 0.48, 20, Color(color, opacity), 5.0, true)
+			draw_arc(center, r * 0.72, angle + 0.25, angle + PI * 0.58, 16, Color(color.lerp(Color.WHITE, 0.5), opacity * 0.75), 2.5, true)

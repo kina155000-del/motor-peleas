@@ -141,6 +141,7 @@ Las skins también admiten piezas corporales visuales independientes (`body_part
 - **Dash terrestre y aéreo**: impulso en la dirección del movimiento (o hacia donde mira), duración de 10 ticks y enfriamiento de 42 ticks; reasignable en teclado y mando.
 - Daño por tipos y familias, resistencias, vulnerabilidades e inmunidades; efectos `slow`, `burn`, `poison`, `bleed`.
 - Proyectiles (con `pierce`), multi-golpe (`max_hits`/`rehit`), avance (`lunge`).
+- **Choque de bolas de energía y poderes elementales:** si dos proyectiles de luchadores rivales se cruzan a la vez, ambos desaparecen y estallan en los colores de sus ataques. Cada luchador pierde exactamente (daño bruto A + daño bruto B) / 2 de vida, sin bloqueo, reflejo ni multiplicadores; por ejemplo 100 + 200 → 150 cada uno. Los rayos continuos siguen con su mecánica propia de 5 s / 500. Las bolas de energía, magia, elementos, sonido y poderes psíquicos de paquetes existentes funcionan automáticamente. El campo opcional booleano `projectile.clashable` permite incluir otras bolas ficticias o excluir un proyectil especial. Los meteoritos ininterceptables no participan.
 - **Entidades dinámicas** creadas por habilidades (`"kind": "spawn"`): torreta, muro, trampa, zona e invocación (ver abajo).
   Límites actuales del motor: `max_alive` de 1–50 por habilidad, hasta 200 entidades por luchador y 400 en total. Hay hasta 1500 proyectiles simultáneos (750 por luchador).
 - NPC con IA básica y pantalla de selección para dos jugadores independientes.

@@ -30,6 +30,11 @@ const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
 const BEAM_CLASH_DAMAGE := 500.0
 var beam_clash: Dictionary = {}
 var beam_clash_burst: Dictionary = {}
+# Choques de ataques discretos, independientes del reloj y daño fijo de rayos.
+const PROJECTILE_CLASH_CELL := 128.0
+const MAX_PROJECTILE_CLASH_BURSTS := 16
+const PROJECTILE_CLASH_TYPES := ["energy", "magic", "holy", "dark", "anti_magic", "psychic", "sonic", "electric", "fire", "water", "ice", "wind"]
+var projectile_clash_bursts: Array = []
 var snap_flash := 0
 var snap_defeated := 0
 var chrono_prison := false
@@ -331,6 +336,7 @@ func _ready() -> void:
 func _start_round() -> void:
 	beam_clash.clear()
 	beam_clash_burst.clear()
+	projectile_clash_bursts.clear()
 	ultimate_fields.clear()
 	meteor_impacts.clear()
 	stage_events.reset(self, hash([match_seed, round_no, "events"]))
@@ -389,6 +395,7 @@ func _start_round() -> void:
 	afterimages.clear()
 	portal_fx.clear()
 	visual_events.clear()
+	shockwaves.clear()
 	cancel_cinematic()
 	cinematic_pause_budget = 180
 	hitstop = 0
@@ -752,6 +759,7 @@ func _physics_process(_delta: float) -> void:
 		"fight":
 			_fight_tick(in1, in2)
 		"round_end":
+			_tick_expiring_effects(projectile_clash_bursts) # una explosión letal también termina su animación
 			# Congelar toda la lógica. Los derrotados caen visualmente
 			# sin retrasar las voces, la ronda ni el menú.
 			f1.advance_result_ko_visual()
@@ -1027,7 +1035,7 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 		if h2 != null:
 			_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_ultimate_fields()
-	_tick_projectiles()
+	_tick_projectiles(false)
 	_tick_entities()
 	_tick_visual_fx()
 	if freezer == null or freezer.state == Fighter.S.KO or freeze_t <= 0:
@@ -2194,6 +2202,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 			"vel": velocity, "speed": velocity.length(),
 			"life": life, "w": p.w, "h": p.h, "dir": direction,
 			"color": p.color, "pierce": p.pierce,
+			"clashable": p.get("clashable", null),
 			"steerable": bool(p.get("steerable", false)),
 			"turn_rate": float(p.get("turn_rate", 0.08)),
 			"hit": false, "ents": {},
@@ -2216,10 +2225,267 @@ func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
 	return Vector2(who.facing * speed, float(spec.vy))
 
 
-func _tick_projectiles() -> void:
+## Predicción pura del siguiente desplazamiento; también la usa el camino
+## normal, para que la intersección vea exactamente el movimiento de ese tick.
+func _projectile_next_motion(p: Dictionary) -> Vector3:
+	var velocity: Vector2 = p.vel
+	var direction := int(p.dir)
+	if bool(p.get("homing", false)) and p.owner.opp != null:
+		var target: Vector2 = p.owner.opp.hurtbox().get_center()
+		if not p.owner.npc_focus.is_empty():
+			target = entity_rect(p.owner.npc_focus).get_center()
+		var delta_v: Vector2 = target - p.pos
+		if delta_v.length_squared() > 0.01:
+			var limit := float(p.turn_rate)
+			velocity = velocity.rotated(clampf(velocity.angle_to(delta_v), -limit, limit))
+			if absf(velocity.x) > 0.01:
+				direction = int(signf(velocity.x))
+	elif bool(p.get("steerable", false)) and p.owner.state == Fighter.S.ATTACK and p.owner.slot_in_use == "ulti" and p.owner.aim_input.length() > 0.2:
+		var current_dir: Vector2 = velocity.normalized()
+		var target_dir: Vector2 = p.owner.aim_input.normalized()
+		var angle_delta := current_dir.angle_to(target_dir)
+		var turn := clampf(angle_delta, -float(p.get("turn_rate", 0.08)), float(p.get("turn_rate", 0.08)))
+		velocity = current_dir.rotated(turn) * float(p.get("speed", velocity.length()))
+		direction = int(signf(velocity.x)) if absf(velocity.x) > 0.2 else p.owner.facing
+	return Vector3(velocity.x, velocity.y, direction)
+
+
+func _projectile_can_clash(p: Dictionary) -> bool:
+	var owner = p.get("owner")
+	if (owner != f1 and owner != f2) or p.get("meteor", false) or p.get("uninterceptable", false) or p.get("hit", false):
+		return false
+	if int(p.life) <= 1 or int(p.get("reflect_hold", 0)) > 1:
+		return false
+	# Los paquetes existentes no necesitan recompilarse: se reconocen los
+	# poderes de energía, magia y elementos. Una bola ficticia de otro tipo
+	# puede declarar clashable:true; un disparo que no deba chocar, false.
+	if p.get("clashable") is bool:
+		return p.clashable
+	for component in p.atk.get("damage", []):
+		if str(component.type) in PROJECTILE_CLASH_TYPES and float(component.amount) > 0.0:
+			return true
+	return false
+
+
+## Dos rectángulos en movimiento, intersección en el MISMO instante 0..1.
+## El movimiento relativo evita atravesarse entre ticks y descarta trayectos
+## que pasan por el mismo lugar pero en tiempos diferentes.
+func _projectile_clash_time(a: Dictionary, b: Dictionary) -> float:
+	var gap: Vector2 = a.pos - b.pos
+	var motion: Vector2 = a.motion - b.motion
+	var half: Vector2 = (a.size + b.size) * 0.5
+	var entry := 0.0
+	var exit := 1.0
+	for axis in range(2):
+		if absf(motion[axis]) <= 0.000001:
+			if absf(gap[axis]) > half[axis]:
+				return INF
+		else:
+			var t1: float = (-half[axis] - gap[axis]) / motion[axis]
+			var t2: float = (half[axis] - gap[axis]) / motion[axis]
+			entry = maxf(entry, minf(t1, t2))
+			exit = minf(exit, maxf(t1, t2))
+			if entry > exit:
+				return INF
+	return entry
+
+
+func _projectile_clash_snapshot(p: Dictionary) -> Dictionary:
+	var next := _projectile_next_motion(p)
+	var motion := Vector2(next.x, next.y)
+	var start: Vector2 = p.pos
+	var end := start + motion
+	if not bool(p.get("homing", false)) and (end.x <= -150.0 or end.x >= 1430.0):
+		return {}
+	var size := Vector2(p.w, p.h)
+	var area := Rect2(start - size * 0.5, size).merge(Rect2(end - size * 0.5, size))
+	return {"pos": start, "motion": motion, "size": size, "area": area}
+
+
+## Una barrera de la ruta gana si se toca antes (o a la vez) que el choque.
+## El objetivo corporal o la invocación también tienen prioridad si ya fueron
+## alcanzados. El camino de impactos normal no se toca si no hay choque.
+func _projectile_path_precedes_clash(p: Dictionary, path: Dictionary, time: float) -> bool:
+	var at: Vector2 = path.pos
+	var motion: Vector2 = path.motion
+	var half: Vector2 = path.size * 0.5
+	var bypass := bool(p.atk.get("ignore_guard", false))
+	for entity in entities:
+		var solid := not bypass and _is_solid_block(entity)
+		if not solid and (p.pierce or entity.owner == p.owner or not _targetable(entity) or entity.hp <= 0.0 or (bypass and entity.kind == "barrier")):
+			continue
+		if p.ents.has(entity.seq):
+			continue
+		var box := entity_rect(entity).grow_individual(half.x, half.y, half.x, half.y)
+		var contact := 0.0 if box.has_point(at) else _sweep_point(at, motion, box).x
+		if contact != INF and (contact <= time if solid else contact < time):
+			return true
+	var defender: Fighter = p.owner.opp
+	if defender != null and defender.state != Fighter.S.KO and defender.invuln <= 0:
+		for part in defender.hurtbox_parts():
+			var box: Rect2 = part.rect.grow_individual(half.x, half.y, half.x, half.y)
+			var contact := 0.0 if box.has_point(at) else _sweep_point(at, motion, box).x
+			if contact < time:
+				return true
+	return false
+
+
+func _projectile_clash_point(a: Dictionary, b: Dictionary, time: float) -> Vector2:
+	var pa: Vector2 = a.pos + a.motion * time
+	var pb: Vector2 = b.pos + b.motion * time
+	# Centro de la zona de contacto real, incluso para bolas de tamaños distintos.
+	return ((pa - a.size * 0.5).max(pb - b.size * 0.5) + (pa + a.size * 0.5).min(pb + b.size * 0.5)) * 0.5
+
+
+## Broadphase por celdas: solo compara caminos de jugadores opuestos que ocupan
+## celdas comunes. Orden cronológico y luego índice estable del proyectil.
+## Se elimina cada par antes de la pasada normal, por lo que nunca puede además
+## dañar al rival, aplicar sus estados en el impacto o explotar dos veces.
+func _resolve_projectile_clashes() -> void:
+	if phase != "fight" or freeze_t > 0 or projectiles.size() < 2 or f1.health <= 0.0 or f2.health <= 0.0:
+		return
+	var left: Array[int] = []
+	var right: Array[int] = []
+	for i in range(projectiles.size()):
+		var p: Dictionary = projectiles[i]
+		if _projectile_can_clash(p):
+			if p.owner == f1:
+				left.append(i)
+			else:
+				right.append(i)
+	if left.is_empty() or right.is_empty():
+		return
+	var paths := {}
+	var cells := {}
+	for j in right:
+		var path := _projectile_clash_snapshot(projectiles[j])
+		if path.is_empty():
+			continue
+		paths[j] = path
+		var area: Rect2 = path.area
+		var lo := Vector2i((area.position / PROJECTILE_CLASH_CELL).floor())
+		var hi := Vector2i((area.end / PROJECTILE_CLASH_CELL).floor())
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				var key := Vector2i(x, y)
+				if not cells.has(key):
+					cells[key] = []
+				cells[key].append(j)
+	var events: Array[Vector3] = []
+	var used := {}
+	var matches: Array[Vector3] = []
+	for i in left:
+		var path := _projectile_clash_snapshot(projectiles[i])
+		if path.is_empty():
+			continue
+		paths[i] = path
+		var area: Rect2 = path.area
+		var lo := Vector2i((area.position / PROJECTILE_CLASH_CELL).floor())
+		var hi := Vector2i((area.end / PROJECTILE_CLASH_CELL).floor())
+		var nearby := {}
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				for j in cells.get(Vector2i(x, y), []):
+					if not used.has(j):
+						nearby[j] = true
+		# Las numerosas bolas ya superpuestas (t=0) se emparejan directamente
+		# para no almacenar N² eventos simultáneos; empates por índice estable.
+		var candidates := nearby.keys()
+		candidates.sort()
+		var pending: Array[Vector3] = []
+		for j in candidates:
+			var other: Dictionary = paths[j]
+			if not area.intersects(other.area, true):
+				continue
+			var time := _projectile_clash_time(path, other)
+			if not is_finite(time):
+				continue
+			if time <= 0.000001:
+				if _projectile_path_precedes_clash(projectiles[i], path, time) or _projectile_path_precedes_clash(projectiles[j], other, time):
+					continue
+				matches.append(Vector3(time, i, j))
+				used[i] = true
+				used[j] = true
+				pending.clear()
+				break
+			pending.append(Vector3(time, i, j))
+		events.append_array(pending)
+	events.sort_custom(func(a: Vector3, b: Vector3):
+		if a.x != b.x:
+			return a.x < b.x
+		if a.y != b.y:
+			return a.y < b.y
+		return a.z < b.z)
+	for event in events:
+		var i := int(event.y)
+		var j := int(event.z)
+		if used.has(i) or used.has(j):
+			continue
+		if _projectile_path_precedes_clash(projectiles[i], paths[i], event.x) or _projectile_path_precedes_clash(projectiles[j], paths[j], event.x):
+			continue
+		used[i] = true
+		used[j] = true
+		matches.append(event)
+	if matches.is_empty():
+		return
+	var total := 0.0
+	var center := Vector2.ZERO
+	for event in matches:
+		var i := int(event.y)
+		var j := int(event.z)
+		var a: Dictionary = projectiles[i]
+		var b: Dictionary = projectiles[j]
+		var point := _projectile_clash_point(paths[i], paths[j], event.x)
+		var damage := (_damage_sum(a.atk) + _damage_sum(b.atk)) * 0.5
+		total += damage
+		center += point
+		_projectile_clash_visual(point, a.color, b.color, damage)
+	var write := 0
+	for i in range(projectiles.size()):
+		if not used.has(i):
+			projectiles[write] = projectiles[i]
+			write += 1
+	projectiles.resize(write)
+	# Daño bruto ambiental simultáneo, sin escudo, resistencias, reflejo,
+	# armadura ni multiplicadores (igual que el choque continuo); cada pareja
+	# suma su promedio UNA vez. Resolver ambos KO solo tras descontar a ambos.
+	if total > 0.0:
+		_damage_projectile_clash(total, center / float(matches.size()))
+
+
+func _projectile_clash_visual(point: Vector2, c1: Color, c2: Color, damage: float) -> void:
+	var radius := clampf(70.0 + sqrt(maxf(0.0, damage)) * 9.0, 80.0, 320.0)
+	if projectile_clash_bursts.size() >= MAX_PROJECTILE_CLASH_BURSTS:
+		projectile_clash_bursts.pop_front()
+	projectile_clash_bursts.append({"point": point, "radius": radius, "color1": c1, "color2": c2, "life": 26, "max": 26, "damage": damage})
+	# Topes de presentación existentes; ningún tope reduce el daño.
+	emit_particles(point, c1, 12, 24, 6.5, 0.025, 3.0)
+	emit_particles(point, c2, 12, 24, 6.5, 0.025, 3.0)
+	emit_shockwave(point, c1.lerp(c2, 0.5).lerp(Color.WHITE, 0.5), radius, 20, 8)
+	shake = maxf(shake, clampf(5.0 + damage * 0.025, 5.0, 15.0))
+
+
+func _damage_projectile_clash(total: float, point: Vector2) -> void:
+	for actor in [f1, f2]:
+		actor.health = maxf(0.0, actor.health - total)
+	for actor in [f1, f2]:
+		var side := -1 if actor.pos.x < point.x else 1
+		if actor.health <= 0.0:
+			actor.ko(side)
+		else:
+			actor.start_hit(18, Vector2(float(side) * 5.0, -2.0))
+			actor.flash = 8
+			play_sound(actor, "hurt")
+		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.3, str(snappedf(total, 0.01)))
+	_impact_pause(2)
+
+
+func _tick_projectiles(allow_clashes: bool = true) -> void:
 	_tick_pending_reflected_beams()
 	while projectiles.size() > MAX_PROJECTILES:
 		projectiles.pop_front()
+	if allow_clashes:
+		_resolve_projectile_clashes()
 	var write_index := 0
 	for read_index in range(projectiles.size()):
 		var p: Dictionary = projectiles[read_index]
@@ -2235,24 +2501,9 @@ func _tick_projectiles() -> void:
 				write_index += 1
 				continue
 		var homing := bool(p.get("homing", false))
-		if homing and p.owner.opp != null:
-			var target: Vector2 = p.owner.opp.hurtbox().get_center()
-			if not p.owner.npc_focus.is_empty():
-				target = entity_rect(p.owner.npc_focus).get_center()
-			var delta_v: Vector2 = target - p.pos
-			var velocity: Vector2 = p.vel
-			if delta_v.length_squared() > 0.01:
-				var limit := float(p.turn_rate)
-				p.vel = velocity.rotated(clampf(velocity.angle_to(delta_v), -limit, limit))
-				if absf(p.vel.x) > 0.01:
-					p.dir = int(signf(p.vel.x))
-		elif bool(p.get("steerable", false)) and p.owner.state == Fighter.S.ATTACK and p.owner.slot_in_use == "ulti" and p.owner.aim_input.length() > 0.2:
-			var current_dir: Vector2 = p.vel.normalized()
-			var target_dir: Vector2 = p.owner.aim_input.normalized()
-			var angle_delta := current_dir.angle_to(target_dir)
-			var turn := clampf(angle_delta, -float(p.get("turn_rate", 0.08)), float(p.get("turn_rate", 0.08)))
-			p.vel = current_dir.rotated(turn) * float(p.get("speed", p.vel.length()))
-			p.dir = int(signf(p.vel.x)) if absf(p.vel.x) > 0.2 else p.owner.facing
+		var motion := _projectile_next_motion(p)
+		p.vel = Vector2(motion.x, motion.y)
+		p.dir = int(motion.z)
 		p.pos = p.pos + p.vel
 		p.life -= 1
 		p.anim_t = int(p.get("anim_t", 0)) + 1
@@ -3002,6 +3253,7 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 		"dir": e.dir,
 		"color": p.color,
 		"pierce": false,
+		"clashable": p.get("clashable", null),
 		"hit": false,
 		"ents": {},
 		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null),
@@ -3810,6 +4062,7 @@ func _tick_visual_fx() -> void:
 		beam_clash_burst.life -= 1
 		if beam_clash_burst.life <= 0:
 			beam_clash_burst.clear()
+	_tick_expiring_effects(projectile_clash_bursts)
 	_tick_expiring_effects(reflected_beams)
 	_tick_expiring_effects(meteor_impacts)
 	_tick_shockwaves()

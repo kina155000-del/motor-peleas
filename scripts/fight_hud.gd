@@ -7,6 +7,10 @@ var fight = null
 var lag := [1.0, 1.0]            # estela de daño de cada barra de vida
 var portraits := [null, null]
 var _t := 0
+var _tv_hud_elapsed := 0.0
+var _tv_last_key: Array = []
+var _tv_last_hp := [0.0, 0.0]
+const TV_HUD_PERIOD := 1.0 / 30.0
 
 
 func _ready() -> void:
@@ -17,7 +21,7 @@ func _ready() -> void:
 		portraits[1] = CharDB.get_portrait(fight.f2.data.id, str(fight.f2.skin.get("id", Game.p2_skin)))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_t += 1
 	if fight != null and fight.f1 != null:
 		var fs := [fight.f1, fight.f2]
@@ -27,7 +31,43 @@ func _process(_delta: float) -> void:
 				lag[i] = r
 			else:
 				lag[i] = maxf(r, lag[i] - 0.006)
-	queue_redraw()
+	if not Game.tv_performance_enabled() or _tv_hud_due(delta, _tv_urgent_change()):
+		queue_redraw()
+
+
+## Presentación exclusivamente. El HUD conserva todas sus barras e indicadores,
+## pero no vuelve a crear texto/geometría a 60 Hz si el cambio no es urgente.
+## A 30 fps o menos no se pierde ningún frame.
+func _tv_hud_due(delta: float, urgent: bool) -> bool:
+	_tv_hud_elapsed += maxf(0.0, delta)
+	if urgent or _tv_hud_elapsed >= TV_HUD_PERIOD - 0.0001:
+		_tv_hud_elapsed = 0.0 if urgent else maxf(0.0, fmod(_tv_hud_elapsed, TV_HUD_PERIOD))
+		# Evitar un acumulador casi igual al período por error de redondeo.
+		if _tv_hud_elapsed >= TV_HUD_PERIOD - 0.0001:
+			_tv_hud_elapsed = 0.0
+		return true
+	return false
+
+
+func _tv_urgent_change() -> bool:
+	if fight == null or fight.f1 == null or fight.f2 == null:
+		return false
+	var key: Array = [fight.phase, fight.round_no, fight.msg if fight.msg_t > 0 else "", fight.wins[0], fight.wins[1], Game.rounds_to_win]
+	var fs := [fight.f1, fight.f2]
+	var urgent := false
+	for i in range(2):
+		var f: Fighter = fs[i]
+		# Golpes y cambios de fase/estado visibles de inmediato; regeneración
+		# fraccionaria y estelas siguen avanzando en cada _process.
+		urgent = urgent or absf(f.health - float(_tv_last_hp[i])) >= 1.0
+		key.append_array([f.phase_id, f.data.id, f.combo_display if f.combo_t > 0 else 0,
+			f.energy >= f.energy_max * 0.999, f.guard_meter <= float(f.data.slots.escudo.meter) * 0.02,
+			f.state == Fighter.S.GUARD, f.status.keys()])
+		_tv_last_hp[i] = f.health
+	if key != _tv_last_key:
+		urgent = true
+		_tv_last_key = key
+	return urgent
 
 
 func _text(s: String, pos: Vector2, size: int, col: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:

@@ -50,8 +50,18 @@ func needs_deferred_startup(platform: String, profile: Array) -> bool:
 	return platform == "Android" or profile.has("mobile_lite") or profile.has("android_tv") or profile.has("fire_tv") or profile.has("bundled_roster")
 
 
+## Perfil de televisores: la simulación y el input conservan 60 ticks/s.
+## La variable de pruebas permite probar el mismo camino en CI de escritorio.
+func tv_performance_enabled() -> bool:
+	return OS.has_feature("android_tv") or OS.has_feature("fire_tv") or OS.get_environment("FIGHTCLASH_TV_PERF_TEST") == "1"
+
+
 func _ready() -> void:
-	apply_optimized_display_profile(get_window(), OS.has_feature("mobile_lite") or OS.has_feature("android_tv") or OS.has_feature("fire_tv"))
+	apply_optimized_display_profile(get_window(), OS.has_feature("mobile_lite") or tv_performance_enabled())
+	# Evita que una TV con salida de 120 Hz gaste recursos dibujando fotogramas
+	# idénticos entre ticks. No limita física, input o entrenamiento.
+	if tv_performance_enabled():
+		Engine.max_fps = 60
 	_load_settings()
 	ui_theme = UI.build_theme()
 

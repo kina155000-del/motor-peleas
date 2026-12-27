@@ -2244,6 +2244,18 @@ no garantizan que toda combinación sea jugable.
   la duración de un ataque normal. Romper contacto, interrumpir a uno,
   soltar visión mantenida o detener el tiempo reinicia la acumulación.
   No requiere modificar paquetes existentes ni permisos adicionales.
+- projectile.clashable: booleano opcional. Por defecto, las bolas con daño
+  energy, magic, holy, dark, anti_magic, psychic, sonic, electric, fire,
+  water, ice o wind chocan con bolas de otro luchador. true permite activar
+  una bola ficticia de otro tipo; false la excluye. Si ambos volúmenes se
+  encuentran en el mismo instante del tick (incluso entre dos cuadros),
+  desaparecen y estallan con los dos colores. Cada luchador pierde
+  (suma del daño bruto del proyectil A + suma del daño bruto del B) / 2,
+  simultáneamente, sin escudo, reflejo ni multiplicadores. No transmite
+  estados ni impactos adicionales; cada proyectil participa una sola vez.
+  Se mantiene el choque de rayos continuos aparte. No afecta meteoritos
+  ininterceptables, proyectiles capturados ni del mismo dueño; los obstáculos
+  alcanzados antes conservan prioridad. No requiere editar paquetes previos.
 - ignore_guard: booleano, false; solo se habilita en projectile.
 - telekinesis: booleano, false; solo melee, requiere movement.
 - copy_on_hit: objeto opcional, exige phase, melee de un solo golpe

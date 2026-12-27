@@ -168,6 +168,7 @@ var training_anchor := Vector2.ZERO
 var sounds: Dictionary = {}       # evento -> [AudioStream] (CharDB.get_sounds)
 var state_t := 0                  # ticks desde el último cambio de estado (para animar sprites)
 var _last_state := -1
+var _tv_sprite_draw_key: Array = []
 var _last_slot := ""
 var _attack_anim := false
 var _carry_anim := 0
@@ -385,10 +386,36 @@ func sync_node() -> void:
 	else:
 		state_t += 1
 	_tick_rig_transition()
-	# Godot solo vuelve a ejecutar _draw() cuando se solicita un redibujado.
-	# Sin esto, walk/idle/air y las animaciones procedurales quedan congeladas
-	# aunque el estado y el contador de frames sí estén avanzando.
-	queue_redraw()
+	# En las TVs, una hoja plana sin overlays conserva los comandos hasta
+	# que realmente cambie el cuadro. La posición/facing se actualizan arriba
+	# en todos los ticks; ataques, rig, efectos, estados y vuelo siguen a 60 Hz.
+	if not Game.tv_performance_enabled() or _tv_sprite_needs_redraw():
+		queue_redraw()
+
+
+func _tv_sprite_needs_redraw() -> bool:
+	if str(data.get("visual_mode", "")) != "assets" or state not in [S.IDLE, S.WALK, S.AIR] or flying or _defeat_active \
+			or not skin.get("body_parts", []).is_empty() or bool(skin.get("body_parts_hide_base", false)) \
+			or form_character_id() in ["metamorfo", "operador", "sellador"] or not status.is_empty() \
+			or flash > 0 or dash_t > 0 or guard_break_t > 0 or revive_at >= 0 or lift_ticks > 0 \
+			or round_protection > 0 or visual_level > 0 or visual_style != "" or not copy_head_art.is_empty() \
+			or (randomized_copy and borrowed_aura.a > 0) or (fight != null and fight.freeze_t > 0):
+		_tv_sprite_draw_key.clear()
+		return true
+	var anims: Dictionary = skin.get("anims", {})
+	var anim = anims.get("walk" if state == S.WALK else ("air" if state == S.AIR else "idle"), anims.get("idle"))
+	if anim == null or anim.get("tex") == null:
+		_tv_sprite_draw_key.clear()
+		return true
+	var n := maxi(1, int(anim.frames))
+	var frame := int(float(state_t) * float(anim.fps) / 60.0)
+	frame = frame % n if anim.loop else mini(frame, n - 1)
+	var key: Array = [state, anim.tex.get_instance_id(), frame, skin.scale, skin.anchor,
+		skin.tint, visual_tint, data.w, data.h, anim.fw, anim.fh]
+	var changed := key != _tv_sprite_draw_key
+	if changed:
+		_tv_sprite_draw_key = key
+	return changed
 
 
 func _snd(event: String, variant: String = "") -> void:
@@ -2162,8 +2189,10 @@ func _copy_head_from(source: Fighter) -> Dictionary:
 		var a: Dictionary = part.get("anims", {}).get("idle", {})
 		if not a.is_empty() and a.get("tex") != null:
 			var portion := Rect2(0, 0, a.fw, a.fh if ("hat" in pid or "crown" in pid or "corona" in pid) else a.fh * 0.7)
-			if Rect2(Vector2.ZERO, a.tex.get_size()).encloses(portion):
-				return {"tex": a.tex, "region": portion, "tint": source.skin.get("tint", Color.WHITE)}
+			var mapped := CharDB.first_frame_region(a, portion)
+			if not mapped.is_empty() and (mapped.region as Rect2).size.is_equal_approx(portion.size):
+				mapped.tint = source.skin.get("tint", Color.WHITE)
+				return mapped
 	var a: Dictionary = source.skin.get("anims", {}).get("idle", {})
 	if a.is_empty() or a.get("tex") == null:
 		return {}
@@ -2177,9 +2206,10 @@ func _copy_head_from(source: Fighter) -> Dictionary:
 			continue
 		var region := Rect2((float(hb.x) - anchor.x) / sc + float(a.fw) * 0.5, (float(hb.y) - anchor.y) / sc + float(a.fh), float(hb.w) / sc, float(hb.h) * 0.68 / sc)
 		region = region.intersection(Rect2(0, 0, a.fw, a.fh))
-		region = region.intersection(Rect2(Vector2.ZERO, a.tex.get_size()))
-		if region.size.x >= 4 and region.size.y >= 4:
-			return {"tex": a.tex, "region": region, "tint": source.skin.get("tint", Color.WHITE)}
+		var mapped := CharDB.first_frame_region(a, region)
+		if not mapped.is_empty() and mapped.region.size.x >= 4 and mapped.region.size.y >= 4:
+			mapped.tint = source.skin.get("tint", Color.WHITE)
+			return mapped
 	return {}
 
 

@@ -89,7 +89,8 @@ func _ready() -> void:
 	for root in AITraining.SEED_PATHS:
 		AITraining._collect_seed_paths(root, seeds)
 	check("all original IA blocks preserved", seeds.all(func(path): return AITraining.imported_memories.has(FileAccess.get_sha256(path))))
-	var retained := CharDB.get_skin_res("arcano")
+	# Arcano ahora usa render procedural: Filo conserva hojas reales.
+	var retained := CharDB.get_skin_res("filo")
 	for id in CharDB.ids().slice(1, 7):
 		CharDB.get_skin_res(id)
 	check("skin cache bounded without discarding active references", CharDB._skin_cache.size() <= CharDB.TV_SKIN_CACHE_LIMIT and retained.get("has_sprites", false))

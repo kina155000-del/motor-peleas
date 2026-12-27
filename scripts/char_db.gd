@@ -82,6 +82,9 @@ const BUNDLED_INDEX_SCHEMA := 1
 const MAX_BUNDLED_INDEX_BYTES := 32 * 1024 * 1024
 const TV_PORTRAIT_CACHE_LIMIT := 16
 const TV_SKIN_CACHE_LIMIT := 4
+const TV_ATLAS_PAGE := 2048
+const TV_ATLAS_MIN_BYTES := 4 * 1024 * 1024
+const TV_ATLAS_MIN_SAVING := 0.15
 
 var characters := {}      # id -> Dictionary normalizado
 var order: Array = []     # ids en orden de aparición
@@ -100,6 +103,9 @@ var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
 var _audio_load_warnings := {} # personaje -> errores de decodificación de audio
 var _music_cache := {}      # personaje -> AudioStream
 var _global_music_cache: Array[AudioStream] = []
+var _global_music_paths: Array[String] = []
+# Índices de ZIP de recursos integrados inmutables. Nunca cachear user://.
+var _bundled_zip_sizes := {}
 var _global_music_loaded := false
 
 
@@ -147,6 +153,7 @@ class DirPack:
 class ZipPack:
 	var z: ZIPReader
 	var files: PackedStringArray
+	var file_set := {}
 	var sizes: Dictionary = {}     # rutas relativas -> tamaño descomprimido
 	var prefix := ""
 
@@ -159,6 +166,7 @@ class ZipPack:
 				var rel := name.substr(prefix.length()) if prefix != "" else name
 				if rel != "" and not rel.ends_with("/"):
 					files.append(rel)
+					file_set[rel] = true
 		for name in unpacked_sizes.keys():
 			if prefix == "" or str(name).begins_with(prefix):
 				var rel := str(name).substr(prefix.length()) if prefix != "" else str(name)
@@ -222,7 +230,7 @@ class ZipPack:
 		return null
 
 	func has(p: String) -> bool:
-		return files.has(p)
+		return file_set.has(p)
 
 	func read(p: String) -> PackedByteArray:
 		if not files.has(p):
@@ -1478,7 +1486,7 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 
 
 func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Array) -> Dictionary:
-	return {
+	var result := {
 		"speed": _num(pj, "speed", 1.0, 30.0, 10.0, label + " proyectil", errors),
 		"lifetime": int(_num(pj, "lifetime", 1, 300, 80, label + " proyectil", errors)),
 		"w": _num(pj, "w", 4.0, 240.0, 30.0, label + " proyectil", errors),
@@ -1496,6 +1504,12 @@ func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Ar
 		"turn_rate": _num(pj, "turn_rate", 0.0, 0.5, 0.08, label + " proyectil", errors),
 		"color": _color(pj.get("color", ""), fallback),
 	}
+	if pj.has("clashable"):
+		if typeof(pj.clashable) != TYPE_BOOL:
+			errors.append(label + ": projectile.clashable debe ser booleano")
+		else:
+			result["clashable"] = pj.clashable
+	return result
 
 
 ## Entidades dinámicas (torreta, muro, trampa, zona, invocación). Todos los
@@ -2060,6 +2074,8 @@ func clear_cache() -> void:
 	_audio_load_warnings.clear()
 	_music_cache.clear()
 	_global_music_cache.clear()
+	_global_music_paths.clear()
+	_bundled_zip_sizes.clear()
 	_global_music_loaded = false
 
 
@@ -2122,7 +2138,10 @@ func _open_pack(ch: Dictionary):
 	if z.open(ref.path) != OK:
 		return null
 	var names := z.get_files()
-	var sizes = _zip_sizes(ref.path)
+	var bundled: bool = ch.get("source") == "bundled" and str(ref.path).begins_with(BUNDLED_DIR + "/")
+	var sizes = _bundled_zip_sizes.get(ref.path) if bundled else null
+	if sizes == null:
+		sizes = _zip_sizes(ref.path)
 	if sizes == null or names.size() > MAX_ENTRIES:
 		z.close()
 		return null
@@ -2136,6 +2155,8 @@ func _open_pack(ch: Dictionary):
 		if total > MAX_UNPACKED_BYTES:
 			z.close()
 			return null
+	if bundled:
+		_bundled_zip_sizes[ref.path] = sizes
 	return ZipPack.new(z, names, sizes, str(ref.get("prefix", "")))
 
 
@@ -2240,9 +2261,126 @@ func _sheet_pages(img: Image, fw: int, limit: int) -> Dictionary:
 	return {"tex": pages[0], "pages": pages, "stride": stride, "cols": cols, "rows": rows, "limit": limit}
 
 
+## Construye un atlas compacto sin reescalar ni cambiar un solo pixel visible.
+## Cada cuadro conserva un rectángulo lógico original, su desplazamiento y su
+## página. Se copia un margen transparente para que el filtrado no mezcle cuadros.
+## Si no ahorra al menos 15% o un cuadro no cabe, se usa el cargador convencional.
+func _compact_tv_sheet(img: Image, fw: int, frame_count: int, preserve_first: bool = false) -> Dictionary:
+	if img == null or fw > TV_ATLAS_PAGE or img.get_height() > TV_ATLAS_PAGE or frame_count < 2:
+		return {}
+	var fh := img.get_height()
+	var raw_bytes := img.get_width() * fh * 4
+	if raw_bytes < TV_ATLAS_MIN_BYTES or not img.detect_alpha() in [Image.ALPHA_BIT, Image.ALPHA_BLEND]:
+		return {}
+	var frames: Array[Dictionary] = []
+	var regions: Array[Dictionary] = []
+	var first_bounds := Rect2i()
+	var last_bounds := Rect2i()
+	var full := Rect2i(0, 0, fw, fh)
+	for i in range(frame_count):
+		var source := img.get_region(Rect2i(i * fw, 0, fw, fh))
+		var used := source.get_used_rect()
+		if i == 0:
+			first_bounds = used
+		if i == frame_count - 1:
+			last_bounds = used
+		# El primer idle puede ser leído por la función de copiar accesorios.
+		var rect := full if i == 0 and preserve_first else used.grow(1).intersection(full)
+		if used.size == Vector2i.ZERO and not (i == 0 and preserve_first):
+			rect = Rect2i()
+		regions.append({"page": -1, "source": Rect2i(), "offset": rect.position})
+		if rect.has_area():
+			frames.append({"index": i, "rect": rect})
+	if frames.is_empty():
+		return {}
+	# Alturas descendentes para aprovechar filas y no crear texturas 4096² vacías.
+	frames.sort_custom(func(a, b):
+		if a.rect.size.y != b.rect.size.y:
+			return a.rect.size.y > b.rect.size.y
+		if a.rect.size.x != b.rect.size.x:
+			return a.rect.size.x > b.rect.size.x
+		return a.index < b.index)
+	var extents: Array[Vector2i] = [Vector2i.ZERO]
+	var x := 0
+	var y := 0
+	var row_height := 0
+	var page := 0
+	for frame in frames:
+		var rect: Rect2i = frame.rect
+		if x + rect.size.x > TV_ATLAS_PAGE:
+			x = 0
+			y += row_height + 2
+			row_height = 0
+		if y + rect.size.y > TV_ATLAS_PAGE:
+			page += 1
+			extents.append(Vector2i.ZERO)
+			x = 0
+			y = 0
+			row_height = 0
+		var at := Vector2i(x, y)
+		regions[frame.index] = {"page": page, "source": Rect2i(at, rect.size), "offset": rect.position}
+		extents[page] = extents[page].max(at + rect.size)
+		x += rect.size.x + 2
+		row_height = maxi(row_height, rect.size.y)
+	var packed_bytes := 0
+	for extent in extents:
+		packed_bytes += extent.x * extent.y * 4
+	if packed_bytes >= raw_bytes * (1.0 - TV_ATLAS_MIN_SAVING):
+		return {}
+	# El formato de los originales se conserva durante el recorte; las páginas
+	# usan RGBA8 como cualquier ImageTexture de una hoja con transparencia.
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var pages: Array[Texture2D] = []
+	for page_index in range(extents.size()):
+		var extent := extents[page_index]
+		var cropped := Image.create_empty(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+		cropped.fill(Color(0, 0, 0, 0))
+		for frame in frames:
+			var region: Dictionary = regions[frame.index]
+			if int(region.page) != page_index:
+				continue
+			var rect: Rect2i = frame.rect
+			var original := Rect2i(Vector2i(int(frame.index) * fw, 0) + rect.position, rect.size)
+			cropped.blit_rect(img, original, region.source.position)
+		var tex := ImageTexture.create_from_image(cropped)
+		if tex == null:
+			return {}
+		pages.append(tex)
+	return {"tex": pages[0], "compact_pages": pages, "frame_regions": regions,
+		"bounds_frames": frame_count, "first_bounds": first_bounds, "last_bounds": last_bounds,
+		"texture_bytes": packed_bytes}
+
+
+## Devuelve el recorte físico correspondiente a una región lógica del primer
+## cuadro (copias de cabeza/accesorios). Idle conserva ese cuadro completo.
+func first_frame_region(a: Dictionary, logical: Rect2) -> Dictionary:
+	if a.has("frame_regions"):
+		var entry: Dictionary = a.frame_regions[0]
+		if int(entry.page) < 0:
+			return {}
+		var bound := Rect2(Vector2(entry.offset), Vector2(entry.source.size))
+		var clipped := logical.intersection(bound)
+		if not clipped.has_area():
+			return {}
+		var region := Rect2(Vector2(entry.source.position) + clipped.position - bound.position, clipped.size)
+		return {"tex": a.compact_pages[entry.page], "region": region}
+	var region := logical.intersection(Rect2(Vector2.ZERO, a.tex.get_size()))
+	return {"tex": a.tex, "region": region} if region.has_area() else {}
+
+
 func draw_frame(canvas: CanvasItem, a: Dictionary, frame: int, dest: Rect2, tint: Color) -> void:
 	var fw: int = a.fw
 	var fh: int = a.fh
+	if a.has("frame_regions"):
+		var entry: Dictionary = a.frame_regions[frame]
+		if int(entry.page) < 0:
+			return # el cuadro original era completamente transparente
+		var scale_xy := dest.size / Vector2(fw, fh)
+		var source := Rect2(entry.source)
+		var cropped_dest := Rect2(dest.position + Vector2(entry.offset) * scale_xy, source.size * scale_xy)
+		canvas.draw_texture_rect_region(a.compact_pages[entry.page], cropped_dest, source, tint)
+		return
 	if not a.has("pages"):
 		canvas.draw_texture_rect_region(a.tex, dest, Rect2(frame * fw, 0, fw, fh), tint)
 		return
@@ -2264,7 +2402,8 @@ func draw_frame(canvas: CanvasItem, a: Dictionary, frame: int, dest: Rect2, tint
 
 func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android") or OS.has_feature("web")):
 	var frame_count := int(a.frames)
-	var mobile := android and pack is ZipPack
+	var tv := Game.tv_performance_enabled() and pack is ZipPack
+	var mobile := (android or tv) and pack is ZipPack
 	var key := str(a.file) + ("#%d" % frame_count if mobile else "")
 	if not loaded.has(key):
 		var sheet = pack.sheet(a.file)
@@ -2280,22 +2419,26 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 		if budget[0] < cost:
 			warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
 			return null
-		var data: Dictionary
-		if mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
+		var data: Dictionary = {}
+		var keep_first := true
+		if tv and frame_count > 1 and width % frame_count == 0 and width / frame_count >= 4 and height >= 4:
+			data = _compact_tv_sheet(sheet, width / frame_count, frame_count, keep_first)
+		if data.is_empty() and mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
 			if frame_count < 1 or width % frame_count != 0 or width / frame_count < 4 or height < 4:
 				warnings.append("%s: dimensiones de cuadros inválidas en %s" % [label, a.file])
 				return null
 			data = _sheet_pages(sheet, width / frame_count, ANDROID_PAGE)
-		else:
+		elif data.is_empty():
 			data = {"tex": ImageTexture.create_from_image(sheet) if sheet is Image else sheet}
 		if data.get("tex") == null:
 			warnings.append("%s: no se pudo crear la textura %s" % [label, a.file])
 			return null
 		data.width = width
 		data.fh = height
+		data.texture_bytes = int(data.get("texture_bytes", cost))
 		# Solo metadatos de presentación: detectar un KO dibujado ya tumbado
 		# y calcular su apoyo en el suelo, sin tocar la textura del paquete.
-		if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0:
+		if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0 and not data.has("bounds_frames"):
 			var image: Image = sheet if sheet is Image else sheet.get_image()
 			if image != null and not image.is_empty():
 				var frame_width: int = width / frame_count
@@ -2320,9 +2463,37 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 ## Recursos visuales completos de una skin (se usan en combate). Siempre devuelve un diccionario;
 ## si algo falla queda vacío y el luchador se dibuja con formas.
 func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
+	var job := _begin_skin_load(char_id, skin_id)
+	if job.has("cached"):
+		return job.cached
+	while int(job.next) < job.tasks.size():
+		_skin_load_step(job)
+	return _finish_skin_load(job)
+
+
+## Misma ruta de carga que la síncrona, en lotes pequeños. La pantalla TV
+## puede mostrar el progreso y atender al SO entre hojas grandes.
+func get_skin_res_incremental(char_id: String, skin_id: String, progress: Callable) -> Dictionary:
+	var job := _begin_skin_load(char_id, skin_id)
+	if job.has("cached"):
+		return job.cached
+	var total: int = job.tasks.size()
+	progress.call(0, total)
+	await get_tree().process_frame
+	while int(job.next) < total:
+		var begin := Time.get_ticks_usec()
+		_skin_load_step(job)
+		while int(job.next) < total and Time.get_ticks_usec() - begin < 5000:
+			_skin_load_step(job)
+		progress.call(int(job.next), total)
+		await get_tree().process_frame
+	return _finish_skin_load(job)
+
+
+func _begin_skin_load(char_id: String, skin_id: String) -> Dictionary:
 	var ch = characters.get(char_id, null)
 	if ch == null:
-		return {}
+		return {"cached": {}}
 	var spec := skin_spec(ch, skin_id)
 	var key := "%s/%s" % [char_id, spec.id]
 	if _skin_cache.has(key):
@@ -2330,9 +2501,7 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		if Game.deferred_startup():
 			_skin_cache.erase(key)
 			_skin_cache[key] = cached
-		return cached
-	# Evict inactive cache entries before decoding another form. The active
-	# fighter, its entities and its base skin keep their own references.
+		return {"cached": cached}
 	if Game.deferred_startup():
 		while _skin_cache.size() >= TV_SKIN_CACHE_LIMIT:
 			_skin_cache.erase(_skin_cache.keys()[0])
@@ -2343,63 +2512,108 @@ func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
 		"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
 	var pack = _open_pack(ch)
+	var tasks: Array[Dictionary] = []
 	if pack != null:
-		var loaded := {}
-		var budget := [MAX_TEXTURE_BYTES]
 		for group in ["anims", "attacks", "air_attacks", "projectiles", "entities", "effects", "props"]:
 			for k in spec[group].keys():
-				var a = _load_anim(pack, spec[group][k], loaded, budget, "%s %s.%s" % [char_id, group, k], res.warnings)
-				if a != null:
-					res[group][k] = a
+				tasks.append({"anim": spec[group][k], "dest": res[group], "key": k,
+					"label": "%s %s.%s" % [char_id, group, k]})
 		for part_spec in spec.get("body_parts", []):
 			var loaded_part: Dictionary = part_spec.duplicate(true)
 			loaded_part["anims"] = {}
 			for state_key in part_spec.get("anims", {}).keys():
-				var part_anim = _load_anim(pack, part_spec.anims[state_key], loaded, budget, "%s body_parts.%s.%s" % [char_id, part_spec.id, state_key], res.warnings)
-				if part_anim != null:
-					loaded_part.anims[state_key] = part_anim
+				tasks.append({"anim": part_spec.anims[state_key], "dest": loaded_part.anims, "key": state_key,
+					"label": "%s body_parts.%s.%s" % [char_id, part_spec.id, state_key]})
 			res.body_parts.append(loaded_part)
-		pack.close()
 	else:
 		res.warnings.append("No se pudo abrir el paquete de recursos; se usarán las formas de respaldo")
+	return {"key": key, "res": res, "pack": pack, "tasks": tasks, "next": 0,
+		"loaded": {}, "budget": [MAX_TEXTURE_BYTES]}
+
+
+func _skin_load_step(job: Dictionary) -> void:
+	var task: Dictionary = job.tasks[int(job.next)]
+	var a = _load_anim(job.pack, task.anim, job.loaded, job.budget, task.label, job.res.warnings)
+	if a != null:
+		task.dest[task.key] = a
+	job.next = int(job.next) + 1
+
+
+func _finish_skin_load(job: Dictionary) -> Dictionary:
+	var res: Dictionary = job.res
+	if job.pack != null:
+		job.pack.close()
 	for w in res.warnings:
-		push_warning("Skin %s: %s" % [key, w])
+		push_warning("Skin %s: %s" % [job.key, w])
 	var has_part_sprites := false
 	for body_part in res.body_parts:
 		has_part_sprites = has_part_sprites or not body_part.get("anims", {}).is_empty()
 	res["has_sprites"] = not (res.anims.is_empty() and res.attacks.is_empty() and res.effects.is_empty() and not has_part_sprites)
-	_skin_cache[key] = res
+	_skin_cache[job.key] = res
 	return res
 
 
 ## Sonidos del personaje: {evento: [AudioStream, ...]}. Los que no se puedan decodificar se omiten.
 func get_sounds(char_id: String) -> Dictionary:
+	var job := _begin_sound_load(char_id)
+	if job.has("cached"):
+		return job.cached
+	while int(job.next) < job.events.size():
+		_sound_load_step(job)
+	return _finish_sound_load(job)
+
+
+func get_sounds_incremental(char_id: String, progress: Callable) -> Dictionary:
+	var job := _begin_sound_load(char_id)
+	if job.has("cached"):
+		return job.cached
+	var total: int = job.events.size()
+	progress.call(0, total)
+	await get_tree().process_frame
+	while int(job.next) < total:
+		var begin := Time.get_ticks_usec()
+		_sound_load_step(job)
+		while int(job.next) < total and Time.get_ticks_usec() - begin < 5000:
+			_sound_load_step(job)
+		progress.call(int(job.next), total)
+		await get_tree().process_frame
+	return _finish_sound_load(job)
+
+
+func _begin_sound_load(char_id: String) -> Dictionary:
 	if _sound_cache.has(char_id):
-		return _sound_cache[char_id]
-	var out := {}
-	var warnings: Array[String] = []
+		return {"cached": _sound_cache[char_id]}
 	var ch = characters.get(char_id, null)
-	if ch != null and not ch.sounds.is_empty():
-		var pack = _open_pack(ch)
-		if pack != null:
-			var by_path := {}
-			for ev in ch.sounds.keys():
-				var list: Array = []
-				for p in ch.sounds[ev]:
-					if not by_path.has(p):
-						by_path[p] = pack.audio(p)
-						if by_path[p] == null:
-							var warning := "%s: no se pudo decodificar el sonido %s" % [char_id, p]
-							warnings.append(warning)
-							push_warning(warning)
-					if by_path[p] != null:
-						list.append(by_path[p])
-				if not list.is_empty():
-					out[ev] = list
-			pack.close()
-	_sound_cache[char_id] = out
-	_audio_load_warnings[char_id] = warnings
-	return out
+	var pack = _open_pack(ch) if ch != null and not ch.sounds.is_empty() else null
+	var warnings: Array[String] = []
+	return {"id": char_id, "out": {}, "warnings": warnings, "pack": pack,
+		"sounds": ch.sounds if pack != null else {}, "events": ch.sounds.keys() if pack != null else [],
+		"by_path": {}, "next": 0}
+
+
+func _sound_load_step(job: Dictionary) -> void:
+	var ev = job.events[int(job.next)]
+	var list: Array = []
+	for path in job.sounds[ev]:
+		if not job.by_path.has(path):
+			job.by_path[path] = job.pack.audio(path)
+			if job.by_path[path] == null:
+				var warning := "%s: no se pudo decodificar el sonido %s" % [job.id, path]
+				job.warnings.append(warning)
+				push_warning(warning)
+		if job.by_path[path] != null:
+			list.append(job.by_path[path])
+	if not list.is_empty():
+		job.out[ev] = list
+	job.next = int(job.next) + 1
+
+
+func _finish_sound_load(job: Dictionary) -> Dictionary:
+	if job.pack != null:
+		job.pack.close()
+	_sound_cache[job.id] = job.out
+	_audio_load_warnings[job.id] = job.warnings
+	return job.out
 
 
 ## Preflight de los dos recursos seleccionados antes de construir el combate.
@@ -2656,10 +2870,30 @@ func get_music(char_id: String) -> AudioStream:
 ## Música general de res://music. Se carga una sola vez y solo se usa como respaldo
 ## cuando ninguno de los dos personajes aporta una pista propia.
 func get_global_music() -> AudioStream:
+	if Game.tv_performance_enabled():
+		if not _global_music_loaded:
+			_global_music_loaded = true
+			_global_music_paths.clear()
+			var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR)) if DirAccess.dir_exists_absolute(GLOBAL_MUSIC_DIR) else []
+			files.sort()
+			for file in files:
+				if AUDIO_EXTS.has(str(file).get_extension().to_lower()):
+					var path := GLOBAL_MUSIC_DIR.path_join(str(file))
+					if ResourceLoader.exists(path):
+						_global_music_paths.append(path)
+		while not _global_music_paths.is_empty():
+			var index := randi_range(0, _global_music_paths.size() - 1)
+			var path := _global_music_paths[index]
+			var track := ResourceLoader.load(path, "AudioStream", ResourceLoader.CACHE_MODE_IGNORE) as AudioStream
+			if track != null:
+				return track
+			# Las pistas inválidas únicamente se eliminan de la lista de candidatos.
+			_global_music_paths.remove_at(index)
+		return null
 	if not _global_music_loaded:
 		_global_music_loaded = true
 		_global_music_cache.clear()
-		var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR))
+		var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR)) if DirAccess.dir_exists_absolute(GLOBAL_MUSIC_DIR) else []
 		files.sort()
 		for file in files:
 			if not AUDIO_EXTS.has(str(file).get_extension().to_lower()):

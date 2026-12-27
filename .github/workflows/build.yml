@@ -262,6 +262,16 @@ jobs:
           grep -Fx "BEAM CLASH FAILS 0" beam-clash.log
           if grep -E "SCRIPT ERROR|Parse Error" beam-clash.log; then exit 1; fi
 
+      - name: Regresión de choque de proyectiles de poderes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-projectile-clash"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/projectile_clash.tscn 2>&1 | tee projectile-clash.log
+          grep -Fx "PROJECTILE CLASH FAILS 0" projectile-clash.log
+          if grep -E "SCRIPT ERROR|Parse Error" projectile-clash.log; then exit 1; fi
+
       - name: Regresión de peso físico y empuje
         shell: bash
         run: |
@@ -496,6 +506,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 150s godot --headless --path . res://tests/mobile_performance.tscn 2>&1 | tee mobile-performance.log
           grep -Fx "MOBILE PERFORMANCE FAILS 0" mobile-performance.log
           if grep -E "SCRIPT ERROR|Parse Error" mobile-performance.log; then exit 1; fi
+
+      - name: Regresión de texturas compactas y carga incremental de TV
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/tv-performance-test"
+          mkdir -p "$PROFILE"
+          FIGHTCLASH_TV_PERF_TEST=1 XDG_DATA_HOME="$PROFILE" timeout -k 15s 210s godot --headless --path . res://tests/tv_performance.tscn 2>&1 | tee tv-performance.log
+          grep -E '^TV PERF TOTAL [0-9]+ FAILS 0$' tv-performance.log
+          if grep -E "SCRIPT ERROR|Parse Error" tv-performance.log; then exit 1; fi
 
       - name: Verificar navegación del mando remoto de TV
         shell: bash
@@ -1066,6 +1086,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/beam_clash.tscn 2>&1 | tee beam-clash.log
           grep -Fx "BEAM CLASH FAILS 0" beam-clash.log
           if grep -E "SCRIPT ERROR|Parse Error" beam-clash.log; then exit 1; fi
+
+      - name: Regresión de choque de proyectiles de poderes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-projectile-clash"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/projectile_clash.tscn 2>&1 | tee projectile-clash.log
+          grep -Fx "PROJECTILE CLASH FAILS 0" projectile-clash.log
+          if grep -E "SCRIPT ERROR|Parse Error" projectile-clash.log; then exit 1; fi
 
       - name: Regresión de peso físico y empuje
         shell: bash
