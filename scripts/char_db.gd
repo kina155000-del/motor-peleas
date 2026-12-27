@@ -2867,6 +2867,24 @@ func get_music(char_id: String) -> AudioStream:
 	_music_cache[char_id] = st
 	return st
 
+## En un PCK/APK los recursos importados se ven como .mp3.import/.remap
+## para DirAccess. ResourceLoader devuelve el nombre original también en una
+## compilación: el editor y todas las plataformas encuentran las mismas pistas.
+func _list_global_music_paths() -> Array[String]:
+	var paths: Array[String] = []
+	if not DirAccess.dir_exists_absolute(GLOBAL_MUSIC_DIR):
+		return paths
+	var files := ResourceLoader.list_directory(GLOBAL_MUSIC_DIR)
+	files.sort()
+	for file in files:
+		if not AUDIO_EXTS.has(str(file).get_extension().to_lower()):
+			continue
+		var path := GLOBAL_MUSIC_DIR.path_join(str(file))
+		if ResourceLoader.exists(path, "AudioStream"):
+			paths.append(path)
+	return paths
+
+
 ## Música general de res://music. Se carga una sola vez y solo se usa como respaldo
 ## cuando ninguno de los dos personajes aporta una pista propia.
 func get_global_music() -> AudioStream:
@@ -2874,13 +2892,7 @@ func get_global_music() -> AudioStream:
 		if not _global_music_loaded:
 			_global_music_loaded = true
 			_global_music_paths.clear()
-			var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR)) if DirAccess.dir_exists_absolute(GLOBAL_MUSIC_DIR) else []
-			files.sort()
-			for file in files:
-				if AUDIO_EXTS.has(str(file).get_extension().to_lower()):
-					var path := GLOBAL_MUSIC_DIR.path_join(str(file))
-					if ResourceLoader.exists(path):
-						_global_music_paths.append(path)
+			_global_music_paths.append_array(_list_global_music_paths())
 		while not _global_music_paths.is_empty():
 			var index := randi_range(0, _global_music_paths.size() - 1)
 			var path := _global_music_paths[index]
@@ -2893,12 +2905,8 @@ func get_global_music() -> AudioStream:
 	if not _global_music_loaded:
 		_global_music_loaded = true
 		_global_music_cache.clear()
-		var files := Array(DirAccess.get_files_at(GLOBAL_MUSIC_DIR)) if DirAccess.dir_exists_absolute(GLOBAL_MUSIC_DIR) else []
-		files.sort()
-		for file in files:
-			if not AUDIO_EXTS.has(str(file).get_extension().to_lower()):
-				continue
-			var stream := ResourceLoader.load(GLOBAL_MUSIC_DIR.path_join(str(file))) as AudioStream
+		for path in _list_global_music_paths():
+			var stream := ResourceLoader.load(path, "AudioStream") as AudioStream
 			if stream != null:
 				_global_music_cache.append(stream)
 		# La música global es opcional: si la carpeta está vacía, el combate

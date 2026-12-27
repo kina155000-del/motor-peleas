@@ -839,6 +839,17 @@ jobs:
           mkdir -v -p build/linux
           timeout -k 15s 600s godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
           cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
+      - name: Probar música de respaldo en el ejecutable Linux exportado
+        shell: bash
+        run: |
+          set -euo pipefail
+          XDG_DATA_HOME="$RUNNER_TEMP/global-music-pck" timeout -k 15s 90s build/linux/FightClash.x86_64 --headless res://tests/global_music.tscn 2>&1 | tee global-music-pck.log
+          grep -E '^GLOBAL MUSIC TOTAL [0-9]+ FAILS 0$' global-music-pck.log
+          if grep -E "SCRIPT ERROR|Parse Error" global-music-pck.log; then exit 1; fi
+          FIGHTCLASH_TV_PERF_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/global-music-tv-pck" timeout -k 15s 90s build/linux/FightClash.x86_64 --headless res://tests/global_music.tscn 2>&1 | tee global-music-tv-pck.log
+          grep -E '^GLOBAL MUSIC TOTAL [0-9]+ FAILS 0$' global-music-tv-pck.log
+          if grep -E "SCRIPT ERROR|Parse Error" global-music-tv-pck.log; then exit 1; fi
+
       - name: Probar la actualización real del ejecutable Linux
         shell: bash
         run: |
