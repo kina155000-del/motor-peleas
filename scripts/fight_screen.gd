@@ -4105,7 +4105,8 @@ func go_back() -> void:
 	# Algunos mandos Android duplican B como solicitud del sistema «Atrás».
 	# El evento B real ya fue atendido (o es ataque 3), no abrir/cerrar dos veces.
 	var listener := get_node_or_null("FightPauseInput") as PauseInput
-	if OS.get_name() == "Android" and listener != null and listener.recent_b_event():
+	if OS.get_name() == "Android" and listener != null and not Input.get_connected_joypads().is_empty():
+		listener.schedule_android_back()
 		return
 	_pause_or_return()
 
@@ -4136,6 +4137,7 @@ func _toggle_pause() -> void:
 
 
 func _resume() -> void:
+	Controls.rearm_after_menu()
 	get_tree().paused = false
 	_close_overlay()
 

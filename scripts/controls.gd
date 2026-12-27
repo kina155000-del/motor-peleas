@@ -12,12 +12,13 @@ const LABELS := {
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
 const DEVICE_ANY := -1
+const DEVICE_NONE := -3
 const AIM_DEADZONE := 0.2        # radial: filtra la deriva de sticks gastados
 const DOUBLE_TAP_TICKS := 18      # 0,3 s para el segundo toque
 
-## Android: Godot solo lee la cruceta si llega como "hat"; muchos mandos la envían como
-## botones (b11-b14), igual que L2/R2 (b15/b16). Este mapeo admite las dos formas.
-const ANDROID_PAD_MAP := "a:b0,b:b1,x:b2,y:b3,back:b4,start:b6,leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,lefttrigger:b15,righttrigger:b16,platform:Android,"
+## Mapa de respaldo para Android sin GUID conocido. La cruceta puede llegar
+## como hat o botones; L2/R2 digitales y analógicos conservan canales separados.
+const ANDROID_PAD_MAP := "a:b0,b:b1,x:b2,y:b3,back:b4,start:b6,leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,misc1:b15,paddle1:b16,platform:Android,"
 
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
@@ -26,9 +27,16 @@ var _signature := {}         # mapeo aplicado a cada jugador
 var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
 var _guard_tap := {1: false, 2: false}
 var _menu_suppressed := {} # acción -> evento consumido por menú, hasta soltarlo
-var _mapped := {}             # mandos de Android ya remapeados
+var _mapped := {}             # GUID -> true si usa el mapa Android genérico
+var _generic_android_devices := {}
 var lost: Array = []         # lados cuyo mando se desconectó, en orden
 var slot := {1: -1, 2: -1}     # mando que se unió a cada lado (-1 = todavía ninguno)
+var _physical_bindings := {}   # acción -> eventos exactos, indexados al reconstruir
+var _sampled_pressed := {}    # flancos de ataque según la entrada física agregada
+var _pending_edges := {}      # taps físicos breves entre ticks, nunca flancos virtuales obsoletos
+var _rearm := {}              # controles mantenidos al perder foco / pausar
+var _disconnected := {}
+var _focus_blocked := false
 
 
 func _ready() -> void:
@@ -46,15 +54,37 @@ func _fix_android_pad(id: int) -> void:
 	if OS.get_name() != "Android":
 		return
 	var guid := Input.get_joy_guid(id)
-	if guid == "" or _mapped.has(guid):
+	if guid == "":
 		return
-	_mapped[guid] = true
+	if _mapped.has(guid):
+		if bool(_mapped[guid]):
+			_generic_android_devices[id] = true
+		return
+	# Preserve SDL/Godot's per-GUID mappings (Xbox, Sony, Switch, etc.).
+	# A single forced raw layout can turn a shoulder into Start or an axis.
+	var generic := not Input.is_joy_known(id)
+	_mapped[guid] = generic
+	if not generic:
+		return
+	_generic_android_devices[id] = true
+	# Digital Android L2/R2 (b15/b16) use independent button channels, so
+	# their releases cannot overwrite the analog trigger value (a4/a5).
 	Input.add_joy_mapping("%s,Mando Android,%s" % [guid, ANDROID_PAD_MAP], true)
 
 
 func _on_pad_changed(id: int, connected: bool) -> void:
 	if connected:
+		_disconnected.erase(id)
 		_fix_android_pad(id)
+	else:
+		_disconnected[id] = true
+		_generic_android_devices.erase(id)
+	# Rebuild even if a Bluetooth device reconnects with the same identifier.
+	# Clear only the affected side; the rival keeps their held inputs.
+	for p in [1, 2]:
+		if device_for(p) in [id, DEVICE_ANY] or slot[p] == id or device[p] == id:
+			_signature.erase(p)
+			_reset_side_input(p)
 	if not connected:
 		for p in [1, 2]:
 			if slot[p] == id:
@@ -99,6 +129,8 @@ func _add_ui_button(action: String, button: JoyButton) -> void:
 
 func claim_pad(p: int, dev: int) -> void:
 	lost.erase(p)
+	if slot[3 - p] == dev:
+		slot[3 - p] = -1
 	slot[p] = dev
 	device[p] = DEVICE_AUTO
 	rebuild()
@@ -150,34 +182,56 @@ func reset_player(p: int) -> void:
 
 # ---------------------------------------------------------------- InputMap
 
-func device_for(p: int) -> int:
+func _reserved_device(p: int) -> int:
 	var d: int = device[p]
-	if d == DEVICE_AUTO:
-		if slot[p] >= 0:
-			return slot[p]
-		if two_players:
-			var other: int = slot[3 - p]
-			if other == p - 1:
-				return 2 - p
-			return p - 1
+	if d >= 0:
+		return d if not _disconnected.has(d) else DEVICE_NONE
+	if d == DEVICE_AUTO and slot[p] >= 0:
+		return int(slot[p]) if not _disconnected.has(slot[p]) else DEVICE_NONE
+	if lost.has(p):
+		return DEVICE_NONE
+	return DEVICE_AUTO
+
+
+func device_for(p: int) -> int:
+	var own := _reserved_device(p)
+	var other := _reserved_device(3 - p)
+	if own != DEVICE_AUTO:
+		# A duplicate manual assignment never drives both fighters.
+		return DEVICE_NONE if two_players and p == 2 and own >= 0 and own == other else own
+	if not two_players:
 		return DEVICE_ANY if p == 1 else 1
-	return d
+	var pads := Array(Input.get_connected_joypads())
+	pads.sort()
+	var candidates: Array = []
+	for id in pads:
+		if id != other and not _disconnected.has(id):
+			candidates.append(id)
+	if not pads.is_empty():
+		var index := 0 if p == 1 or other >= 0 else 1
+		return int(candidates[index]) if index < candidates.size() else DEVICE_NONE
+	# No hardware enumerated: preserves synthetic test/keyboard setups and
+	# the standard IDs until the first genuinely connected device is claimed.
+	var fallback := p - 1
+	if other == fallback:
+		fallback = 2 - p
+	return fallback if not _disconnected.has(fallback) else DEVICE_NONE
 
 
 func rebuild() -> void:
 	for p in [1, 2]:
 		var dev := device_for(p)
 		# Si nada cambió, no se toca: así un stick mantenido sigue contando.
-		var signature := "%d|%s" % [dev, str(bindings[p])]
+		var relevant := Array(Input.get_connected_joypads()) if dev == DEVICE_ANY else [dev]
+		relevant.sort()
+		var generic: Array = relevant.filter(func(id): return _generic_android_devices.has(id))
+		var signature := "%d|%s|%s|%s" % [dev, str(bindings[p]), str(relevant), str(generic)]
 		if _signature.get(p, "") == signature and InputMap.has_action("p%d_left" % p):
 			continue
 		_signature[p] = signature
-		# Los gestos de doble toque y guardia pertenecen al dispositivo anterior.
-		for direction in ["left", "right", "up", "down"]:
-			_taps.erase("%d_%s" % [p, direction])
-		_guard_tap[p] = false
+		_reset_side_input(p)
+		# Los gestos y flancos pertenecen al dispositivo anterior.
 		for act in ACTIONS:
-			_menu_suppressed.erase("p%d_%s" % [p, act])
 			var aname := "p%d_%s" % [p, act]
 			if InputMap.has_action(aname):
 				# Sin esto, una dirección mantenida al reasignar mandos queda "pulsada" para siempre.
@@ -192,29 +246,28 @@ func rebuild() -> void:
 			# Extras fijos
 			match act:
 				"left":
-					_add_joy_button(aname, JOY_BUTTON_DPAD_LEFT, dev)
+					_add_fallback_button(p, act, aname, JOY_BUTTON_DPAD_LEFT, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_X, -1.0, dev)
 				"right":
-					_add_joy_button(aname, JOY_BUTTON_DPAD_RIGHT, dev)
+					_add_fallback_button(p, act, aname, JOY_BUTTON_DPAD_RIGHT, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_X, 1.0, dev)
 				"up":
-					_add_joy_button(aname, JOY_BUTTON_DPAD_UP, dev)
+					_add_fallback_button(p, act, aname, JOY_BUTTON_DPAD_UP, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, -1.0, dev)
 				"down":
-					_add_joy_button(aname, JOY_BUTTON_DPAD_DOWN, dev)
+					_add_fallback_button(p, act, aname, JOY_BUTTON_DPAD_DOWN, dev)
 					_add_joy_axis(aname, JOY_AXIS_LEFT_Y, 1.0, dev)
 				"jump":
 					if p == 1:
-						_add_key(aname, KEY_SPACE)
+						_add_fallback_key(p, act, aname, KEY_SPACE)
 				_:
-					if act == "shield":
-						_add_joy_axis(aname, JOY_AXIS_TRIGGER_LEFT, 1.0, dev)
-					elif act == "ulti":
-						_add_joy_axis(aname, JOY_AXIS_TRIGGER_RIGHT, 1.0, dev)
 					if p == 2:
 						var kp := {"a1": KEY_KP_1, "a2": KEY_KP_2, "a3": KEY_KP_3, "ulti": KEY_KP_4, "shield": KEY_KP_5, "dash": KEY_KP_0}
 						if kp.has(act):
-							_add_key(aname, kp[act])
+							_add_fallback_key(p, act, aname, kp[act])
+
+		_add_trigger_bindings(p, dev, "shield", JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_MISC1)
+		_add_trigger_bindings(p, dev, "ulti", JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1)
 
 		# Stick derecho: apuntado analógico independiente del movimiento.
 		for aim_act in ["aim_left", "aim_right", "aim_up", "aim_down"]:
@@ -227,6 +280,44 @@ func rebuild() -> void:
 		_add_joy_axis("p%d_aim_right" % p, JOY_AXIS_RIGHT_X, 1.0, dev)
 		_add_joy_axis("p%d_aim_up" % p, JOY_AXIS_RIGHT_Y, -1.0, dev)
 		_add_joy_axis("p%d_aim_down" % p, JOY_AXIS_RIGHT_Y, 1.0, dev)
+		for act in ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"]:
+			var name := "p%d_%s" % [p, act]
+			_physical_bindings[name] = InputMap.action_get_events(name)
+			if act in ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"] and _physical_strength(name) > 0.0:
+				_rearm[name] = -1
+
+
+## The two channels of a generic physical trigger always map to the same
+## logical action, even if the user reassigns its digital button in Settings.
+func _add_trigger_bindings(p: int, dev: int, default_action: String, axis: int, alias: int) -> void:
+	var pads: Array = Array(Input.get_connected_joypads()) if dev == DEVICE_ANY else [dev]
+	if pads.is_empty() and dev == DEVICE_ANY:
+		pads = [DEVICE_ANY]
+	for id in pads:
+		var owner := default_action
+		if _generic_android_devices.has(id):
+			for act in ACTIONS:
+				if int(bindings[p][act].joy) == alias:
+					owner = act
+					break
+			_add_fallback_button(p, owner, "p%d_%s" % [p, owner], alias, id)
+		_add_joy_axis("p%d_%s" % [p, owner], axis, 1.0, id)
+
+
+func _add_fallback_button(p: int, act: String, action: String, button: int, dev: int) -> void:
+	for other in ACTIONS:
+		if other != act and int(bindings[p][other].joy) == button:
+			return
+	if int(bindings[p][act].joy) != button:
+		_add_joy_button(action, button, dev)
+
+
+func _add_fallback_key(p: int, act: String, action: String, key: int) -> void:
+	for other in ACTIONS:
+		if other != act and int(bindings[p][other].key) == key:
+			return
+	if int(bindings[p][act].key) != key:
+		_add_key(action, key)
 
 
 func _add_key(action: String, keycode: int) -> void:
@@ -236,6 +327,8 @@ func _add_key(action: String, keycode: int) -> void:
 
 
 func _add_joy_button(action: String, button: int, dev: int) -> void:
+	if dev == DEVICE_NONE:
+		return
 	var ev := InputEventJoypadButton.new()
 	ev.button_index = button as JoyButton
 	ev.device = dev
@@ -243,6 +336,8 @@ func _add_joy_button(action: String, button: int, dev: int) -> void:
 
 
 func _add_joy_axis(action: String, axis: int, value: float, dev: int) -> void:
+	if dev == DEVICE_NONE:
+		return
 	var ev := InputEventJoypadMotion.new()
 	ev.axis = axis as JoyAxis
 	ev.axis_value = value
@@ -256,6 +351,46 @@ func _add_joy_axis(action: String, axis: int, value: float, dev: int) -> void:
 ## que cierra el menú no debe activar una técnica al reanudar, aunque se mantenga.
 func clear_menu_suppression() -> void:
 	_menu_suppressed.clear()
+	_sampled_pressed.clear()
+	_pending_edges.clear()
+
+
+func _reset_side_input(p: int) -> void:
+	for act in ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"]:
+		var name := "p%d_%s" % [p, act]
+		_sampled_pressed.erase(name)
+		_pending_edges.erase(name)
+		_rearm.erase(name)
+		_menu_suppressed.erase(name)
+	for d in ["left", "right", "up", "down"]:
+		_taps.erase("%d_%s" % [p, d])
+	_guard_tap[p] = false
+
+
+## After pause/focus loss, release all logical actions and require neutral
+## before the same held button/axis is allowed to attack or guard again.
+func rearm_after_menu(include_movement: bool = true) -> void:
+	for p in [1, 2]:
+		_reset_side_input(p)
+		var acts := ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"] if include_movement else ["jump", "a1", "a2", "a3", "ulti", "shield", "dash"]
+		for act in acts:
+			var name := "p%d_%s" % [p, act]
+			if _physical_strength(name) > 0.0:
+				_rearm[name] = -1
+			if InputMap.has_action(name):
+				Input.action_release(name)
+
+
+func _notification(what: int) -> void:
+	if bindings.is_empty():
+		return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_focus_blocked = true
+		rearm_after_menu()
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+		if _focus_blocked:
+			rearm_after_menu()
+			_focus_blocked = false
 
 
 func _menu_event_key(event: InputEvent) -> String:
@@ -289,50 +424,141 @@ func consume_menu_event(event: InputEvent) -> void:
 	for p in [1, 2]:
 		for action in ACTIONS:
 			var name := "p%d_%s" % [p, action]
-			if InputMap.event_is_action(event, name):
+			if matches_press(event, name):
 				_menu_suppressed[name] = {"event": id, "until": -1}
+				_pending_edges.erase(name)
 				Input.action_release(name)
 
 
 func _menu_blocked(action: String) -> bool:
 	if not _menu_suppressed.has(action):
 		return false
-	var until: int = _menu_suppressed[action].until
+	var block: Dictionary = _menu_suppressed[action]
+	var until: int = block.until
+	if until < 0 and not _source_pressed(str(block.event)):
+		block.until = Engine.get_physics_frames() + 1
+		until = block.until
 	if until >= 0 and Engine.get_physics_frames() > until:
 		_menu_suppressed.erase(action)
 		return false
 	return true
 
 
+func _source_pressed(source: String) -> bool:
+	var bits := source.split(":")
+	if bits.size() == 3 and bits[0] == "joy":
+		var dev := int(bits[1])
+		return not _disconnected.has(dev) and Input.is_joy_button_pressed(dev, int(bits[2]) as JoyButton)
+	if bits.size() == 2 and bits[0] == "key":
+		return Input.is_physical_key_pressed(int(bits[1]) as Key)
+	return false
+
+
+## Read every underlying binding separately. InputMap's aggregated action can
+## lose a release when D-pad + stick, bumper + trigger, or two aliases overlap.
+## Never trust a latched logical action for sustained movement/guard/beam.
+func _physical_strength(action: String) -> float:
+	var result := 0.0
+	var threshold := InputMap.action_get_deadzone(action) if InputMap.has_action(action) else 0.5
+	for ev in _physical_bindings.get(action, []):
+		if ev is InputEventKey:
+			if Input.is_physical_key_pressed(ev.physical_keycode):
+				return 1.0
+		elif ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+			var pads: Array = Array(Input.get_connected_joypads()) if ev.device == DEVICE_ANY else [ev.device]
+			for dev in pads:
+				if _disconnected.has(dev):
+					continue
+				if ev is InputEventJoypadButton:
+					if Input.is_joy_button_pressed(dev, ev.button_index):
+						return 1.0
+				else:
+					var raw := Input.get_joy_axis(dev, ev.axis) * signf(ev.axis_value)
+					if raw > threshold:
+						result = maxf(result, clampf((raw - threshold) / (1.0 - threshold), 0.0, 1.0))
+	return result
+
+
+func _blocked(action: String, strength: float) -> bool:
+	if _focus_blocked or _menu_blocked(action):
+		return true
+	if _rearm.has(action):
+		var until := int(_rearm[action])
+		if until < 0:
+			if strength <= 0.0:
+				_rearm[action] = Engine.get_physics_frames() + 1
+			return true
+		if Engine.get_physics_frames() <= until:
+			return true
+		_rearm.erase(action)
+	return false
+
+
+func _game_strength(action: String) -> float:
+	var strength := _physical_strength(action)
+	return 0.0 if _blocked(action, strength) else strength
+
+
 func _game_pressed(action: String) -> bool:
-	return not _menu_blocked(action) and Input.is_action_pressed(action)
+	return _game_strength(action) > 0.0
 
 
 func _game_just_pressed(action: String) -> bool:
-	return not _menu_blocked(action) and Input.is_action_just_pressed(action)
+	var strength := _physical_strength(action)
+	var was := bool(_sampled_pressed.get(action, false))
+	var pressed := strength > 0.0
+	_sampled_pressed[action] = pressed
+	if _blocked(action, strength):
+		_pending_edges.erase(action)
+		return false
+	var pending := bool(_pending_edges.get(action, false))
+	_pending_edges.erase(action)
+	return not was and (pressed or pending)
+
+
+func matches_press(event: InputEvent, action: String) -> bool:
+	for binding in _physical_bindings.get(action, []):
+		if event is InputEventKey and binding is InputEventKey:
+			var physical: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if event.pressed and not event.echo and physical == binding.physical_keycode:
+				return true
+		elif event is InputEventJoypadButton and binding is InputEventJoypadButton:
+			if event.pressed and event.button_index == binding.button_index and (binding.device == DEVICE_ANY or binding.device == event.device) and not _disconnected.has(event.device):
+				return true
+		elif event is InputEventJoypadMotion and binding is InputEventJoypadMotion:
+			if event.axis == binding.axis and event.axis_value * signf(binding.axis_value) > InputMap.action_get_deadzone(action) and (binding.device == DEVICE_ANY or binding.device == event.device) and not _disconnected.has(event.device):
+				return true
+	return false
+
+
+## Real events capture taps too short for the next physics tick. Polling still
+## handles held actions even if a menu consumed or a platform delayed input.
+func _input(event: InputEvent) -> void:
+	if _focus_blocked or event.is_echo():
+		return
+	if event is InputEventJoypadMotion and event.axis not in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		return
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	for p in [1, 2]:
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			var dev := device_for(p)
+			if (dev != DEVICE_ANY and dev != event.device) or _disconnected.has(event.device):
+				continue
+		for act in ["jump", "a1", "a2", "a3", "ulti", "dash", "pause"]:
+			var action := "p%d_%s" % [p, act]
+			if matches_press(event, action) and not _menu_blocked(action) and not _rearm.has(action):
+				_pending_edges[action] = true
 
 
 func read(p: int) -> Dictionary:
 	var pre := "p%d_" % p
-	var move := Input.get_axis(pre + "left", pre + "right")
-	var vertical := Input.get_axis(pre + "up", pre + "down")
+	var move := _game_strength(pre + "right") - _game_strength(pre + "left")
+	var vertical := _game_strength(pre + "down") - _game_strength(pre + "up")
 	var aim := Vector2(
-		Input.get_axis(pre + "aim_left", pre + "aim_right"),
-		Input.get_axis(pre + "aim_up", pre + "aim_down")
+		_game_strength(pre + "aim_right") - _game_strength(pre + "aim_left"),
+		_game_strength(pre + "aim_down") - _game_strength(pre + "aim_up")
 	)
-	# En Android algunos mandos informan el stick derecho mediante el sondeo del
-	# dispositivo aunque el evento equivalente del InputMap llegue tarde o no llegue.
-	# Leer el eje normalizado directamente evita perder el apuntado en esos mandos.
-	if OS.get_name() == "Android":
-		var dev := device_for(p)
-		for joy_id in Input.get_connected_joypads():
-			if dev == DEVICE_ANY or joy_id == dev:
-				var raw_aim := Vector2(
-					Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_X),
-					Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_Y)
-				)
-				if raw_aim.length() > aim.length():
-					aim = raw_aim
 	var aim_stick := aim.length() > AIM_DEADZONE
 	if not aim_stick:
 		aim = Vector2.ZERO
@@ -391,6 +617,22 @@ func just(p: int, act: String) -> bool:
 
 # ---------------------------------------------------------------- guardado
 
+## A button is assigned to exactly one dedicated gameplay action per player.
+## Move the previous action to the old binding, rather than leaving a conflict.
+func assign_binding(p: int, act: String, kind: String, value: int) -> void:
+	if not bindings.has(p) or not ACTIONS.has(act) or kind not in ["key", "joy"]:
+		return
+	var old := int(bindings[p][act][kind])
+	var empty := 0 if kind == "key" else -1
+	if old == value:
+		return
+	for other in ACTIONS:
+		if other != act and int(bindings[p][other][kind]) == value and value != empty:
+			bindings[p][other][kind] = old
+			old = empty
+	bindings[p][act][kind] = value
+
+
 func save_cfg() -> void:
 	var cf := ConfigFile.new()
 	for p in [1, 2]:
@@ -408,10 +650,17 @@ func load_cfg() -> void:
 		return
 	for p in [1, 2]:
 		var sec := "p%d" % p
+		var defaults: Dictionary = bindings[p].duplicate(true)
 		for act in ACTIONS:
-			bindings[p][act].key = int(cf.get_value(sec, act + "_key", bindings[p][act].key))
-			bindings[p][act].joy = int(cf.get_value(sec, act + "_joy", bindings[p][act].joy))
-		device[p] = int(cf.get_value(sec, "device", DEVICE_AUTO))
+			var key := int(cf.get_value(sec, act + "_key", defaults[act].key))
+			var joy := int(cf.get_value(sec, act + "_joy", defaults[act].joy))
+			# Old configs allowed duplicate button assignments. Apply the custom
+			# assignments through the same exchange logic as the settings UI.
+			if key >= 0 and key != int(defaults[act].key):
+				assign_binding(p, act, "key", key)
+			if joy >= -1 and joy < JOY_BUTTON_MAX and joy != int(defaults[act].joy):
+				assign_binding(p, act, "joy", joy)
+		device[p] = maxi(DEVICE_AUTO, int(cf.get_value(sec, "device", DEVICE_AUTO)))
 
 
 # ---------------------------------------------------------------- nombres para la interfaz
@@ -435,6 +684,11 @@ func is_playstation(dev: int) -> bool:
 func joy_label(button: int, dev: int) -> String:
 	if button < 0:
 		return "(stick / cruceta)"
+	if _generic_android_devices.has(dev):
+		if button == JOY_BUTTON_MISC1:
+			return "L2"
+		if button == JOY_BUTTON_PADDLE1:
+			return "R2"
 	var ps := is_playstation(dev)
 	match button:
 		JOY_BUTTON_A: return "X (cruz)" if ps else "A"

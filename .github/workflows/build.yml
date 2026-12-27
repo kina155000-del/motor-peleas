@@ -505,6 +505,14 @@ jobs:
           grep -Fx "CONTROLLER TOTAL 60 FAILS 0" gamepad-navigation-fast.log
           if grep -E "SCRIPT ERROR|Parse Error" gamepad-navigation-fast.log; then exit 1; fi
 
+      - name: Regresión de liberación física y mapeo de mandos
+        shell: bash
+        run: |
+          set -euo pipefail
+          XDG_DATA_HOME="$RUNNER_TEMP/controller-release" timeout -k 15s 120s godot --headless --path . res://tests/controller_release.tscn 2>&1 | tee controller-release.log
+          grep -E '^INPUT RELEASE TOTAL [0-9]+ FAILS 0$' controller-release.log
+          if grep -E "SCRIPT ERROR|Parse Error" controller-release.log; then exit 1; fi
+
       - name: Preparar plantilla Gradle de Android TV
         shell: bash
         run: |

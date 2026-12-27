@@ -73,7 +73,7 @@ func _cell(cb: Callable, text: String = "—") -> Button:
 func _wait(p: int, act: String, kind: String) -> void:
 	waiting = {"p": p, "act": act, "kind": kind}
 	cells["%d_%s" % [p, act]][kind].text = "Pulsa…"
-	info_lbl.text = "Pulsa el nuevo botón o tecla. Esc cancela si reasignas un mando."
+	info_lbl.text = "Pulsa el nuevo botón o tecla. Si estaba asignado, se intercambia. Esc cancela."
 
 
 func _cycle_device(p: int) -> void:
@@ -151,7 +151,7 @@ func _input(event: InputEvent) -> void:
 	var act: String = waiting.act
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode != KEY_ESCAPE and waiting.kind == "key":
-			Controls.bindings[p][act].key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			Controls.assign_binding(p, act, "key", event.physical_keycode if event.physical_keycode != 0 else event.keycode)
 		elif event.keycode != KEY_ESCAPE:
 			return
 		waiting = null
@@ -161,7 +161,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if waiting.kind != "joy":
 			return
-		Controls.bindings[p][act].joy = event.button_index
+		Controls.assign_binding(p, act, "joy", event.button_index)
 		waiting = null
 		_apply()
 
