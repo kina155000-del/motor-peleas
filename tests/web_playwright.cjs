@@ -155,14 +155,28 @@ async function main() {
     const mods=await shot('02-mods');assert.notEqual(mods,menu);
     // New catalog button (actual 1280×720 Godot layout). Search is asynchronous;
     // the app must not download or install any package until explicitly chosen.
-    await page.mouse.click(1160,160);
+    // Real Chromium layout (with imported fonts): catalog action occupies
+    // x1069–1262/y96–140. Native headless fallback fonts produce a taller row.
+    await page.mouse.click(1165,118);
     await until(()=>catalogHits>0,'Updater never requested the official catalog');
     await page.waitForTimeout(1600);
-    await shot('02a-online-catalog');
+    const catalogScreen=await shot('02a-online-catalog');
+    assert.notEqual(catalogScreen,mods,'Catalog action did not open catalog screen');
     assert.equal(packageHits,0,'Online package downloaded automatically');
     assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)));
-    await page.mouse.click(1150,322);
-    await until(()=>packageHits===1,'Updater did not request the individually selected package');
+    // The screen focuses Buscar novedades. With one catalog result, Up
+    // reaches its individual install action; use the actual focus graph
+    // instead of fragile coordinates derived from a headless viewport.
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(200);
+    await shot('02a-online-selected');
+    await page.keyboard.press('Enter');
+    try {
+      await until(()=>packageHits===1,'Updater did not request the individually selected package');
+    } catch(error) {
+      await shot('02a-online-action-failed');
+      throw error;
+    }
     await page.waitForTimeout(1800);
     await shot('02b-online-confirm');
     assert(!(await databases(page)).some(k=>/\/characters\/sombra_en_linea[.]cha$/i.test(k)),
