@@ -472,12 +472,16 @@ func _ready() -> void:
 	var pads = load("res://scripts/select_screen.gd").new()
 	add_child(pads)
 	await get_tree().process_frame
-	var press := func(dev: int, button: int):
+	var send := func(dev: int, button: int, down: bool):
 		var ev := InputEventJoypadButton.new()
 		ev.device = dev
 		ev.button_index = button
-		ev.pressed = true
+		ev.pressed = down
 		pads._input(ev)
+	# Un toque completo, como un mando real: pulsar y soltar.
+	var press := func(dev: int, button: int):
+		send.call(dev, button, true)
+		send.call(dev, button, false)
 	# En la CI no hay mandos físicos: se asignan los lados a mano.
 	Controls.claim_pad(1, 0)
 	Controls.claim_pad(2, 1)
@@ -515,10 +519,10 @@ func _ready() -> void:
 	fails += _ok("selección: B vuelve al luchador y luego abre el menú", pads.row[2] == 0 and pads.cursor[2] == 0)
 	press.call(1, JOY_BUTTON_B)
 	var before_hold: int = pads.idx[2]
-	press.call(1, JOY_BUTTON_DPAD_RIGHT)
+	send.call(1, JOY_BUTTON_DPAD_RIGHT, true)
 	pads._repeat(0.5)
 	pads._repeat(0.2)
-	pads._release(Controls.slot[2], JOY_BUTTON_DPAD_RIGHT)
+	send.call(1, JOY_BUTTON_DPAD_RIGHT, false)
 	pads._repeat(1.0)
 	fails += _ok("selección: mantener ← → pasa varios luchadores", posmod(pads.idx[2] - before_hold, CharDB.ids().size()) == 3)
 	press.call(1, JOY_BUTTON_START)
