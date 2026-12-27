@@ -1279,6 +1279,11 @@ func _entity_tests() -> int:
 	fails += _ok("Captura eleva y suelta", hold_errors.is_empty() and lab.f2.pos.y < before_lift and lab.f2.vel.x > 0 and lab.f2.lift_ticks == 0)
 	lab.queue_free()
 	# Ambos lados eligen objetivos enemigos.
+	var meter_errors := []
+	var meter := CharDB._norm_script_meter({"variable":"rage", "maximum":8}, meter_errors)
+	fails += _ok("Medidor opcional de script", meter_errors.is_empty() and meter.maximum == 8 and CharDB._norm_script_meter(null, meter_errors).is_empty())
+	CharDB._norm_script_meter({"variable":"rage", "maximum":0}, meter_errors)
+	fails += _ok("Medidor rechaza divisor cero", not meter_errors.is_empty())
 	var focus_lab = _new_fight()
 	var pet := base.duplicate(true)
 	pet["spawn"] = {"entity":"summon", "w":70, "h":100, "hp":200, "max_alive":2, "speed":1}
