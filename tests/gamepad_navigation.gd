@@ -72,6 +72,10 @@ func _ready()->void:
 func _run()->void:
 	Game.mode="versus"
 	Game.music_volume=0;Game.sfx_volume=0;Game.voice_volume=0;Game.show_vs_intro=false;Game.announcer=false;Game.unlimited_time=true;Game.rounds_to_win=1
+	# Input-only regression: random tornadoes/geysers can lift the actor
+	# independently of the jump button. The flat arena and disabled random
+	# events isolate the controller's held-button behavior from stage physics.
+	Game.stage_id="arena";Game.random_events=false;Game.medkits=false;Game.match_seed=604144
 	AudioManager.stop_music()
 	for p in [1,2]:Controls.reset_player(p)
 	Controls.slot={1:-1,2:-1};Controls.lost.clear();Controls.rebuild()
