@@ -138,10 +138,20 @@ func _ready() -> void:
 	menu_column.add_child(items_box)
 	_build_roster()
 
-	toast_lbl = UI.make_label("", 16, Color("#b8b4aa"), HORIZONTAL_ALIGNMENT_CENTER)
+	# Una única línea de ayuda y avisos conserva una sexta fila de retratos.
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	page.add_child(footer)
+	var help := UI.make_label("Cruceta: plantel  ·  A listo  ·  Y / AvPág: ajustes  ·  B volver  ·  Start / Tab: menú", 14, UI.C_MUTED)
+	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help.clip_text = true
+	help.tooltip_text = help.text
+	footer.add_child(help)
+	toast_lbl = UI.make_label("", 14, Color("#b8b4aa"), HORIZONTAL_ALIGNMENT_RIGHT)
 	toast_lbl.clip_text = true
-	page.add_child(toast_lbl)
-	page.add_child(UI.make_label("Cruceta: plantel  ·  A listo  ·  Y / AvPág: ajustes  ·  B volver  ·  Start / Tab: menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	toast_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toast_lbl.size_flags_stretch_ratio = 0.64
+	footer.add_child(toast_lbl)
 
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
@@ -219,9 +229,17 @@ func _build_player(p: int) -> Control:
 	box.add_theme_constant_override("separation", 3)
 	panel.add_child(box)
 	var head := _value_button(_select_touch_player.bind(p))
-	head.custom_minimum_size.y = 26
+	head.custom_minimum_size = Vector2(136, 26)
 	head.add_theme_font_size_override("font_size", 14)
-	box.add_child(head)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	box.add_child(header)
+	header.add_child(head)
+	var pad := UI.make_label("", 11, UI.C_MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pad.clip_text = true
+	header.add_child(pad)
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", 6)
 	box.add_child(mid)
@@ -260,9 +278,6 @@ func _build_player(p: int) -> Control:
 	for b in [skin_b, color_b, phase_b, ready_b]:
 		b.custom_minimum_size.y = 28
 		b.add_theme_font_size_override("font_size", 12)
-	var pad := UI.make_label("", 11, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	pad.clip_text = true
-	box.add_child(pad)
 	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad,
 		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b, "cycles": [skin_cycle, color_cycle, phase_cycle]}
 	return panel
@@ -602,6 +617,7 @@ func _refresh() -> void:
 			v.ready_btn.text = "◀  BRILLO %d %%  ▶" % int(round(m.v * 100.0))
 			v.skin.disabled = false
 			v.color.disabled = false
+		v.pad.tooltip_text = v.pad.text
 		for i in range(v.cycles.size()):
 			var blocked: bool = _locked(p) or [v.skin.disabled, v.color.disabled, v.phase.disabled][i]
 			if mixing and i in [0, 1]:
@@ -632,6 +648,7 @@ func _refresh() -> void:
 	if toast_t <= 0:
 		var missing := _pads_missing()
 		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"
+		toast_lbl.tooltip_text = toast_lbl.text
 		toast_lbl.add_theme_color_override("font_color", Color("#b8b4aa"))
 
 
@@ -1435,6 +1452,7 @@ func _start_fight() -> void:
 
 func _toast(text: String, col: Color, frames: int = 240) -> void:
 	toast_lbl.text = text
+	toast_lbl.tooltip_text = text
 	toast_lbl.add_theme_color_override("font_color", col)
 	toast_t = frames
 
