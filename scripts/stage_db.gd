@@ -14,6 +14,7 @@ const MAX_RIDGE_POINTS := 64
 const FLOORS := ["lines", "tiles", "grid", "ice", "hex", "metal", "wood", "sand", "neon"]
 const HAZARD_KINDS := ["damage", "heal", "status"]
 const FIELD_MIN_W := 300.0
+const SCENES := ["crowd", "volcano"]   # fondos animados
 const WEATHER := ["rain", "storm", "snow", "fog", "sand", "leaves", "petals", "embers"]
 
 const PRESETS := {
@@ -135,6 +136,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 	var out := {
 		"id": id,
 		"weather": weather,
+		"scene": str(d.get("scene", "")) if SCENES.has(str(d.get("scene", ""))) else "",
 		"wind": wind,
 		"name": str(d.get("name", id)).substr(0, 40),
 		"description": str(d.get("description", "")).substr(0, 160),

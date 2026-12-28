@@ -7,7 +7,7 @@
   "friction": 0.82,
   "id": "ring_boxeo",
   "name": "Ring de Boxeo",
-  "description": "Cuadrilátero profesional: sin plataformas ni trampas, solo puños.",
+  "description": "Cuadrilátero con público que reacciona: sin plataformas ni trampas, solo puños.",
   "theme": {
     "preset": "night",
     "ground": "#b9c6dc",
@@ -16,5 +16,6 @@
     "mountains": false,
     "moon": false
   },
-  "background": "res://assets/stages/ring_boxeo.svg"
+  "background": "res://assets/stages/ring_boxeo.svg",
+  "scene": "crowd"
 }

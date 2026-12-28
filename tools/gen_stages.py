@@ -721,7 +721,8 @@ NEW_STAGES = [
      "platforms": [plat(220, 420, 180, "#686c79", "#d5d8e2"), plat(880, 420, 180, "#686c79", "#d5d8e2")],
      "decorations": crater(190, 650, 85, 18) + crater(470, 692, 60, 13) + crater(700, 640, 46, 10)
                     + crater(930, 680, 100, 21) + crater(1190, 635, 52, 11)},
-    {"id": "ring_boxeo", "name": "Ring de Boxeo", "description": "Cuadrilátero profesional: sin plataformas ni trampas, solo puños.",
+    {"id": "ring_boxeo", "name": "Ring de Boxeo", "description": "Cuadrilátero con público que reacciona: sin plataformas ni trampas, solo puños.",
+     "scene": "crowd",
      "theme": theme("night", "#b9c6dc", "#d8323c", "lines"), "bounds": {"left": 150, "right": 1130}},
     {"id": "azoteas_neon", "name": "Azoteas Neón", "description": "Lluvia, neones y tres cornisas. Terreno ideal para combos aéreos.",
      "theme": theme("void", "#191034", "#ff4fd8", "neon"),
@@ -795,7 +796,8 @@ CLIMATES = {
     "dunas_coloso": climate("sand", 1.0, 1.4, 480),
     "dojo_cerezos": climate("petals"),
     "bosque": climate("leaves"),
-    "volcan": climate("embers"),
+    "volcan": {**climate("embers"), "scene": "volcano",
+               "description": "Lava en el suelo y un volcán que entra en erupción: ¡cuidado con las rocas!"},
     "puente_aereo": climate("fog", 0.8, 0.8, 540, True),
 }
 

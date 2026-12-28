@@ -542,6 +542,8 @@ func reach(slot: String) -> float:
 
 
 func can_use(slot: String) -> bool:
+	if slot == "ulti" and not Game.ultimates:
+		return false
 	if is_webbed():
 		return false
 	var a = data.slots.get(slot)

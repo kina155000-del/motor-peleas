@@ -32,6 +32,9 @@ var ui_theme: Theme
 var random_events := true          # meteoritos, rayos, etc. en los mapas
 var event_frequency := 1           # 0 pocos, 1 normal, 2 muchos
 var disabled_events: Array[String] = [] # tipos de StageEvents apagados
+var medkits := false               # botiquines, aparte de los eventos aleatorios
+var ultimates := true              # false = modo sin ultis
+var disabled_music: Array[String] = [] # archivos de res://music que no deben sonar
 var submenu_parent := "select"     # a dónde vuelven .CHA, motor y entrenamiento IA
 var tournament_excluded_ids: Array[String] = [] # selección local, independiente de la memoria IA
 var return_to := "select"         # pantalla a la que vuelve "Controles"
@@ -87,6 +90,14 @@ func _load_settings() -> void:
 		announcer = bool(cfg.get_value("match", "announcer", announcer))
 		random_events = bool(cfg.get_value("events", "enabled", random_events))
 		event_frequency = clampi(int(cfg.get_value("events", "frequency", event_frequency)), 0, 2)
+		medkits = bool(cfg.get_value("match", "medkits", medkits))
+		ultimates = bool(cfg.get_value("match", "ultimates", ultimates))
+		disabled_music.clear()
+		var muted: Variant = cfg.get_value("audio", "disabled_music", [])
+		if muted is Array or muted is PackedStringArray:
+			for file in muted:
+				if file is String and not disabled_music.has(file):
+					disabled_music.append(file)
 		var off: Variant = cfg.get_value("events", "disabled", [])
 		disabled_events.clear()
 		if off is Array or off is PackedStringArray:
@@ -117,6 +128,9 @@ func save_settings() -> Error:
 	cfg.set_value("audio", "voices", voice_volume)
 	cfg.set_value("match", "vs_intro", show_vs_intro)
 	cfg.set_value("match", "announcer", announcer)
+	cfg.set_value("match", "medkits", medkits)
+	cfg.set_value("match", "ultimates", ultimates)
+	cfg.set_value("audio", "disabled_music", disabled_music)
 	cfg.set_value("events", "enabled", random_events)
 	cfg.set_value("events", "frequency", event_frequency)
 	cfg.set_value("events", "disabled", disabled_events)

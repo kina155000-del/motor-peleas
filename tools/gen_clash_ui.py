@@ -108,6 +108,10 @@ icons = {
     "quake": '<path d="M2 17h6l3-5 3 8 3-5h5M3 10l3-3m12 3l3-3M12 2v5"/>',
     "medkit": '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M9 6V3h6v3M12 10v7m-3.5-3.5h7"/>',
     "low_gravity": '<path d="M4 20h16M12 16V3m-5 5l5-5 5 5M5 13l-2-2m18 0l-2 2"/>',
+    "tornado": '<path d="M3 4h18M5 8h14M8 12h10M9 16h6M11 20h3"/>',
+    "geysers": '<path d="M4 21h16M9 21V9m6 12V9M12 21V3M7 8q-4 0-4 4m14-4q4 0 4 4"/>',
+    "bombs": '<circle cx="10" cy="15" r="7"/><path d="M14 10l3-3q2-3 4-1M19 2v2m3 3h-2"/>',
+    "blizzard": '<path d="M12 2v20M3 7l18 10M21 7L3 17M9 3l3 3 3-3M9 21l3-3 3 3"/>',
     "round": '<path d="M7 3h10v5c0 5-3 7-5 7s-5-2-5-7zM7 5H3v3c0 3 2 4 4 4m10-7h4v3c0 3-2 4-4 4M12 15v5M8 21h8"/>',
 }
 for name, geometry in icons.items():

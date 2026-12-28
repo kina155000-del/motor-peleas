@@ -8,6 +8,13 @@ var time_btn: Button
 var intro_btn: Button
 var announcer_btn: Button
 var events_btn: Button
+var ultimates_btn: Button
+var medkits_btn: Button
+var music_btn: Button
+var music_box: Control = null
+var music_checks: Array[CheckBox] = []
+var _page: Control
+var _preview: AudioStreamPlayer
 var frequency_btn: Button
 var event_btns := {}
 var music_value: HSlider
@@ -28,6 +35,7 @@ func _ready() -> void:
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(22)
 	add_child(margin)
+	_page = margin
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
 	margin.add_child(page)
@@ -47,6 +55,8 @@ func _ready() -> void:
 	time_btn = _button(match_col, toggle_time)
 	intro_btn = _button(match_col, func(): _toggle("show_vs_intro"))
 	announcer_btn = _button(match_col, func(): _toggle("announcer"))
+	ultimates_btn = _button(match_col, func(): _toggle("ultimates"))
+	medkits_btn = _button(match_col, func(): _toggle("medkits"))
 	swap_btn = _button(match_col, func():
 		Controls.swap_pads()
 		swap_btn.text = "MANDOS J1 / J2 INTERCAMBIADOS")
@@ -57,8 +67,17 @@ func _ready() -> void:
 	frequency_btn = _button(event_col, func():
 		Game.event_frequency = (Game.event_frequency + 1) % FREQUENCIES.size()
 		_changed())
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	event_col.add_child(grid)
 	for kind in StageEvents.KINDS:
-		event_btns[kind] = _button(event_col, toggle_event.bind(kind))
+		var toggle := UI.make_small_button("", toggle_event.bind(kind), Vector2(0, 42), 14)
+		toggle.clip_text = true
+		toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(toggle)
+		event_btns[kind] = toggle
 
 	var system_col := _column(columns, "AUDIO")
 	music_value = _slider(system_col, "Música", Game.music_volume)
@@ -67,6 +86,7 @@ func _ready() -> void:
 	music_value.value_changed.connect(func(v): Game.music_volume = v; Game.save_settings(); AudioManager.apply_volumes())
 	voice_value.value_changed.connect(func(v): Game.voice_volume = v; Game.save_settings())
 	effects_value.value_changed.connect(func(v): Game.sfx_volume = v; Game.save_settings())
+	music_btn = _button(system_col, open_music)
 	system_col.add_child(UI.make_label("SISTEMA", 20, Color.WHITE))
 	controls_btn = _button(system_col, func():
 		Game.return_to = "config"
@@ -81,6 +101,9 @@ func _ready() -> void:
 
 	for entry in [[rounds_btn,"round"],[time_btn,"clock"],[intro_btn,"film"],[announcer_btn,"voice"],[swap_btn,"swap"],[events_btn,"event"],[frequency_btn,"clock"],[controls_btn,"mode"],[mods_btn,"roster"],[engine_btn,"update"],[training_btn,"ai"]]:
 		UI.action_icon(entry[0], entry[1], false, true)
+	UI.action_icon(ultimates_btn, "event", false, true)
+	UI.action_icon(medkits_btn, "medkit", false, true)
+	UI.action_icon(music_btn, "voice", false, true)
 	for kind in event_btns:
 		UI.action_icon(event_btns[kind], kind, false, true)
 
@@ -154,6 +177,11 @@ func refresh() -> void:
 	time_btn.disabled = tournament
 	intro_btn.text = "ENTRADAS CINEMÁTICAS: %s" % _yes(Game.show_vs_intro)
 	announcer_btn.text = "LOCUTOR DE COMBATE: %s" % _yes(Game.announcer)
+	ultimates_btn.text = "ULTIS: %s" % _yes(Game.ultimates)
+	medkits_btn.text = "BOTIQUINES: %s" % _yes(Game.medkits)
+	var total := CharDB._list_global_music_paths()
+	var active := total.filter(CharDB._music_allowed).size()
+	music_btn.text = "CANCIONES ALEATORIAS: %d/%d" % [active, total.size()]
 	events_btn.text = "EVENTOS ALEATORIOS: %s" % _yes(Game.random_events)
 	frequency_btn.text = "FRECUENCIA: %s" % FREQUENCIES[clampi(Game.event_frequency, 0, 2)]
 	frequency_btn.disabled = not Game.random_events
@@ -167,7 +195,93 @@ func _yes(value: bool) -> String:
 	return "SÍ" if value else "NO"
 
 
+# ---------------------------------------------------------------- canciones
+
+func open_music() -> void:
+	if music_box != null:
+		return
+	_page.visible = false
+	music_checks.clear()
+	_preview = AudioStreamPlayer.new()
+	add_child(_preview)
+	var margin := UI.make_screen_margin(26)
+	music_box = margin
+	add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 10)
+	margin.add_child(page)
+	page.add_child(UI.make_label("CANCIONES ALEATORIAS", 32, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("Marca las que pueden sonar en las peleas. ▶ para escucharla.", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	page.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	var number := 0
+	for path in CharDB._list_global_music_paths():
+		number += 1
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var check := CheckBox.new()
+		check.text = "CANCIÓN %d  ·  %s" % [number, path.get_file()]
+		check.clip_text = true
+		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		check.custom_minimum_size.y = 46
+		check.add_theme_font_size_override("font_size", 20)
+		check.button_pressed = CharDB._music_allowed(path)
+		check.toggled.connect(set_song.bind(path.get_file()))
+		row.add_child(check)
+		music_checks.append(check)
+		row.add_child(UI.make_small_button("▶ ESCUCHAR", preview_song.bind(path), Vector2(200, 46), 18))
+	var close := UI.make_small_button("LISTO", close_music, Vector2(260, 46), 18)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	page.add_child(close)
+	if not music_checks.is_empty():
+		music_checks[0].grab_focus()
+	else:
+		close.grab_focus()
+
+
+func set_song(allowed: bool, file: String) -> void:
+	if allowed:
+		Game.disabled_music.erase(file)
+	elif not Game.disabled_music.has(file):
+		Game.disabled_music.append(file)
+	CharDB.reset_global_music()
+	_changed()
+
+
+func preview_song(path: String) -> void:
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	AudioManager.stop_music()
+	_preview.stream = stream
+	_preview.volume_db = linear_to_db(maxf(Game.music_volume, 0.05))
+	_preview.play()
+
+
+func close_music() -> void:
+	if music_box == null:
+		return
+	_preview.stop()
+	_preview.queue_free()
+	music_box.queue_free()
+	music_box = null
+	music_checks.clear()
+	_page.visible = true
+	music_btn.grab_focus()
+
+
 func go_back() -> void:
+	if music_box != null:
+		close_music()
+		return
 	Game.submenu_parent = "select"
 	Game.goto("select")
 

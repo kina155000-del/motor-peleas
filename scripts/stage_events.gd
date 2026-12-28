@@ -1,14 +1,18 @@
 class_name StageEvents
 extends RefCounted
-## Eventos aleatorios del escenario: meteoritos, rayos, terremotos, botiquines y
-## gravedad baja. Usa su propio RNG sembrado con la semilla del combate y el asalto,
+## Eventos aleatorios del escenario (meteoritos, rayos, terremotos, gravedad baja,
+## tornado, géiseres, bombas y ventisca). Los botiquines van aparte, con su propio
+## ajuste, y el volcán tiene erupciones propias. Usa su propio RNG sembrado con la semilla del combate y el asalto,
 ## así la simulación sigue siendo determinista.
 
-const KINDS := ["meteors", "lightning", "quake", "medkit", "low_gravity"]
+const KINDS := ["meteors", "lightning", "quake", "low_gravity", "tornado", "geysers", "bombs", "blizzard"]
 const NAMES := {"meteors": "Meteoritos", "lightning": "Rayos", "quake": "Terremotos",
-	"medkit": "Botiquines", "low_gravity": "Gravedad baja"}
+	"low_gravity": "Gravedad baja", "tornado": "Tornado", "geysers": "Géiseres",
+	"bombs": "Bombas", "blizzard": "Ventisca"}
 const BANNERS := {"meteors": "¡LLUVIA DE METEORITOS!", "lightning": "¡TORMENTA DE RAYOS!",
-	"quake": "¡TERREMOTO! ¡SALTA!", "medkit": "¡CAE UN BOTIQUÍN!", "low_gravity": "¡GRAVEDAD BAJA!"}
+	"quake": "¡TERREMOTO! ¡SALTA!", "medkit": "¡CAE UN BOTIQUÍN!", "low_gravity": "¡GRAVEDAD BAJA!",
+	"tornado": "¡TORNADO!", "geysers": "¡GÉISERES! ¡CUIDADO CON EL SUELO!", "bombs": "¡BOMBAS!",
+	"blizzard": "¡VENTISCA! ¡TE CONGELAS!", "eruption": "¡EL VOLCÁN ENTRA EN ERUPCIÓN!"}
 ## Ticks (60 = 1 s) entre eventos, según la frecuencia: pocos, normal, muchos.
 const INTERVALS := [[960, 1320], [540, 840], [270, 450]]
 const METEOR_FALL := 55
@@ -19,6 +23,19 @@ const QUAKE_WARNING := 60
 const QUAKE_LENGTH := 120
 const LOW_GRAVITY_LENGTH := 480
 const MEDKIT_LIFE := 420
+const MEDKIT_INTERVAL := [720, 1080]
+const TORNADO_WARNING := 60
+const TORNADO_LENGTH := 420
+const TORNADO_PULL := 240.0
+const GEYSER_WARNING := 55
+const GEYSER_LENGTH := 30
+const GEYSER_HALF_WIDTH := 36.0
+const BOMB_FUSE := 130
+const BOMB_RADIUS := 115.0
+const BLIZZARD_LENGTH := 420
+const ERUPTION_PERIOD := 900       # ticks entre erupciones del volcán
+const ERUPTION_WARNING := 120
+const ERUPTION_LENGTH := 300
 
 var rng := RandomNumberGenerator.new()
 var enabled: Array[String] = []
@@ -27,6 +44,11 @@ var next_in := 0
 var items: Array[Dictionary] = []   # meteoritos, rayos, botiquines, terremoto, gravedad
 var banner := ""
 var banner_ticks := 0
+var medkit_next := 0                # 0 = botiquines apagados
+var volcano := false
+var volcano_tick := 0
+var eruption_age := -1              # -1 = volcán en calma
+var lava_bombs := false
 
 
 func reset(fight, seed_value: int) -> void:
@@ -42,10 +64,32 @@ func reset(fight, seed_value: int) -> void:
 				enabled.append(kind)
 	frequency = clampi(Game.event_frequency, 0, INTERVALS.size() - 1)
 	next_in = _interval()
+	medkit_next = rng.randi_range(MEDKIT_INTERVAL[0], MEDKIT_INTERVAL[1]) if Game.medkits and Game.mode != "training" else 0
+	volcano = str(fight.stage.get("scene", "")) == "volcano"
+	volcano_tick = 0
+	eruption_age = -1
+	lava_bombs = Game.random_events and Game.mode != "training"
 
 
 func active() -> bool:
 	return not items.is_empty() or banner_ticks > 0
+
+
+func _tick_volcano(fight) -> void:
+	volcano_tick += 1
+	var at := volcano_tick % ERUPTION_PERIOD - (ERUPTION_PERIOD - ERUPTION_WARNING - ERUPTION_LENGTH)
+	eruption_age = at if at >= 0 else -1
+	if eruption_age < 0:
+		return
+	if eruption_age < ERUPTION_WARNING:
+		fight.shake = maxf(fight.shake, 2.5)
+		return
+	fight.shake = maxf(fight.shake, 4.0)
+	if eruption_age == ERUPTION_WARNING:
+		banner = BANNERS.eruption
+		banner_ticks = 120
+	if lava_bombs and (eruption_age - ERUPTION_WARNING) % 45 == 0:
+		_add_strike(fight, "meteor", 0)
 
 
 func _interval() -> int:
@@ -60,6 +104,13 @@ func tick(fight) -> void:
 		if next_in <= 0:
 			start(fight, enabled[rng.randi_range(0, enabled.size() - 1)])
 			next_in = _interval()
+	if medkit_next > 0:
+		medkit_next -= 1
+		if medkit_next == 0:
+			start(fight, "medkit")
+			medkit_next = rng.randi_range(MEDKIT_INTERVAL[0], MEDKIT_INTERVAL[1])
+	if volcano:
+		_tick_volcano(fight)
 	var keep: Array[Dictionary] = []
 	for item in items:
 		item.age += 1
@@ -86,6 +137,19 @@ func start(fight, kind: String) -> void:
 		"low_gravity":
 			items.append({"kind": "low_gravity", "age": 0})
 			fight.stage_gravity = float(fight.stage.get("gravity", 1.0)) * 0.5
+		"tornado":
+			var dir := 1.0 if rng.randf() < 0.5 else -1.0
+			var from: float = Game.STAGE_LEFT + 60.0 if dir > 0.0 else Game.STAGE_RIGHT - 60.0
+			items.append({"kind": "tornado", "age": 0, "x": from, "dir": dir})
+		"geysers":
+			for i in range(4):
+				_add_strike(fight, "geyser", -i * 30)
+		"bombs":
+			for i in range(3):
+				var spot := _pick_point(fight)
+				items.append({"kind": "bomb", "age": -i * 35, "x": spot.x, "floor": spot.y, "y": -40.0})
+		"blizzard":
+			items.append({"kind": "blizzard", "age": 0, "dir": 1.0 if rng.randf() < 0.5 else -1.0})
 
 
 func _add_strike(fight, kind: String, delay: int) -> void:
@@ -150,7 +214,63 @@ func _tick_item(fight, item: Dictionary) -> bool:
 				return true
 			fight.stage_gravity = float(fight.stage.get("gravity", 1.0))
 			return false
+		"tornado":
+			if age < TORNADO_WARNING:
+				return true
+			item.x += float(item.dir) * 3.0
+			if item.x > Game.STAGE_RIGHT - 60.0 or item.x < Game.STAGE_LEFT + 60.0:
+				item.dir = -float(item.dir)
+			for f in [fight.f1, fight.f2]:
+				if not _can_move(f):
+					continue
+				var away: float = item.x - f.pos.x
+				if absf(away) < TORNADO_PULL:
+					f.pos.x += signf(away) * minf(absf(away), 2.6)
+				if absf(away) < 55.0 and (age - TORNADO_WARNING) % 40 == 0:
+					_launch(f, -15.0)
+					_hurt(fight, f, "physical", 0.03)
+			return age < TORNADO_WARNING + TORNADO_LENGTH
+		"geyser":
+			if age == GEYSER_WARNING:
+				fight.shake = maxf(fight.shake, 6.0)
+				for f in [fight.f1, fight.f2]:
+					if _can_move(f) and f.hurtbox_intersects(Rect2(item.x - GEYSER_HALF_WIDTH, item.floor - 250.0, GEYSER_HALF_WIDTH * 2.0, 254.0)):
+						_launch(f, -17.0)
+						_hurt(fight, f, "fire", 0.05)
+			return age < GEYSER_WARNING + GEYSER_LENGTH
+		"bomb":
+			if age < 0:
+				return true
+			item.y = minf(item.floor, item.y + 9.0)
+			if age < BOMB_FUSE:
+				return true
+			var center := Vector2(item.x, item.y)
+			fight._meteor_impact(center, {"meteor_scale": 1.3, "meteor_seed": 7}, true)
+			fight.emit_particles(center, Color("#ffd36a"), 22, 32, 7.0, 0.18)
+			fight.shake = maxf(fight.shake, 13.0)
+			for f in [fight.f1, fight.f2]:
+				if _can_move(f) and f.hurtbox_intersects(Rect2(center.x - BOMB_RADIUS, center.y - 160.0, BOMB_RADIUS * 2.0, 165.0)):
+					_launch(f, -12.0)
+					_hurt(fight, f, "fire", 0.08)
+			return false
+		"blizzard":
+			for f in [fight.f1, fight.f2]:
+				if _can_move(f):
+					f.pos.x += float(item.dir) * 0.8
+					if age % 60 == 0:
+						f.add_status("slow", 45, 0.4)
+			return age < BLIZZARD_LENGTH
 	return false
+
+
+## Los empujes del escenario respetan el KO y las protecciones de ronda o fase.
+func _can_move(f) -> bool:
+	return f.state != Fighter.S.KO and f.round_protection <= 0 and f.phase_protection <= 0 and f.revive_grace <= 0 and not f.has_absolute_immunity()
+
+
+func _launch(f, speed: float) -> void:
+	f.pos.y -= 3.0
+	f.vel.y = speed
 
 
 func _hurt(fight, f, damage_type: String, fraction: float) -> void:
@@ -158,6 +278,7 @@ func _hurt(fight, f, damage_type: String, fraction: float) -> void:
 
 
 func draw(canvas: CanvasItem, font: Font) -> void:
+	var fight_floor: float = Game.GROUND_Y
 	for item in items:
 		var age: int = item.age
 		if age < 0:
@@ -199,6 +320,47 @@ func draw(canvas: CanvasItem, font: Font) -> void:
 					canvas.draw_rect(Rect2(p.x - 18, p.y - 30, 36, 30), Color("#f4f6fb"))
 					canvas.draw_rect(Rect2(p.x - 4, p.y - 26, 8, 22), Color("#e5383b"))
 					canvas.draw_rect(Rect2(p.x - 11, p.y - 19, 22, 8), Color("#e5383b"))
+			"tornado":
+				var ground: float = fight_floor
+				if age < TORNADO_WARNING:
+					_warning_ring(canvas, Vector2(item.x, ground), 70.0, Color("#cfd8e3"), age)
+				var grow := clampf(float(age) / TORNADO_WARNING, 0.15, 1.0)
+				for i in range(16):
+					var h := float(i) / 15.0
+					var half := (14.0 + 92.0 * h) * grow
+					var sway := sin(float(age) * 0.16 + h * 5.0) * 20.0 * h
+					var at := Vector2(item.x + sway, ground - h * 420.0 * grow)
+					canvas.draw_set_transform(at, 0.0, Vector2(1.0, 0.22))
+					canvas.draw_arc(Vector2.ZERO, half, float(age) * 0.3 + i, float(age) * 0.3 + i + 4.6, 20, Color(0.82, 0.86, 0.92, 0.75 - h * 0.3), 13.0)
+					canvas.draw_set_transform(Vector2.ZERO)
+					var a := float(age) * 0.25 + float(i) * 2.4
+					canvas.draw_circle(at + Vector2(cos(a) * half, sin(a) * 8.0), 4.0, Color("#8a7358"))
+			"geyser":
+				var base := Vector2(item.x, item.floor)
+				if age < GEYSER_WARNING:
+					_warning_ring(canvas, base, GEYSER_HALF_WIDTH, Color("#ff5a1c"), age)
+					for i in range(5):
+						canvas.draw_circle(base + Vector2(float((i * 17 + age) % 50 - 25), -float((age * 2 + i * 13) % 30)), 4.0, Color("#ffb347"))
+				else:
+					var rise := minf(1.0, float(age - GEYSER_WARNING) / 6.0)
+					var top := base.y - 250.0 * rise
+					canvas.draw_rect(Rect2(base.x - GEYSER_HALF_WIDTH, top, GEYSER_HALF_WIDTH * 2.0, base.y - top), Color("#ff5a1c", 0.65))
+					canvas.draw_rect(Rect2(base.x - 14.0, top, 28.0, base.y - top), Color("#ffd36a", 0.9))
+					canvas.draw_circle(Vector2(base.x, top), GEYSER_HALF_WIDTH, Color("#ff8a2a", 0.9))
+			"bomb":
+				var p := Vector2(item.x, item.y - 18.0)
+				if age > BOMB_FUSE - 60:
+					_warning_ring(canvas, Vector2(item.x, item.floor), BOMB_RADIUS, Color("#ff4a55"), age)
+				canvas.draw_circle(p, 18.0, Color("#c8303c") if age > BOMB_FUSE - 45 and (age / 5) % 2 == 0 else Color("#22242c"))
+				canvas.draw_arc(p, 18.0, 0.0, TAU, 20, Color("#aab3c8"), 2.0, true)
+				canvas.draw_line(p + Vector2(6, -16), p + Vector2(14, -28), Color("#d9c08a"), 3.0)
+				canvas.draw_circle(p + Vector2(14, -29), 4.0 + float(age % 4), Color("#ffd36a"))
+			"blizzard":
+				canvas.draw_rect(Rect2(0, 0, 1280, 720), Color(0.75, 0.88, 1.0, 0.12))
+				for i in range(110):
+					var x := fposmod(float(i * 137) + float(item.dir) * float(age) * (9.0 + i % 5), 1380.0) - 50.0
+					var y := fposmod(float(i * 71) + float(age) * (3.0 + i % 3), 700.0)
+					canvas.draw_line(Vector2(x, y), Vector2(x - float(item.dir) * 16.0, y - 5.0), Color(1, 1, 1, 0.7), 2.0)
 			"low_gravity":
 				for i in range(24):
 					var x := float((i * 283 + 71) % 1280)

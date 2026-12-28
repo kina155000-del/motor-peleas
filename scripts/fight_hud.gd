@@ -147,11 +147,11 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 
 	# Energía de ulti: brilla cuando está lista
 	var er := f.energy / f.energy_max
-	var full := er >= 0.999
+	var full := er >= 0.999 and Game.ultimates
 	var ecol := Color("#4aa8ff")
 	if full:
 		ecol = Color("#ffd166").lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 0.2))
-	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else "ULTI", 12)
+	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else ("ULTI" if Game.ultimates else "SIN ULTI"), 12)
 
 	# La columna libre al final de las barras evita tapar victorias y estados.
 	var meter: Dictionary = f.data.get("script_meter", {})

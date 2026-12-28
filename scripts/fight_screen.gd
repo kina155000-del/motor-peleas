@@ -24,6 +24,7 @@ var projectiles: Array = []
 var ultimate_fields: Array = []
 var meteor_impacts: Array = []
 var stage_events := StageEvents.new()
+var stage_scene := StageScene.new()
 var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
 const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
@@ -355,6 +356,7 @@ func _start_round() -> void:
 	ultimate_fields.clear()
 	meteor_impacts.clear()
 	stage_events.reset(self, hash([match_seed, round_no, "events"]))
+	stage_scene.reset()
 	reflected_beams.clear()
 	pending_reflected_beams.clear()
 	snap_flash = 0
@@ -950,6 +952,7 @@ func _physics_process(_delta: float) -> void:
 		shake_offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 		shake *= 0.82
 	_update_presentation_transform(shake_offset)
+	stage_scene.step(self)
 	_queue_stage_redraw()
 
 
@@ -4791,7 +4794,8 @@ func _stage_needs_redraw() -> bool:
 
 
 func _queue_stage_redraw() -> void:
-	if _stage_needs_redraw():
+	# Los fondos animados se redibujan a 30 fps para cuidar el teléfono.
+	if _stage_needs_redraw() or (str(stage.get("scene", "")) != "" and stage_scene.tick % 2 == 0):
 		queue_redraw()
 
 
@@ -4874,6 +4878,8 @@ func _draw() -> void:
 	# Si un script o el laboratorio cambia el tema, se ve el cielo de ese tema.
 	if stage_theme == str(stage.preset) and _stage_background_texture != null:
 		draw_texture_rect(_stage_background_texture, Rect2(0, 0, 1280, 720), false)
+	if stage_theme == str(stage.preset):
+		stage_scene.draw(self, stage, stage_events.eruption_age)
 	_draw_stage_decorations("back")
 	var moon: Dictionary = stage.moon
 	if not moon.is_empty():

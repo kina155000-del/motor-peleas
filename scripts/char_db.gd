@@ -2984,6 +2984,17 @@ func _list_global_music_paths() -> Array[String]:
 	return paths
 
 
+func _music_allowed(path: String) -> bool:
+	return not Game.disabled_music.has(path.get_file())
+
+
+## Tras cambiar las canciones permitidas hay que rehacer la lista.
+func reset_global_music() -> void:
+	_global_music_cache.clear()
+	_global_music_paths.clear()
+	_global_music_loaded = false
+
+
 ## Música general de res://music. Se carga una sola vez y solo se usa como respaldo
 ## cuando ninguno de los dos personajes aporta una pista propia.
 func get_global_music() -> AudioStream:
@@ -2992,6 +3003,7 @@ func get_global_music() -> AudioStream:
 			_global_music_loaded = true
 			_global_music_paths.clear()
 			_global_music_paths.append_array(_list_global_music_paths())
+			_global_music_paths.assign(_global_music_paths.filter(_music_allowed))
 		while not _global_music_paths.is_empty():
 			var index := randi_range(0, _global_music_paths.size() - 1)
 			var path := _global_music_paths[index]
@@ -3004,7 +3016,7 @@ func get_global_music() -> AudioStream:
 	if not _global_music_loaded:
 		_global_music_loaded = true
 		_global_music_cache.clear()
-		for path in _list_global_music_paths():
+		for path in _list_global_music_paths().filter(_music_allowed):
 			var stream := ResourceLoader.load(path, "AudioStream") as AudioStream
 			if stream != null:
 				_global_music_cache.append(stream)

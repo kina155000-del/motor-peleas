@@ -604,13 +604,13 @@ func _stage_events_test() -> int:
 	fight.phase = "fight"
 	var events: StageEvents = fight.stage_events
 	events.reset(fight, 99)
-	fails += _ok("eventos: los cinco tipos activos", events.enabled.size() == StageEvents.KINDS.size())
+	fails += _ok("eventos: todos los tipos activos", events.enabled.size() == StageEvents.KINDS.size())
 	var first := events.next_in
 	events.reset(fight, 99)
 	fails += _ok("eventos: misma semilla, mismo calendario", events.next_in == first)
 	for f in [fight.f1, fight.f2]:
 		f.round_protection = 0
-	for kind in ["meteors", "lightning", "quake"]:
+	for kind in ["meteors", "lightning", "quake", "geysers", "bombs"]:
 		events.items.clear()
 		events.enabled.clear()
 		fight.f1.health = fight.f1.max_health
@@ -631,6 +631,52 @@ func _stage_events_test() -> int:
 	for i in range(200):
 		events.tick(fight)
 	fails += _ok("eventos: botiquín cura", fight.f1.health > fight.f1.max_health * 0.5 and events.items.is_empty())
+	for kind in ["tornado", "blizzard"]:
+		events.items.clear()
+		fight.f1.health = fight.f1.max_health
+		fight.f1.status.erase("slow")
+		events.start(fight, kind)
+		var touched := false
+		for i in range(600):
+			if kind == "tornado" and not events.items.is_empty():
+				fight.f1.pos.x = events.items[0].x
+			events.tick(fight)
+			touched = touched or fight.f1.health < fight.f1.max_health or fight.f1.status.has("slow")
+		fails += _ok("eventos: %s afecta y termina" % kind, touched and events.items.is_empty())
+	# Botiquines: ajuste propio, funcionan aunque los eventos estén apagados.
+	Game.random_events = false
+	Game.medkits = true
+	events.reset(fight, 7)
+	for i in range(StageEvents.MEDKIT_INTERVAL[1] + 1):
+		events.tick(fight)
+		if not events.items.is_empty():
+			break
+	fails += _ok("eventos: botiquines aparte de los eventos", events.enabled.is_empty() and not events.items.is_empty() and events.items[0].kind == "medkit")
+	Game.medkits = false
+	Game.random_events = true
+	events.reset(fight, 7)
+	fails += _ok("eventos: botiquines apagados", events.medkit_next == 0 and not StageEvents.KINDS.has("medkit"))
+	# Volcán: la erupción avisa, lanza rocas y vuelve a la calma.
+	events.enabled.clear()
+	events.volcano = true
+	var rocks := false
+	var erupted := false
+	for i in range(StageEvents.ERUPTION_PERIOD):
+		events.next_in = 999999
+		events.tick(fight)
+		erupted = erupted or events.eruption_age >= StageEvents.ERUPTION_WARNING
+		rocks = rocks or events.items.any(func(item): return item.kind == "meteor")
+	fails += _ok("volcán: erupciona y lanza rocas", erupted and rocks and events.eruption_age < 0)
+	events.volcano = false
+	events.items.clear()
+	# Modo sin ultis.
+	fight.f1.energy = fight.f1.energy_max
+	fight.f1.cooldowns.clear()
+	var with_ulti: bool = fight.f1.can_use("ulti")
+	Game.ultimates = false
+	var without_ulti: bool = fight.f1.can_use("ulti")
+	Game.ultimates = true
+	fails += _ok("sin ultis: la ulti queda bloqueada", with_ulti and not without_ulti)
 	var normal: float = fight.stage_gravity
 	events.start(fight, "low_gravity")
 	fails += _ok("eventos: gravedad baja", fight.stage_gravity < normal)
@@ -639,7 +685,7 @@ func _stage_events_test() -> int:
 	fails += _ok("eventos: gravedad restaurada", is_equal_approx(fight.stage_gravity, normal))
 	Game.disabled_events.assign(["meteors", "quake"])
 	events.reset(fight, 5)
-	fails += _ok("eventos: tipos apagados no salen", events.enabled.size() == 3 and not events.enabled.has("meteors"))
+	fails += _ok("eventos: tipos apagados no salen", events.enabled.size() == StageEvents.KINDS.size() - 2 and not events.enabled.has("meteors"))
 	Game.save_settings()
 	Game.disabled_events.clear()
 	Game._load_settings()

@@ -1,7 +1,7 @@
 {
   "id": "volcan",
   "name": "Volcán",
-  "description": "Dos charcos de lava queman a quien los pise; salta sobre ellos.",
+  "description": "Lava en el suelo y un volcán que entra en erupción: ¡cuidado con las rocas!",
   "theme": {
     "preset": "sunset",
     "top": "#2a0e10",
@@ -55,5 +55,6 @@
   "weather": {
     "type": "embers",
     "intensity": 1.0
-  }
+  },
+  "scene": "volcano"
 }
