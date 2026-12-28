@@ -124,6 +124,8 @@ En CONFIGURACIÓN se activa cada evento aleatorio: meteoritos, rayos, terremotos
 
 En **Falla Sísmica** el terremoto es el evento principal: tras el aviso, el piso se parte en dos y caer en la grieta es KO. En **Isla en el Océano** caer al agua es perder; llegan marejadas (se saltan) y tsunamis (hay que subir a las pasarelas). Estos dos eventos son parte del mapa y no dependen del ajuste de eventos aleatorios; la frecuencia sí les afecta.
 
+Al ganar el combate hay una **cinemática de victoria** (cámara al ganador, saltos, confeti y marcador) que se salta con cualquier botón o toque. Se apaga en CONFIGURACIÓN con **CINEMÁTICA FINAL**; el torneo IA no la usa.
+
 ## Eventos visuales personalizados
 
 Los scripts `.CHA` pueden emitir `ring`, `burst`, `lightning`, `smoke`, `shards` y `glitch` con color, tamaño, duración y desplazamiento configurables. La cantidad de eventos y su duración están limitadas para proteger el rendimiento.

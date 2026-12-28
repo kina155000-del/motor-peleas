@@ -3,6 +3,7 @@ extends Node
 ## simula combates completos NPC vs NPC y construye todas las pantallas.
 
 func _ready() -> void:
+	Game.victory_cinematic = false   # las pruebas de resultado esperan el menú inmediato
 	Game.show_vs_intro = false
 	Game.announcer = false
 	Game.random_events = false # los eventos tienen su propia prueba
@@ -461,6 +462,7 @@ func _ready() -> void:
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
 	fails += await _test_hazard_maps()
+	fails += await _test_victory()
 	fails += await _hover_slam_tests()
 	fails += await _ultimate_special_tests()
 	fails += await _meteor_storm_tests()
@@ -5054,4 +5056,32 @@ func _test_hazard_maps() -> int:
 	Game.stage_id = previous[0]
 	Game.mode = previous[1]
 	Game.random_events = previous[2]
+	return fails
+
+
+func _test_victory() -> int:
+	var fails := 0
+	var previous := [Game.stage_id, Game.mode, Game.rounds_to_win]
+	Game.stage_id = "dojo"
+	Game.mode = "versus"
+	Game.victory_cinematic = true
+	var fight = load("res://scripts/fight_screen.gd").new()
+	add_child(fight)
+	await get_tree().process_frame
+	fight.wins = [2, 1]
+	fight._start_victory()
+	var floor_y: float = fight.f1.pos.y
+	for i in range(100):
+		fight._tick_victory()
+	fight._update_presentation_transform()
+	fails += _ok("victoria: cámara al ganador y menú en espera", fight.phase == "victory" and fight.overlay == null and fight.transform.get_scale().x > 1.5 and not fight.hud.visible)
+	fight._pause_or_return()
+	fight._tick_victory()
+	fails += _ok("victoria: se salta y aparece el resultado", fight.phase == "match_end" and fight.overlay != null and fight.victory == null and fight.hud.visible and fight.transform == Transform2D.IDENTITY and fight.f1.pos.y == floor_y)
+	fight.queue_free()
+	await get_tree().process_frame
+	Game.victory_cinematic = false
+	Game.stage_id = previous[0]
+	Game.mode = previous[1]
+	Game.rounds_to_win = previous[2]
 	return fails

@@ -10,6 +10,7 @@ var announcer_btn: Button
 var events_btn: Button
 var ultimates_btn: Button
 var medkits_btn: Button
+var victory_btn: Button
 var music_btn: Button
 var music_box: Control = null
 var music_checks: Array[CheckBox] = []
@@ -57,6 +58,7 @@ func _ready() -> void:
 	announcer_btn = _button(match_col, func(): _toggle("announcer"))
 	ultimates_btn = _button(match_col, func(): _toggle("ultimates"))
 	medkits_btn = _button(match_col, func(): _toggle("medkits"))
+	victory_btn = _button(match_col, func(): _toggle("victory_cinematic"))
 	swap_btn = _button(match_col, func():
 		Controls.swap_pads()
 		swap_btn.text = "MANDOS J1 / J2 INTERCAMBIADOS")
@@ -103,6 +105,7 @@ func _ready() -> void:
 		UI.action_icon(entry[0], entry[1], false, true)
 	UI.action_icon(ultimates_btn, "event", false, true)
 	UI.action_icon(medkits_btn, "medkit", false, true)
+	UI.action_icon(victory_btn, "intro", false, true)
 	UI.action_icon(music_btn, "voice", false, true)
 	for kind in event_btns:
 		UI.action_icon(event_btns[kind], kind, false, true)
@@ -179,6 +182,7 @@ func refresh() -> void:
 	announcer_btn.text = "LOCUTOR: %s" % _yes(Game.announcer)
 	ultimates_btn.text = "ULTIS: %s" % _yes(Game.ultimates)
 	medkits_btn.text = "BOTIQUINES: %s" % _yes(Game.medkits)
+	victory_btn.text = "CINEMÁTICA FINAL: %s" % _yes(Game.victory_cinematic)
 	var total := CharDB._list_global_music_paths()
 	var active := total.filter(CharDB._music_allowed).size()
 	music_btn.text = "CANCIONES ALEATORIAS: %d/%d" % [active, total.size()]

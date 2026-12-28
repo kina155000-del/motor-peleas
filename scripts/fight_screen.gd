@@ -25,6 +25,9 @@ var ultimate_fields: Array = []
 var meteor_impacts: Array = []
 var stage_events := StageEvents.new()
 var stage_scene := StageScene.new()
+var victory: VictoryOverlay
+var _victor: Fighter
+var _victor_floor := 0.0
 var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
 const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
@@ -820,10 +823,15 @@ func _physics_process(_delta: float) -> void:
 				if Game.mode == "ai_tournament":
 					_advance_tournament()
 				elif wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
-					_match_end()
+					if Game.victory_cinematic:
+						_start_victory()
+					else:
+						_match_end()
 				else:
 					round_no += 1
 					_start_round()
+		"victory":
+			_tick_victory()
 	if Game.mode in ["ai_vs_ai", "ai_tournament"] and phase == "fight":
 		var dealt_1 := maxf(0.0, hp_before[1] - f2.health)
 		var dealt_2 := maxf(0.0, hp_before[0] - f1.health)
@@ -2036,7 +2044,7 @@ func play_sound(who: Fighter, event: String, variant: String = "") -> void:
 	# Proyectiles, invocaciones o callbacks tardíos no deben reactivar la
 	# voz de combate de un luchador KO. El diálogo de derrota se encola
 	# separadamente en _prepare_result_audio.
-	if sfx != null and who != null and who.state != Fighter.S.KO and phase not in ["round_end", "match_end"]:
+	if sfx != null and who != null and who.state != Fighter.S.KO and phase not in ["round_end", "victory", "match_end"]:
 		sfx.play(_event_sounds(who, event, variant), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
 
 
@@ -4096,6 +4104,9 @@ func _cinematic_world_transform(pose: Dictionary) -> Transform2D:
 
 
 func _update_presentation_transform(shake_offset: Vector2 = Vector2.ZERO) -> void:
+	if phase == "victory" and victory != null:
+		transform = _victory_camera()
+		return
 	# Root contains only the 2D arena and world actors/FX. A CanvasLayer
 	# ignores this CanvasItem transform, keeping the HUD and overlay fixed.
 	if phase == "versus" and _presentation_index > 0:
@@ -4436,6 +4447,66 @@ func _stop_tournament() -> void:
 	Game.goto("select")
 
 
+## Cinemática del ganador antes del menú de resultados.
+func _start_victory() -> void:
+	phase = "victory"
+	msg = ""
+	msg_t = 0
+	shake = 0.0
+	cancel_cinematic()
+	var first: bool = wins[0] > wins[1]
+	_victor = f1 if first else f2
+	_victor_floor = _victor.pos.y
+	_victor.facing = 1 if _victor.pos.x < 640.0 else -1
+	victory = VictoryOverlay.new()
+	victory.fight = self
+	victory.winner_name = _victor.data.name
+	var side := "JUGADOR %d" % _victor.index
+	if Game.mode in ["ai_vs_ai"] or (not first and Game.mode == "npc"):
+		side = "CPU"
+	victory.subtitle = "%s  ·  %d - %d  ·  VIDA RESTANTE %d%%" % [side, wins[0] if first else wins[1], wins[1] if first else wins[0], ceili(100.0 * _victor.health / maxf(1.0, _victor.max_health))]
+	victory.accent = Color("#ffd166") if first else Color("#7ec8ff")
+	layer.add_child(victory)
+	hud.visible = false
+
+
+func _tick_victory() -> void:
+	f1.advance_result_ko_visual()
+	f2.advance_result_ko_visual()
+	# El ganador celebra con saltos.
+	var t: int = victory.age - 40
+	if t >= 0 and _victor.state != Fighter.S.KO:
+		_victor.pos.y = _victor_floor - absf(sin(t * 0.085)) * 46.0 * maxf(0.0, 1.0 - t / 260.0)
+		_victor.anim_t += 1
+		_victor.queue_redraw()
+		if t % 37 == 0:
+			emit_particles(_victor.pos - Vector2(0, 110), victory.accent, 16, 34, 6.0, 0.12)
+	if victory.advance():
+		_finish_victory()
+
+
+func _finish_victory() -> void:
+	_victor.pos.y = _victor_floor
+	_victor.queue_redraw()
+	victory.queue_free()
+	victory = null
+	hud.visible = true
+	_match_end()
+	_update_presentation_transform()
+
+
+func _victory_camera() -> Transform2D:
+	var k := smoothstep(0.0, 75.0, float(victory.age))
+	var zoom := lerpf(1.0, 1.75, k)
+	# El ganador queda centrado bajo el rótulo, sin salirse del escenario.
+	var target := Vector2(640, 500)
+	var focus := Vector2(_victor.pos.x, _victor_floor)
+	var origin := target - focus * zoom
+	origin.x = clampf(origin.x, 1280.0 - 1280.0 * zoom, 0.0)
+	origin.y = clampf(origin.y, 720.0 - 720.0 * zoom, 0.0)
+	return Transform2D(Vector2(zoom, 0), Vector2(0, zoom), origin)
+
+
 func _match_end() -> void:
 	phase = "match_end"
 	# Cierre de seguridad: persiste el aprendizaje al finalizar la partida completa,
@@ -4505,7 +4576,7 @@ func _set_ai_speed(speed: int) -> void:
 
 
 func _toggle_ai_pause() -> void:
-	if phase in ["round_end", "match_end"]:
+	if phase in ["round_end", "victory", "match_end"]:
 		return
 	if get_tree().paused:
 		get_tree().paused = false
@@ -4549,14 +4620,16 @@ func go_back() -> void:
 
 
 func _pause_or_return() -> void:
-	if phase == "match_end":
+	if phase == "victory":
+		victory.skip()
+	elif phase == "match_end":
 		_to_menu()
 	else:
 		_toggle_pause()
 
 
 func _toggle_pause() -> void:
-	if phase in ["round_end", "match_end"]:
+	if phase in ["round_end", "victory", "match_end"]:
 		return
 	if get_tree().paused:
 		_resume()
@@ -4912,7 +4985,7 @@ func _begin_battle_music(stream: AudioStream, expected_round: int) -> void:
 	# iniciar la pista de un asalto que ya terminó.
 	if not is_inside_tree() or stream == null or sfx == null:
 		return
-	if round_no != expected_round or phase in ["round_end", "match_end", "error"]:
+	if round_no != expected_round or phase in ["round_end", "victory", "match_end", "error"]:
 		return
 	if _ai_music_lifecycle or not sfx.has_battle_music():
 		sfx.play_music(stream)
