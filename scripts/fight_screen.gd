@@ -417,9 +417,9 @@ func _start_round() -> void:
 		if hud != null:
 			hud.visible = false
 		_show_versus_intro()
-	# El primer asalto elige su tema al entrar. En IA cada asalto vuelve a
-	# iniciar la pista desde cero; el siguiente cruce elige sus propios temas.
-	if _battle_music_stream != null and (round_no == 1 or _ai_music_lifecycle):
+	# El tema se elige al entrar y suena seguido entre asaltos, sin reiniciarse.
+	# En IA termina al haber un ganador; el siguiente cruce elige sus temas.
+	if _battle_music_stream != null and round_no == 1:
 		call_deferred("_begin_battle_music", _battle_music_stream, round_no)
 
 
@@ -4108,10 +4108,6 @@ func _end_round() -> void:
 	if phase != "fight":
 		return
 	beam_clash.clear()
-	# Silencio instantáneo de música en el laboratorio/torneo: conservar las
-	# voces y efectos independientes de victoria y derrota.
-	if _ai_music_lifecycle and sfx != null:
-		sfx.stop_music()
 	_stop_timestop()
 	freeze_lock = 0
 	hitstop = 0
@@ -4135,6 +4131,10 @@ func _end_round() -> void:
 			w = 2
 	if w > 0:
 		wins[w - 1] += 1
+	# En laboratorio/torneo la música calla solo cuando el combate ya tiene
+	# ganador; las voces y efectos de victoria y derrota siguen aparte.
+	if _ai_music_lifecycle and sfx != null and maxi(wins[0], wins[1]) >= maxi(1, Game.rounds_to_win):
+		sfx.stop_music()
 	# Cada asalto aporta datos de ambos personajes, incluso en combates manuales.
 	if AITraining != null:
 		AITraining.record_round(f1, f2, w)

@@ -3935,16 +3935,16 @@ func _ai_music_lifecycle_tests() -> int:
 	first.f2.revive_used = true
 	var active := AudioManager._create_custom_voice(_intro_wav(5.0), 0.0, 1.0, first.f1.get_instance_id(), 0.1, true)
 	first._end_round()
-	fails += _ok("música IA: KO intermedio calla canción sin frases de resultado", not AudioManager.has_battle_music() and AudioManager._music.stream == null and active.playing and first._result_audio_queue.is_empty() and first._result_audio_started and first._result_audio_ticks == 0 and first.phase == "round_end")
+	fails += _ok("música IA: KO intermedio mantiene la canción sin frases de resultado", AudioManager.has_battle_music() and AudioManager._music.stream == first_track and active.playing and first._result_audio_queue.is_empty() and first._result_audio_started and first._result_audio_ticks == 0 and first.phase == "round_end")
 	first._begin_battle_music(first._battle_music_stream, 1)
-	fails += _ok("música IA: una llamada diferida tras el KO no revive la pista", not AudioManager.has_battle_music())
+	fails += _ok("música IA: una llamada diferida tras el KO no reinicia la pista", AudioManager._music.stream == first_track)
 	active.finished.emit()
 	first.phase_t = 0
 	for i in range(31):
 		first._physics_process(0.0)
 	await get_tree().process_frame
 	var second_track: AudioStream = AudioManager._music.stream
-	fails += _ok("música IA: nueva ronda reinicia su propia pista después de las voces", first.round_no == 2 and first.phase == "intro" and AudioManager.has_battle_music() and second_track != first_track and is_equal_approx(second_track.get_length(), 6.0))
+	fails += _ok("música IA: la nueva ronda conserva la misma pista", first.round_no == 2 and first.phase == "intro" and AudioManager.has_battle_music() and second_track == first_track and is_equal_approx(second_track.get_length(), 6.0))
 	first._begin_battle_music(_intro_wav(99.0), 1)
 	fails += _ok("música IA: una llamada atrasada de otro asalto se descarta", AudioManager._music.stream == second_track)
 
@@ -3963,7 +3963,11 @@ func _ai_music_lifecycle_tests() -> int:
 	other.f2.health = other.f2.max_health * 0.8
 	other.timer_frames = 0
 	other._end_round()
-	fails += _ok("música IA: también se calla en la derrota por tiempo", other.wins[1] == 1 and not AudioManager.has_battle_music() and AudioManager._music.stream == null)
+	fails += _ok("música IA: un asalto por tiempo sin ganador final no corta la canción", other.wins[1] == 1 and AudioManager.has_battle_music())
+	other.phase = "fight"
+	other.timer_frames = 0
+	other._end_round()
+	fails += _ok("música IA: la canción termina al haber ganador", other.wins[1] == 2 and not AudioManager.has_battle_music() and AudioManager._music.stream == null)
 
 	# Torneo real: AITraining elige el siguiente rival y el gestor de pantallas
 	# realiza la transición sin pasar por el menú.
