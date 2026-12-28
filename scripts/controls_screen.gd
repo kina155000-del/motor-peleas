@@ -21,7 +21,7 @@ func _ready() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
 	margin.add_child(outer)
-	outer.add_child(UI.make_label("CONTROLES", 38, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	outer.add_child(UI.make_label("CONTROLES", 38, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var grid_scroll := ScrollContainer.new()
 	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

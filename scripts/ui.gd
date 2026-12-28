@@ -3,18 +3,20 @@ extends RefCounted
 ## Sistema visual Fight Clash: assets SVG escalables, tema y controles compartidos.
 
 
-const C_BG_TOP := Color("#111d35")
-const C_BG_BOT := Color("#080d19")
-const C_CARD := Color("#142338")
-const C_BTN := Color("#24374d")
-const C_BTN_OFF := Color("#382b3c")
+const C_BG_TOP := Color("#201e19")
+const C_BG_BOT := Color("#080808")
+const C_CARD := Color("#1b1a18")
+const C_BTN := Color("#292724")
+const C_BTN_OFF := Color("#28211a")
 const C_RED := Color("#f05b70")
-const C_YELLOW := Color("#ffd166")
-const C_MUTED := Color("#9aa9c4")
+const C_YELLOW := Color("#f0ca72")
+const C_MUTED := Color("#b9b6ae")
 const FONT_PATH := "res://assets/fonts/Poppins-Regular.ttf"
 const ART_DIR := "res://assets/ui/clash/"
 const BUTTON_STATES := ["normal", "hover", "pressed", "focus", "disabled"]
 static var _art_styles := {}
+static var _action_icons := {}
+const DARK_INK := Color("#181409")
 
 
 
@@ -53,7 +55,7 @@ static func button_skin(role: String, state: String, margin_x: int = 16, margin_
 		out = sb
 	else:
 		# Safe import/editor fallback; no button becomes unusable.
-		out = _box(Color("#d9283a") if role == "strike" else C_BTN, C_YELLOW, 4, 2)
+		out = _box(Color("#e9bb54") if role == "strike" else C_BTN, C_YELLOW, 4, 2)
 	out.content_margin_left = margin_x
 	out.content_margin_right = margin_x
 	out.content_margin_top = margin_y
@@ -66,6 +68,10 @@ static func skin_button(b: Button, role: String = "steel", mark: String = "", ma
 	for st in BUTTON_STATES:
 		var look: String = mark if mark != "" and st != "disabled" else st
 		b.add_theme_stylebox_override(st, button_skin(role, look, margin_x, margin_y))
+	var ink := DARK_INK if role == "strike" else Color("#fbf9f2")
+	for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(name, ink)
+	b.add_theme_color_override("font_disabled_color", Color("#8d8981"))
 
 
 static func _button_set(t: Theme, type_name: String, base: String, role: String, font: Color) -> void:
@@ -74,10 +80,10 @@ static func _button_set(t: Theme, type_name: String, base: String, role: String,
 	for st in BUTTON_STATES:
 		t.set_stylebox(st, type_name, button_skin(role, st))
 	t.set_color("font_color", type_name, font)
-	t.set_color("font_hover_color", type_name, Color.WHITE)
-	t.set_color("font_pressed_color", type_name, Color.WHITE)
-	t.set_color("font_focus_color", type_name, Color.WHITE)
-	t.set_color("font_disabled_color", type_name, Color("#929cac"))
+	t.set_color("font_hover_color", type_name, font)
+	t.set_color("font_pressed_color", type_name, font)
+	t.set_color("font_focus_color", type_name, font)
+	t.set_color("font_disabled_color", type_name, Color("#8d8981"))
 
 
 static func build_theme() -> Theme:
@@ -91,34 +97,40 @@ static func build_theme() -> Theme:
 					f.fallbacks = [fallback]
 			t.default_font = f
 	t.default_font_size = 26
-	t.set_color("font_color", "Label", Color("#f2f0fa"))
+	t.set_color("font_color", "Label", Color("#fbf9f2"))
 
-	# Botones: acero, golpe principal carmesí, peligro y retorno.
+	# Botones: carbono, acción principal dorada, peligro y retorno.
 	_button_set(t, "Button", "", "steel", Color.WHITE)
-	_button_set(t, "PrimaryButton", "Button", "strike", Color.WHITE)
-	_button_set(t, "DangerButton", "Button", "danger", Color("#f3dbe0"))
-	_button_set(t, "BackButton", "Button", "back", Color("#e1edff"))
+	_button_set(t, "PrimaryButton", "Button", "strike", DARK_INK)
+	_button_set(t, "DangerButton", "Button", "danger", Color("#f2dfbc"))
+	_button_set(t, "BackButton", "Button", "back", Color("#f5f3ee"))
 	_button_set(t, "OptionButton", "", "steel", Color.WHITE)
 
 	# Tarjetas
-	t.set_stylebox("panel", "PanelContainer", _box(C_CARD, Color("#4f6986"), 4, 1, true))
-	var popup := _box(C_CARD, Color("#6884a1"), 4, 1, true)
+	t.set_stylebox("panel", "PanelContainer", _box(C_CARD, Color("#635c4e"), 4, 1, true))
+	var popup := _box(C_CARD, Color("#82704b"), 4, 1, true)
 	t.set_stylebox("panel", "PopupPanel", popup)
 
+	# Search and text inputs match the rest of the carbon theme.
+	t.set_stylebox("normal", "LineEdit", _box(Color("#111110"), Color("#635c4e"), 3, 1))
+	t.set_stylebox("focus", "LineEdit", _box(Color("#111110"), C_YELLOW, 3, 2))
+	t.set_color("font_color", "LineEdit", Color("#fbf9f2"))
+	t.set_color("font_placeholder_color", "LineEdit", C_MUTED)
+
 	# Deslizadores
-	var track := _box(Color("#101a29"), Color("#4a627b"), 2, 1)
+	var track := _box(Color("#101010"), Color("#6b6354"), 2, 1)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 	t.set_stylebox("slider", "HSlider", track)
-	t.set_stylebox("grabber_area", "HSlider", _box(Color("#d82f41"), Color("#ff8d86"), 2, 1))
-	t.set_stylebox("grabber_area_highlight", "HSlider", _box(Color("#ed4e5f"), Color("#ffd370"), 2, 1))
+	t.set_stylebox("grabber_area", "HSlider", _box(Color("#d1a344"), Color("#ffdd85"), 2, 1))
+	t.set_stylebox("grabber_area_highlight", "HSlider", _box(Color("#e9bf60"), Color("#ffd370"), 2, 1))
 
 	for state in ["normal", "highlight", "disabled"]:
 		var art := load(ART_DIR + "slider_" + state + ".svg") as Texture2D
 		if art != null:
 			t.set_icon("grabber" if state == "normal" else "grabber_" + state, "HSlider", art)
-	var progress_bg := _box(Color("#0b1624"), Color("#4c6580"), 2, 1)
-	var progress_fill := _box(Color("#cd3044"), Color("#ff817b"), 2, 1)
+	var progress_bg := _box(Color("#0c0c0c"), Color("#645a48"), 2, 1)
+	var progress_fill := _box(Color("#d5aa49"), Color("#ffe0a0"), 2, 1)
 	for style in [progress_bg, progress_fill]:
 		style.content_margin_top = 2
 		style.content_margin_bottom = 2
@@ -129,15 +141,15 @@ static func build_theme() -> Theme:
 
 	# Barras de desplazamiento (anchas para dedo)
 	for kind in ["VScrollBar", "HScrollBar"]:
-		var sc := _box(Color("#101a29"), Color("#273e55"), 2, 1)
+		var sc := _box(Color("#101010"), Color("#3f3b34"), 2, 1)
 		sc.content_margin_left = 8
 		sc.content_margin_right = 8
 		sc.content_margin_top = 8
 		sc.content_margin_bottom = 8
 		t.set_stylebox("scroll", kind, sc)
-		t.set_stylebox("grabber", kind, _box(Color("#4c6987"), Color("#7996b0"), 2, 1))
-		t.set_stylebox("grabber_highlight", kind, _box(Color("#6c8bad"), Color("#ffd370"), 2, 1))
-		t.set_stylebox("grabber_pressed", kind, _box(C_RED, Color(0, 0, 0, 0), 6, 0))
+		t.set_stylebox("grabber", kind, _box(Color("#665d4b"), Color("#a99b7b"), 2, 1))
+		t.set_stylebox("grabber_highlight", kind, _box(Color("#b59d64"), Color("#ffd370"), 2, 1))
+		t.set_stylebox("grabber_pressed", kind, _box(C_YELLOW, Color(0, 0, 0, 0), 3, 0))
 	return t
 
 
@@ -151,9 +163,63 @@ static func card(accent: Color) -> PanelContainer:
 	return p
 
 
-## Título grande en rojo.
+## Título grande dorado.
 static func title(text: String, size: int = 64) -> Label:
-	return make_label(text, size, C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	return make_label(text, size, C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Purpose-built glyphs are independent of text (preserves localization and input).
+## The gold action uses dark ink; charcoal actions use luminous white.
+static func action_icon(b: Button, action: String, on_gold: bool = false, compact: bool = false) -> void:
+	if action == "":
+		return
+	var key := action + ("_dark" if on_gold else "_light")
+	if not _action_icons.has(key):
+		var path := ART_DIR + "icon_" + key + ".svg"
+		if not ResourceLoader.exists(path):
+			return
+		_action_icons[key] = load(path) as Texture2D
+	if b.icon != _action_icons[key]:
+		b.icon = _action_icons[key]
+	b.set_meta("clash_action", action)
+	b.add_theme_constant_override("icon_max_width", 17 if compact else 24)
+	b.add_theme_constant_override("h_separation", 5)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+static func _text_action(value: String) -> String:
+	var t := value.to_lower()
+	if t.begins_with("jugar") or t.begins_with("pelear"):
+		return "fight"
+	if t.begins_with("catálogo"):
+		return "catalog"
+	if t.begins_with("importar carpeta"):
+		return "folder"
+	if t.begins_with("importar"):
+		return "import"
+	if t.begins_with("buscar"):
+		return "search"
+	if t.begins_with("descargar"):
+		return "download"
+	if t.begins_with("aplicar actualización") or t.begins_with("reiniciar") or t.begins_with("revancha"):
+		return "update"
+	if t.begins_with("eliminar") or t.contains("sí, eliminar"):
+		return "delete"
+	if t.begins_with("diagnóstico"):
+		return "diagnostic"
+	if t.begins_with("aprobar") or t.begins_with("aplicar"):
+		return "check"
+	if t.begins_with("salir"):
+		return "exit"
+	if t.begins_with("volver") or t.begins_with("cancelar"):
+		return "back"
+	if t.begins_with("pausar") or t == "☰  menú":
+		return "pause"
+	if t.begins_with("continuar"):
+		return "play"
+	if t.begins_with("configuración"):
+		return "config"
+	return ""
 
 
 ## Marca acciones con skins propias sin perder el tamaño compacto.
@@ -161,6 +227,7 @@ static func primary(b: Button) -> Button:
 	b.theme_type_variation = "PrimaryButton"
 	if b.has_meta("clash_compact"):
 		skin_button(b, "strike")
+	action_icon(b, str(b.get_meta("clash_action", "")), true, b.has_meta("clash_compact"))
 	return b
 
 
@@ -184,6 +251,7 @@ static func make_button(text: String, cb: Callable, min_size: Vector2 = Vector2(
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(cb)
+	action_icon(b, _text_action(text))
 	return b
 
 
@@ -193,6 +261,7 @@ static func make_small_button(text: String, cb: Callable, min_size: Vector2 = Ve
 	b.add_theme_font_size_override("font_size", font_size)
 	b.set_meta("clash_compact", true)
 	skin_button(b)
+	action_icon(b, str(b.get_meta("clash_action", "")), false, true)
 	return b
 
 

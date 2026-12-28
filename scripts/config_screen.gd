@@ -79,6 +79,11 @@ func _ready() -> void:
 	training_btn = _button(system_col, func(): Game.goto("settings"))
 	training_btn.text = "ENTRENAMIENTO DE LA IA"
 
+	for entry in [[rounds_btn,"round"],[time_btn,"clock"],[intro_btn,"film"],[announcer_btn,"voice"],[swap_btn,"swap"],[events_btn,"event"],[frequency_btn,"clock"],[controls_btn,"mode"],[mods_btn,"roster"],[engine_btn,"update"],[training_btn,"ai"]]:
+		UI.action_icon(entry[0], entry[1], false, true)
+	for kind in event_btns:
+		UI.action_icon(event_btns[kind], kind, false, true)
+
 	back_btn = UI.make_small_button("VOLVER", go_back, Vector2(260, 46), 18)
 	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	page.add_child(back_btn)

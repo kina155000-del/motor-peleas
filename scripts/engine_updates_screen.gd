@@ -21,7 +21,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 16)
 	margin.add_child(box)
-	box.add_child(UI.make_label("ACTUALIZACIONES DEL MOTOR", 36, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UI.make_label("ACTUALIZACIONES DEL MOTOR", 36, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER))
 	var description := UI.make_label("Descargas oficiales de Fight Clash · conserva personajes, ajustes y memorias de IA.", 20, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(description)

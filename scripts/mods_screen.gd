@@ -35,7 +35,7 @@ func _ready() -> void:
 	outer.add_theme_constant_override("separation", 10)
 	margin.add_child(outer)
 
-	outer.add_child(UI.make_label("PERSONAJES Y MODS", 48 if get_viewport_rect().size.x >= 760.0 else 30, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	outer.add_child(UI.make_label("PERSONAJES Y MODS", 48 if get_viewport_rect().size.x >= 760.0 else 30, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER))
 	# Una fila independiente de la navegación inferior evita desbordar
 	# los botones de importación y paginación en teléfonos.
 	var status_row := HBoxContainer.new()
@@ -273,7 +273,7 @@ func _show_diag(ch: Dictionary) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	margin.add_child(vb)
-	vb.add_child(UI.make_label("Diagnóstico · %s" % ch.name, 28, UI.C_RED))
+	vb.add_child(UI.make_label("Diagnóstico · %s" % ch.name, 28, UI.C_YELLOW))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -493,7 +493,7 @@ func _show_batch_report() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	margin.add_child(vb)
-	vb.add_child(UI.make_label("Resultado de importación", 28, UI.C_RED))
+	vb.add_child(UI.make_label("Resultado de importación", 28, UI.C_YELLOW))
 	vb.add_child(UI.make_label("%d instalados · %d omitidos" % [_batch_ok, _batch_failed.size()], 21, Color.WHITE))
 	var results := TextEdit.new()
 	results.editable = false

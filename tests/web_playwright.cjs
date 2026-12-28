@@ -24,9 +24,9 @@ async function until(predicate,message,ms=20000) {
   throw new Error(message);
 }
 // Read the actual rendered canvas; Godot controls have no DOM/ARIA nodes.
-// Find a filled primary-action rectangle, not a red slider/text or a guessed
+// Find a filled gold primary-action plate, not a thin gold focus ring or a guessed
 // coordinate. This remains valid with stage previews, font/layout changes.
-async function redAction(page,region,minWidth,minHeight){
+async function goldAction(page,region,minWidth,minHeight){
   const data=(await page.screenshot()).toString('base64');
   return page.evaluate(async ({data,region,minWidth,minHeight})=>{
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
@@ -38,11 +38,11 @@ async function redAction(page,region,minWidth,minHeight){
     const w=canvas.width,h=canvas.height,p=ctx.getImageData(0,0,w,h).data;
     const [left,top,right,bottom]=region.map((v,i)=>Math.floor(v*(i%2?h:w)));
     const visited=new Uint8Array(w*h);
-    const red=i=>p[i*4]>=170&&p[i*4+1]<=115&&p[i*4+2]<=135&&
-      p[i*4]>=p[i*4+1]*1.65;
+    const gold=i=>p[i*4]>=175&&p[i*4+1]>=125&&p[i*4+2]<=150&&
+      p[i*4]>=p[i*4+1]*1.04&&p[i*4+1]>=p[i*4+2]*1.2;
     let best=null;
     for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-      const start=y*w+x;if(visited[start]||!red(start))continue;
+      const start=y*w+x;if(visited[start]||!gold(start))continue;
       let minX=x,maxX=x,minY=y,maxY=y;
       const queue=[start];visited[start]=1;
       for(let q=0;q<queue.length;q++){
@@ -51,7 +51,7 @@ async function redAction(page,region,minWidth,minHeight){
         minY=Math.min(minY,cy);maxY=Math.max(maxY,cy);
         for(const n of [i-1,i+1,i-w,i+w]){
           const nx=n%w,ny=Math.floor(n/w);
-          if(nx<left||nx>=right||ny<top||ny>=bottom||visited[n]||!red(n))continue;
+          if(nx<left||nx>=right||ny<top||ny>=bottom||visited[n]||!gold(n))continue;
           visited[n]=1;queue.push(n);
         }
       }
@@ -67,7 +67,7 @@ async function redAction(page,region,minWidth,minHeight){
 async function waitAction(page,region,minWidth,minHeight,message){
   let action,previous=null;
   await until(async()=>{
-    action=await redAction(page,region,minWidth,minHeight);
+    action=await goldAction(page,region,minWidth,minHeight);
     const stable=action&&previous&&Math.abs(action.x-previous.x)<4&&Math.abs(action.y-previous.y)<4;
     previous=action;
     return !!stable;
@@ -228,8 +228,8 @@ async function main() {
     for(let i=0;i<4;i++){await page.keyboard.press('Shift+Tab');await wait(120);}
     await shot('01c-mods-selected');
     await page.keyboard.press('Enter');
-    // The Mods screen has a large filled red Catalog button in its upper
-    // right; settings has only thin red sliders. Validate the screen itself.
+    // The Mods screen has a large filled gold Catalog button in its upper
+    // right; settings has only thin gold sliders. Validate the screen itself.
     let catalogButton;
     try{
       catalogButton=await waitAction(page,[0.65,0.03,0.995,0.32],0.09,0.035,'Mods did not open with its Catalog action');

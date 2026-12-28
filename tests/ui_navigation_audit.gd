@@ -257,13 +257,24 @@ func clash_theme_audit(screen: Control) -> void:
 	check("compact primary actually uses its action skin", compact.get_theme_stylebox("normal") == UI.button_skin("strike","normal",8,2))
 	UI.danger(compact)
 	check("compact danger uses distinct skin", compact.get_theme_stylebox("normal") == UI.button_skin("danger","normal",8,2))
+	var icon_button := UI.make_small_button("JUGAR", func(): pass, Vector2(0,32), 12)
+	add_child(icon_button)
+	var light: Texture2D = icon_button.icon
+	UI.primary(icon_button)
+	check("unique action icon changes ink on gold primary", light != null and icon_button.icon != null and light != icon_button.icon and icon_button.get_theme_color("font_color") == UI.DARK_INK)
+	icon_button.queue_free()
 	compact.queue_free()
 	var p1: StyleBox = UI.button_skin("steel","p1",5,2)
 	var p2: StyleBox = UI.button_skin("steel","p2",5,2)
 	var dual: StyleBox = UI.button_skin("steel","dual",5,2)
 	check("distinct red, blue and dual gamepad focus assets", p1 is StyleBoxTexture and p2 is StyleBoxTexture and dual is StyleBoxTexture and p1 != p2 and p1 != dual and p2 != dual)
 	var fight: Button = screen.items[0].button
-	check("selector primary action has actual strike asset", fight.get_theme_stylebox("normal") == UI.button_skin("strike","normal",5,2))
+	check("selector primary action has actual gold strike asset and dark text", fight.get_theme_stylebox("normal") == UI.button_skin("strike","normal",10,2) and fight.get_theme_color("font_color") == UI.DARK_INK and fight.icon != null)
+	var menu_icons := {}
+	for item in screen.items:
+		if item.button.icon != null:
+			menu_icons[item.button.icon.resource_path] = true
+	check("key combat menu buttons use different purpose-built icons", menu_icons.size() >= 6)
 	check("static background and crest assets packaged", ResourceLoader.exists(UI.ART_DIR + "menu_backdrop.svg") and ResourceLoader.exists(UI.ART_DIR + "clash_crest.svg"))
 	check("slider uses distinct normal/focus asset", Game.ui_theme.has_icon("grabber","HSlider") and Game.ui_theme.has_icon("grabber_highlight","HSlider") and Game.ui_theme.get_icon("grabber","HSlider") != Game.ui_theme.get_icon("grabber_highlight","HSlider"))
 
@@ -393,6 +404,12 @@ func _ready() -> void:
 		finish()
 		return
 	check("configuration graph valid", graph_valid(main.current))
+	var event_icons := {}
+	for kind in main.current.event_btns:
+		var event_button: Button = main.current.event_btns[kind]
+		if event_button.icon != null:
+			event_icons[event_button.icon.resource_path] = true
+	check("each arena event has its own dedicated icon", event_icons.size() == StageEvents.KINDS.size())
 	main.current.mods_btn.grab_focus()
 	await key(KEY_ENTER)
 	if not check("remote opens mod manager", await await_screen("mods")):

@@ -23,7 +23,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
-	box.add_child(UI.make_label("CATÁLOGO DE PERSONAJES", 36, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UI.make_label("CATÁLOGO DE PERSONAJES", 36, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER))
 	var subtitle := UI.make_label("Repositorio oficial · instala solo los que tú elijas", 18, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(subtitle)

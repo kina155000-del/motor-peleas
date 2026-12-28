@@ -138,7 +138,7 @@ func _ready() -> void:
 	menu_column.add_child(items_box)
 	_build_roster()
 
-	toast_lbl = UI.make_label("", 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
+	toast_lbl = UI.make_label("", 16, Color("#b8b4aa"), HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.clip_text = true
 	page.add_child(toast_lbl)
 	page.add_child(UI.make_label("Cruceta: plantel  ·  A listo  ·  Y / AvPág: ajustes  ·  B volver  ·  Start / Tab: menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
@@ -237,7 +237,7 @@ func _build_player(p: int) -> Control:
 	name_l.custom_minimum_size.y = 24
 	name_l.add_theme_font_size_override("font_size", 13)
 	identity.add_child(name_l)
-	var meta := UI.make_label("", 11, Color("#a9b6d5"), HORIZONTAL_ALIGNMENT_CENTER)
+	var meta := UI.make_label("", 11, Color("#c7c1b1"), HORIZONTAL_ALIGNMENT_CENTER)
 	meta.clip_text = true
 	identity.add_child(meta)
 	var options := VBoxContainer.new()
@@ -312,9 +312,11 @@ func _build_roster() -> void:
 		content.add_child(portrait)
 		portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		portrait.set_character(ch)
+		if ch == null:
+			portrait.color = Color("#c6a052")
 		# Name over the bottom edge, rather than a second row stealing height.
 		var nameplate := ColorRect.new()
-		nameplate.color = Color(0.025, 0.035, 0.065, 0.87)
+		nameplate.color = Color(0.025, 0.025, 0.025, 0.90)
 		nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(nameplate)
 		nameplate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -329,7 +331,7 @@ func _build_roster() -> void:
 		var badge := UI.make_label("", 11, Color.WHITE)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.position = Vector2(4, 2)
-		badge.add_theme_color_override("font_outline_color", Color("#101624"))
+		badge.add_theme_color_override("font_outline_color", Color("#101010"))
 		badge.add_theme_constant_override("outline_size", 6)
 		tile.add_child(badge)
 		roster_tiles.append({"button": tile, "badge": badge})
@@ -350,10 +352,10 @@ func _refresh_roster() -> void:
 		t.badge.text = ("J1 " if one else "") + ("J2" if two else "")
 		t.badge.add_theme_color_override("font_color", Color.WHITE if one and two else (P1_ACCENT if one else P2_ACCENT))
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color("#27354b") if random_tile else Color("#182236")
+		sb.bg_color = Color("#30291a") if random_tile else Color("#1c1b19")
 		sb.set_corner_radius_all(5)
 		sb.set_border_width_all(3 if one or two else 1)
-		sb.border_color = P1_ACCENT if one else (P2_ACCENT if two else Color("#38475f"))
+		sb.border_color = P1_ACCENT if one else (P2_ACCENT if two else Color("#514b40"))
 		if one and two:
 			sb.border_width_left = 4
 			sb.border_color = Color("#d8a5ff")
@@ -433,7 +435,10 @@ func _build_menu() -> void:
 		var b := UI.make_small_button("", _press_item.bind(id), Vector2(0, 30), 16)
 		b.focus_mode = Control.FOCUS_NONE
 		b.clip_text = true
+		var glyph: String = {"exclusions":"roster", "fighter1":"roster", "rival":"roster"}.get(id, id)
+		UI.action_icon(b, glyph, id == "fight", true)
 		if id == "fight":
+			b.theme_type_variation = "PrimaryButton"
 			b.custom_minimum_size.y = 40
 		if id in CYCLE_ITEMS:
 			var controls := _cycle_row(b, _change_item.bind(id, -1), _change_item.bind(id, 1), 30)
@@ -520,7 +525,7 @@ func _item_text(id: String) -> String:
 		"exclusions":
 			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
 		"mode": return "%s" % MODE_NAMES[maxi(0, MODES.find(Game.mode))]
-		"stage": return "MAPA: %s" % _stage_name()
+		"stage": return _stage_name()
 		"fighter1": return "CPU 1: %s" % _selected_name(1)
 		"rival": return "RIVAL: %s" % _selected_name(2)
 		"config":
@@ -616,6 +621,7 @@ func _refresh() -> void:
 	for i in range(items.size()):
 		var b: Button = items[i].button
 		b.text = _item_text(items[i].id)
+		b.tooltip_text = "MAPA: %s" % b.text if items[i].id == "stage" else b.text
 		b.disabled = items[i].id == "fight" and Game.mode == "ai_tournament" and AITraining.tournament_eligible(ids).size() < 2
 		_style_item(b, items[i].id, cursor[1] == i, cursor[2] == i)
 	if stage_preview != null:
@@ -625,13 +631,13 @@ func _refresh() -> void:
 	if toast_t <= 0:
 		var missing := _pads_missing()
 		toast_lbl.text = "Conecta %d mando(s) por Bluetooth" % missing if missing > 0 else "Cada jugador con su mando"
-		toast_lbl.add_theme_color_override("font_color", Color("#a7b4d4"))
+		toast_lbl.add_theme_color_override("font_color", Color("#b8b4aa"))
 
 
 func _style_item(b: Button, id: String, by1: bool, by2: bool) -> void:
 	var role := "strike" if id == "fight" else "steel"
 	var mark := "dual" if by1 and by2 else ("p1" if by1 else ("p2" if by2 else ""))
-	UI.skin_button(b, role, mark, 5, 2)
+	UI.skin_button(b, role, mark, 10, 2)
 
 
 func _has_pad(p: int) -> bool:
@@ -932,7 +938,7 @@ func _open_exclusions() -> void:
 	exclusion_controls.clear()
 	exclusion_cursor = 0
 	var bg := ColorRect.new()
-	bg.color = Color("#0a1020")
+	bg.color = Color("#0c0c0c")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	exclusions_box = bg
 	add_child(bg)
@@ -941,7 +947,7 @@ func _open_exclusions() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
 	margin.add_child(page)
-	var title := UI.make_label("TORNEO IA · EXCLUIR PERSONAJES", 32, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UI.make_label("TORNEO IA · EXCLUIR PERSONAJES", 32, UI.C_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(title)
 	var description := UI.make_label("Marca los personajes que NO quieres que peleen. No se borrará ningún personaje ni su aprendizaje.", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
