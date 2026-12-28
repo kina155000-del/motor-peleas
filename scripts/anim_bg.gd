@@ -1,16 +1,15 @@
 class_name AnimBg
 extends Control
-## Fondo plano de los menús: degradado vertical morado muy oscuro (sin animación).
+## Static, low-overhead arena-themed backdrop. One draw call, no animation.
+var base := Color("#0b0e17")
+var _art: Texture2D
 
-var base := Color("#0b0e17")   # se conserva por compatibilidad; el estilo es fijo
-
+func _ready() -> void:
+	_art = load(UI.ART_DIR + "menu_backdrop.svg") as Texture2D
+	queue_redraw()
 
 func _draw() -> void:
-	var w := size.x
-	var h := size.y
-	if w <= 0.0 or h <= 0.0:
-		return
-	var bands := 24
-	for i in range(bands):
-		var k := float(i) / float(bands - 1)
-		draw_rect(Rect2(0, h * float(i) / bands, w, h / bands + 1.0), UI.C_BG_TOP.lerp(UI.C_BG_BOT, k))
+	if _art != null:
+		draw_texture_rect(_art, Rect2(Vector2.ZERO, size), false)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), base)

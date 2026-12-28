@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="48" viewBox="0 0 128 48">
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#6a535f"/><stop offset=".22" stop-color="#50404c"/><stop offset=".8" stop-color="#50404c"/><stop offset="1" stop-color="#3d3441"/></linearGradient></defs>
+<path d="M10 1H119L127 9V38L118 47H9L1 39V10Z" fill="#070c14"/>
+<path d="M10 2H118L126 10V37L117 46H10L2 38V11Z" fill="url(#body)" stroke="#aa838d" stroke-width="1.2"/>
+<path d="M11 5H117L123 11H6Z" fill="#b98083" opacity=".24"/>
+<path d="M5 37H123L116 43H11Z" fill="#3d3441" opacity=".8"/>
+<path d="M4 13L9 8H14L8 15V31L4 35Z" fill="#b98083" opacity=".35"/>
+<path d="M124 13L119 8H114L120 15V31L124 35Z" fill="#b98083" opacity=".32"/>
+<path d="M7 36L12 41H20M121 36L116 41H108" fill="none" stroke="#aa838d" stroke-width="1.4" opacity=".85"/>
+<path d="M17 4H111" stroke="#b98083" stroke-width="1" opacity=".36"/>
+<path d="M16 44H112" stroke="#090f18" stroke-width="1" opacity=".65"/>
+</svg>

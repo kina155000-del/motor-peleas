@@ -235,6 +235,39 @@ func selector_order(screen: Control) -> void:
 	screen._refresh()
 
 
+func clash_theme_audit(screen: Control) -> void:
+	var all_loaded := true
+	var state_textures := {}
+	for role in ["steel", "strike", "danger", "back"]:
+		for state in UI.BUTTON_STATES:
+			var skin: StyleBox = UI.button_skin(role, state)
+			if not skin is StyleBoxTexture:
+				all_loaded = false
+				continue
+			var texture: Texture2D = skin.texture
+			all_loaded = all_loaded and texture != null and texture.get_size() == Vector2(128, 48)
+			if texture != null:
+				state_textures[texture.resource_path] = true
+	check("all twenty original button role/state assets load", all_loaded and state_textures.size() == 20)
+	var compact := UI.make_small_button("Test", func(): pass, Vector2(0,28), 12)
+	add_child(compact)
+	var skin: StyleBox = compact.get_theme_stylebox("normal")
+	check("compact button preserves padding and cached art", skin is StyleBoxTexture and skin.content_margin_top == 2 and skin == UI.button_skin("steel","normal",8,2))
+	UI.primary(compact)
+	check("compact primary actually uses its action skin", compact.get_theme_stylebox("normal") == UI.button_skin("strike","normal",8,2))
+	UI.danger(compact)
+	check("compact danger uses distinct skin", compact.get_theme_stylebox("normal") == UI.button_skin("danger","normal",8,2))
+	compact.queue_free()
+	var p1: StyleBox = UI.button_skin("steel","p1",5,2)
+	var p2: StyleBox = UI.button_skin("steel","p2",5,2)
+	var dual: StyleBox = UI.button_skin("steel","dual",5,2)
+	check("distinct red, blue and dual gamepad focus assets", p1 is StyleBoxTexture and p2 is StyleBoxTexture and dual is StyleBoxTexture and p1 != p2 and p1 != dual and p2 != dual)
+	var fight: Button = screen.items[0].button
+	check("selector primary action has actual strike asset", fight.get_theme_stylebox("normal") == UI.button_skin("strike","normal",5,2))
+	check("static background and crest assets packaged", ResourceLoader.exists(UI.ART_DIR + "menu_backdrop.svg") and ResourceLoader.exists(UI.ART_DIR + "clash_crest.svg"))
+	check("slider uses distinct normal/focus asset", Game.ui_theme.has_icon("grabber","HSlider") and Game.ui_theme.has_icon("grabber_highlight","HSlider") and Game.ui_theme.get_icon("grabber","HSlider") != Game.ui_theme.get_icon("grabber_highlight","HSlider"))
+
+
 func roster_layout(screen: Control) -> void:
 	var ids := CharDB.ids()
 	var original_idx: Dictionary = screen.idx.duplicate()
@@ -333,6 +366,7 @@ func _ready() -> void:
 		return
 	check("actual boot into selection", main.startup_complete)
 	var screen = main.current
+	await clash_theme_audit(screen)
 	await roster_layout(screen)
 	await selector_order(screen)
 	Controls.claim_pad(1, PAD)

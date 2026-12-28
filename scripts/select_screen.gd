@@ -100,6 +100,7 @@ func _ready() -> void:
 	layout.add_child(left)
 	var heading := HBoxContainer.new()
 	left.add_child(heading)
+	heading.add_child(UI.brand_mark(30))
 	var title := UI.make_label("FIGHT CLASH  /  ELIGE TU LUCHADOR", 20, Color.WHITE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
@@ -211,7 +212,7 @@ func _build_player(p: int) -> Control:
 	style.content_margin_left = 9
 	style.content_margin_right = 9
 	style.border_width_top = 4
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(3)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
@@ -607,18 +608,9 @@ func _refresh() -> void:
 		var marked: int = ([1, 2, 4][mixer[p].row] if mixing else row[p])
 		for i in range(buttons.size()):
 			var b: Button = buttons[i]
-			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-				var sb: StyleBoxFlat = Game.ui_theme.get_stylebox(st, b.theme_type_variation if b.theme_type_variation != &"" else &"Button").duplicate()
-				sb.content_margin_top = 2
-				sb.content_margin_bottom = 2
-				sb.content_margin_left = 5
-				sb.content_margin_right = 5
-				sb.set_corner_radius_all(6)
-				if i == marked and not is_cpu and cursor[p] < 0:
-					sb.set_border_width_all(2)
-					sb.border_color = P1_ACCENT if p == 1 else P2_ACCENT
-					sb.bg_color = sb.bg_color.lightened(0.14)
-				b.add_theme_stylebox_override(st, sb)
+			var role := "strike" if b.theme_type_variation == &"PrimaryButton" else "steel"
+			var mark := ("p1" if p == 1 else "p2") if i == marked and not is_cpu and cursor[p] < 0 else ""
+			UI.skin_button(b, role, mark, 5, 2)
 
 	_refresh_roster()
 	for i in range(items.size()):
@@ -637,15 +629,9 @@ func _refresh() -> void:
 
 
 func _style_item(b: Button, id: String, by1: bool, by2: bool) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#d9283a") if id == "fight" else UI.C_BTN
-	sb.set_corner_radius_all(12)
-	if by1 or by2:
-		sb.set_border_width_all(4)
-		sb.border_color = Color.WHITE if by1 else UI.C_YELLOW
-		sb.bg_color = sb.bg_color.lightened(0.16)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(st, sb)
+	var role := "strike" if id == "fight" else "steel"
+	var mark := "dual" if by1 and by2 else ("p1" if by1 else ("p2" if by2 else ""))
+	UI.skin_button(b, role, mark, 5, 2)
 
 
 func _has_pad(p: int) -> bool:
