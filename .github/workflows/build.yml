@@ -1229,6 +1229,16 @@ jobs:
           test -s build/audio-studio-smoke.CHA
           unzip -tq build/audio-studio-smoke.CHA
 
+      - name: Preparar Python para verificar el icono de Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v python3 >/dev/null 2>&1; then
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends python3
+          fi
+          python3 --version
+
       - name: Exportar Fight Clash Audio Studio autónomo
         shell: bash
         run: |
