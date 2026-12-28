@@ -229,6 +229,7 @@ func _ready() -> void:
 
 	# Preflight antes de crear luchadores: los recursos opcionales dañados quedan
 	# registrados y usan sus respaldos; un personaje inexistente sí bloquea la pelea.
+	CharDB.trim_cache([c1.id, c2.id])
 	var preflight_1: Dictionary = CharDB.preflight_character_resources(c1.id, Game.p1_skin)
 	var preflight_2: Dictionary = CharDB.preflight_character_resources(c2.id, Game.p2_skin)
 	if not preflight_1.get("ok", false) or not preflight_2.get("ok", false):
@@ -249,15 +250,28 @@ func _ready() -> void:
 				_abort_to_menu()
 				return
 
+	# The menu normally warmed this plan with progress. For direct scene entry
+	# and rematches, complete it here before any combat tick. Fighters retain
+	# references even if LRU is subsequently touched by copy/mirror abilities.
+	var phase_resources: Dictionary = {}
+	var plan := CharDB.match_skin_plan([[c1.id, Game.p1_skin, Game.p1_phase], [c2.id, Game.p2_skin, Game.p2_phase]])
+	for entry in plan:
+		if not phase_resources.has(entry.id):
+			phase_resources[entry.id] = {}
+		var ready_skin := CharDB.get_skin_res(entry.id, entry.skin)
+		phase_resources[entry.id][entry.skin] = ready_skin
+		if not entry.required:
+			resource_warnings.append_array(ready_skin.get("warnings", []))
+
 	sfx = AudioManager
 
 	# Skins y sonidos de cada personaje (carga diferida: solo los dos que luchan quedan en memoria)
 	f1 = Fighter.new()
 	f1.fight = self
-	f1.setup(c1, 1, CharDB.get_skin_res(c1.id, Game.p1_skin), CharDB.get_sounds(c1.id))
+	f1.setup(c1, 1, CharDB.get_skin_res(c1.id, Game.p1_skin), CharDB.get_sounds(c1.id), phase_resources.get(c1.id, {}))
 	f2 = Fighter.new()
 	f2.fight = self
-	f2.setup(c2, 2, CharDB.get_skin_res(c2.id, Game.p2_skin), CharDB.get_sounds(c2.id))
+	f2.setup(c2, 2, CharDB.get_skin_res(c2.id, Game.p2_skin), CharDB.get_sounds(c2.id), phase_resources.get(c2.id, {}))
 	CharDB.trim_cache([c1.id, c2.id])
 	if c1.customizable_color and Game.p1_color != "" and Color.html_is_valid(Game.p1_color):
 		f1.custom_color = Color.html(Game.p1_color)

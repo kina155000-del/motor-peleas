@@ -168,6 +168,10 @@ var anim_t := 0
 var entrance_frame := -1 # solo presentación, nunca un estado de combate
 var skin: Dictionary = {}         # recursos visuales de la skin elegida (CharDB.get_skin_res)
 var base_skin: Dictionary = {}
+# Strong references for the bounded phase resources prepared before combat.
+# An unrelated copy/mirror load can evict an LRU entry without re-decoding
+# this fighter's own transformation on the attack/cinematic tick.
+var prepared_phase_skins: Dictionary = {}
 var training_dummy := false
 var training_anchor := Vector2.ZERO
 var sounds: Dictionary = {}       # evento -> [AudioStream] (CharDB.get_sounds)
@@ -206,13 +210,14 @@ const HIST_STEP := 6
 const HIST_MAX := 60                # 6 s de historial
 
 
-func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}) -> void:
+func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}, ready_phases: Dictionary = {}) -> void:
 	data = ch
 	base_data = ch
 	palito_adaptive = str(ch.get("id", "")) == "palito" and str(ch.get("source", "")) == "builtin"
 	index = idx
 	skin = skin_res
 	base_skin = skin_res
+	prepared_phase_skins = ready_phases.duplicate(false)
 	sounds = snd
 	_reset_rig_pose()
 	max_health = ch.health
@@ -365,7 +370,10 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		d["color"] = pd.color
 		d["phase_name"] = pd.name
 		data = d
-		var phase_skin := CharDB.get_skin_res(str(base_data.id), CharDB.phase_skin_id(base_data, id, str(base_skin.get("id", ""))))
+		var wanted_skin := CharDB.phase_skin_id(base_data, id, str(base_skin.get("id", "")))
+		var phase_skin: Dictionary = prepared_phase_skins.get(wanted_skin, {})
+		if phase_skin.is_empty():
+			phase_skin = CharDB.get_skin_res(str(base_data.id), wanted_skin)
 		if not phase_skin.is_empty():
 			skin = phase_skin
 	_randomize_cycle_slots()

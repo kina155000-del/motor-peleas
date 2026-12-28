@@ -2247,6 +2247,76 @@ func phase_skin_id(ch: Dictionary, phase_id: String, selected_skin: String = "")
 	return str(skin_spec(ch, wanted).id)
 
 
+## Plan bounded to the battle's two fighters: base and chosen initial form
+## always win, then at most the existing four-skin TV cache budget in total.
+## A fighter with one alternate form (e.g. Esmeralda) gets priority over a
+## many-form roster. Nothing here opens a ZIP or decodes a texture.
+func match_skin_plan(choices: Array) -> Array[Dictionary]:
+	var plan: Array[Dictionary] = []
+	var seen := {}
+	var groups: Array[Array] = []
+	for choice in choices:
+		var ch = characters.get(str(choice[0]), null)
+		if ch == null:
+			continue
+		var selected := str(skin_spec(ch, str(choice[1])).id)
+		var phase_id := str(choice[2])
+		var initial := phase_skin_id(ch, phase_id, selected)
+		for sid in [selected, initial]:
+			var key := "%s/%s" % [ch.id, sid]
+			if not seen.has(key):
+				seen[key] = true
+				plan.append({"id": str(ch.id), "skin": sid, "key": key, "name": str(ch.name), "required": true})
+		# Prefer targets reachable from the selected form's skills and scripts.
+		var slots: Dictionary = ch.slots.duplicate()
+		if phase_id != "base":
+			slots.merge(ch.get("phases", {}).get(phase_id, {}).get("slots", {}), true)
+		var phase_order: Array = []
+		for slot in ["ulti", "ataque_1", "ataque_2", "ataque_3"]:
+			var atk: Dictionary = slots.get(slot, {})
+			var options: Array = atk.get("cycle", [atk])
+			for move in options:
+				var direct := str(move.get("phase", ""))
+				if not direct.is_empty():
+					phase_order.append(direct)
+				phase_order.append_array(move.get("random_phase", []))
+		for rule in ch.get("scripts", []):
+			for act in rule.get("do", []):
+				if act.get("act", "") == "phase":
+					phase_order.append(str(act.get("to", "")))
+		phase_order.append_array(ch.get("phases", {}).keys())
+		var candidates: Array = []
+		var local_seen := {}
+		for pid in phase_order:
+			if not ch.get("phases", {}).has(pid):
+				continue
+			var sid := phase_skin_id(ch, pid, selected)
+			var key := "%s/%s" % [ch.id, sid]
+			if sid == selected or sid == initial or local_seen.has(key):
+				continue
+			local_seen[key] = true
+			candidates.append({"id": str(ch.id), "skin": sid, "key": key, "name": str(ch.name), "required": false})
+		if not candidates.is_empty():
+			groups.append(candidates)
+	# Single-form characters first; round-robin makes room for both fighters.
+	groups.sort_custom(func(a: Array, b: Array): return a.size() < b.size())
+	var pending := true
+	while plan.size() < TV_SKIN_CACHE_LIMIT and pending:
+		pending = false
+		for group in groups:
+			if group.is_empty():
+				continue
+			pending = true
+			var entry: Dictionary = group.pop_front()
+			if seen.has(entry.key):
+				continue
+			seen[entry.key] = true
+			plan.append(entry)
+			if plan.size() >= TV_SKIN_CACHE_LIMIT:
+				break
+	return plan
+
+
 ## The character selection is visible before the bundled ZIP portraits are
 ## decoded. At most one still-visible request is opened per process frame;
 ## outdated requests (rapid navigation, screen changes) are discarded.

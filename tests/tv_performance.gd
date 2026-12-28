@@ -157,6 +157,44 @@ func _package(path: String) -> void:
 	check("leaving battle releases heavy data", CharDB._skin_cache.is_empty() and CharDB._sound_cache.is_empty())
 
 
+## Real heavy-character regression: Esmeralda has a separate large dragon
+## skin. Import it without decoding every atlas twice; the menu is responsible
+## for warming the alternate form before the first combat tick.
+func _add_phase_regression_package() -> void:
+	var path := OS.get_environment("FC_PHASE_WARM_PACK")
+	if path.is_empty() and FileAccess.file_exists("res://character-packs/Esmeralda.CHA"):
+		path = "res://character-packs/Esmeralda.CHA"
+	if path.is_empty():
+		return
+	var imported := CharDB.import_cha(path)
+	check("heavy phase package imported", imported.ok and imported.warnings.is_empty())
+	if not imported.ok:
+		return
+	actual_ids.erase(str(imported.character.id))
+	actual_ids.push_front(str(imported.character.id))
+	CharDB.release_battle_resources()
+	var plan := CharDB.match_skin_plan([[actual_ids[0], "", "base"], ["palito", "", "base"]])
+	check("dragon included in bounded match plan", plan.any(func(e): return e.id == actual_ids[0] and e.skin == "dragon" and not e.required))
+	check("planning never decodes roster textures", CharDB._skin_cache.is_empty() and plan.size() <= CharDB.TV_SKIN_CACHE_LIMIT)
+	# Even with a many-form opponent, reserve the single-form fighter's one
+	# alternative. Build metadata only; do not open any fake package.
+	var source: Dictionary = CharDB.get_character(actual_ids[0])
+	var fake: Dictionary = source.duplicate(true)
+	fake.id = "fixture_many_forms"
+	fake.skins = []
+	fake.phases = {}
+	for sid in ["default", "f1", "f2", "f3", "f4", "f5"]:
+		var spec: Dictionary = source.skins[0].duplicate(true)
+		spec.id = sid
+		fake.skins.append(spec)
+		if sid != "default":
+			fake.phases[sid] = {"skin_id": sid}
+	CharDB.characters[fake.id] = fake
+	var prioritized := CharDB.match_skin_plan([[fake.id, "default", "base"], [actual_ids[0], "", "base"]])
+	check("single alternate wins priority against many phases", prioritized.size() == CharDB.TV_SKIN_CACHE_LIMIT and prioritized.any(func(e): return e.id == actual_ids[0] and e.skin == "dragon"))
+	CharDB.characters.erase(fake.id)
+
+
 func _real_menu_entry() -> void:
 	if actual_ids.is_empty():
 		return
@@ -188,6 +226,22 @@ func _real_menu_entry() -> void:
 	if main.current_name == "fight":
 		check("fight retains selected skin and all four attacks", main.current.f1.skin.has_sprites and main.current.f1.data.slots.has_all(["ataque_1","ataque_2","ataque_3","ulti"]))
 		main.current.set_physics_process(false)
+		if actual_ids[0] == "monster_waifu":
+			var fighter: Fighter = main.current.f1
+			var ready: Dictionary = fighter.prepared_phase_skins.get("dragon", {})
+			check("real fight holds dragon before transformation", not ready.is_empty() and ready.has_sprites and not ready.attacks.is_empty())
+			# Simulate a later LRU eviction by copying an unrelated skin. A
+			# battle-held reference must still avoid synchronous ZIP decoding.
+			CharDB._skin_cache.erase("monster_waifu/dragon")
+			main.current.phase = "fight"
+			fighter.energy = fighter.energy_max
+			var started := Time.get_ticks_usec()
+			fighter.start_attack("ulti")
+			var elapsed := Time.get_ticks_usec() - started
+			check("actual ultimate transforms with retained art", fighter.phase_id == "dragon" and fighter.skin == ready and fighter.phase_remaining == 3600)
+			check("phase transition does not reopen evicted skin", not CharDB._skin_cache.has("monster_waifu/dragon"))
+			check("phase transition under one frame", elapsed < 16667)
+			print("PHASE PRELOAD BENCH ",float(elapsed)/1000.0," ms")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -204,6 +258,7 @@ func _ready() -> void:
 				paths.append(path)
 	for path in paths:
 		await _package(path)
+	_add_phase_regression_package()
 	await _real_menu_entry()
 	print("TV PERF TOTAL ", checks, " FAILS ", fails)
 	get_tree().quit(0 if fails == 0 else 1)

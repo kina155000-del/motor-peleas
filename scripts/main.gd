@@ -191,9 +191,13 @@ func show_screen(screen: String, tv_prepared: bool = false) -> void:
 	if screen in ["fight", "settings"] and not AITraining.startup_ready:
 		_open_after_ai(screen)
 		return
-	if screen == "fight" and Game.tv_performance_enabled() and not tv_prepared and current_name != "fight":
-		_prepare_tv_fight()
-		return
+	if screen == "fight" and not tv_prepared and current_name != "fight":
+		var plan := CharDB.match_skin_plan([[Game.p1_id, Game.p1_skin, Game.p1_phase], [Game.p2_id, Game.p2_skin, Game.p2_phase]])
+		# Show progress on mobile/TV, and on every platform when a future
+		# transformation needs preparing. No roster-wide preload at startup.
+		if Game.tv_performance_enabled() or plan.any(func(entry): return not entry.required):
+			_prepare_tv_fight()
+			return
 	if current == null:
 		_swap_screen(screen)
 		return
@@ -206,9 +210,9 @@ func show_screen(screen: String, tv_prepared: bool = false) -> void:
 	fade.tween_callback(func(): _transitioning = false)
 
 
-## Antes del primer combate de TV, mostrar progreso real y precargar únicamente
-## las dos skins elegidas, sus fases iniciales y sus sonidos. La escena usa
-## exactamente la misma caché al entrar; no se cargan los 49 personajes.
+## Before a match, show real progress and prepare the selected fighters,
+## their initial forms and bounded upcoming transformation skins. The fight
+## retains those resources; no unrelated roster textures are loaded.
 func _prepare_tv_fight() -> void:
 	var previous = current
 	var previous_mode := Node.PROCESS_MODE_INHERIT
@@ -220,20 +224,16 @@ func _prepare_tv_fight() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var choices := [[Game.p1_id, Game.p1_skin, Game.p1_phase], [Game.p2_id, Game.p2_skin, Game.p2_phase]]
-	var seen := {}
+	CharDB.trim_cache([Game.p1_id, Game.p2_id])
+	for entry in CharDB.match_skin_plan(choices):
+		var label := ("Animaciones · " if entry.required else "Transformación · ") + str(entry.name)
+		await CharDB.get_skin_res_incremental(entry.id, entry.skin, func(done: int, total: int): _boot_progress(label, done, total))
+	var seen_audio := {}
 	for choice in choices:
 		var ch = CharDB.get_character(str(choice[0]))
-		if ch == null:
+		if ch == null or seen_audio.has(ch.id):
 			continue
-		var base := str(CharDB.skin_spec(ch, str(choice[1])).id)
-		var initial := CharDB.phase_skin_id(ch, str(choice[2]), str(choice[1]))
-		for skin_id in [base, initial]:
-			var key := "%s/%s" % [ch.id, skin_id]
-			if seen.has(key):
-				continue
-			seen[key] = true
-			var label := "Animaciones · %s" % ch.name
-			await CharDB.get_skin_res_incremental(ch.id, skin_id, func(done: int, total: int): _boot_progress(label, done, total))
+		seen_audio[ch.id] = true
 		var audio_label := "Sonidos · %s" % ch.name
 		await CharDB.get_sounds_incremental(ch.id, func(done: int, total: int): _boot_progress(audio_label, done, total))
 	_boot_progress("Listo para combatir", 1, 1)
