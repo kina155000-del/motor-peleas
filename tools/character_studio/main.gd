@@ -3,10 +3,12 @@ extends Control
 ## con CharDB; no ejecuta GDScript arbitrario ni modifica el juego.
 
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
-const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "intro"]
+const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
 const VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
-const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
+## intro es una hoja cinematográfica, no un estado de código visual de combate.
+const ENTRANCE_SPRITE_KEYS := ["intro"]
+const SPRITE_KEYS := STATES + ENTRANCE_SPRITE_KEYS + SLOTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
 const CYCLE_KEYS := ["visual_key", "cycle", "cycle_mode", "cycle_weights", "cycle_bonus_chance"]
 const BASE_AUDIO_EVENTS := ["jump", "dash", "hurt", "hit", "block", "parry", "guard_break", "ko", "intro", "win", "escudo", "ataque_1", "ataque_2", "ataque_3", "ulti", "ataque_1_hit", "ataque_2_hit", "ataque_3_hit", "ulti_hit", "phase_change", "attack_charge", "attack_release", "ultimate_charge", "ultimate_release", "projectile_spawn", "entity_spawn", "land", "taunt", "cancel"]
 const AUDIO_EVENTS := BASE_AUDIO_EVENTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
@@ -89,7 +91,7 @@ func _run_smoke_test() -> void:
 			return
 	advanced_character_editor.text = JSON.stringify({"presentation":{"preset":"portal","duration":150,"title":"Entrada propia"}})
 	var entry_char := _collect_character()
-	if not STATES.has("intro") or entry_char.get("presentation", {}).get("preset", "") != "portal":
+	if not SPRITE_KEYS.has("intro") or STATES.has("intro") or entry_char.get("code_visual", {}).has("intro") or entry_char.get("presentation", {}).get("preset", "") != "portal":
 		push_error("STUDIO SMOKE FAIL: entrada cinematográfica personalizada")
 		get_tree().quit(1)
 		return
@@ -113,6 +115,22 @@ func _run_smoke_test() -> void:
 	var destination := OS.get_environment("STUDIO_SMOKE_OUTPUT")
 	if destination.is_empty(): destination = OS.get_user_data_dir().path_join("character-studio-smoke/studio_smoke.CHA")
 	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
+	# Exportar una hoja real de dos cuadros incluso en modo code; debe viajar
+	# como sprite de entrada, nunca como estado del renderer declarativo.
+	var intro_image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	intro_image.fill(Color.TRANSPARENT)
+	intro_image.fill_rect(Rect2i(4, 4, 8, 24), Color("#58a6ff"))
+	intro_image.fill_rect(Rect2i(20, 2, 8, 28), Color("#7dcaff"))
+	var intro_source := destination.get_base_dir().path_join("studio_intro_fixture.png")
+	if intro_image.save_png(intro_source) != OK:
+		push_error("STUDIO SMOKE FAIL: no se pudo preparar la hoja de entrada")
+		get_tree().quit(1)
+		return
+	var intro_rel := "assets/sprites/studio_intro_fixture.png"
+	assets[intro_rel] = intro_source
+	sprite_fields["intro"]["path"] = intro_rel
+	sprite_fields["intro"].frames.value = 2
+	sprite_fields["intro"].fps.value = 8
 	if not _validate_package():
 		push_error("STUDIO SMOKE FAIL: "+last_report)
 		get_tree().quit(1)

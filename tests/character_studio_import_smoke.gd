@@ -41,5 +41,11 @@ func _run() -> void:
 		push_error("CHARACTER STUDIO IMPORT FAIL: ciclo de puños no compatible")
 		get_tree().quit(1)
 		return
+	var presentation: Dictionary = character.get("presentation", {})
+	var intro: Dictionary = character.get("skins", [{}])[0].get("anims", {}).get("intro", {})
+	if presentation.get("preset", "") != "portal" or int(presentation.get("duration", 0)) != 150 or int(intro.get("frames", 0)) != 2 or intro.get("loop", true):
+		push_error("CHARACTER STUDIO IMPORT FAIL: la entrada o su hoja personalizada no se importaron")
+		get_tree().quit(1)
+		return
 	print("CHARACTER STUDIO IMPORT OK: ", character.get("id", ""))
 	get_tree().quit(0)
