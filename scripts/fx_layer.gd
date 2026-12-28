@@ -30,7 +30,7 @@ func _has_effects() -> bool:
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:
 			return true
-	if fight.stage_events.active():
+	if fight.stage_events.active() or str(fight.stage.get("scene", "")) == "ocean":
 		return true
 	if not fight.stage.get("weather", {}).is_empty() or not fight.stage.get("wind", {}).is_empty():
 		return true
@@ -50,6 +50,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	_draw_hazards()
 	_draw_weather(font)
+	fight.stage_scene.draw_front(self, fight)
 	fight.stage_events.draw(self, font)
 	for victim in [fight.f1, fight.f2]:
 		if victim != null and victim.lift_ticks > 0:

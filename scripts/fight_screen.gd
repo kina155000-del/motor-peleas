@@ -199,7 +199,8 @@ func _ready() -> void:
 	var cpu := Game.mode != "versus"
 	match_seed = Game.match_seed if Game.match_seed != 0 else randi()
 	rng.seed = match_seed
-	stage = StageDB.resolve(Game.stage_id, match_seed)
+	# Copia propia: algunos mapas cambian su suelo durante el combate.
+	stage = StageDB.resolve(Game.stage_id, match_seed).duplicate(true)
 	stage_theme = str(stage.preset)
 	stage_gravity = float(stage.gravity)
 	stage_friction = float(stage.friction)

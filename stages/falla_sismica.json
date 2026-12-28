@@ -1,0 +1,52 @@
+{
+  "bounds": {
+    "left": 90,
+    "right": 1190
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "falla_sismica",
+  "name": "Falla Sísmica",
+  "description": "El terremoto parte el suelo en dos cuando menos lo esperas. Caer es KO.",
+  "theme": {
+    "preset": "sunset",
+    "ground": "#6b4630",
+    "line": "#e6b27a",
+    "floor": "tiles",
+    "mountains": false,
+    "moon": false
+  },
+  "scene": "quake",
+  "custom_ground": true,
+  "walls": true,
+  "fall_y": 735,
+  "ground_segments": [
+    {
+      "x": 70,
+      "y": 590,
+      "w": 1140,
+      "thickness": 22,
+      "color": "#6b4630",
+      "top_color": "#e6b27a"
+    }
+  ],
+  "platforms": [
+    {
+      "x": 200,
+      "y": 445,
+      "w": 170,
+      "thickness": 18,
+      "color": "#5a4038",
+      "top_color": "#e6b27a"
+    },
+    {
+      "x": 910,
+      "y": 445,
+      "w": 170,
+      "thickness": 18,
+      "color": "#5a4038",
+      "top_color": "#e6b27a"
+    }
+  ],
+  "background": "res://assets/stages/falla_sismica.svg"
+}

@@ -460,6 +460,7 @@ func _ready() -> void:
 	fails += await _absolute_phase_tests()
 	fails += await _animated_rig_invulnerable_summons_tests()
 	fails += await _attack_cycle_tests()
+	fails += await _test_hazard_maps()
 	fails += await _hover_slam_tests()
 	fails += await _ultimate_special_tests()
 	fails += await _meteor_storm_tests()
@@ -4972,4 +4973,60 @@ func _hover_slam_tests() -> int:
 		fails += _ok("agarre de vuelo: suspensión permanece tras recuperación "+str(dir),x.flying and x.pos.distance_to(release)<0.2)
 	arena.queue_free()
 	await get_tree().process_frame
+	return fails
+
+# ================================================================ mapas con suelo roto y mar
+func _test_hazard_maps() -> int:
+	var fails := 0
+	var previous := [Game.stage_id, Game.mode, Game.random_events]
+	Game.mode = "versus"
+	Game.random_events = false
+	for id in ["falla_sismica", "isla_oceano"]:
+		Game.stage_id = id
+		var fight = load("res://scripts/fight_screen.gd").new()
+		add_child(fight)
+		await get_tree().process_frame
+		fight.phase = "fight"
+		var events: StageEvents = fight.stage_events
+		events.reset(fight, 11)
+		var f: Fighter = fight.f1
+		f.round_protection = 0
+		fight.f2.round_protection = 0
+		if id == "falla_sismica":
+			events.open_crack(fight, 640.0)
+			f.pos = Vector2(640, 590)
+			for i in range(StageEvents.CRACK_WARNING + StageEvents.CRACK_OPEN + 5):
+				events.tick(fight)
+			fails += _ok("falla: el suelo se abre en dos", fight.stage.ground_segments.size() == 2 and not fight.is_on_ground_segment(f))
+			for i in range(120):
+				f.tick({})
+			fails += _ok("falla: caer en la grieta es KO", f.state == Fighter.S.KO)
+			for i in range(600):
+				events.tick(fight)
+				if events.crack.is_empty():
+					break
+			fails += _ok("falla: el suelo se vuelve a cerrar", events.crack.is_empty() and fight.stage.ground_segments.size() == 1)
+			fails += _ok("falla: el mapa guardado no se modifica", StageDB.get_stage(id).ground_segments.size() == 1 and not StageDB.get_stage(id).has("base_ground"))
+		else:
+			events.start_wave(fight, "tsunami")
+			events.sea.dir = 1.0
+			f.pos = Vector2(640, 560)
+			fight.f2.pos = Vector2(890, 420)
+			var health: float = fight.f2.health
+			var from := f.pos.x
+			for i in range(500):
+				events.tick(fight)
+			fails += _ok("isla: el tsunami arrastra a quien está abajo", f.pos.x > from + 100.0 and f.health < f.max_health)
+			fails += _ok("isla: en la pasarela te salvas y la ola termina", fight.f2.health == health and events.sea.is_empty())
+			f.pos = Vector2(150, 600)
+			f.vel = Vector2.ZERO
+			f.state = Fighter.S.AIR
+			for i in range(120):
+				f.tick({})
+			fails += _ok("isla: caer al agua es KO", f.state == Fighter.S.KO)
+		fight.queue_free()
+		await get_tree().process_frame
+	Game.stage_id = previous[0]
+	Game.mode = previous[1]
+	Game.random_events = previous[2]
 	return fails

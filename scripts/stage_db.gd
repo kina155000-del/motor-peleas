@@ -14,7 +14,7 @@ const MAX_RIDGE_POINTS := 64
 const FLOORS := ["lines", "tiles", "grid", "ice", "hex", "metal", "wood", "sand", "neon"]
 const HAZARD_KINDS := ["damage", "heal", "status"]
 const FIELD_MIN_W := 300.0
-const SCENES := ["crowd", "volcano"]   # fondos animados
+const SCENES := ["crowd", "volcano", "quake", "ocean"]   # fondos animados
 const WEATHER := ["rain", "storm", "snow", "fog", "sand", "leaves", "petals", "embers"]
 
 const PRESETS := {
@@ -150,6 +150,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"decorations": [],
 		"background": str(d.get("background", "")),
 		"pit_edges": bool(d.get("pit_edges", false)),
+		"walls": bool(d.get("walls", false)),
 		"custom_ground": bool(d.get("custom_ground", false)),
 		"ground_segments": [],
 		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),

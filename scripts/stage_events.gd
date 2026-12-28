@@ -37,6 +37,25 @@ const ERUPTION_PERIOD := 900       # ticks entre erupciones del volcán
 const ERUPTION_WARNING := 120
 const ERUPTION_LENGTH := 300
 
+# Eventos propios de un mapa (son parte del escenario, no dependen del ajuste).
+const CRACK_WARNING := 100
+const CRACK_OPEN := 40
+const CRACK_HOLD := 260
+const CRACK_CLOSE := 90
+const CRACK_HALF := 105.0
+const TSUNAMI_WARNING := 170
+const TSUNAMI_SPEED := 9.0
+const TSUNAMI_CREST := 450.0       # quien tenga los pies más arriba se salva
+const SWELL_WARNING := 60
+const SWELL_SPEED := 7.0
+const SWELL_CREST := 535.0
+const WAVE_START := -220.0
+const WAVE_END := 1500.0
+
+var map_scene := ""                 # "quake" u "ocean"
+var map_next := 0
+var crack := {}                     # {age, x}: grieta en curso
+var sea := {}                       # {age, kind, dir, hit}: ola en curso
 var rng := RandomNumberGenerator.new()
 var enabled: Array[String] = []
 var frequency := 1
@@ -69,10 +88,128 @@ func reset(fight, seed_value: int) -> void:
 	volcano_tick = 0
 	eruption_age = -1
 	lava_bombs = Game.random_events and Game.mode != "training"
+	var kind := str(fight.stage.get("scene", ""))
+	map_scene = kind if kind in ["quake", "ocean"] and Game.mode != "training" else ""
+	crack = {}
+	sea = {}
+	map_next = _map_interval()
+	if map_scene == "quake":
+		# Cada asalto empieza con el suelo entero.
+		if not fight.stage.has("base_ground"):
+			fight.stage["base_ground"] = fight.stage.ground_segments.duplicate(true)
+		fight.stage.ground_segments = fight.stage.base_ground.duplicate(true)
+
+
+func _map_interval() -> int:
+	var base := rng.randi_range(360, 620) if map_scene == "quake" else rng.randi_range(480, 780)
+	return int(base * [1.4, 1.0, 0.65][frequency])
 
 
 func active() -> bool:
-	return not items.is_empty() or banner_ticks > 0
+	return not items.is_empty() or banner_ticks > 0 or not crack.is_empty() or not sea.is_empty()
+
+
+## Media anchura actual de la grieta (0 = cerrada).
+func crack_half() -> float:
+	if crack.is_empty():
+		return 0.0
+	var t: int = crack.age - CRACK_WARNING
+	if t < 0:
+		return 0.0
+	if t < CRACK_OPEN:
+		return CRACK_HALF * float(t) / CRACK_OPEN
+	if t < CRACK_OPEN + CRACK_HOLD:
+		return CRACK_HALF
+	return CRACK_HALF * clampf(1.0 - float(t - CRACK_OPEN - CRACK_HOLD) / CRACK_CLOSE, 0.0, 1.0)
+
+
+func wave_x() -> float:
+	if sea.is_empty():
+		return WAVE_START
+	var warning := TSUNAMI_WARNING if sea.kind == "tsunami" else SWELL_WARNING
+	var speed := TSUNAMI_SPEED if sea.kind == "tsunami" else SWELL_SPEED
+	var travel: float = maxf(0.0, float(sea.age - warning)) * speed
+	return WAVE_START + travel if sea.dir > 0.0 else WAVE_END - travel
+
+
+func open_crack(fight, x: float = -1.0) -> void:
+	var base: Dictionary = fight.stage.base_ground[0]
+	var low: float = float(base.x) + CRACK_HALF + 120.0
+	var high: float = float(base.x) + float(base.w) - CRACK_HALF - 120.0
+	if x < 0.0:
+		x = rng.randf_range(low, high)
+		if rng.randf() < 0.5:
+			x = (fight.f1 if rng.randf() < 0.5 else fight.f2).pos.x
+	crack = {"age": 0, "x": clampf(x, low, high)}
+	banner = "¡TERREMOTO! ¡EL SUELO SE ROMPE!"
+	banner_ticks = 100
+
+
+func start_wave(fight, kind: String) -> void:
+	sea = {"age": 0, "kind": kind, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "hit": []}
+	banner = "¡¡TSUNAMI!! ¡SÚBETE A LO ALTO!" if kind == "tsunami" else "¡MAREJADA! ¡SALTA!"
+	banner_ticks = 130
+
+
+func _tick_map(fight) -> void:
+	if map_scene == "quake":
+		if crack.is_empty():
+			map_next -= 1
+			if map_next <= 0:
+				open_crack(fight)
+			return
+		crack.age += 1
+		var half := crack_half()
+		var total := CRACK_WARNING + CRACK_OPEN + CRACK_HOLD + CRACK_CLOSE
+		if crack.age < CRACK_WARNING:
+			fight.shake = maxf(fight.shake, 3.0 + 5.0 * float(crack.age) / CRACK_WARNING)
+		elif crack.age < CRACK_WARNING + CRACK_OPEN:
+			fight.shake = maxf(fight.shake, 14.0)
+		if crack.age == CRACK_WARNING:
+			fight.emit_particles(Vector2(crack.x, 590.0), Color("#c9a27a"), 34, 40, 7.0, 0.2)
+		var base: Dictionary = fight.stage.base_ground[0]
+		if half < 1.0:
+			fight.stage.ground_segments = fight.stage.base_ground.duplicate(true)
+		else:
+			var left := base.duplicate()
+			left.w = float(crack.x) - half - float(base.x)
+			var right := base.duplicate()
+			right.x = float(crack.x) + half
+			right.w = float(base.x) + float(base.w) - float(right.x)
+			fight.stage.ground_segments = [left, right]
+		if crack.age >= total:
+			crack = {}
+			map_next = _map_interval()
+	elif map_scene == "ocean":
+		if sea.is_empty():
+			map_next -= 1
+			if map_next <= 0:
+				var roll := rng.randf()
+				if roll < 0.45:
+					start_wave(fight, "tsunami")
+				elif roll < 0.9:
+					start_wave(fight, "swell")
+				else:
+					map_next = _map_interval()
+			return
+		sea.age += 1
+		var big: bool = sea.kind == "tsunami"
+		if sea.age < (TSUNAMI_WARNING if big else SWELL_WARNING):
+			if big:
+				fight.shake = maxf(fight.shake, 2.5)
+			return
+		var x := wave_x()
+		for f in [fight.f1, fight.f2]:
+			if not _can_move(f) or absf(f.pos.x - x) > (100.0 if big else 70.0) or f.pos.y <= (TSUNAMI_CREST if big else SWELL_CREST):
+				continue
+			f.pos.x += float(sea.dir) * (4.5 if big else 2.2)
+			if big and not sea.hit.has(f.index):
+				sea.hit.append(f.index)
+				_launch(f, -9.0)
+				_hurt(fight, f, "physical", 0.08)
+		if x < WAVE_START - 1.0 or x > WAVE_END + 1.0 or (sea.dir > 0.0 and x >= WAVE_END) or (sea.dir < 0.0 and x <= WAVE_START):
+			sea = {}
+			map_next = _map_interval()
 
 
 func _tick_volcano(fight) -> void:
@@ -111,6 +248,8 @@ func tick(fight) -> void:
 			medkit_next = rng.randi_range(MEDKIT_INTERVAL[0], MEDKIT_INTERVAL[1])
 	if volcano:
 		_tick_volcano(fight)
+	if map_scene != "":
+		_tick_map(fight)
 	var keep: Array[Dictionary] = []
 	for item in items:
 		item.age += 1

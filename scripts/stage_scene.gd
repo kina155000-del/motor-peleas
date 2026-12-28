@@ -62,6 +62,101 @@ func draw(canvas: CanvasItem, stage: Dictionary, eruption_age: int) -> void:
 	match str(stage.get("scene", "")):
 		"crowd": _draw_crowd(canvas)
 		"volcano": _draw_volcano(canvas, eruption_age)
+		"quake": _draw_fault(canvas, stage)
+		"ocean": _draw_ocean(canvas, stage)
+
+
+## Lo que va por delante de los luchadores: grieta anunciada y agua.
+func draw_front(canvas: CanvasItem, fight) -> void:
+	var events: StageEvents = fight.stage_events
+	match str(fight.stage.get("scene", "")):
+		"quake":
+			if events.crack.is_empty() or events.crack.age >= StageEvents.CRACK_WARNING:
+				return
+			var grow := float(events.crack.age) / StageEvents.CRACK_WARNING
+			var zig := PackedVector2Array()
+			for i in range(11):
+				zig.append(Vector2(events.crack.x + (i % 2) * 16.0 - 8.0, 590.0 + i * 13.0 * grow))
+			canvas.draw_polyline(zig, Color("#140a06"), 4.0 + grow * 8.0)
+			canvas.draw_polyline(zig, Color("#ff8a3d", 0.5 + 0.5 * sin(events.crack.age * 0.4)), 3.0)
+			for side in [-1.0, 1.0]:
+				canvas.draw_line(Vector2(events.crack.x + side * StageEvents.CRACK_HALF, 572), Vector2(events.crack.x + side * StageEvents.CRACK_HALF, 590), Color("#ff4a55", 0.5 + 0.5 * sin(events.crack.age * 0.3)), 5.0)
+		"ocean":
+			_water(canvas, 652.0, 9.0, 0.018, 0.07, Color(0.05, 0.42, 0.66, 0.78))
+			_water(canvas, 680.0, 11.0, 0.013, -0.05, Color(0.03, 0.27, 0.47, 0.9))
+			if not events.sea.is_empty():
+				_draw_wave(canvas, events)
+
+
+func _water(canvas: CanvasItem, level: float, amp: float, freq: float, speed: float, color: Color) -> void:
+	var points := PackedVector2Array([Vector2(0, 720)])
+	var crest := PackedVector2Array()
+	for i in range(41):
+		var x := i * 32.0
+		var y := level + sin(x * freq + float(tick) * speed) * amp + sin(x * freq * 2.7 - float(tick) * speed * 1.6) * amp * 0.4
+		points.append(Vector2(x, y))
+		crest.append(Vector2(x, y))
+	points.append(Vector2(1280, 720))
+	canvas.draw_colored_polygon(points, color)
+	canvas.draw_polyline(crest, Color(0.85, 0.97, 1.0, 0.75), 3.0)
+
+
+func _draw_ocean(canvas: CanvasItem, stage: Dictionary) -> void:
+	_water(canvas, 470.0, 4.0, 0.03, 0.03, Color("#2a86b8"))
+	_water(canvas, 520.0, 7.0, 0.022, -0.045, Color("#1c6f9f"))
+	# Cuerpo de la isla bajo la arena.
+	for segment in stage.get("ground_segments", []):
+		var l := float(segment.x)
+		var r := l + float(segment.w)
+		var y := float(segment.y)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(l, y), Vector2(r, y), Vector2(r - 45, y + 80), Vector2(r - 130, 720), Vector2(l + 130, 720), Vector2(l + 45, y + 80)]), Color("#8a6a45"))
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(l + 8, y + 10), Vector2(r - 8, y + 10), Vector2(r - 40, y + 46), Vector2(l + 40, y + 46)]), Color("#c7a56b"))
+	_water(canvas, 610.0, 8.0, 0.02, 0.055, Color(0.08, 0.5, 0.72, 0.6))
+
+
+func _draw_wave(canvas: CanvasItem, events: StageEvents) -> void:
+	var big: bool = events.sea.kind == "tsunami"
+	var warning: int = StageEvents.TSUNAMI_WARNING if big else StageEvents.SWELL_WARNING
+	var dir: float = events.sea.dir
+	var edge := 0.0 if dir > 0.0 else 1280.0
+	if events.sea.age < warning:
+		# El mar se levanta en el lado por donde llegará.
+		var rise := float(events.sea.age) / warning
+		var height := (300.0 if big else 90.0) * rise
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(edge, 720), Vector2(edge, 660 - height), Vector2(edge + dir * 90.0 * rise, 690 - height * 0.6), Vector2(edge + dir * 150.0, 720)]), Color(0.06, 0.45, 0.7, 0.85))
+		if (events.sea.age / 12) % 2 == 0:
+			canvas.draw_string(ThemeDB.fallback_font, Vector2(edge + (30.0 if dir > 0.0 else -110.0), 300), "⚠", HORIZONTAL_ALIGNMENT_LEFT, -1, 90, Color("#ffd166"))
+		return
+	var x := events.wave_x()
+	var top := (StageEvents.TSUNAMI_CREST if big else StageEvents.SWELL_CREST) + sin(float(tick) * 0.2) * 6.0
+	var width := 1.0 if big else 0.6
+	var shape := PackedVector2Array()
+	for p in [Vector2(-330, 720), Vector2(-200, 620), Vector2(-90, 0), Vector2(20, -12), Vector2(95, 22), Vector2(120, 80), Vector2(70, 62), Vector2(60, 140), Vector2(130, 720)]:
+		var py: float = p.y if p.y > 600.0 else top + p.y * (1.0 if big else 0.45)
+		shape.append(Vector2(x + dir * p.x * width, py))
+	canvas.draw_colored_polygon(shape, Color(0.07, 0.48, 0.72, 0.82))
+	canvas.draw_polyline(shape.slice(2, 7), Color("#eafaff"), 14.0 if big else 7.0)
+	for i in range(26):
+		var off := Vector2(dir * (20.0 + (i * 37) % 120), float((i * 53) % 90) - 30.0 + sin(float(tick) * 0.3 + i) * 8.0)
+		canvas.draw_circle(Vector2(x, top) + off, 3.0 + float(i % 4), Color(1, 1, 1, 0.8))
+
+
+func _draw_fault(canvas: CanvasItem, stage: Dictionary) -> void:
+	# Abismo con lava al fondo; cada tramo de suelo es un bloque de roca.
+	canvas.draw_rect(Rect2(0, 590, 1280, 130), Color("#0d0604"))
+	var glow := 0.55 + 0.2 * sin(float(tick) * 0.09)
+	canvas.draw_rect(Rect2(0, 690, 1280, 30), Color("#ff5a1c", glow))
+	canvas.draw_rect(Rect2(0, 706, 1280, 14), Color("#ffc24a", glow))
+	var segments: Array = stage.get("ground_segments", [])
+	for segment in segments:
+		var l := float(segment.x)
+		var r := l + float(segment.w)
+		var y := float(segment.y)
+		var block := PackedVector2Array([Vector2(l, y), Vector2(r, y), Vector2(r - 14, y + 34), Vector2(r + 4, y + 62), Vector2(r - 18, y + 96), Vector2(r - 6, 720), Vector2(l + 6, 720), Vector2(l + 18, y + 96), Vector2(l - 4, y + 62), Vector2(l + 14, y + 34)])
+		if r - l > 45.0:
+			canvas.draw_colored_polygon(block, Color("#4a2f22"))
+			canvas.draw_line(Vector2(l + 20, y + 52), Vector2(r - 20, y + 52), Color("#35211a"), 8.0)
+			canvas.draw_line(Vector2(l + 30, y + 90), Vector2(r - 30, y + 90), Color("#2a1912"), 10.0)
 
 
 # ================================================================ público

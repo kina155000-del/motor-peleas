@@ -102,7 +102,51 @@ func _stage_gap_ahead(me: Fighter, direction: float) -> bool:
 	return false
 
 
+## En los mapas donde el suelo falla o hay mar, la CPU no camina al vacío,
+## huye de la grieta y salta ante las olas.
 func think(me: Fighter, foe: Fighter) -> Dictionary:
+	var inp := _think(me, foe)
+	if me == null or me.fight == null or me.state == Fighter.S.KO or not str(me.fight.stage.get("scene", "")) in ["quake", "ocean"]:
+		return inp
+	var events: StageEvents = me.fight.stage_events
+	if not events.crack.is_empty() and events.crack.age < StageEvents.CRACK_WARNING and absf(me.pos.x - float(events.crack.x)) < StageEvents.CRACK_HALF + 60.0:
+		inp.move = 1.0 if me.pos.x >= float(events.crack.x) else -1.0
+		inp.down = false
+		inp.jump = false
+	if not events.sea.is_empty() and events.sea.age > 40 and absf(events.wave_x() - me.pos.x) < 230.0:
+		inp.jump = true
+		inp.down = false
+	if not _floor_at(me, me.pos.x):
+		# En el aire sobre el vacío: volver a tierra, saltando si aún puede.
+		inp.move = signf(_nearest_floor(me) - me.pos.x)
+		inp.down = false
+		inp.jump = me.vel.y > 1.0
+	else:
+		var direction := signf(float(inp.move))
+		if direction != 0.0 and not (_floor_at(me, me.pos.x + direction * 45.0) and _floor_at(me, me.pos.x + direction * 90.0)):
+			inp.move = 0.0
+	return inp
+
+
+func _floor_at(me: Fighter, x: float) -> bool:
+	for segment in me.fight.stage.get("ground_segments", []):
+		if x >= float(segment.x) and x <= float(segment.x) + float(segment.w):
+			return true
+	return false
+
+
+func _nearest_floor(me: Fighter) -> float:
+	var best := 640.0
+	var distance := INF
+	for segment in me.fight.stage.get("ground_segments", []):
+		var near := clampf(me.pos.x, float(segment.x) + 40.0, float(segment.x) + float(segment.w) - 40.0)
+		if absf(near - me.pos.x) < distance:
+			distance = absf(near - me.pos.x)
+			best = near
+	return best
+
+
+func _think(me: Fighter, foe: Fighter) -> Dictionary:
 	var inp := {"move": 0.0, "vertical": 0.0, "jump": false, "down": false, "a1": false, "a2": false, "a2_hold": false, "a3": false, "ulti": false, "shield": false, "aim": Vector2.ZERO, "aim_stick": false}
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
 		plan_t = 0

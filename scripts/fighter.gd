@@ -1303,6 +1303,9 @@ func _integrate() -> void:
 			sync_node()
 			return
 		health = 0.0
+		match str(fight.stage.get("scene", "")):
+			"ocean": fight.emit_particles(Vector2(pos.x, 660.0), Color("#cdefff"), 40, 45, 8.0, 0.25)
+			"quake": fight.emit_particles(Vector2(pos.x, 690.0), Color("#ff8a3d"), 30, 40, 8.0, 0.15)
 		ko(-facing)
 		return
 	var inside_stage := pos.x >= Game.STAGE_LEFT and pos.x <= Game.STAGE_RIGHT
@@ -1312,7 +1315,7 @@ func _integrate() -> void:
 			vel.y = 0.0
 		if state == S.AIR:
 			state = S.IDLE
-	if not pit_edges:
+	if not pit_edges or (fight != null and bool(fight.stage.get("walls", false))):
 		pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	sync_node()
 

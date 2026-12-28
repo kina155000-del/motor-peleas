@@ -1,0 +1,51 @@
+{
+  "bounds": {
+    "left": 230,
+    "right": 1050
+  },
+  "gravity": 1,
+  "friction": 0.82,
+  "id": "isla_oceano",
+  "name": "Isla en el Océano",
+  "description": "Caer al agua es perder. Cuidado con las marejadas y los tsunamis.",
+  "theme": {
+    "preset": "storm",
+    "ground": "#e9cf8f",
+    "line": "#fff0bd",
+    "floor": "sand",
+    "mountains": false,
+    "moon": false
+  },
+  "scene": "ocean",
+  "custom_ground": true,
+  "fall_y": 665,
+  "ground_segments": [
+    {
+      "x": 220,
+      "y": 560,
+      "w": 840,
+      "thickness": 22,
+      "color": "#e9cf8f",
+      "top_color": "#fff0bd"
+    }
+  ],
+  "platforms": [
+    {
+      "x": 300,
+      "y": 420,
+      "w": 170,
+      "thickness": 18,
+      "color": "#8a5a32",
+      "top_color": "#d9a566"
+    },
+    {
+      "x": 810,
+      "y": 420,
+      "w": 170,
+      "thickness": 18,
+      "color": "#8a5a32",
+      "top_color": "#d9a566"
+    }
+  ],
+  "background": "res://assets/stages/isla_oceano.svg"
+}

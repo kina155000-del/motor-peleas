@@ -685,7 +685,45 @@ def islas_cielo(s):
         s.island(x, w, y, "#5a4675", "#5f9f7a", 95)
 
 
-BACKGROUNDS = [arena, bosque, volcan, hielo, vacio, pozo, tormenta, atardecer, plataformas,
+def falla_sismica(s):
+    s.sky("#2a1a2e", "#8a3f35", "#e39a55")
+    s.orb(980, 190, 55, "#ffd9a0", "#ff8a4a")
+    for x, y, sc in [(200, 120, 1.4), (620, 90, 1.1), (880, 260, 1.6)]:
+        s.cloud(x, y, sc, "#4a2a30", 0.55)
+    # ciudad dañada: torres inclinadas y rotas
+    for x, w, h, tilt in [(70, 90, 250, -18), (190, 70, 180, 8), (330, 110, 300, 14), (520, 80, 160, -6),
+                          (720, 100, 270, -22), (900, 75, 200, 10), (1060, 120, 320, 16)]:
+        s.poly([(x, 590), (x + tilt, 590 - h), (x + tilt + w * 0.35, 590 - h + 34), (x + tilt + w * 0.6, 590 - h - 12),
+                (x + tilt + w, 590 - h + 26), (x + w, 590)], "#2c1b22")
+        for row in range(3):
+            for col in range(3):
+                if s.rng.random() < 0.4:
+                    s.rect(x + tilt * (0.6 - row * 0.2) + 12 + col * (w - 30) / 3, 590 - h + 60 + row * 44, 10, 16, "#ffb765", 0.8)
+    s.ridge(590, 60, 90, "#1c1014")
+    s.rect(0, 590, W, 130, "#4a2f22")
+    s.motes(70, "#d9a47a", 300, 590, 1, 2.6)
+
+
+def isla_oceano(s):
+    s.sky("#1f7fd1", "#73c3ee", "#d8f3ff")
+    s.orb(1030, 130, 52, "#fff6c8", "#ffe27a")
+    for x, y, sc in [(180, 110, 1.3), (520, 180, 1.0), (820, 90, 0.8), (1150, 270, 1.1)]:
+        s.cloud(x, y, sc, "#ffffff", 0.85)
+    s.rect(0, 455, W, 265, s.grad([(0, "#3a9fcc", 1), (1, "#0a3c66", 1)]))
+    for _ in range(90):
+        x, y = s.rng.uniform(0, W), s.rng.uniform(465, 700)
+        s.line(x, y, x + s.rng.uniform(14, 44), y, "#dff6ff", 2, 0.45)
+    # islotes lejanos
+    s.ellipse(140, 458, 90, 16, "#3f7a63")
+    s.ellipse(1180, 460, 70, 12, "#3f7a63")
+    # palmeras que sostienen las pasarelas
+    for x, lean in [(385, -26), (895, 26)]:
+        s.path(f"M{x + lean} 562 Q{x} 500 {x} 428", "none", 1, "#8a5a32", 20)
+        for dx, dy in [(-105, 26), (-70, -30), (0, -52), (70, -30), (105, 26)]:
+            s.path(f"M{x} 424 Q{x + dx * 0.6:.0f} {424 + dy - 26} {x + dx} {424 + dy}", "none", 1, "#2f8f4e", 14)
+
+
+BACKGROUNDS = [falla_sismica, isla_oceano, arena, bosque, volcan, hielo, vacio, pozo, tormenta, atardecer, plataformas,
                distrito_plataformas, estacion_espacial, fabrica_lava, templo_ruinas,
                trampa_mortal, laboratorio_cinetico, puente_aereo, isla_flotante,
                azoteas_neon, dojo_cerezos, dunas_coloso, fondo_abisal, glaciar_roto,
@@ -716,6 +754,16 @@ def crater(x, y, rx, ry):
 
 
 NEW_STAGES = [
+    {"id": "falla_sismica", "name": "Falla Sísmica", "description": "El terremoto parte el suelo en dos cuando menos lo esperas. Caer es KO.",
+     "theme": theme("sunset", "#6b4630", "#e6b27a", "tiles"), "scene": "quake", "custom_ground": True, "walls": True,
+     "bounds": {"left": 90, "right": 1190}, "fall_y": 735,
+     "ground_segments": [seg(70, 590, 1140, "#6b4630", "#e6b27a")],
+     "platforms": [plat(200, 445, 170, "#5a4038", "#e6b27a"), plat(910, 445, 170, "#5a4038", "#e6b27a")]},
+    {"id": "isla_oceano", "name": "Isla en el Océano", "description": "Caer al agua es perder. Cuidado con las marejadas y los tsunamis.",
+     "theme": theme("storm", "#e9cf8f", "#fff0bd", "sand"), "scene": "ocean", "custom_ground": True,
+     "bounds": {"left": 230, "right": 1050}, "fall_y": 665,
+     "ground_segments": [seg(220, 560, 840, "#e9cf8f", "#fff0bd")],
+     "platforms": [plat(300, 420, 170, "#8a5a32", "#d9a566"), plat(810, 420, 170, "#8a5a32", "#d9a566")]},
     {"id": "luna", "name": "Superficie Lunar", "description": "Pelea en la Luna con la Tierra de fondo. Gravedad muy baja.",
      "theme": theme("void", "#7b7f8c", "#c9ccd6", "sand"), "gravity": 0.55,
      "platforms": [plat(220, 420, 180, "#686c79", "#d5d8e2"), plat(880, 420, 180, "#686c79", "#d5d8e2")],
