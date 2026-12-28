@@ -147,7 +147,7 @@ func refresh() -> void:
 	time_btn.text = "TIEMPO: %s" % ("SIN LÍMITE" if Game.unlimited_time else "99 SEGUNDOS")
 	rounds_btn.disabled = tournament # el torneo fija sus propias reglas
 	time_btn.disabled = tournament
-	intro_btn.text = "PRESENTACIÓN VS: %s" % _yes(Game.show_vs_intro)
+	intro_btn.text = "ENTRADAS CINEMÁTICAS: %s" % _yes(Game.show_vs_intro)
 	announcer_btn.text = "LOCUTOR: %s" % _yes(Game.announcer)
 	events_btn.text = "EVENTOS ALEATORIOS: %s" % _yes(Game.random_events)
 	frequency_btn.text = "FRECUENCIA: %s" % FREQUENCIES[clampi(Game.event_frequency, 0, 2)]

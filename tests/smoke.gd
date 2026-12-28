@@ -3490,12 +3490,14 @@ func _initial_phase_selection_tests() -> int:
 		arena.set_physics_process(false)
 		fails += _ok("fase: ambos nacen en la forma elegida antes del combate", arena.f1.phase_id == "ignicion" and arena.f2.phase_id == "tempestad" and arena.f1.skin.id == "ignicion" and arena.f2.skin.id == "tempestad" and arena.f1.data.slots.ataque_1.id == "garra_solar" and arena.f2.data.slots.ataque_1.id == "lanza_ciclon")
 		fails += _ok("fase: vida y escudo máximos propios, sin transformación al aparecer", arena.f1.health == arena.f1.data.health and arena.f2.health == arena.f2.data.health and arena.f1.guard_meter == arena.f1.data.slots.escudo.meter and arena.f2.guard_meter == arena.f2.data.slots.escudo.meter and arena.f1.flash == 0 and arena.f2.flash == 0)
-		var preview_colors: Array = []
+		# El prefab ya no dibuja retratos: encuadra los luchadores reales con su skin activa.
+		var actual_colors := [arena.f1.skin.color, arena.f2.skin.color]
+		var has_portrait := false
 		for card in arena.versus_cards:
 			for child in card.get_children():
 				if child is PortraitView:
-					preview_colors.append(child.color)
-		fails += _ok("fase: pantalla VS muestra las formas reales", preview_colors == [CharDB.skin_spec(ch, "ignicion").color, CharDB.skin_spec(ch, "tempestad").color])
+					has_portrait = true
+		fails += _ok("fase: entrada cinematográfica muestra las formas reales sin retratos", not has_portrait and arena.phase == "versus" and actual_colors == [CharDB.skin_spec(ch, "ignicion").color, CharDB.skin_spec(ch, "tempestad").color])
 		var rule := {"on": "round_start", "slot": "", "every": 1, "chance": 1.0, "cooldown": 0, "cond": {}, "do": [{"act": "phase", "to": "base"}, {"act": "energy", "amount": 15.0}]}
 		arena.f1.runner = ScriptRunner.new(arena, arena.f1, [rule], "fase_prueba")
 		arena.f1.phase_remaining = 45
@@ -3624,7 +3626,7 @@ func _intro_sequence_tests() -> int:
 	cpu._physics_process(0.0)
 	cpu._set_ai_speed(4)
 	fails += _ok("presentación: respeta audio de la fase inicial y velocidad real", cpu.f1.phase_id == "ignicion" and cpu._intro_audio_ticks == 180 and Engine.time_scale == 1.0)
-	for i in range(400):
+	for i in range(600):
 		if cpu.phase == "fight":
 			break
 		cpu._physics_process(0.0)
@@ -3632,6 +3634,44 @@ func _intro_sequence_tests() -> int:
 	cpu.queue_free()
 	await get_tree().process_frame
 	Engine.time_scale = 1.0
+	# Real modular import, custom body sheet and declared motion.
+	var custom := _import_variant("t_entrance", func(files):
+		_edit_cj(files, func(cj):
+			cj["presentation"] = {"preset":"portal", "duration":120, "title":"ENTRADA PROPIA", "timeline":[
+				{"at":0,"x":-120,"y":-30,"pose":"intro","zoom":1.5,"fx":"aura"},
+				{"at":60,"x":0,"y":0,"pose":"intro","zoom":2.0,"fx":"ring"},
+				{"at":120,"x":0,"y":0,"pose":"idle"}]}
+			cj.skins[0].sprites["intro"] = cj.skins[0].attacks.ulti.duplicate()
+		)
+	)
+	fails += _ok("entrada personalizada: importación del .CHA y línea temporal", custom.ok and custom.character.presentation.timeline.size() == 3)
+	if custom.ok:
+		Game.show_vs_intro = true
+		Game.p1_phase = "base"
+		Game.mode = "versus"
+		var e = _mk_fight("t_entrance", "palito", 232)
+		e.set_physics_process(false)
+		e.f1.sounds = {}
+		e.f2.sounds = {}
+		e._start_round()
+		e._physics_process(0.0)
+		var h: float = e.f1.health
+		fails += _ok("entrada: escenario completo y rótulo inferior, no pantalla dividida", e.versus_cards[0].size.y < 100 and not e.hud.visible and e.transform.x.length() > 1.05)
+		fails += _ok("entrada: posición, hoja específica y orientación", e.f1.pos.x < e.vs_x1 - 90.0 and e.f1.entrance_frame == 0 and e.f1._current_anim() == e.f1.skin.anims.intro)
+		for i in range(75):
+			e._physics_process(0.0)
+		fails += _ok("entrada: continuidad de sprites entre puntos y cero daño", e.f1.entrance_frame == 75 and e.f1.health == h and e.tick_count == 0 and is_equal_approx(e.f1.pos.x, e.vs_x1))
+		for i in range(400):
+			if e.phase != "versus":
+				break
+			e._physics_process(0.0)
+		fails += _ok("entrada: cámara, HUD, poses y efectos se restauran", e.phase == "intro" and e.transform == Transform2D.IDENTITY and e.hud.visible and e.f1.entrance_frame == -1 and e.f1.attack == null and e.auras.is_empty() and e.particles.is_empty())
+		e.queue_free()
+		await get_tree().process_frame
+		CharDB.remove_user("t_entrance")
+	var intro_warnings: Array = []
+	var invalid := CharDB._norm_presentation({"duration":999999, "zoom":9999, "timeline":[{"at":3}]}, intro_warnings)
+	fails += _ok("entrada: datos inválidos y duraciones acotadas", invalid.duration == 600 and invalid.zoom == 3.5 and invalid.timeline.is_empty() and not intro_warnings.is_empty())
 	Game.voice_volume = saved_volume
 	Game.show_vs_intro = saved_intro
 	Game.p1_phase = saved_p1_phase

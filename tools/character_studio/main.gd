@@ -3,7 +3,7 @@ extends Control
 ## con CharDB; no ejecuta GDScript arbitrario ni modifica el juego.
 
 const SLOTS := ["ataque_1", "ataque_2", "ataque_3", "ulti"]
-const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko"]
+const STATES := ["idle", "walk", "air", "attack", "hit", "guard", "ko", "intro"]
 const VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
 const SPRITE_KEYS := STATES + SLOTS + VARIANT_KEYS + CINEMATIC_ART_KEYS
@@ -87,6 +87,12 @@ func _run_smoke_test() -> void:
 			push_error("STUDIO SMOKE FAIL: recursos de cinemática")
 			get_tree().quit(1)
 			return
+	advanced_character_editor.text = JSON.stringify({"presentation":{"preset":"portal","duration":150,"title":"Entrada propia"}})
+	var entry_char := _collect_character()
+	if not STATES.has("intro") or entry_char.get("presentation", {}).get("preset", "") != "portal":
+		push_error("STUDIO SMOKE FAIL: entrada cinematográfica personalizada")
+		get_tree().quit(1)
+		return
 	var configured_ray: Dictionary = attacks.ataque_2.duplicate(true)
 	configured_ray.beam = true
 	configured_ray.beam_config = {"origin_x":75,"origin_y":-235,"range":1400,"thickness":22,"interval":15}
@@ -283,7 +289,7 @@ func _build_profile_tab(tabs: TabContainer) -> void:
 		permission_checks[perm] = c
 	_section(box,"Capacidades avanzadas del personaje · JSON")
 	var advanced_help := Label.new()
-	advanced_help.text = "Campos opcionales del formato CHA: resistances, immunities, hurtboxes, phases y scripts declarativos (eventos y acciones permitidas). No admite GDScript ejecutable."
+	advanced_help.text = "Campos opcionales del formato CHA: resistances, immunities, hurtboxes, phases, presentation (entrada cinematográfica) y scripts declarativos (eventos y acciones permitidas). No admite GDScript ejecutable."
 	advanced_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(advanced_help)
 	advanced_character_editor = TextEdit.new()
@@ -593,6 +599,9 @@ func _collect_character() -> Dictionary:
 				if state in SLOTS or state in VARIANT_KEYS: skin.attacks[state] = anim
 				elif state in CINEMATIC_ART_KEYS: skin.effects[state] = anim
 				else: skin.sprites[state] = anim
+	if mode not in ["assets", "hybrid"] and str(sprite_fields["intro"].get("path", "")) != "":
+		var intro: Dictionary = sprite_fields["intro"]
+		skin["sprites"] = {"intro": {"file": intro.path, "frames": int(intro.frames.value), "fps": int(intro.fps.value), "loop": false}}
 	if mode == "rig":
 		var rig_json: Variant = _parse_json(rig_editor.text,"Rig")
 		var parts_json = _parse_json(parts_editor.text,"Piezas")
@@ -610,7 +619,7 @@ func _collect_character() -> Dictionary:
 		character["code_visual"] = cv
 	var advanced_character = _parse_json(advanced_character_editor.text,"Capacidades avanzadas")
 	if typeof(advanced_character) != TYPE_DICTIONARY: return {}
-	for key in ["resistances","immunities","hurtboxes","phases","scripts","skins","stage_defs","portrait"]:
+	for key in ["resistances","immunities","hurtboxes","phases","scripts","skins","stage_defs","portrait","presentation"]:
 		if advanced_character.has(key): character[key] = advanced_character[key]
 	if audio.has("music"): character["music"] = audio.music
 	return character

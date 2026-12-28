@@ -2819,3 +2819,57 @@ a su resistencia al empuje. La energía de la ulti permanece independiente.
 
 Prueba del motor con Godot 4.4.1
 godot --headless --path . res://tests/guard_charge.tscn
+
+
+ENTRADAS CINEMATOGRÁFICAS PERSONALIZADAS (PRESENTACIÓN)
+======================================================
+Desde la primera ronda, todos los personajes tienen una entrada de cámara
+en el escenario real, incluso los paquetes antiguos. Se mantiene el audio
+intro completo, primero J1, luego J2; el combate aún no está activo.
+Para cambiar la entrada, agrega un objeto opcional "presentation" al nivel
+raíz de character.json y opcionalmente una hoja de sprites de cuerpo
+completo "intro" en skins[].sprites. El mismo anchor/scale/facing de la
+skin se aplica a las poses. Las hojas horizontales se cargan con los mismos
+límites, formatos y paginado Android/TV que las otras animaciones.
+Ejemplo (fragmentos para incorporar al character.json existente):
+
+"presentation": {
+  "preset": "portal",
+  "duration": 210,
+  "title": "MONARCA DE LAS SOMBRAS",
+  "color": "#638aff",
+  "zoom": 2.2,
+  "timeline": [
+    {"at": 0, "x": -160, "y": -30, "pose": "intro", "zoom": 1.55, "fx": "aura"},
+    {"at": 70, "x": 0, "y": 0, "pose": "intro", "zoom": 2.2, "fx": "ring"},
+    {"at": 155, "x": 0, "y": 0, "pose": "guard", "zoom": 2.0, "fx": "burst"},
+    {"at": 210, "x": 0, "y": 0, "pose": "idle", "zoom": 1.8}
+  ]
+}
+"sprites": {
+  "intro": {"file": "assets/intro.webp", "frames": 36, "fps": 18, "loop": false}
+}
+
+- preset: auto, walk, drop, portal, dash, pose. Sin timeline se reproduce
+  la entrada predefinida, usando la hoja intro si existe; sin hoja usa las
+  poses normales. auto elige una entrada según tamaño, vuelo y assets.
+- duration: 60–600 ticks de presentación (1–10 segundos). El audio puede
+  durar más; se espera completo en pose de reposo. Si solo se proporciona
+  la hoja intro, se adapta la duración automáticamente.
+- title: subtítulo opcional. Nombre del luchador siempre se presenta.
+- zoom: 1.05–3.5, reducido cuando sea necesario para encuadrar gigantes.
+- timeline: opcional hasta 16 puntos, tiempo at en ticks, primero 0 y
+  crecientes. Si existe, sustituye el movimiento del preset. x (-300 a
+  +300) relativo al punto de aparición, se refleja con la orientación J1/J2;
+  y (-290 a 0) eleva al luchador. El motor lo devuelve al spawn al final.
+  pose: intro, walk, air, attack, idle, guard. attack muestra solamente la
+  animación del ataque 1; jamás ejecuta daño, habilidades ni scripts.
+  fx: none, aura, ring, burst (cosméticos). zoom interpola entre puntos.
+- Si se usan poses intro sucesivas sin cambio, la hoja avanza de forma
+  continua; al salir y volver a intro empieza desde el primer cuadro.
+- La cámara vuelve a encuadrar ambos luchadores; tras las entradas se
+  eliminan las partículas, se restaura el HUD y comienza la cuenta previa.
+  La fase inicial elegida, vida, energía, colisiones, IA y reloj no cambian.
+- En Character Studio: Visual y animaciones > intro importa la hoja;
+  Capacidades avanzadas > JSON incluye "presentation". No se necesita
+  GDScript externo, vídeo ni permisos de red.

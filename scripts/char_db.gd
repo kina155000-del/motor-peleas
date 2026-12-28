@@ -1209,11 +1209,68 @@ func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = fa
 		warnings.append("Sin retrato; se usará uno genérico")
 	ch.portrait_path = ppath if has_portrait and (lazy_portrait or ch.portrait != null) else ""
 	ch.skins = _norm_skins(cj, pack, ch.portrait_path, ch, warnings)
+	ch["presentation"] = _norm_presentation(cj.get("presentation", null), warnings)
 	var mus := str(cj.get("music", ""))
 	if mus != "" and _asset_ok(pack, mus, AUDIO_EXTS, MAX_MUSIC_BYTES, "música", warnings):
 		ch.music = mus
 	ch["build_warnings"] = warnings.duplicate()
 	return {"ok": true, "character": ch, "warnings": warnings, "error": ""}
+
+## Presentation data never executes combat or arbitrary package code.
+## Offsets are relative to the legal round spawn, x is local to facing.
+func _norm_presentation(raw, warnings: Array) -> Dictionary:
+	if raw == null:
+		return {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		warnings.append("presentation debe ser un objeto; se usará la entrada automática")
+		return {}
+	var preset := str(raw.get("preset", "auto"))
+	if not ["auto", "walk", "drop", "portal", "dash", "pose"].has(preset):
+		warnings.append("presentation.preset desconocido; se usa auto")
+		preset = "auto"
+	var duration := int(_num(raw, "duration", 60, 600, 150, "presentation", warnings, true))
+	var out := {"preset": preset, "duration": duration, "title": str(raw.get("title", "")).left(64),
+		"color": _color(raw.get("color", ""), Color("#76cfff")),
+		"zoom": _num(raw, "zoom", 1.05, 3.5, 2.1, "presentation", warnings, true), "timeline": []}
+	var seq = raw.get("timeline", [])
+	if typeof(seq) != TYPE_ARRAY:
+		warnings.append("presentation.timeline debe ser una lista; se usará el preset")
+		return out
+	if seq.size() > 16:
+		warnings.append("presentation.timeline admite hasta 16 puntos; se ignorará la lista")
+		return out
+	var last := -1
+	var valid: Array = []
+	for item in seq:
+		if typeof(item) != TYPE_DICTIONARY:
+			warnings.append("presentation.timeline: punto inválido; se usará el preset")
+			return out
+		var at := int(_num(item, "at", 0, duration, 0, "presentation.timeline", warnings, true))
+		if at <= last or (last == -1 and at != 0):
+			warnings.append("presentation.timeline: empieza en 0 y usa tiempos crecientes")
+			return out
+		var pose := str(item.get("pose", "intro"))
+		if not ["intro", "walk", "air", "attack", "idle", "guard"].has(pose):
+			warnings.append("presentation.timeline: pose desconocida; se usa idle")
+			pose = "idle"
+		var fx := str(item.get("fx", "none"))
+		if not ["none", "aura", "burst", "ring"].has(fx):
+			warnings.append("presentation.timeline: efecto desconocido; se ignora")
+			fx = "none"
+		valid.append({"at": at, "x": _num(item, "x", -300, 300, 0, "presentation.timeline", warnings, true),
+			"y": _num(item, "y", -290, 0, 0, "presentation.timeline", warnings, true),
+			"zoom": _num(item, "zoom", 1.05, 3.5, out.zoom, "presentation.timeline", warnings, true),
+			"pose": pose, "fx": fx})
+		last = at
+	if not valid.is_empty():
+		if last < duration:
+			valid.append({"at": duration, "x": 0.0, "y": 0.0, "zoom": out.zoom, "pose": "idle", "fx": "none"})
+		else:
+			valid[-1].x = 0.0
+			valid[-1].y = 0.0
+			valid[-1].pose = "idle"
+		out.timeline = valid
+	return out
 
 
 func _norm_effects(list, label: String, errors: Array) -> Array:
@@ -2007,7 +2064,7 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 			var anc = s.get("anchor", null)
 			if typeof(anc) == TYPE_ARRAY and anc.size() == 2:
 				skin.anchor = Vector2(clampf(_number_value(anc[0], 0.0, lb + " anchor", warnings), -200.0, 200.0), clampf(_number_value(anc[1], 0.0, lb + " anchor", warnings), -200.0, 200.0))
-			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES, lb + " sprites", false, warnings), true)
+			skin.anims.merge(_norm_anim_map(pack, s.get("sprites", {}), ANIM_STATES + FLIGHT_SPRITE_STATES + ["intro"], lb + " sprites", false, warnings), true)
 			skin.air_attacks.merge(_norm_anim_map(pack, s.get("air_attacks", {}), ATTACK_SLOTS, lb + " air_attacks", false, warnings), true)
 			skin.attacks.merge(_norm_anim_map(pack, s.get("attacks", {}), ATTACK_SLOTS + COPY_MOTIONS + ATTACK_VARIANT_KEYS + CARRY_ANIM_KEYS, lb + " attacks", false, warnings), true)
 			skin.projectiles.merge(_norm_anim_map(pack, s.get("projectiles", {}), ATTACK_SLOTS + ATTACK_VARIANT_KEYS, lb + " projectiles", true, warnings), true)

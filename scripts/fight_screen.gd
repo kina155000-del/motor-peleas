@@ -50,9 +50,9 @@ var round_no := 1
 var wins := [0, 0]
 var phase := "intro"
 var phase_t := 0
-const VS_WALK_FRAMES := 35
-const VS_CHARACTER_FRAMES := 90
-const VS_END_FRAMES := 24
+const VS_WALK_FRAMES := 52
+const VS_CHARACTER_FRAMES := 150
+const VS_END_FRAMES := 36
 const VS_FRAMES := VS_CHARACTER_FRAMES * 2 + VS_END_FRAMES + 3 # mínimo visual, no límite de audio
 const ROUND_INTRO_FRAMES := 100
 var vs_x1 := 0.0
@@ -127,6 +127,13 @@ var _presentation_pending := false
 var _presentation_index := 0
 var _presentation_frame := 0
 var _presentation_total_ticks := 0
+var _entry_spec: Dictionary = {}
+var _entry_duration := VS_CHARACTER_FRAMES
+var _entry_zoom := 1.0
+var _entry_camera_center := Vector2(640, 360)
+var _entry_pose := ""
+var _entry_pose_tick := 0
+var _entry_fx_mark := -1
 var _intro_audio_player: AudioStreamPlayer
 var _intro_audio_done := true
 var _intro_audio_ticks := 0
@@ -361,6 +368,8 @@ func _start_round() -> void:
 	Engine.time_scale = 1.0
 	f1.visible = true
 	f2.visible = true
+	f1.modulate.a = 1.0
+	f2.modulate.a = 1.0
 	shake = 0.0
 	if Game.mode != "ai_vs_ai":
 		stage_theme = str(stage.preset)
@@ -425,86 +434,21 @@ func _start_round() -> void:
 
 func _show_versus_intro() -> void:
 	_clear_versus_overlay()
-	versus_overlay = Control.new()
-	versus_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	versus_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(versus_overlay)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.03, 0.04, 0.08, 0.42)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	versus_overlay.add_child(backdrop)
-	var left := ColorRect.new()
-	left.color = Color("#101d36", 0.94)
-	left.position = Vector2(-650, 0)
-	left.size = Vector2(650, 720)
-	versus_overlay.add_child(left)
-	var right := ColorRect.new()
-	right.color = Color("#351b2d", 0.94)
-	right.position = Vector2(1280, 0)
-	right.size = Vector2(650, 720)
-	versus_overlay.add_child(right)
-	versus_cards.assign([left, right])
-	left.hide()
-	right.hide()
-	var left_edge := ColorRect.new()
-	left_edge.color = Color("#55d6ff", 0.95)
-	left_edge.position = Vector2(642, 0)
-	left_edge.size = Vector2(8, 720)
-	left.add_child(left_edge)
-	var right_edge := ColorRect.new()
-	right_edge.color = Color("#ff5b75", 0.95)
-	right_edge.position = Vector2(0, 0)
-	right_edge.size = Vector2(8, 720)
-	right.add_child(right_edge)
-	var portrait1 := PortraitView.new()
-	portrait1.set_character(f1.data, str(f1.skin.get("id", "")), Game.p1_color)
-	portrait1.position = Vector2(105, 58)
-	portrait1.size = Vector2(440, 450)
-	portrait1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(portrait1)
-	var portrait2 := PortraitView.new()
-	portrait2.set_character(f2.data, str(f2.skin.get("id", "")), Game.p2_color)
-	portrait2.position = Vector2(105, 58)
-	portrait2.size = Vector2(440, 450)
-	portrait2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(portrait2)
-	var name1 := UI.make_label(str(f1.data.get("name", "JUGADOR 1")).to_upper(), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	name1.position = Vector2(36, 545)
-	name1.size = Vector2(570, 58)
-	left.add_child(name1)
-	var name2 := UI.make_label(str(f2.data.get("name", "JUGADOR 2")).to_upper(), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	name2.position = Vector2(44, 545)
-	name2.size = Vector2(570, 58)
-	right.add_child(name2)
-	var tag_prefix := "CPU" if Game.mode in ["ai_vs_ai", "ai_tournament"] else "PLAYER"
-	var tag1 := UI.make_label("%s 01" % tag_prefix, 16, Color("#83dfff"), HORIZONTAL_ALIGNMENT_CENTER)
-	tag1.position = Vector2(36, 505)
-	tag1.size = Vector2(570, 30)
-	left.add_child(tag1)
-	var tag2 := UI.make_label("%s 02" % tag_prefix, 16, Color("#ff9aaa"), HORIZONTAL_ALIGNMENT_CENTER)
-	tag2.position = Vector2(44, 505)
-	tag2.size = Vector2(570, 30)
-	right.add_child(tag2)
-	var vs := UI.make_label("VS", 96, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
-	vs.position = Vector2(535, 296)
-	vs.size = Vector2(210, 128)
-	vs.scale = Vector2.ONE
-	vs.hide()
-	versus_badge = vs
-	versus_overlay.add_child(vs)
-	var sub := UI.make_label("", 20, Color("#d6dced"), HORIZONTAL_ALIGNMENT_CENTER)
-	sub.position = Vector2(450, 650)
-	sub.size = Vector2(380, 32)
-	versus_overlay.add_child(sub)
-	versus_subtitle = sub
-	# El segundo luchador no aparece hasta terminar la entrada del primero.
+	var panel = preload("res://scenes/entrance_overlay.tscn").instantiate()
+	layer.add_child(panel)
+	versus_overlay = panel
+	versus_cards.assign(panel.cards)
+	versus_badge = panel.badge
+	versus_subtitle = panel.subtitle
+	_entry_camera_center = CINEMATIC_STAGE_CENTER
+	_entry_zoom = 1.0
 	f1.visible = false
 	f2.visible = false
 
 
 func _clear_versus_overlay() -> void:
 	if is_instance_valid(versus_overlay):
+		versus_overlay.hide()
 		versus_overlay.queue_free()
 	versus_overlay = null
 	versus_cards.clear()
@@ -596,40 +540,129 @@ func _begin_intro_character(index: int, visual: bool) -> void:
 	_presentation_frame = 0
 	var who: Fighter = f1 if index == 1 else f2
 	if visual:
+		_entry_spec = who.data.get("presentation", {}).duplicate(true)
+		_entry_duration = int(_entry_spec.get("duration", VS_CHARACTER_FRAMES))
+		var anim = who.skin.get("anims", {}).get("intro", null)
+		if anim != null and _entry_spec.is_empty():
+			_entry_duration = clampi(ceili(float(anim.frames) * 60.0 / maxf(1.0, float(anim.fps))), 90, 600)
+		var preset := str(_entry_spec.get("preset", "auto"))
+		if preset == "auto":
+			preset = "pose" if anim != null else ("drop" if bool(who.data.get("flight", false)) else ("dash" if float(who.data.h) < 112.0 else "walk"))
+		_entry_spec["preset"] = preset
+		_entry_spec["color"] = _entry_spec.get("color", who.skin.get("color", who.data.get("color", Color("#76cfff"))))
+		_entry_pose = ""
+		_entry_pose_tick = 0
+		_entry_fx_mark = -1
 		who.visible = true
-		who.pos.x = (vs_x1 - 330.0) if index == 1 else (vs_x2 + 330.0)
-		who.demo_step("walk", 0)
-		versus_cards[index - 1].show()
-		if index == 2:
-			versus_cards[0].modulate.a = 0.65
-		if is_instance_valid(versus_subtitle):
-			versus_subtitle.text = "PRESENTACIÓN · J%d" % index
+		who.modulate.a = 1.0
+		var title := str(_entry_spec.get("title", ""))
+		if title.is_empty():
+			title = {"walk":"ENTRADA TRIUNFAL", "drop":"DESCENSO", "dash":"IRRUPCIÓN", "portal":"APARICIÓN", "pose":"PODER DESATADO"}.get(preset, "ENTRADA AL COMBATE")
+		versus_overlay.call("show_entry", index, str(who.data.name), title, _entry_spec.color)
+		_vs_step(0)
 	else:
 		msg = str(who.data.name).to_upper()
 		msg_t = 2
 	_start_intro_audio(who)
 
 
+func _entry_fx(who: Fighter, event: String) -> void:
+	var col: Color = _entry_spec.get("color", Color("#76cfff"))
+	match event:
+		"aura":
+			add_aura(who, col, clampf(who.data.h * 0.46, 38.0, 130.0), 0.63, 65, 0.15)
+		"burst":
+			emit_particles(who.pos - Vector2(0, 8), col, 36, 40, 5.0, 0.05, 2.5)
+			emit_particles(who.pos - Vector2(0, 15), col.lightened(0.55), 16, 28, 8.0, 0.15, 1.4)
+			emit_visual_event(who.pos - Vector2(0, 8), "smoke", col.lightened(0.25), clampf(who.data.w, 35.0, 120.0), 36)
+			shake = 2.5
+		"ring":
+			emit_particles(who.pos - Vector2(0, 7), col, 24, 35, 4.0, -0.05, 2.2)
+			emit_visual_event(who.pos - Vector2(0, who.data.h * 0.5), "ring", col, clampf(who.data.h * 0.7, 40.0, 180.0), 25)
+			add_aura(who, col, clampf(who.data.h * 0.40, 30.0, 110.0), 0.47, 38, 0.10)
+
+
 func _vs_step(t: int) -> void:
 	var who: Fighter = f1 if _presentation_index == 1 else f2
 	var base_x: float = vs_x1 if _presentation_index == 1 else vs_x2
-	var side: float = -1.0 if _presentation_index == 1 else 1.0
-	var attack_data = who.data.slots.get("ataque_1")
-	var attack_frames := 0
-	if attack_data != null:
-		attack_frames = mini(VS_CHARACTER_FRAMES - VS_WALK_FRAMES, int(attack_data.startup + attack_data.active + attack_data.recovery))
-	if t < VS_WALK_FRAMES:
-		var k := 1.0 - float(t) / float(VS_WALK_FRAMES)
-		who.pos.x = base_x + side * k * 330.0
-		who.demo_step("walk", 0)
-	elif t < VS_WALK_FRAMES + attack_frames:
-		who.pos.x = base_x
-		who.demo_step("attack", t - VS_WALK_FRAMES)
+	var base_y: float = stage_spawn_y(base_x)
+	var side: float = float(who.facing)
+	var at := mini(t, _entry_duration)
+	var progress := clampf(float(at) / maxf(1.0, float(_entry_duration)), 0.0, 1.0)
+	var offset := Vector2.ZERO
+	var pose := "idle"
+	var zoom := float(_entry_spec.get("zoom", 2.15))
+	var custom: bool = who.skin.get("anims", {}).has("intro")
+	var fx_event := "none"
+	var timeline: Array = _entry_spec.get("timeline", [])
+	if not timeline.is_empty():
+		var current := 0
+		while current + 1 < timeline.size() and int(timeline[current + 1].at) <= at:
+			current += 1
+		var from: Dictionary = timeline[current]
+		var to: Dictionary = timeline[mini(current + 1, timeline.size() - 1)]
+		var phase_progress := clampf(float(at - int(from.at)) / maxf(1.0, float(int(to.at) - int(from.at))), 0.0, 1.0)
+		var blend := smoothstep(0.0, 1.0, phase_progress)
+		offset = Vector2(lerpf(float(from.x), float(to.x), blend), lerpf(float(from.y), float(to.y), blend))
+		zoom = lerpf(float(from.zoom), float(to.zoom), blend)
+		pose = str(from.pose)
+		if _entry_fx_mark != current:
+			_entry_fx_mark = current
+			fx_event = str(from.fx)
 	else:
-		who.pos.x = base_x
-		who.demo_step("idle", 0)
-	var k := 1.0 - pow(1.0 - clampf(float(t) / 24.0, 0.0, 1.0), 3.0)
-	versus_cards[_presentation_index - 1].position.x = lerpf(-650.0, 0.0, k) if _presentation_index == 1 else lerpf(1280.0, 630.0, k)
+		var preset := str(_entry_spec.get("preset", "walk"))
+		var enter := clampf(float(at) / maxf(1.0, float(_entry_duration) * 0.40), 0.0, 1.0)
+		var easing := smoothstep(0.0, 1.0, enter)
+		match preset:
+			"drop":
+				offset = Vector2(-120.0 * (1.0 - easing), -190.0 * (1.0 - easing))
+				pose = "air" if enter < 1.0 else "idle"
+			"dash":
+				offset.x = -250.0 * pow(1.0 - enter, 3.0)
+				pose = "walk" if enter < 1.0 else "idle"
+			"portal":
+				who.modulate.a = smoothstep(0.0, 1.0, enter)
+				offset.y = -30.0 * (1.0 - easing)
+			"pose":
+				pass
+			_:
+				offset.x = -210.0 * (1.0 - easing)
+				pose = "walk" if enter < 1.0 else "idle"
+		if not custom and enter >= 1.0 and progress < 0.86:
+			var attack_data = who.data.slots.get("ataque_1")
+			var attack_duration := int(attack_data.startup + attack_data.active + attack_data.recovery) if attack_data != null else 0
+			var elapsed := at - int(float(_entry_duration) * 0.40)
+			if elapsed < attack_duration:
+				pose = "attack"
+		if custom and at < _entry_duration:
+			pose = "intro"
+		if t == 0:
+			fx_event = "aura"
+		if t == ceili(float(_entry_duration) * 0.40):
+			fx_event = "ring" if preset == "portal" else "burst"
+	# Keep the actor inside the arena and never touch collision, velocity or attack execution.
+	var entry_x := clampf(base_x + offset.x * side, Game.STAGE_LEFT + 12.0, Game.STAGE_RIGHT - 12.0)
+	who.pos = Vector2(entry_x, stage_spawn_y(entry_x) + offset.y)
+	if at >= _entry_duration:
+		who.pos = Vector2(base_x, base_y)
+		who.modulate.a = 1.0
+		pose = "idle"
+	if pose == "intro" and not custom:
+		pose = "idle"
+	if pose != _entry_pose:
+		_entry_pose = pose
+		_entry_pose_tick = at
+	who.demo_step(pose, at - _entry_pose_tick)
+	_entry_fx(who, fx_event)
+	# Follow the complete figure, scaling down for giants; keep the camera fixed to the world,
+	# not the HUD. On long voice clips the actor waits in idle with a subtle slow drift.
+	var fit := clampf(490.0 / maxf(1.0, float(who.data.h)), 1.08, 3.5)
+	zoom = clampf(minf(zoom, fit), 1.05, 3.5)
+	var cinematic_zoom := lerpf(zoom * 0.88, zoom, smoothstep(0.0, 1.0, progress))
+	_entry_zoom = cinematic_zoom
+	var center := who.pos - Vector2(0, who.data.h * 0.56) + Vector2(0, 22.0 / maxf(1.0, _entry_zoom))
+	var margin := Vector2(640.0, 360.0) - Vector2(640.0, 360.0) / _entry_zoom
+	_entry_camera_center = center.clamp(CINEMATIC_STAGE_CENTER - margin, CINEMATIC_STAGE_CENTER + margin)
 
 
 ## Una entrada no puede empezar antes de que termine el audio y la animación de
@@ -650,20 +683,20 @@ func _step_presentation(visual: bool) -> void:
 			_vs_step(_presentation_frame)
 		else:
 			msg_t = 2
-		if not _intro_audio_done or (visual and _presentation_frame < VS_CHARACTER_FRAMES):
+		if not _intro_audio_done or (visual and _presentation_frame < _entry_duration):
 			return
 		if _presentation_index == 1:
 			if visual:
-				f1.pos.x = vs_x1
+				f1.pos = Vector2(vs_x1, stage_spawn_y(vs_x1))
+				f1.modulate.a = 1.0
 				f1.demo_step("idle", 0)
 			_begin_intro_character(2, visual)
 			return
 		if visual:
-			f2.pos.x = vs_x2
+			f2.pos = Vector2(vs_x2, stage_spawn_y(vs_x2))
+			f2.modulate.a = 1.0
 			f2.demo_step("idle", 0)
-			versus_cards[0].modulate.a = 1.0
-			versus_badge.show()
-			versus_subtitle.text = "PREPÁRATE PARA LUCHAR"
+			versus_overlay.call("show_faceoff")
 			_presentation_index = 3
 			_presentation_frame = 0
 			return
@@ -694,6 +727,7 @@ func _end_versus() -> void:
 		var who: Fighter = f1 if i == 0 else f2
 		var x: float = vs_x1 if i == 0 else vs_x2
 		who.visible = true
+		who.modulate.a = 1.0
 		who.pos = Vector2(x, stage_spawn_y(x))
 		who.demo_step("idle", 0)
 		who.atk_frame = 0
@@ -705,6 +739,12 @@ func _end_versus() -> void:
 	if hud != null:
 		hud.visible = true
 	_clear_versus_overlay()
+	particles.clear()
+	auras.clear()
+	sparks.clear()
+	visual_events.clear()
+	shake = 0.0
+	transform = Transform2D.IDENTITY
 
 
 ## Voz del anunciador con la síntesis de voz del sistema (Android/escritorio). Sin voz disponible no hace nada.
@@ -4041,6 +4081,15 @@ func _cinematic_world_transform(pose: Dictionary) -> Transform2D:
 func _update_presentation_transform(shake_offset: Vector2 = Vector2.ZERO) -> void:
 	# Root contains only the 2D arena and world actors/FX. A CanvasLayer
 	# ignores this CanvasItem transform, keeping the HUD and overlay fixed.
+	if phase == "versus" and _presentation_index > 0:
+		var zoom := _entry_zoom
+		var center := _entry_camera_center
+		if _presentation_index == 3:
+			var k := smoothstep(0.0, 1.0, float(_presentation_frame) / float(VS_END_FRAMES))
+			zoom = lerpf(zoom, 1.0, k)
+			center = center.lerp(CINEMATIC_STAGE_CENTER, k)
+		transform = _cinematic_world_transform({"center": center, "zoom": zoom, "rotation": 0.0})
+		return
 	if cinematic_t <= 0 or cinematic_camera.is_empty():
 		var normal := Transform2D.IDENTITY
 		normal.origin = shake_offset

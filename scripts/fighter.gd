@@ -161,6 +161,7 @@ var combo_taken := 0
 var invuln := 0
 var flash := 0
 var anim_t := 0
+var entrance_frame := -1 # solo presentación, nunca un estado de combate
 var skin: Dictionary = {}         # recursos visuales de la skin elegida (CharDB.get_skin_res)
 var base_skin: Dictionary = {}
 var training_dummy := false
@@ -289,6 +290,7 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	entrance_frame = -1
 	# Soltar un anclaje de la ronda anterior antes de cualquier reposición.
 	status.erase("webbed")
 	_webbed_integrating = false
@@ -603,6 +605,7 @@ func record_input(inp: Dictionary) -> void:
 
 ## Pose de presentación (pantalla VS): no avanza la simulación ni gasta recursos.
 func demo_step(mode: String, frame: int) -> void:
+	entrance_frame = maxi(0, frame) if mode == "intro" else -1
 	anim_t += 1
 	state_t += 1
 	vel = Vector2.ZERO
@@ -610,6 +613,12 @@ func demo_step(mode: String, frame: int) -> void:
 		"walk":
 			attack = null
 			state = S.WALK
+		"air":
+			attack = null
+			state = S.AIR
+		"guard":
+			attack = null
+			state = S.GUARD
 		"attack":
 			var a = data.slots.get("ataque_1")
 			if a != null:
@@ -2408,6 +2417,8 @@ func _current_anim(allow_fallback: bool = true):
 	if skin.is_empty() or not skin.get("has_sprites", false):
 		return null
 	var an: Dictionary = skin.anims
+	if entrance_frame >= 0 and an.has("intro"):
+		return an.intro
 	if _defeat_active and not _defeat_native:
 		return an.get("idle", an.get("hit", an.get("walk", null)))
 	# Cada skin puede definir su propia animación de tiempo detenido.
@@ -2477,6 +2488,8 @@ func _current_anim(allow_fallback: bool = true):
 
 
 func _anim_frame(a: Dictionary) -> int:
+	if entrance_frame >= 0 and skin.get("anims", {}).get("intro", null) == a:
+		return mini(int(float(entrance_frame) * float(a.fps) / 60.0), int(a.frames) - 1)
 	if _defeat_active and not _defeat_native:
 		return 0
 	var n: int = a.frames
@@ -2733,7 +2746,10 @@ func _draw() -> void:
 	_draw_borrowed_aura(w, h)
 	var visual_mode := str(data.get("visual_mode", "assets"))
 	var anim = _current_anim(visual_mode != "hybrid")
-	if bool(skin.get("body_parts_hide_base", false)):
+	var full_entrance: bool = entrance_frame >= 0 and anim != null and skin.get("anims", {}).get("intro", null) == anim
+	if full_entrance:
+		_draw_sprite(anim)
+	elif bool(skin.get("body_parts_hide_base", false)):
 		pass
 	elif visual_mode == "rig" and _draw_rig(w, h, col):
 		pass
@@ -2754,7 +2770,8 @@ func _draw() -> void:
 		pass
 	else:
 		_draw_shape(col, w, h)
-	_draw_body_parts(w, h)
+	if not full_entrance:
+		_draw_body_parts(w, h)
 	_draw_copied_head(w, h)
 	if generic_down:
 		state = saved_state
