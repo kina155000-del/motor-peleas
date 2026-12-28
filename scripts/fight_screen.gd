@@ -2615,10 +2615,23 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 			return
 	if sp.get("fighter_ai", false):
 		var allies := 0
+		var persistent_allies := 0
+		var same_temporary := 0
 		for other in entities:
-			if other.owner == who and other.has("pilot"):
-				allies += 1
-		if allies >= 2:
+			if other.owner != who or not other.has("pilot"):
+				continue
+			allies += 1
+			if other.get("persistent", false):
+				persistent_allies += 1
+			elif not sp.get("persistent", false) and other.atk_id == atk.id:
+				same_temporary += 1
+		# Only subtract pilots that the max_alive loop below will replace.
+		# A single skill with max_alive > 1 must not bypass the total cap.
+		if not sp.get("persistent", false):
+			allies -= maxi(0, same_temporary - int(sp.max_alive) + 1)
+		# Keep the original two-per-owner permanent cap and permit three
+		# opt-in temporary fighters, never unlimited pilots.
+		if allies >= 3 or (sp.get("persistent", false) and (persistent_allies >= 2 or allies >= 2)):
 			return
 		# Si el destino ya está ocupado por bloques, aparecer sobre la pila.
 		for block in entities:
@@ -2667,6 +2680,12 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 		entities.back()["brain"] = NpcBrain.new(7919 + _entity_seq)
 	if sp.get("fighter_ai", false):
 		_setup_ally(entities.back())
+		# A separately authored emergence sheet is shown while the pilot
+		# is unarmed. The feet are still anchored at the actual floor.
+		var emergence := str(sp.get("animations", {}).get("spawn", ""))
+		if not emergence.is_empty():
+			var art: Dictionary = atk.get("_copy_entity_art", who.skin.get("entities", {}))
+			entities.back().anim = art.get(emergence, entities.back().anim)
 	add_spark(placement - Vector2(0, 10.0), sp.color, 0.7, "")
 
 
@@ -3290,7 +3309,7 @@ func _setup_ally(e: Dictionary) -> void:
 		"hitbox": {"x": 0, "y": -e.h * 0.85, "w": e.w * 0.5 + 53, "h": e.h * 0.7}
 	}, "ataque_1", [])
 	d.merge({"id": "ally_" + str(d.id), "health": e.hp, "speed": e.spec.speed,
-		"jump": 14.0, "w": e.w, "h": e.h, "flight": false, "phases": {},
+		"jump": 14.0, "w": e.w, "h": e.h, "flight": bool(e.spec.get("flight", false)), "phases": {},
 		"hurtboxes": [], "slots": {"ataque_1": swing, "escudo": d.slots.escudo}}, true)
 	d.erase("revive")
 	d.erase("round_protection_ticks")
@@ -3311,6 +3330,15 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		if e.t < e.spec.arm:
 			return
 		e["armed"] = true
+		if e.spec.get("flight", false):
+			var flyer: Fighter = e.pilot
+			var origin: Vector2 = flyer.pos
+			flyer.flying = true
+			flyer.state = Fighter.S.AIR
+			flyer.vel = Vector2.ZERO
+			flyer.pos.y = maxf(182.0, origin.y - 64.0)
+			resolve_solid_motion(flyer, origin)
+			flyer.sync_node()
 	var pilot: Fighter = e.pilot
 	pilot.health = e.hp
 	var input: Dictionary = e.brain.think(pilot, def)
@@ -3321,7 +3349,10 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		var near: bool = absf(delta.x) <= pilot.reach("ataque_1") and absf(delta.y) <= e.h
 		var action := _companion_action(e, def, focus, near, "melee", true)
 		if action != "":
-			input = {}
+			# Preserve NpcBrain's vertical flight/jump controls when custom
+			# tactics choose an attack or horizontal movement.
+			var vertical_inputs := {"vertical": input.get("vertical", 0.0), "jump": input.get("jump", false), "down": input.get("down", false)} if pilot.data.get("flight", false) else {}
+			input = vertical_inputs
 			match action:
 				"attack": input["a1"] = true
 				"approach": input["move"] = signf(delta.x)
@@ -3336,9 +3367,15 @@ func _tick_ally(e: Dictionary, def: Fighter) -> void:
 		e.hp = 0
 		return
 	var action: String = {Fighter.S.ATTACK: "attack", Fighter.S.WALK: "walk", Fighter.S.GUARD: "guard"}.get(pilot.state, "idle")
-	var key: String = str(e.spec.animations.get(action, e.atk.slot))
+	if pilot.flying:
+		if pilot.state == Fighter.S.ATTACK and e.spec.animations.has("fly_attack"):
+			action = "fly_attack"
+		elif pilot.state != Fighter.S.ATTACK:
+			action = "fly"
+	var fallback := str(e.atk.get("visual_key", e.atk.slot))
+	var key: String = str(e.spec.animations.get(action, e.spec.animations.get("idle", fallback)))
 	var art: Dictionary = e.atk.get("_copy_entity_art", e.owner.skin.get("entities", {}))
-	e.anim = art.get(key, art.get(str(e.atk.get("_copy_source_slot", e.atk.slot))))
+	e.anim = art.get(key, art.get(str(e.atk.get("_copy_source_slot", fallback))))
 	e["anim_t"] = pilot.atk_frame if pilot.state == Fighter.S.ATTACK else e.t
 	var target: Dictionary = pilot.npc_focus
 	if not target.is_empty() and target.owner == e.owner.opp and target.hp > 0.0 and target.life > 0 and _targetable(target):

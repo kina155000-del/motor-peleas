@@ -210,6 +210,39 @@ func _ready():
 	a.tick_count+=1;a._tick_entities()
 	ok("matched low-health pilot retreats instead of jumping",conditional_ally.pos.x<before_x and conditional_ally.pos.y==floor_y)
 	a._start_round()
+	# Finite full pilots are opt-in; no previous lightweight summon changes.
+	CharDB._perms = ["spawn", "movement"]
+	err.clear()
+	var temp_raw := {"id":"temp_pilot", "kind":"spawn", "damage":[{"type":"slash","amount":35}],
+		"spawn":{"entity":"summon","fighter_ai":true,"temporary_pilot":true,"persistent":false,
+			"flight":true,"duration":120,"arm":12,"hp":300,"w":68,"h":150,"speed":6.0,"max_alive":8,"count":1}}
+	var temp_fly := CharDB._norm_attack(temp_raw, "ulti", err)
+	ok("temporary full flying pilot valid",err.is_empty() and temp_fly.spawn.fighter_ai and temp_fly.spawn.flight and not temp_fly.spawn.persistent)
+	var invalid_temp := temp_raw.duplicate(true);invalid_temp.spawn.invulnerable = true
+	err.clear();CharDB._norm_attack(invalid_temp, "ulti", err)
+	ok("temporary full pilot cannot be invulnerable",not err.is_empty())
+	CharDB._perms = ["spawn"];err.clear();CharDB._norm_attack(temp_raw, "ulti", err)
+	ok("flying pilot requires movement permission",not err.is_empty())
+	CharDB._perms = prior
+	x.pos=Vector2(240,Game.GROUND_Y);y.pos=Vector2(1000,Game.GROUND_Y);x.facing=1;y.facing=-1
+	for i in range(8):a.spawn_entity(x, temp_fly)
+	ok("same-id max_alive cannot bypass three finite-pilot cap",a.entities.size()==3 and a.entities.all(func(e):return e.has("pilot")))
+	for i in range(8):a.tick_count+=1;a._tick_entities()
+	ok("emergence waits at actual floor before arming",a.entities.all(func(e):return not e.pilot.flying and e.pos.y==Game.GROUND_Y and not e.get("armed",false)))
+	for i in range(12):a.tick_count+=1;a._tick_entities()
+	ok("all flying pilots take off",a.entities.all(func(e):return e.pilot.flying and e.pos.y < Game.GROUND_Y-20))
+	for i in range(125):a.tick_count+=1;a._tick_entities()
+	ok("temporary flying pilots expire normally",a.entities.is_empty())
+	a._start_round()
+	x.pos=Vector2(240,Game.GROUND_Y);y.pos=Vector2(1000,Game.GROUND_Y);x.facing=1;y.facing=-1
+	var variants: Array = []
+	for i in range(3):
+		var variant := temp_fly.duplicate(true);variant.id = "temp_" + str(i);variant.spawn.max_alive = 1;variants.append(variant)
+		a.spawn_entity(x,variant)
+	var first_seq: int = a.entities[0].seq
+	a.spawn_entity(x,variants[0])
+	ok("recast temporary ID at cap replaces only its own pilot",a.entities.size()==3 and not a.entities.any(func(e):return e.seq==first_seq))
+	a._start_round()
 	print("SUMMON RAY FAILS ",failures)
 	a.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if failures==0 else 1)

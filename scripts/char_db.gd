@@ -1526,7 +1526,7 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"solid": ent == "barrier" and bool(sp.get("solid", sp.get("persistent", false))),
 		"stackable": ent == "barrier" and bool(sp.get("stackable", sp.get("solid", sp.get("persistent", false)))),
 		"persistent": ent in ["barrier", "summon"] and bool(sp.get("persistent", false)),
-		"fighter_ai": ent == "summon" and bool(sp.get("persistent", false)) and bool(sp.get("fighter_ai", false)),
+		"fighter_ai": ent == "summon" and (bool(sp.get("persistent", false)) or sp.get("temporary_pilot", false) == true) and bool(sp.get("fighter_ai", false)),
 		"target_summons": ent in ["summon", "clone"] and bool(sp.get("target_summons", true)),
 		"invulnerable": ent in ["summon", "clone"] and not bool(sp.get("persistent", false)) and bool(sp.get("invulnerable", false)),
 		"animations": sp.animations.duplicate() if typeof(sp.get("animations")) == TYPE_DICTIONARY else {},
@@ -1545,6 +1545,15 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		"projectile": {},
 		"color": _color(sp.get("color", ""), atk.color),
 	}
+	# Opt-in only: old finite companions keep the lightweight AI.
+	if sp.has("temporary_pilot"):
+		if typeof(sp.temporary_pilot) != TYPE_BOOL or (sp.temporary_pilot and (ent != "summon" or out.persistent or not out.fighter_ai or out.invulnerable)):
+			errors.append(lb + ": temporary_pilot requiere summon temporal atacable con fighter_ai")
+	if sp.has("flight"):
+		if typeof(sp.flight) != TYPE_BOOL or (sp.flight and (not out.fighter_ai or not _perms.has("movement") or out.invulnerable)):
+			errors.append(lb + ": flight requiere un summon fighter_ai atacable y permiso movement")
+		elif sp.flight:
+			out["flight"] = true
 	# Legacy Gojo marks the field through its muryo self effect; no repack needed.
 	var legacy_domain: bool = ent == "zone" and atk.slot == "ulti" and atk.self_effects.any(func(effect): return effect.type == "muryo")
 	var domain: bool = legacy_domain or sp.get("domain") == true

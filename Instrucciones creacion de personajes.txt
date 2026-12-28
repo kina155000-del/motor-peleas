@@ -2330,7 +2330,20 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
 - solid: solo barrier, por defecto toma persistent.
 - stackable: solo barrier, por defecto toma solid (o persistent);
   se desactiva si solid es false.
-- fighter_ai: booleano false, solo summon persistente.
+- fighter_ai: booleano false, solo summon persistente o temporal opt-in.
+- temporary_pilot: booleano false; con fighter_ai=true y persistent=false
+  activa el piloto completo hasta que duration expire. El límite es de tres
+  pilotos temporales o combinados por dueño; el límite histórico de dos
+  persistentes se conserva. Al invocar el mismo id temporal se reemplaza
+  su instancia anterior respetando max_alive.
+- flight: booleano false; requiere summon fighter_ai atacable y permiso
+  movement. Despega al armarse y utiliza la IA aérea nativa, puede perseguir
+  objetivos arriba/abajo, aterrizar y recibir daño. animations.fly selecciona
+  un sprite de vuelo independiente, con fallback a idle. animations.fly_attack
+  elige el ataque en vuelo; si no existe se usa animations.attack.
+- animations.spawn: clave de entities para el surgimiento inicial del
+  piloto durante arm frames, anclada al suelo. La invocación comienza a
+  perseguir/atacar y despegar al acabar arm; el resto queda igual.
 - ray: objeto para summon atacable sin fighter_ai. charge 0..180,
   duration 5..180, cooldown 10..300, width 2..32, origin_x 0..200,
   origin_y -300..0. Daño por pulsos usando interval, con contacto real
@@ -2342,7 +2355,7 @@ Requiere spawn. entity admite turret, barrier, trap, zone, summon.
   y sin retrasar la siguiente carga. animations.melee y melee_alt
   eligen dos claves de entities alternadas (ej. ulti_4 y ulti_5).
 - ai: opcional para summon y clone. Si falta, NpcBrain del motor controla
-  la invocación; fighter_ai=true en summon persistente usa piloto completo.
+  la invocación; fighter_ai=true en summon persistente o temporary_pilot=true usa piloto completo.
   mode: engine o custom. target: summons_first, nearest, fighter.
   rules: máximo 16 por orden de prioridad; when: always, near, far,
   low_hp, threat, owner_far, target_airborne, ray_ready, ray_cooldown.
