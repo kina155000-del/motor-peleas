@@ -188,10 +188,10 @@ func selector_order(screen: Control) -> void:
 	var ids := CharDB.ids()
 	good = true
 	for p in [1, 2]:
-		for i in range(ids.size()):
+		for i in range(ids.size() + 1):
 			var before: int = screen.idx[p]
 			screen._move(p, 1)
-			good = good and screen.idx[p] == posmod(before + 1, ids.size())
+			good = good and screen.idx[p] == posmod(before + 1, ids.size() + 1)
 			screen._move(p, -1)
 			good = good and screen.idx[p] == before
 			screen._move(p, 1)
@@ -235,6 +235,77 @@ func selector_order(screen: Control) -> void:
 	screen._refresh()
 
 
+func roster_layout(screen: Control) -> void:
+	var ids := CharDB.ids()
+	var original_idx: Dictionary = screen.idx.duplicate()
+	var original_colors: Dictionary = screen.color_sel.duplicate()
+	var original_skin: Dictionary = screen.skin_i.duplicate()
+	var original_phase: Dictionary = screen.phase_sel.duplicate()
+	var original_random: Dictionary = Game.random_fighter.duplicate()
+	var original_game := [Game.p1_id, Game.p2_id, Game.p1_skin, Game.p2_skin, Game.p1_phase, Game.p2_phase, Game.p1_color, Game.p2_color]
+	await frames(3)
+	check("one roster tile per character plus random", screen.roster_tiles.size() == ids.size() + 1 and screen.roster_tiles.back().button.tooltip_text == "Personaje al azar")
+	var roster_rect: Rect2 = screen.roster_scroll.get_global_rect()
+	var menu_rect: Rect2 = screen.items_box.get_global_rect()
+	var head1: Rect2 = screen.views[1].head.get_global_rect()
+	var head2: Rect2 = screen.views[2].head.get_global_rect()
+	check("both player cards below roster, menu on right", head1.position.y >= roster_rect.end.y and head2.position.y >= roster_rect.end.y and head2.position.x > head1.position.x and menu_rect.position.x >= roster_rect.end.x)
+	if ids.size() <= 65 and screen.get_viewport_rect().size == Vector2(1280, 720) and OS.get_name() != "Android":
+		check("current roster fits without scrolling at 720p", screen.roster_grid.size.y <= screen.roster_scroll.size.y)
+	check("bounded player card and options layout", screen.views[1].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y and screen.views[2].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y)
+	screen._select_index(1, 0)
+	screen._select_index(2, 1)
+	if ids.size() >= screen.GRID_COLUMNS:
+		screen._card_command(1, "down")
+		check("vertical grid navigation preserves column", screen.idx[1] == screen.GRID_COLUMNS and screen.idx[2] == 1)
+		screen._card_command(1, "up")
+		check("vertical grid navigation reverses exactly", screen.idx[1] == 0 and screen.idx[2] == 1)
+	screen.views[2].head.pressed.emit()
+	screen.roster_tiles[0].button.pressed.emit()
+	check("touch selects only active J2 and both markers coexist", screen.idx[1] == 0 and screen.idx[2] == 0 and screen.roster_tiles[0].badge.text == "J1 J2")
+	screen.roster_tiles.back().button.pressed.emit()
+	check("random selection is distinct from a fighter", screen.idx[2] == ids.size() and screen.views[2].name.text == "AL AZAR" and screen.views[2].phase.disabled and screen.views[2].skin.disabled and screen.views[2].color.disabled)
+	screen._store_selection()
+	check("settings remember random without creating an invalid fighter", Game.random_fighter[2] and ids.has(Game.p2_id))
+	var picks := {}
+	for i in range(32):
+		screen._store_selection(true)
+		picks[Game.p2_id] = true
+	check("random resolves only to actual roster, base skin and phase", picks.size() > 1 and picks.keys().all(func(id): return ids.has(id)) and Game.p2_phase == "base" and Game.p2_skin == CharDB.get_character(Game.p2_id).skins[0].id and Game.p2_color == "")
+	screen._card_command(2, "right")
+	check("right from random wraps to first, left returns random", screen.idx[2] == 0)
+	screen._card_command(2, "left")
+	check("left from first reaches random", screen.idx[2] == ids.size())
+	screen._select_index(1, ids.find("palito"))
+	screen._command(1, "options")
+	check("quick options shortcut reaches the skin from any tile", screen.row[1] == 1)
+	screen._card_command(1, "back")
+	check("options Back returns to same fighter", screen.row[1] == 0 and screen.idx[1] == ids.find("palito"))
+	# Thumbnails must not use the combat sprite cache or retain large mod portraits.
+	var thumbnails := true
+	for item in screen.roster_tiles:
+		var portrait: PortraitView = item.button.get_child(0).get_child(0)
+		if portrait.texture != null:
+			thumbnails = thumbnails and maxi(portrait.texture.get_width(), portrait.texture.get_height()) <= 112
+	check("grid thumbnails bounded and no battle sprite loads", thumbnails and CharDB._skin_cache.is_empty())
+	screen.idx = original_idx
+	screen.color_sel = original_colors
+	screen.skin_i = original_skin
+	screen.phase_sel = original_phase
+	Game.random_fighter = original_random
+	Game.p1_id = original_game[0]
+	Game.p2_id = original_game[1]
+	Game.p1_skin = original_game[2]
+	Game.p2_skin = original_game[3]
+	Game.p1_phase = original_game[4]
+	Game.p2_phase = original_game[5]
+	Game.p1_color = original_game[6]
+	Game.p2_color = original_game[7]
+	screen.touch_player = 1
+	screen.row = {1:0,2:0}
+	screen._refresh()
+
+
 func finish() -> void:
 	print("UI AUDIT TOTAL %d FAILS %d" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
@@ -252,6 +323,7 @@ func _ready() -> void:
 		return
 	check("actual boot into selection", main.startup_complete)
 	var screen = main.current
+	await roster_layout(screen)
 	await selector_order(screen)
 	Controls.claim_pad(1, PAD)
 	Controls.claim_pad(2, 7)

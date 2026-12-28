@@ -3,6 +3,7 @@ extends Control
 ## Muestra el retrato de un personaje; si no tiene, dibuja uno genérico con su inicial.
 
 var texture: Texture2D = null
+var thumbnail_size := 0 # roster only: small decoded texture, even on desktop
 var color := Color("#5aa9ff")
 var initial := "?"
 var stickman := false
@@ -46,7 +47,7 @@ func _request_if_visible() -> void:
 	if _portrait_id == "" or _portrait_pending or _portrait_resolved or not is_inside_tree() or not is_visible_in_tree():
 		return
 	_portrait_pending = true
-	CharDB.request_portrait(self, _portrait_id, _portrait_skin, _portrait_ticket)
+	CharDB.request_portrait(self, _portrait_id, _portrait_skin, _portrait_ticket, thumbnail_size)
 
 
 func _reset_request() -> void:
@@ -66,7 +67,7 @@ func set_character(ch, skin_id: String = "", custom_color: String = "") -> void:
 		texture = null
 		initial = "?"
 	else:
-		if Game.deferred_startup() and ch.source != "builtin":
+		if thumbnail_size > 0 or (Game.deferred_startup() and ch.source != "builtin"):
 			var chosen_skin := str(CharDB.skin_spec(ch, skin_id).id)
 			var key := "%s/%s/%s/%d" % [ch.id, ch.version, chosen_skin, CharDB.portrait_revision]
 			if key != _portrait_key:

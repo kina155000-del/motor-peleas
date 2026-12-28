@@ -506,7 +506,7 @@ func _ready() -> void:
 	pads.idx[2] = CharDB.ids().find("palito")
 	pads.skin_i[2] = 0
 	pads._refresh()
-	press.call(1, JOY_BUTTON_DPAD_DOWN)
+	press.call(1, JOY_BUTTON_Y)
 	press.call(1, JOY_BUTTON_DPAD_RIGHT)
 	fails += _ok("selección: se navega hasta la skin y se cambia", pads.row[2] == 1 and pads.skin_i[2] == 1)
 	press.call(1, JOY_BUTTON_DPAD_DOWN)
@@ -529,7 +529,7 @@ func _ready() -> void:
 	pads._repeat(0.2)
 	send.call(1, JOY_BUTTON_DPAD_RIGHT, false)
 	pads._repeat(1.0)
-	fails += _ok("selección: mantener ← → pasa varios luchadores", posmod(pads.idx[2] - before_hold, CharDB.ids().size()) == 3)
+	fails += _ok("selección: mantener ← → pasa varios luchadores", posmod(pads.idx[2] - before_hold, CharDB.ids().size() + 1) == 3)
 	press.call(1, JOY_BUTTON_START)
 	press.call(1, JOY_BUTTON_DPAD_DOWN)
 	fails += _ok("mandos: Start abre el menú central y se recorre", pads.cursor[2] == 1 and pads.cursor[1] == -1)

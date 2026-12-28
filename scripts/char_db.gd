@@ -127,7 +127,7 @@ class DirPack:
 			return PackedByteArray()
 		return f.get_buffer(f.get_length())
 
-	func texture(p: String) -> Texture2D:
+	func texture(p: String, _limit: int = 512) -> Texture2D:
 		var full := root.path_join(p)
 		if ResourceLoader.exists(full):
 			return load(full) as Texture2D
@@ -237,13 +237,13 @@ class ZipPack:
 			return PackedByteArray()
 		return z.read_file(prefix + p)
 
-	func texture(p: String) -> Texture2D:
+	func texture(p: String, limit: int = 512) -> Texture2D:
 		var img := _decode(p)
 		if img == null:
 			return null
-		if img.get_width() > 512 or img.get_height() > 512:
-			var s := 512.0 / float(maxi(img.get_width(), img.get_height()))
-			img.resize(int(img.get_width() * s), int(img.get_height() * s), Image.INTERPOLATE_BILINEAR)
+		if img.get_width() > limit or img.get_height() > limit:
+			var s := float(limit) / float(maxi(img.get_width(), img.get_height()))
+			img.resize(maxi(1, int(img.get_width() * s)), maxi(1, int(img.get_height() * s)), Image.INTERPOLATE_BILINEAR)
 		return ImageTexture.create_from_image(img)
 
 
@@ -2250,8 +2250,8 @@ func phase_skin_id(ch: Dictionary, phase_id: String, selected_skin: String = "")
 ## The character selection is visible before the bundled ZIP portraits are
 ## decoded. At most one still-visible request is opened per process frame;
 ## outdated requests (rapid navigation, screen changes) are discarded.
-func request_portrait(view: Control, char_id: String, skin_id: String, ticket: int) -> void:
-	_portrait_jobs[view.get_instance_id()] = {"view": weakref(view), "id": char_id, "skin": skin_id, "ticket": ticket}
+func request_portrait(view: Control, char_id: String, skin_id: String, ticket: int, thumbnail: int = 0) -> void:
+	_portrait_jobs[view.get_instance_id()] = {"view": weakref(view), "id": char_id, "skin": skin_id, "ticket": ticket, "thumbnail": thumbnail}
 	if not _portrait_worker_running:
 		_portrait_worker_running = true
 		call_deferred("_drain_portraits")
@@ -2263,12 +2263,45 @@ func _drain_portraits() -> void:
 		if _portrait_jobs.is_empty():
 			break
 		var next = _portrait_jobs.keys()[0]
+		# The selected fighter has priority over background roster thumbnails.
+		for key in _portrait_jobs:
+			if int(_portrait_jobs[key].thumbnail) == 0:
+				next = key
+				break
 		var req: Dictionary = _portrait_jobs[next]
 		_portrait_jobs.erase(next)
 		var view = req.view.get_ref()
 		if is_instance_valid(view) and view.is_inside_tree() and view.is_visible_in_tree() and view._portrait_ticket == req.ticket:
-			view.apply_deferred_portrait(req.ticket, get_portrait(req.id, req.skin))
+			view.apply_deferred_portrait(req.ticket, get_thumbnail(req.id, req.skin, req.thumbnail) if req.thumbnail > 0 else get_portrait(req.id, req.skin))
 	_portrait_worker_running = false
+
+
+## Thumbnails never retain full-size mod textures or trigger full sprite loads.
+func get_thumbnail(char_id: String, skin_id: String, limit: int) -> Texture2D:
+	var ch = characters.get(char_id, null)
+	if ch == null:
+		return null
+	var spec := skin_spec(ch, skin_id)
+	var base_path := str(ch.get("portrait_path", ""))
+	var wanted: String = spec.portrait if spec.portrait != "" else base_path
+	var tex: Texture2D = ch.portrait
+	if wanted != "" and (wanted != base_path or tex == null):
+		var pack = _open_pack(ch)
+		if pack != null:
+			var selected = pack.texture(wanted, limit)
+			if selected != null:
+				tex = selected
+			elif tex == null and wanted != base_path and base_path != "":
+				tex = pack.texture(base_path, limit)
+			pack.close()
+	if tex != null and maxi(tex.get_width(), tex.get_height()) > limit:
+		var img := tex.get_image()
+		if img == null:
+			return null
+		var ratio := float(limit) / maxi(img.get_width(), img.get_height())
+		img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)), Image.INTERPOLATE_BILINEAR)
+		return ImageTexture.create_from_image(img)
+	return tex
 
 
 ## Retrato de una skin (barato: solo carga una imagen). Cae al retrato del personaje.

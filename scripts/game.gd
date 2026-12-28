@@ -12,6 +12,7 @@ var main = null
 var mode := "versus"               # "npc", "versus" o "ai_vs_ai" (observar dos IA)
 var unlimited_time := true       # las peleas no terminan por tiempo; solo por K.O.
 var rounds_to_win := 2            # mejor de 3 por defecto; opciones: 1, 2, 3 o 4 victorias
+var random_fighter := {1: false, 2: false} # Persist the roster choice, never a fake fighter ID.
 var p1_id := ""
 var p2_id := ""
 var p1_color := ""             # color personalizado "#rrggbb" ("" = el de la skin)

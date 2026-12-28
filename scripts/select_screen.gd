@@ -1,8 +1,8 @@
 extends Control
-## Pantalla principal estilo consola: J1 a la izquierda, menú al centro, J2 a la derecha.
+## Plantel compartido, tarjetas compactas de ambos jugadores y menú lateral.
 ## Todo cabe en 1280x720 sin desplazamiento. Cada mando maneja su propio lado:
 ##   ↑ ↓ elegir fila (luchador, skin, color, listo) · ← → cambiar · A aceptar · B volver
-##   B en la fila del luchador (o Start) abre el menú central.
+##   B en la fila del luchador (o Start) abre el menú derecho.
 
 const REPEAT_DELAY := 0.4             # al mantener una dirección se repite
 const REPEAT_EVERY := 0.13
@@ -12,7 +12,15 @@ const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
 const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
 const CYCLE_ITEMS := ["mode", "stage", "fighter1", "rival"]
 const DIRECTIONS := ["left", "right", "up", "down"]
-const STRIP := 5                      # retratos visibles en la tira de cada jugador
+const GRID_COLUMNS := 11
+const P1_ACCENT := Color("#ff526a")
+const P2_ACCENT := Color("#53bfff")
+var roster_tiles: Array[Dictionary] = []
+var roster_scroll: ScrollContainer
+var roster_grid: GridContainer
+var touch_player := 1
+var roster_caption: Label
+var _highlighted_tiles := {}
 
 var idx := {1: 0, 2: 0}
 var skin_i := {1: 0, 2: 0}            # índice de la skin elegida por jugador
@@ -21,7 +29,7 @@ var ready_flag := {1: false, 2: false}
 var cpu := false
 var views := {}
 var color_sel := {1: "", 2: ""}       # color personalizado "#rrggbb" ("" = el de la skin)
-var cursor := {1: -1, 2: -1}          # fila del menú central por jugador (-1 = en su panel)
+var cursor := {1: -1, 2: -1}          # fila del menú derecho por jugador (-1 = en su panel)
 var row := {1: 0, 2: 0}               # 0 luchador, 1 skin, 2 color, 3 fase, 4 listo
 var _held := {}                       # dev -> {cmd, wait}: dirección mantenida
 var _direction_sources := {}          # dev -> {source: cmd}; hat may also emit axis
@@ -48,7 +56,11 @@ var _axis := {}                       # "dev_eje" -> -1, 0 o 1
 func _ready() -> void:
 	Game.submenu_parent = "select"
 	Controls.clear_menu_suppression()
-	theme = Game.ui_theme
+	theme = Game.ui_theme.duplicate()
+	# Compact roster typography has predictable line height even on exported TVs.
+	var roster_font = load("res://assets/fonts/DejaVuSans.ttf")
+	if roster_font is Font:
+		theme.default_font = roster_font
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not MODES.has(Game.mode):
 		Game.mode = MODES[0]
@@ -66,6 +78,8 @@ func _ready() -> void:
 		var ch = CharDB.get_character(ids[idx[p]])
 		skin_i[p] = CharDB.skin_index(ch, Game.p1_skin if p == 1 else Game.p2_skin)
 		phase_sel[p] = _valid_phase(ch, Game.p1_phase if p == 1 else Game.p2_phase)
+		if Game.random_fighter[p]:
+			idx[p] = ids.size()
 
 	add_child(UI.make_bg(Color("#080d19")))
 	var margin := UI.make_screen_margin(14)
@@ -74,24 +88,55 @@ func _ready() -> void:
 	page.add_theme_constant_override("separation", 6)
 	margin.add_child(page)
 
-	page.add_child(UI.make_label("FIGHT CLASH", 36, UI.C_RED, HORIZONTAL_ALIGNMENT_CENTER))
-
-	var row := HBoxContainer.new()
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 18)
-	page.add_child(row)
-	row.add_child(_build_player(1))
+	var layout := HBoxContainer.new()
+	layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_theme_constant_override("separation", 12)
+	page.add_child(layout)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 6)
+	layout.add_child(left)
+	var heading := HBoxContainer.new()
+	left.add_child(heading)
+	var title := UI.make_label("FIGHT CLASH  /  ELIGE TU LUCHADOR", 20, Color.WHITE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	roster_caption = UI.make_label("", 13, UI.C_MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	heading.add_child(roster_caption)
+	roster_scroll = ScrollContainer.new()
+	roster_scroll.name = "Roster"
+	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(roster_scroll)
+	roster_grid = GridContainer.new()
+	roster_grid.columns = GRID_COLUMNS
+	roster_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roster_grid.add_theme_constant_override("h_separation", 4)
+	roster_grid.add_theme_constant_override("v_separation", 4)
+	roster_scroll.add_child(roster_grid)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 8)
+	left.add_child(cards)
+	cards.add_child(_build_player(1))
+	cards.add_child(_build_player(2))
+	var settings := UI.card(Color("#e5b34b"))
+	settings.custom_minimum_size.x = 302
+	layout.add_child(settings)
+	var menu_column := VBoxContainer.new()
+	menu_column.add_theme_constant_override("separation", 8)
+	settings.add_child(menu_column)
+	menu_column.add_child(UI.make_label("COMBATE", 26, Color("#e5b34b"), HORIZONTAL_ALIGNMENT_CENTER))
 	items_box = VBoxContainer.new()
-	items_box.custom_minimum_size.x = 300
+	items_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	items_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	items_box.add_theme_constant_override("separation", 4)
-	row.add_child(items_box)
-	row.add_child(_build_player(2))
+	items_box.add_theme_constant_override("separation", 5)
+	menu_column.add_child(items_box)
+	_build_roster()
 
 	toast_lbl = UI.make_label("", 16, Color("#a7b4d4"), HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.clip_text = true
 	page.add_child(toast_lbl)
-	page.add_child(UI.make_label("↑ ↓ elegir  ·  ← → cambiar  ·  A aceptar  ·  B volver / menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	page.add_child(UI.make_label("Cruceta: plantel  ·  A listo  ·  Y / AvPág: ajustes  ·  B volver  ·  Start / Tab: menú", 16, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 	_build_menu()
 	Input.joy_connection_changed.connect(_on_pads_changed)
@@ -154,73 +199,159 @@ func _apply_mode() -> void:
 # ================================================================ construcción
 
 func _build_player(p: int) -> Control:
-	var accent: Color = Color.WHITE if p == 1 else UI.C_YELLOW
+	var accent := P1_ACCENT if p == 1 else P2_ACCENT
 	var panel := UI.card(accent)
+	var style: StyleBoxFlat = panel.get_theme_stylebox("panel").duplicate()
+	style.content_margin_top = 7
+	style.content_margin_bottom = 6
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	style.border_width_top = 4
+	style.set_corner_radius_all(10)
+	panel.add_theme_stylebox_override("panel", style)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 3)
 	panel.add_child(box)
-
-	var head := UI.make_label("", 28, accent, HORIZONTAL_ALIGNMENT_CENTER)
+	var head := _value_button(_select_touch_player.bind(p))
+	head.custom_minimum_size.y = 26
+	head.add_theme_font_size_override("font_size", 14)
 	box.add_child(head)
-	var pad := UI.make_label("", 14, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var mid := HBoxContainer.new()
+	mid.add_theme_constant_override("separation", 6)
+	box.add_child(mid)
+	var identity := VBoxContainer.new()
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	identity.add_theme_constant_override("separation", 2)
+	mid.add_child(identity)
+	var portrait := PortraitView.new()
+	portrait.custom_minimum_size = Vector2(104, 72)
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	identity.add_child(portrait)
+	var name_l := _value_button(_select_touch_player.bind(p))
+	name_l.custom_minimum_size.y = 24
+	name_l.add_theme_font_size_override("font_size", 13)
+	identity.add_child(name_l)
+	var meta := UI.make_label("", 11, Color("#a9b6d5"), HORIZONTAL_ALIGNMENT_CENTER)
+	meta.clip_text = true
+	identity.add_child(meta)
+	var options := VBoxContainer.new()
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	options.custom_minimum_size.x = 175
+	options.add_theme_constant_override("separation", 3)
+	mid.add_child(options)
+	var skin_b := _value_button(func(): _tap_row(p, 1))
+	var skin_cycle := _cycle_row(skin_b, _tap_delta.bind(p, 1, -1), _tap_delta.bind(p, 1, 1), 28)
+	options.add_child(skin_cycle.row)
+	var color_b := _value_button(func(): _tap_row(p, 2))
+	var color_cycle := _cycle_row(color_b, _tap_delta.bind(p, 2, -1), _tap_delta.bind(p, 2, 1), 28)
+	options.add_child(color_cycle.row)
+	var phase_b := _value_button(func(): _tap_row(p, 3))
+	var phase_cycle := _cycle_row(phase_b, _tap_delta.bind(p, 3, -1), _tap_delta.bind(p, 3, 1), 28)
+	options.add_child(phase_cycle.row)
+	var ready_b := _value_button(func(): _tap_row(p, 4))
+	ready_b.custom_minimum_size.y = 29
+	options.add_child(ready_b)
+	for b in [skin_b, color_b, phase_b, ready_b]:
+		b.custom_minimum_size.y = 28
+		b.add_theme_font_size_override("font_size", 12)
+	var pad := UI.make_label("", 11, UI.C_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	pad.clip_text = true
 	box.add_child(pad)
-
-	var stage := HBoxContainer.new()
-	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stage.add_theme_constant_override("separation", 6)
-	box.add_child(stage)
-	stage.add_child(_arrow("◀", func(): _move(p, -1)))
-	var frame := AspectRatioContainer.new()
-	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage.add_child(frame)
-	var portrait := PortraitView.new()
-	portrait.custom_minimum_size = Vector2(100, 100)
-	frame.add_child(portrait)
-	stage.add_child(_arrow("▶", func(): _move(p, 1)))
-
-	var name_l := _value_button(func(): _tap_row(p, 0))
-	name_l.add_theme_font_size_override("font_size", 26)
-	box.add_child(name_l)
-	var meta := UI.make_label("", 14, Color("#a9b6d5"), HORIZONTAL_ALIGNMENT_CENTER)
-	meta.clip_text = true
-	box.add_child(meta)
-
-	var strip := HBoxContainer.new()
-	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	strip.add_theme_constant_override("separation", 6)
-	box.add_child(strip)
-	var minis: Array = []
-	for i in range(STRIP):
-		var m := PortraitView.new()
-		m.custom_minimum_size = Vector2(52, 52)
-		strip.add_child(m)
-		minis.append(m)
-
-	var skin_b := _value_button(func(): _tap_row(p, 1))
-	var skin_cycle := _cycle_row(skin_b, _tap_delta.bind(p, 1, -1), _tap_delta.bind(p, 1, 1))
-	box.add_child(skin_cycle.row)
-	var color_b := _value_button(func(): _tap_row(p, 2))
-	var color_cycle := _cycle_row(color_b, _tap_delta.bind(p, 2, -1), _tap_delta.bind(p, 2, 1))
-	box.add_child(color_cycle.row)
-	var phase_b := _value_button(func(): _tap_row(p, 3))
-	var phase_cycle := _cycle_row(phase_b, _tap_delta.bind(p, 3, -1), _tap_delta.bind(p, 3, 1))
-	box.add_child(phase_cycle.row)
-	var ready_b := _value_button(func(): _tap_row(p, 4))
-	ready_b.custom_minimum_size.y = 50
-	box.add_child(ready_b)
-
-	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad, "minis": minis,
+	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad,
 		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b, "cycles": [skin_cycle, color_cycle, phase_cycle]}
 	return panel
 
 
-func _arrow(text: String, cb: Callable) -> Button:
-	var b := UI.make_small_button(text, cb, Vector2(40, 90), 20)
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return b
+func _build_roster() -> void:
+	var ids := _ids()
+	for i in range(ids.size() + 1):
+		var ch = CharDB.get_character(ids[i]) if i < ids.size() else null
+		var tile := Button.new()
+		tile.name = "Roster_%d" % i
+		tile.focus_mode = Control.FOCUS_NONE
+		tile.custom_minimum_size = Vector2(54, 60)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tile.tooltip_text = str(ch.name) if ch != null else "Personaje al azar"
+		tile.pressed.connect(_choose_tile.bind(i))
+		roster_grid.add_child(tile)
+		var content := VBoxContainer.new()
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 3
+		content.offset_right = -3
+		content.offset_top = 3
+		content.offset_bottom = -3
+		content.add_theme_constant_override("separation", 0)
+		tile.add_child(content)
+		var portrait := PortraitView.new()
+		portrait.thumbnail_size = 112
+		portrait.custom_minimum_size = Vector2(0, 39)
+		portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(portrait)
+		portrait.set_character(ch)
+		var label := UI.make_label(str(ch.name) if ch != null else "AL AZAR", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		label.clip_text = true
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(label)
+		var badge := UI.make_label("", 11, Color.WHITE)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(4, 2)
+		badge.add_theme_color_override("font_outline_color", Color("#101624"))
+		badge.add_theme_constant_override("outline_size", 6)
+		tile.add_child(badge)
+		roster_tiles.append({"button": tile, "badge": badge})
+
+
+func _refresh_roster() -> void:
+	roster_caption.text = "%d LUCHADORES  ·  SELECCIÓN J%d" % [_ids().size(), touch_player]
+	for i in range(roster_tiles.size()):
+		var mask: int = (1 if idx[1] == i else 0) + (2 if idx[2] == i else 0)
+		if _highlighted_tiles.get(i, -1) == mask:
+			continue
+		_highlighted_tiles[i] = mask
+		var t: Dictionary = roster_tiles[i]
+		var one: bool = idx[1] == i
+		var two: bool = idx[2] == i
+		var random_tile: bool = i == roster_tiles.size() - 1
+		t.badge.text = ("J1 " if one else "") + ("J2" if two else "")
+		t.badge.add_theme_color_override("font_color", Color.WHITE if one and two else (P1_ACCENT if one else P2_ACCENT))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#27354b") if random_tile else Color("#182236")
+		sb.set_corner_radius_all(5)
+		sb.set_border_width_all(3 if one or two else 1)
+		sb.border_color = P1_ACCENT if one else (P2_ACCENT if two else Color("#45516a"))
+		if one and two:
+			sb.border_width_left = 4
+			sb.border_color = Color("#d8a5ff")
+		var hover := sb.duplicate()
+		hover.bg_color = sb.bg_color.lightened(0.2)
+		t.button.add_theme_stylebox_override("normal", sb)
+		t.button.add_theme_stylebox_override("hover", hover)
+		t.button.add_theme_stylebox_override("pressed", hover)
+
+
+func _select_touch_player(p: int) -> void:
+	touch_player = p
+	_refresh()
+	_reveal_tile(p)
+
+
+func _choose_tile(i: int) -> void:
+	var p := touch_player
+	if _locked(p):
+		ready_flag[p] = false
+		start_t = -1
+	row[p] = 0
+	cursor[p] = -1
+	_select_index(p, i)
+
+
+func _reveal_tile(p: int) -> void:
+	if idx[p] >= 0 and idx[p] < roster_tiles.size():
+		roster_scroll.ensure_control_visible(roster_tiles[idx[p]].button)
 
 
 ## Separate real arrow buttons: previously both drawn arrows were part
@@ -228,8 +359,8 @@ func _arrow(text: String, cb: Callable) -> Button:
 func _cycle_row(value: Button, previous: Callable, following: Callable, height: int = 36) -> Dictionary:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 3)
-	var prev := UI.make_small_button("◀", previous, Vector2(34, height), 16)
-	var next := UI.make_small_button("▶", following, Vector2(34, height), 16)
+	var prev := UI.make_small_button("◀", previous, Vector2(26 if height < 30 else 34, height), 16)
+	var next := UI.make_small_button("▶", following, Vector2(26 if height < 30 else 34, height), 16)
 	for arrow in [prev, next]:
 		arrow.focus_mode = Control.FOCUS_NONE
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -284,7 +415,7 @@ func _build_menu() -> void:
 
 func _build_stage_preview() -> void:
 	stage_preview = StagePreview.new()
-	stage_preview.custom_minimum_size = Vector2(240, 135)
+	stage_preview.custom_minimum_size = Vector2(226, 127)
 	stage_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stage_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	items_box.add_child(stage_preview)
@@ -297,7 +428,15 @@ func _ids() -> Array:
 
 
 func _skins_of(p: int) -> Array:
-	return CharDB.get_character(_ids()[idx[p]]).skins
+	return [] if _random_selected(p) else CharDB.get_character(_ids()[idx[p]]).skins
+
+
+func _random_selected(p: int) -> bool:
+	return idx[p] == _ids().size()
+
+
+func _selected_name(p: int) -> String:
+	return "AL AZAR" if _random_selected(p) else str(CharDB.get_character(_ids()[idx[p]]).name)
 
 
 func _phase_ids(ch: Dictionary) -> Array:
@@ -351,8 +490,8 @@ func _item_text(id: String) -> String:
 			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
 		"mode": return "%s" % MODE_NAMES[maxi(0, MODES.find(Game.mode))]
 		"stage": return "MAPA: %s" % _stage_name()
-		"fighter1": return "CPU 1: %s" % CharDB.get_character(_ids()[idx[1]]).name
-		"rival": return "RIVAL: %s" % CharDB.get_character(_ids()[idx[2]]).name
+		"fighter1": return "CPU 1: %s" % _selected_name(1)
+		"rival": return "RIVAL: %s" % _selected_name(2)
 		"config":
 			var news: bool = not RepoUpdates.available.is_empty() or EngineUpdates.state in ["available", "ready"]
 			return "CONFIGURACIÓN · NOVEDADES" if news else "CONFIGURACIÓN"
@@ -366,8 +505,9 @@ func _refresh() -> void:
 		return
 	var ids := _ids()
 	for p in [1, 2]:
-		idx[p] = clampi(idx[p], 0, ids.size() - 1)
-		var ch = CharDB.get_character(ids[idx[p]])
+		idx[p] = clampi(idx[p], 0, ids.size())
+		var random_pick := _random_selected(p)
+		var ch = CharDB.get_character(ids[0] if random_pick else ids[idx[p]])
 		var v: Dictionary = views[p]
 		skin_i[p] = clampi(skin_i[p], 0, ch.skins.size() - 1)
 		var skin: Dictionary = ch.skins[skin_i[p]]
@@ -376,10 +516,13 @@ func _refresh() -> void:
 		var is_cpu: bool = Game.mode in ["ai_vs_ai", "ai_tournament"] or (p == 2 and cpu)
 		var phase_id: String = "base" if Game.mode == "ai_tournament" else str(phase_sel[p])
 		var preview_skin: String = CharDB.phase_skin_id(ch, phase_id, skin.id)
-		v.portrait.set_character(ch, preview_skin, str(color_sel[p]))
+		v.portrait.set_character(null if random_pick or Game.mode == "ai_tournament" else ch, preview_skin, str(color_sel[p]))
 		if Game.mode == "ai_tournament":
 			v.name.text = "SELECCIÓN ALEATORIA"
 			v.meta.text = "%d PERSONAJES HABILITADOS · 1 RONDA" % AITraining.tournament_eligible(ids).size()
+		elif random_pick:
+			v.name.text = "AL AZAR"
+			v.meta.text = "Se elige al iniciar"
 		else:
 			v.name.text = "%s" % ch.name
 			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else ("INCLUIDO" if ch.source == "bundled" else "MOD")]
@@ -387,28 +530,29 @@ func _refresh() -> void:
 			v.head.text = "CPU %d" % p
 		else:
 			v.head.text = "CPU" if is_cpu else "JUGADOR %d" % p
+		v.head.text += "  ◀" if touch_player == p else ""
+		v.head.add_theme_color_override("font_color", P1_ACCENT if p == 1 else P2_ACCENT)
 		if is_cpu:
-			v.pad.text = "Rival aleatorio en cada ronda" if Game.mode == "ai_tournament" else ("RIVAL en menú · L1/R1 fase" if p == 2 else "Se elige en el menú central")
+			v.pad.text = "Rival aleatorio en cada ronda" if Game.mode == "ai_tournament" else ("Selecciona RIVAL · L1/R1 fase" if p == 2 else "Se elige en el menú derecho")
 		elif cursor[p] >= 0:
-			v.pad.text = "En el menú central · B para volver"
+			v.pad.text = "En el menú derecho · B para volver"
 		elif _has_pad(p):
 			v.pad.text = Input.get_joy_name(Controls.device_for(p))
 		else:
 			v.pad.text = "Pulsa un botón de tu mando"
-		for i in range(STRIP):
-			var j := posmod(idx[p] + i - STRIP / 2, ids.size())
-			var mini_view: PortraitView = v.minis[i]
-			mini_view.set_character(CharDB.get_character(ids[j]), "", "")
-			mini_view.modulate = Color.WHITE if i == STRIP / 2 else Color(1, 1, 1, 0.35)
-		v.skin.text = "%s" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
-		v.skin.disabled = ch.skins.size() <= 1
+		v.skin.text = "SKIN: %s" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
+		v.skin.disabled = random_pick or ch.skins.size() <= 1
 		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
 		var custom: bool = SWATCHES.find(str(color_sel[p])) < 0
 		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
 		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
-		v.color.disabled = not ch.customizable_color
-		v.phase.text = "FASE INICIAL: %s" % _phase_label(ch, phase_id) if Game.mode != "ai_tournament" else "FASE INICIAL: BASE (TORNEO)"
-		v.phase.disabled = Game.mode == "ai_tournament" or phase_options.size() <= 1
+		v.color.disabled = random_pick or not ch.customizable_color
+		v.phase.text = "FASE: %s" % _phase_label(ch, phase_id) if Game.mode != "ai_tournament" else "FASE: BASE (TORNEO)"
+		v.phase.disabled = random_pick or Game.mode == "ai_tournament" or phase_options.size() <= 1
+		if random_pick:
+			v.skin.text = "SKIN: BASE"
+			v.color.text = "COLOR: ORIGINAL"
+			v.phase.text = "FASE: BASE"
 		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
@@ -422,26 +566,31 @@ func _refresh() -> void:
 			v.skin.disabled = false
 			v.color.disabled = false
 		for i in range(v.cycles.size()):
-			var blocked: bool = _locked(p) or (p == 2 and cpu and i != 2) or [v.skin.disabled, v.color.disabled, v.phase.disabled][i]
+			var blocked: bool = _locked(p) or [v.skin.disabled, v.color.disabled, v.phase.disabled][i]
 			if mixing and i in [0, 1]:
 				blocked = false
 			v.cycles[i].prev.disabled = blocked
 			v.cycles[i].next.disabled = blocked
+		for b in [v.skin, v.color, v.phase]:
+			b.tooltip_text = b.text
 		var buttons: Array = [v.name, v.skin, v.color, v.phase, v.ready_btn]
 		var marked: int = ([1, 2, 4][mixer[p].row] if mixing else row[p])
 		for i in range(buttons.size()):
 			var b: Button = buttons[i]
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-				b.remove_theme_stylebox_override(st)
-			if i == marked and not is_cpu and cursor[p] < 0:
-				var sb: StyleBoxFlat = Game.ui_theme.get_stylebox("normal", b.theme_type_variation if b.theme_type_variation != &"" else &"Button").duplicate()
+				var sb: StyleBoxFlat = Game.ui_theme.get_stylebox(st, b.theme_type_variation if b.theme_type_variation != &"" else &"Button").duplicate()
 				sb.content_margin_top = 2
 				sb.content_margin_bottom = 2
-				sb.set_border_width_all(4)
-				sb.border_color = Color.WHITE if p == 1 else UI.C_YELLOW
-				sb.bg_color = sb.bg_color.lightened(0.14)
-				for st in ["normal", "hover", "pressed", "focus"]:
-					b.add_theme_stylebox_override(st, sb)
+				sb.content_margin_left = 5
+				sb.content_margin_right = 5
+				sb.set_corner_radius_all(6)
+				if i == marked and not is_cpu and cursor[p] < 0:
+					sb.set_border_width_all(2)
+					sb.border_color = P1_ACCENT if p == 1 else P2_ACCENT
+					sb.bg_color = sb.bg_color.lightened(0.14)
+				b.add_theme_stylebox_override(st, sb)
+
+	_refresh_roster()
 	for i in range(items.size()):
 		var b: Button = items[i].button
 		b.text = _item_text(items[i].id)
@@ -479,14 +628,32 @@ func _locked(p: int) -> bool:
 	return ready_flag[p] and not (p == 2 and cpu)
 
 
-func _move(p: int, d: int) -> void:
+func _select_index(p: int, target: int) -> void:
 	mixer[p] = {}
 	if _locked(p):
 		return
-	idx[p] = posmod(idx[p] + d, _ids().size())
+	idx[p] = clampi(target, 0, _ids().size())
 	skin_i[p] = 0
 	phase_sel[p] = "base"
+	if _random_selected(p):
+		color_sel[p] = ""
 	_refresh()
+	_reveal_tile(p)
+
+
+func _move(p: int, d: int) -> void:
+	_select_index(p, posmod(idx[p] + d, _ids().size() + 1))
+
+
+func _grid_vertical(p: int, d: int) -> void:
+	var target: int = idx[p] + d * GRID_COLUMNS
+	if target >= 0 and target <= _ids().size():
+		if _locked(p):
+			ready_flag[p] = false
+			start_t = -1
+		_select_index(p, target)
+	elif d > 0:
+		_step_row(p, 1)
 
 
 func _next_skin(p: int, d: int) -> void:
@@ -500,7 +667,7 @@ func _next_skin(p: int, d: int) -> void:
 
 
 func _next_color(p: int, d: int) -> void:
-	if _locked(p) or not CharDB.get_character(_ids()[idx[p]]).customizable_color:
+	if _locked(p) or _random_selected(p) or not CharDB.get_character(_ids()[idx[p]]).customizable_color:
 		return
 	if not SWATCHES.has(str(color_sel[p])):
 		_custom_swatch[p] = str(color_sel[p])
@@ -513,7 +680,7 @@ func _next_color(p: int, d: int) -> void:
 
 
 func _next_phase(p: int, d: int) -> void:
-	if _locked(p) or Game.mode == "ai_tournament":
+	if _locked(p) or _random_selected(p) or Game.mode == "ai_tournament":
 		return
 	var ch: Dictionary = CharDB.get_character(_ids()[idx[p]])
 	var options := _phase_ids(ch)
@@ -531,6 +698,8 @@ func _toggle_ready(p: int) -> void:
 	if p == 2 and cpu:
 		return
 	ready_flag[p] = not ready_flag[p]
+	if ready_flag[p] and touch_player == p and not ready_flag[3-p]:
+		touch_player = 3-p
 	start_t = -1
 	_refresh()
 
@@ -538,6 +707,8 @@ func _toggle_ready(p: int) -> void:
 # ---------------------------------------------------------------- tarjeta del jugador
 
 func _row_enabled(p: int, i: int) -> bool:
+	if _random_selected(p) and i in [1, 2, 3]:
+		return false
 	if i == 1:
 		return _skins_of(p).size() > 1
 	if i == 2:
@@ -606,7 +777,7 @@ func _mixer_command(p: int, cmd: String) -> void:
 
 
 func _tap_delta(p: int, i: int, d: int) -> void:
-	if (p == 2 and cpu and i != 3) or _locked(p):
+	if _locked(p):
 		return
 	if not mixer[p].is_empty():
 		if i in [1, 2]:
@@ -621,7 +792,7 @@ func _tap_delta(p: int, i: int, d: int) -> void:
 
 ## Toque o clic sobre un botón de la tarjeta.
 func _tap_row(p: int, i: int) -> void:
-	if p == 2 and cpu and i != 3:
+	if p == 2 and cpu and i == 4:
 		return
 	if not mixer[p].is_empty():
 		if i in [1, 2, 4]:
@@ -641,8 +812,16 @@ func _tap_row(p: int, i: int) -> void:
 
 func _card_command(p: int, cmd: String) -> void:
 	match cmd:
-		"up": _step_row(p, -1)
-		"down": _step_row(p, 1)
+		"up":
+			if row[p] == 0:
+				_grid_vertical(p, -1)
+			else:
+				_step_row(p, -1)
+		"down":
+			if row[p] == 0:
+				_grid_vertical(p, 1)
+			else:
+				_step_row(p, 1)
 		"left", "right":
 			var d := -1 if cmd == "left" else 1
 			if row[p] == 0:
@@ -675,7 +854,7 @@ func _card_command(p: int, cmd: String) -> void:
 				_refresh()
 
 
-## Cambia el valor de una fila del menú central (← →).
+## Cambia el valor de una fila del menú derecho (← →).
 func _change_item(id: String, d: int) -> void:
 	match id:
 		"mode":
@@ -875,7 +1054,7 @@ func _show_help() -> void:
 	help_box = ColorRect.new()
 	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
 	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. ↑ ↓ elige la fila, ← → la cambia y A te pone listo. B vuelve o abre el menú. El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Cruceta elige el luchador. Baja desde la última fila o pulsa Y para cambiar skin, color o fase. A te pone listo; B vuelve y Start abre el menú. El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	help_box.add_child(l)
@@ -902,6 +1081,11 @@ func _command(p: int, cmd: String) -> void:
 		if cmd == "back" or cmd == "accept":
 			_close_help()
 		return
+	if cursor[p] >= 0 and cmd == "options":
+		cursor[p] = -1
+		row[p] = 0
+		_step_row(p, 1)
+		return
 	if cursor[p] >= 0:
 		var id: String = items[cursor[p]].id
 		match cmd:
@@ -920,6 +1104,11 @@ func _command(p: int, cmd: String) -> void:
 		return
 	if not mixer[p].is_empty():
 		_mixer_command(p, cmd)
+		return
+	if cmd == "options":
+		cursor[p] = -1
+		row[p] = 0
+		_step_row(p, 1)
 		return
 	if cmd == "menu":
 		cursor[p] = 0
@@ -964,7 +1153,8 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_DOWN: cmd = "down"
 			JOY_BUTTON_A: cmd = "accept"
 			JOY_BUTTON_B: cmd = "back"
-			JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_START: cmd = "menu"
+			JOY_BUTTON_X, JOY_BUTTON_START: cmd = "menu"
+			JOY_BUTTON_Y: cmd = "options"
 			JOY_BUTTON_LEFT_SHOULDER: cmd = "lb"
 			JOY_BUTTON_RIGHT_SHOULDER: cmd = "rb"
 		var who := _player_of(event.device)
@@ -1097,6 +1287,9 @@ func _key_input(event: InputEventKey, tv_remote: bool = OS.has_feature("android_
 	elif k == KEY_ENTER or k == KEY_KP_ENTER:
 		p = 1
 		cmd = "accept"
+	elif k == KEY_PAGEDOWN:
+		p = 1
+		cmd = "options"
 	elif k == KEY_TAB or (tv_remote and k == KEY_MENU):
 		p = 1
 		cmd = "menu"
@@ -1147,16 +1340,29 @@ func go_back() -> void:
 		_command(1, "back")
 
 
-func _store_selection() -> void:
+func _store_selection(resolve_random: bool = false) -> void:
 	var ids := _ids()
-	Game.p1_id = ids[idx[1]]
-	Game.p2_id = ids[idx[2]]
-	Game.p1_skin = _skins_of(1)[skin_i[1]].id
-	Game.p2_skin = _skins_of(2)[skin_i[2]].id
-	Game.p1_color = str(color_sel[1])
-	Game.p2_color = str(color_sel[2])
-	Game.p1_phase = _valid_phase(CharDB.get_character(Game.p1_id), str(phase_sel[1]))
-	Game.p2_phase = _valid_phase(CharDB.get_character(Game.p2_id), str(phase_sel[2]))
+	for p in [1, 2]:
+		var choose_random := _random_selected(p)
+		Game.random_fighter[p] = choose_random
+		var i: int = idx[p]
+		if choose_random:
+			var existing: String = Game.p1_id if p == 1 else Game.p2_id
+			i = randi_range(0, ids.size() - 1) if resolve_random else maxi(0, ids.find(existing))
+		var ch: Dictionary = CharDB.get_character(ids[i])
+		var skin: String = ch.skins[0 if choose_random else clampi(skin_i[p], 0, ch.skins.size() - 1)].id
+		var color: String = "" if choose_random else str(color_sel[p])
+		var phase: String = "base" if choose_random else _valid_phase(ch, str(phase_sel[p]))
+		if p == 1:
+			Game.p1_id = ids[i]
+			Game.p1_skin = skin
+			Game.p1_color = color
+			Game.p1_phase = phase
+		else:
+			Game.p2_id = ids[i]
+			Game.p2_skin = skin
+			Game.p2_color = color
+			Game.p2_phase = phase
 
 
 func _open_controls() -> void:
@@ -1171,7 +1377,7 @@ func _start_fight() -> void:
 	if not AITraining.startup_ready and is_instance_valid(Game.main):
 		await Game.main.ensure_ai_ready()
 	var ids := _ids()
-	if CharDB.get_character(ids[idx[1]]) == null or CharDB.get_character(ids[idx[2]]) == null:
+	if ids.is_empty() or (not _random_selected(1) and CharDB.get_character(ids[idx[1]]) == null) or (not _random_selected(2) and CharDB.get_character(ids[idx[2]]) == null):
 		_toast("Algún personaje no es válido", Color("#ff5a5a"), 180)
 		ready_flag[1] = false
 		ready_flag[2] = cpu
@@ -1200,7 +1406,7 @@ func _start_fight() -> void:
 		Game.stage_id = "random"
 		Game.match_seed = 0
 	else:
-		_store_selection()
+		_store_selection(true)
 	Game.goto("fight")
 
 

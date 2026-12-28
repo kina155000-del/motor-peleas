@@ -91,8 +91,8 @@ func _run()->void:
 	i1=select.idx[1]
 	axis(PAD2,JOY_AXIS_LEFT_X,-0.9);await frames(4);axis(PAD2,JOY_AXIS_LEFT_X,0);await frames(4)
 	check("analog selection J2 only",select.idx[2]!=i2 and select.idx[1]==i1)
-	await tap(PAD1,JOY_BUTTON_DPAD_DOWN)
-	check("Dpad down selects skin",select.row[1]==1)
+	await tap(PAD1,JOY_BUTTON_Y)
+	check("Y reaches compact skin menu",select.row[1]==1)
 	await tap(PAD1,JOY_BUTTON_DPAD_UP)
 	check("Dpad up returns fighter",select.row[1]==0)
 	await tap(PAD1,JOY_BUTTON_A)
