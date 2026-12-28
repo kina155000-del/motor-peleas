@@ -251,6 +251,8 @@ func _swap_screen(screen: String) -> void:
 	var script = load(SCREENS[screen])
 	current = script.new()
 	add_child(current)
+	if screen == "select":
+		Patch.confirm() # el juego abrió bien con el parche actual
 	if screen not in ["select", "fight"]:
 		call_deferred("_focus_screen_entry", current)
 

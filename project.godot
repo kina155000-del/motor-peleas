@@ -14,6 +14,7 @@ config/quit_on_go_back=false
 
 [autoload]
 
+Patch="*res://scripts/patch_boot.gd"
 Game="*res://scripts/game.gd"
 Controls="*res://scripts/controls.gd"
 CharDB="*res://scripts/char_db.gd"

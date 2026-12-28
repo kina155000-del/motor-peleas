@@ -105,6 +105,9 @@ jobs:
           grep -E '^ENGINE UPDATE TOTAL [0-9]+ FAILS 0$' engine-updates.log
           if grep -E "SCRIPT ERROR|Parse Error" engine-updates.log; then exit 1; fi
           python3 tests/test_engine_update_transport.py
+          XDG_DATA_HOME="$RUNNER_TEMP/engine-delta" timeout -k 15s 90s godot --headless --path . res://tests/engine_delta.tscn 2>&1 | tee engine-delta.log
+          grep -E '^ENGINE DELTA TOTAL [0-9]+ FAILS 0$' engine-delta.log
+          if grep -E "SCRIPT ERROR|Parse Error" engine-delta.log; then exit 1; fi
 
       - name: Probar arranque Android TV sin catálogo incluido
         shell: bash
@@ -425,6 +428,9 @@ jobs:
           mkdir -v -p build/android
           timeout -k 15s 600s godot --headless --path . --export-release "Android" build/android/FightClash.apk
           test -s build/android/FightClash.apk
+          if [ "${{ inputs.bundled }}" != "true" ]; then
+            python3 tools/make_update_index.py build/android/FightClash.apk build/android/FightClash.apk.index.json "Android"
+          fi
           ls -la build/android
 
       - name: Verificar firma, paquete y versión del APK
@@ -470,6 +476,9 @@ jobs:
           mkdir -p build/android
           timeout -k 15s 600s godot --headless --path . --export-release "Android Low-End" build/android/FightClash-LowEnd.apk
           test -s build/android/FightClash-LowEnd.apk
+          if [ "${{ inputs.bundled }}" != "true" ]; then
+            python3 tools/make_update_index.py build/android/FightClash-LowEnd.apk build/android/FightClash-LowEnd.apk.index.json "Android Low-End"
+          fi
           ls -lh build/android/FightClash-LowEnd.apk
 
       - name: Verificar APK ligera
@@ -697,12 +706,16 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: FightClash-Android-LowEnd
-          path: build/android/FightClash-LowEnd.apk
+          path: |
+            build/android/FightClash-LowEnd.apk
+            build/android/FightClash-LowEnd.apk.index.json
 
       - uses: actions/upload-artifact@v7
         with:
           name: FightClash-Android
-          path: build/android/FightClash.apk
+          path: |
+            build/android/FightClash.apk
+            build/android/FightClash.apk.index.json
 
   desktop:
     name: Windows y Linux
@@ -1331,7 +1344,8 @@ jobs:
             done
             sha256sum *.apk *.zip Catalogo-Incluido.json > SHA256SUMS.txt
           else
-            sha256sum *.apk *.zip > SHA256SUMS.txt
+            cp ../dist/FightClash-Android/FightClash.apk.index.json ../dist/FightClash-Android-LowEnd/FightClash-LowEnd.apk.index.json .
+            sha256sum *.apk *.zip *.index.json > SHA256SUMS.txt
           fi
       - name: Confirmar etiqueta de la compilación exacta
         id: release_ref

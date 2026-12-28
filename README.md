@@ -547,3 +547,9 @@ Las skins pueden declarar `ko_result_animation: true` para avanzar una caída KO
 El botón **CONFIGURACIÓN** del menú principal reúne rondas, tiempo, presentación VS, locutor, cambio de mandos, audio, controles, personajes .CHA, actualización del motor y entrenamiento de la IA.
 
 En los mapas pueden ocurrir meteoritos, rayos, terremotos (se esquivan saltando), botiquines y gravedad baja. Se pueden apagar todos o uno por uno, y elegir la frecuencia. No ocurren en el modo entrenamiento. La lógica está en `scripts/stage_events.gd`.
+
+## Actualizaciones ligeras en Android
+
+En el APK normal y Lite, "Actualizar motor" descarga solo los archivos que cambiaron desde lo instalado. Cada publicación incluye un índice (`FightCha.apk.index.json`, `FightCha-lite.apk.index.json`) creado con `tools/make_update_index.py`; el juego toma esos archivos por rangos de la APK publicada, crea un parche `.pck` y lo carga al arrancar (`scripts/patch_boot.gd`). Si el parche no abre tres veces seguidas, se descarta.
+
+Se sigue pidiendo la APK completa la primera vez (instalaciones anteriores a esta función), cuando cambian la versión de Godot, los permisos de Android, `project.godot` o `patch_boot.gd`, y en las ediciones `-cha`, TV y Fire TV.

@@ -181,7 +181,8 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(set(FILES["normal"].values()), {
             "FightCha.apk","FightCha-lite.apk","FightCha-tv.apk","FightCha-Frt.apk",
             "FightCha-win.zip","FightCha-lin.zip","FightCha-editor-win.zip",
-            "FightCha-audio-win.zip","FightCha-IA-win.zip"})
+            "FightCha-audio-win.zip","FightCha-IA-win.zip",
+            "FightCha.apk.index.json","FightCha-lite.apk.index.json"})
         self.assertEqual(FILES["web"]["FightClash-Web.zip"],"FightCha-web.zip")
     def test_no_cross_commit_mixture(self):
         gh=FakeGitHub(); gh.install({"normal": triples(A,1)["normal"],

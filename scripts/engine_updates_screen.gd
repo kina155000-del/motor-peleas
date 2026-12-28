@@ -68,9 +68,9 @@ func _refresh() -> void:
 	check_btn.visible = state in ["idle", "available", "error"]
 	download_btn.visible = state == "available"
 	apply_btn.visible = state == "ready"
-	apply_btn.text = "Abrir instalador de Android" if OS.get_name() == "Android" else "Aplicar y recargar juego" if OS.has_feature("web") else "Aplicar y reiniciar"
+	apply_btn.text = "Aplicar cambios y reiniciar" if row.has("delta") else "Abrir instalador de Android" if OS.get_name() == "Android" else "Aplicar y recargar juego" if OS.has_feature("web") else "Aplicar y reiniciar"
 	pick_btn.visible = OS.has_feature("web") and state == "available"
-	download_btn.text = "Descargar ZIP oficial de Web" if OS.has_feature("web") else "Descargar actualización"
+	download_btn.text = "Descargar ZIP oficial de Web" if OS.has_feature("web") else "Descargar solo los cambios" if row.has("delta") else "Descargar actualización"
 	cancel_btn.visible = state in ["checking", "downloading", "verifying", "ready"]
 	reload_btn.visible = OS.has_feature("web") and not EngineUpdates.busy()
 	back_btn.disabled = state == "installing"

@@ -22,6 +22,11 @@ NATIVE = {
     "FightClash-Windows.zip": "FightCha-win.zip",
     "FightClash-Linux.zip": "FightCha-lin.zip",
 }
+# Índices para actualizar el teléfono descargando solo lo que cambió.
+INDEXES = {
+    "FightClash.apk.index.json": "FightCha.apk.index.json",
+    "FightClash-LowEnd.apk.index.json": "FightCha-lite.apk.index.json",
+}
 UTILITIES = {
     "FightClash-Character-Studio-Windows.zip": "FightCha-editor-win.zip",
     "FightClash-Audio-Studio-Windows.zip": "FightCha-audio-win.zip",
@@ -34,7 +39,7 @@ def bundle_target(name: str) -> str:
     stem, ext = name.rsplit(".", 1)
     return stem + "-cha." + ext
 FILES = {
-    "normal": NATIVE | UTILITIES,
+    "normal": NATIVE | UTILITIES | INDEXES,
     "bundle": {bundle_source(k): bundle_target(v) for k, v in NATIVE.items()}
               | {"Catalogo-Incluido.json": "Catalogo-Incluido.json"},
     "web": {"FightClash-Web.zip": "FightCha-web.zip"},

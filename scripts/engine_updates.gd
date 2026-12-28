@@ -10,6 +10,8 @@ const ROOT := "user://engine_downloads"
 const PART := ROOT + "/engine.part"
 const MAX_ASSET := 1024 * 1024 * 1024
 const BLOCK := 512 * 1024
+const PATCH_TMP := "user://patch/tmp"
+const MAX_INDEX := 4 * 1024 * 1024
 var state := "idle"
 var detail := ""
 var progress := 0.0
@@ -25,8 +27,11 @@ var _redirects := 0
 var _hash_file: FileAccess
 var _web_callback: JavaScriptObject
 var _web_result: Array = []
+var _delta_running := false
 
 func _ready() -> void:
+	if Patch.rolled_back:
+		detail = "La última actualización no abrió bien y se quitó. Puedes descargarla de nuevo."
 	if FileAccess.file_exists(BUILD):
 		var raw = JSON.parse_string(FileAccess.get_file_as_string(BUILD))
 		if raw is Dictionary and raw.get("schema") == 1 and raw.get("kind") in ["normal", "bundle", "web"] and _positive_int(raw.get("number"), 2147483647) and _matches("^[0-9a-f]{40}$", str(raw.get("commit", ""))):
@@ -127,7 +132,13 @@ func parse_release(data, installed: Dictionary, asset: String) -> Dictionary:
 		return {"ok": false}
 	if row.get("digest") != null and digest != "" and digest != "sha256:"+str(info.sha256):
 		return {"ok":false}
-	return {"ok": true, "available": true, "asset": asset, "url": url, "sha256": info.sha256, "size": int(row.size), "tag": tag, "number": number, "commit": meta.commit}
+	var out := {"ok": true, "available": true, "asset": asset, "url": url, "sha256": info.sha256, "size": int(row.size), "tag": tag, "number": number, "commit": meta.commit}
+	# Índice opcional para descargar solo los cambios.
+	var index_name := asset + ".index.json"
+	var index_info = meta.files.get(index_name)
+	if index_info is Dictionary and _matches("^[0-9a-f]{64}$", str(index_info.get("sha256", ""))) and _positive_int(index_info.get("size"), MAX_INDEX):
+		out["index"] = {"url": RELEASE_ROOT + "download/" + tag + "/" + index_name, "sha256": index_info.sha256}
+	return out
 
 func schedule_auto_check() -> void:
 	if _auto_started:
@@ -212,8 +223,194 @@ func _clean_partial() -> bool:
 		return DirAccess.remove_absolute(PART) == OK
 	return true
 
+func _size_text(bytes: int) -> String:
+	return "%.0f KB" % ceilf(bytes / 1024.0) if bytes < 1048576 else "%.1f MB" % (bytes / 1048576.0)
+
+
+func _delta_possible() -> bool:
+	return OS.get_name() == "Android" and Patch.base_number > 0 and candidate.has("index") and local.get("kind") == "normal"
+
+
+## Petición pequeña (índice o rango de la APK). Devuelve {} si falla o se cancela.
+func _fetch(url: String, serial: int, from: int = -1, to: int = -1, redirect_ok: Callable = valid_redirect) -> Dictionary:
+	for hop in range(4):
+		_stop()
+		var req := HTTPRequest.new()
+		req.max_redirects = 0
+		req.accept_gzip = false
+		req.timeout = 120.0
+		req.body_size_limit = MAX_INDEX if from < 0 else to - from + 1
+		add_child(req)
+		_request = req
+		var answer: Array = []
+		req.request_completed.connect(func(result, code, headers, body): answer.append([result, code, headers, body]))
+		var send := PackedStringArray() if from < 0 else PackedStringArray(["Range: bytes=%d-%d" % [from, to]])
+		if req.request(url, send) != OK:
+			return {}
+		while answer.is_empty() and serial == _serial:
+			await get_tree().process_frame
+		if serial != _serial:
+			return {}
+		var result: int = answer[0][0]
+		var code: int = answer[0][1]
+		if code in [301, 302, 303, 307, 308]:
+			var next := ""
+			for head in answer[0][2]:
+				if head.to_lower().begins_with("location:"):
+					next = head.substr(9).strip_edges()
+			if next == "" or not redirect_ok.call(next):
+				return {}
+			url = next
+			continue
+		if result != HTTPRequest.RESULT_SUCCESS or code != (200 if from < 0 else 206):
+			return {}
+		var body: PackedByteArray = answer[0][3]
+		if from >= 0 and body.size() != to - from + 1:
+			return {}
+		_stop()
+		return {"body": body, "url": url}
+	return {}
+
+
+func _parse_index(body: PackedByteArray, number: int) -> Dictionary:
+	var index: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not EngineDelta.valid_index(index) or int(index.get("number", 0)) != number:
+		return {}
+	return index
+
+
+## Si algo falla aquí se conserva la descarga completa de siempre.
+func _plan_delta(serial: int) -> void:
+	var newer := await _fetch(str(candidate.index.url), serial)
+	if newer.is_empty() or _bytes_hash(newer.body) != str(candidate.index.sha256):
+		return
+	var target := _parse_index(newer.body, int(candidate.number))
+	var base_url := RELEASE_ROOT + "download/release-%d/%s.index.json" % [Patch.base_number, str(candidate.asset)]
+	var older := await _fetch(base_url, serial)
+	if older.is_empty() or target.is_empty():
+		return
+	var base := _parse_index(older.body, Patch.base_number)
+	# Motor, permisos o nombres de autoload distintos: hace falta la APK entera.
+	if base.is_empty() or base.shell != target.shell:
+		return
+	var sums := {}
+	var count := 0
+	for path in target.files:
+		sums[path] = FileAccess.get_md5("res://" + path) if FileAccess.file_exists("res://" + path) else ""
+		count += 1
+		if count % 24 == 0:
+			await get_tree().process_frame
+			if serial != _serial:
+				return
+	var todo := EngineDelta.plan(base, target, Patch.active.get("paths", []), func(path): return sums[path])
+	candidate["delta"] = {"target": target, "todo": todo}
+
+
+func _clean_patch_tmp() -> void:
+	for name in DirAccess.get_files_at(PATCH_TMP):
+		DirAccess.remove_absolute(PATCH_TMP.path_join(name))
+
+
+func _download_delta(redirect_ok: Callable = valid_redirect) -> void:
+	_serial += 1
+	var serial := _serial
+	var target: Dictionary = candidate.delta.target
+	var todo: Dictionary = candidate.delta.todo
+	_delta_running = true
+	state = "downloading"
+	detail = "Descargando solo los cambios…"
+	progress = 0.0
+	changed.emit()
+	var ok := DirAccess.make_dir_recursive_absolute(PATCH_TMP) == OK
+	_clean_patch_tmp()
+	# Los archivos vacíos no necesitan descarga.
+	for path in todo.fetch:
+		if int(target.files[path][3]) == 0:
+			ok = ok and _store(str(target.files[path][0]), PackedByteArray())
+	var url := str(candidate.url)
+	var done := 0
+	for group in EngineDelta.ranges(target, todo.fetch):
+		if not ok:
+			break
+		var got := await _fetch(url, serial, group.from, group.to, redirect_ok)
+		if got.is_empty() and serial == _serial and url != str(candidate.url):
+			got = await _fetch(str(candidate.url), serial, group.from, group.to, redirect_ok) # enlace caducado
+		if serial != _serial:
+			_delta_running = false
+			return
+		if got.is_empty():
+			ok = false
+			break
+		url = got.url
+		for path in group.paths:
+			var row: Array = target.files[path]
+			var start := int(row[2]) - int(group.from)
+			var bytes := EngineDelta.inflate(got.body.slice(start, start + int(row[3])), row)
+			if bytes.size() != int(row[1]) or EngineDelta.md5_of(bytes) != str(row[0]) or not _store(str(row[0]), bytes):
+				ok = false
+				break
+			done += int(row[3])
+			progress = float(done) / float(maxi(1, int(todo.bytes)))
+		await get_tree().process_frame
+		if serial != _serial:
+			_delta_running = false
+			return
+	_delta_running = false
+	var pck := "user://patch/patch-%d.pck" % int(candidate.number)
+	if ok:
+		state = "verifying"
+		detail = "Preparando el parche…"
+		changed.emit()
+		await get_tree().process_frame
+		if serial != _serial:
+			return
+		ok = EngineDelta.build_pack(pck, target, todo, PATCH_TMP)
+	_clean_patch_tmp()
+	if ok:
+		candidate.delta["pck"] = pck
+		state = "ready"
+		progress = 1.0
+		detail = "Cambios descargados. Confirma para aplicarlos."
+	else:
+		# Se ofrece la descarga completa como alternativa.
+		candidate.erase("delta")
+		state = "available"
+		progress = 0.0
+		detail = "No se pudo preparar la actualización ligera. Puedes descargar la completa (%.0f MB)." % (float(candidate.size)/1048576.0)
+	changed.emit()
+
+
+func _store(name: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(PATCH_TMP.path_join(name), FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(bytes)
+	var ok := file.get_error() == OK
+	file.close()
+	return ok
+
+
+func _apply_delta() -> void:
+	var pck := str(candidate.delta.get("pck", ""))
+	var row := {"base": Patch.base_number, "number": int(candidate.number), "commit": candidate.commit,
+		"pck": pck.get_file(), "sha256": FileAccess.get_sha256(pck),
+		"paths": candidate.delta.todo.copy + candidate.delta.todo.fetch}
+	if not FileAccess.file_exists(pck) or not _preserve_data() or not Patch.activate(row):
+		_fail("No se pudo guardar el parche o tus datos. Sigue la versión actual.")
+		return
+	state = "installing"
+	detail = "Listo. El juego se reiniciará; si no vuelve solo, ábrelo de nuevo."
+	changed.emit()
+	await get_tree().create_timer(1.5).timeout
+	OS.set_restart_on_exit(true)
+	get_tree().quit()
+
+
 func download() -> void:
 	if state != "available" or candidate.is_empty():
+		return
+	if candidate.has("delta"):
+		_download_delta()
 		return
 	if OS.has_feature("web"):
 		# The browser cannot replace files on its host server. Open only the
@@ -352,7 +549,7 @@ func _apply_web() -> bool:
 
 
 func _process(_dt: float) -> void:
-	if state == "downloading" and is_instance_valid(_request):
+	if state == "downloading" and not _delta_running and is_instance_valid(_request):
 		var count := _request.get_downloaded_bytes()
 		progress = clampf(float(count) / float(candidate.size), 0.0, 1.0)
 		if count != _last_bytes:
@@ -381,8 +578,16 @@ func _completed(result: int, code: int, headers: PackedStringArray, body: Packed
 			detail = "Ya tienes la versión más reciente."
 		else:
 			candidate = parsed
+			if _delta_possible():
+				detail = "Comparando con lo que ya tienes instalado…"
+				changed.emit()
+				await _plan_delta(serial)
+				if serial != _serial:
+					return
 			state = "available"
 			detail = "Nueva compilación %s · %.1f MB" % [candidate.tag.trim_prefix("release-"), float(candidate.size)/1048576.0]
+			if candidate.has("delta"):
+				detail = "Nueva compilación %s · solo se descargarán los cambios: %s (en vez de %.0f MB)" % [candidate.tag.trim_prefix("release-"), _size_text(candidate.delta.todo.bytes), float(candidate.size)/1048576.0]
 		changed.emit()
 		return
 	if state != "downloading":
@@ -441,6 +646,8 @@ func cancel() -> void:
 	_serial += 1
 	_stop()
 	_clean_partial()
+	_clean_patch_tmp()
+	_delta_running = false
 	state = "available" if not candidate.is_empty() else "idle"
 	detail = "Operación cancelada. No se modificó el juego."
 	progress = 0.0
@@ -517,6 +724,9 @@ func _bytes_hash(bytes: PackedByteArray) -> String:
 
 func apply() -> void:
 	if state != "ready" or candidate.is_empty():
+		return
+	if candidate.has("delta"):
+		_apply_delta()
 		return
 	state = "installing"
 	detail = "Preparando la actualización; conservando tus datos…"
