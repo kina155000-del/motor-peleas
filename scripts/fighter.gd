@@ -37,6 +37,10 @@ var lift_velocity := Vector2.ZERO
 var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
 var born_tick := 0
 var base_data: Dictionary = {}   # datos del personaje en su fase base
+# Palito takes a local, non-recursive snapshot of the opponent's current form.
+var palito_adaptive := false
+var palito_damage_bonus := 0.0
+var _palito_signature := Vector3(-1.0, -1.0, -1.0)
 var phase_id := "base"
 var phase_lock := 0              # enfriamiento entre cambios de fase (fotogramas)
 var visual_timer := 0
@@ -205,6 +209,7 @@ const HIST_MAX := 60                # 6 s de historial
 func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}) -> void:
 	data = ch
 	base_data = ch
+	palito_adaptive = str(ch.get("id", "")) == "palito" and str(ch.get("source", "")) == "builtin"
 	index = idx
 	skin = skin_res
 	base_skin = skin_res
@@ -212,6 +217,119 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 	_reset_rig_pose()
 	max_health = ch.health
 	energy_max = ch.energy_max
+
+
+## Nominal damage of a complete use: sum its declared damage components,
+## account for the declared multi-hit or projectile burst, not hypothetical
+## secondary effects, summoned entities, or instant-KO scripts.
+static func adaptive_move_damage(move: Dictionary) -> float:
+	var raw := 0.0
+	for part in move.get("damage", []):
+		raw += maxf(0.0, float(part.get("amount", 0.0)))
+	var hits := maxi(1, int(move.get("max_hits", 1)))
+	if str(move.get("kind", "")) == "projectile":
+		hits = maxi(hits, int(move.get("projectile", {}).get("burst_count", 1)))
+	return raw * hits
+
+
+## Each of the four buttons counts once, even when it alternates variants.
+## Use the expected value of the declared cycle, not the randomly selected
+## move of this frame, to avoid changing Palito's buff on every rival punch.
+static func adaptive_slot_damage(move: Dictionary) -> float:
+	var cycle: Array = move.get("cycle", [])
+	if cycle.is_empty():
+		return adaptive_move_damage(move)
+	var mode := str(move.get("cycle_mode", "ordered"))
+	if mode == "ordered_bonus" and cycle.size() > 1:
+		var normal := 0.0
+		for i in range(cycle.size() - 1):
+			normal += adaptive_move_damage(cycle[i])
+		var probability := clampf(float(move.get("cycle_bonus_chance", 0.0)), 0.0, 1.0)
+		return lerpf(normal / float(cycle.size() - 1), adaptive_move_damage(cycle.back()), probability)
+	var weights: Array = move.get("cycle_weights", [])
+	var total := 0.0
+	var total_weight := 0.0
+	for i in range(cycle.size()):
+		var weight := maxf(0.0, float(weights[i])) if mode == "random" and weights.size() == cycle.size() else 1.0
+		total += adaptive_move_damage(cycle[i]) * weight
+		total_weight += weight
+	return total / maxf(1.0, total_weight)
+
+
+static func adaptive_damage_addition(slots: Dictionary) -> float:
+	var total := 0.0
+	for slot in CharDB.ATTACK_SLOTS:
+		total += adaptive_slot_damage(slots.get(slot, {}))
+	# User formula: half the summed damage, then divide among four abilities.
+	return total / 8.0
+
+
+static func _adapt_palito_move(base_move: Dictionary, scale_ratio: float, bonus: float) -> Dictionary:
+	var move := base_move.duplicate(true)
+	var rect: Rect2 = move.hitbox
+	move.hitbox = Rect2(rect.position * scale_ratio, rect.size * scale_ratio)
+	# One bonus per complete attack, not one full bonus on each punch of
+	# combo/ulti. Partial combos receive the proportional fraction.
+	var per_hit := bonus / float(maxi(1, int(move.get("max_hits", 1))))
+	var found := false
+	for part in move.damage:
+		if str(part.get("type", "")) == "physical":
+			part.amount = float(part.amount) + per_hit
+			found = true
+			break
+	if not found and per_hit > 0.0:
+		move.damage.append({"type":"physical", "amount":per_hit})
+	return move
+
+
+## Height and maximum HP follow the main rival's current form. Preserve
+## Palito's own HP fraction when the rival transforms: no free full heal,
+## no copying the rival's current HP and no resurrection. Only size, HP
+## and the requested damage bonus change; the original roster is immutable.
+func sync_palito_adaptation() -> void:
+	if not palito_adaptive or mirror_active or not is_instance_valid(opp) or state == S.KO or health <= 0.0:
+		return
+	var rival_data: Dictionary = opp.data
+	if rival_data.is_empty():
+		return
+	# Two Palitos use their original unmodified figures/damage, not each
+	# other's boosted slots. No feedback loop or exponential growth.
+	var rival_slots: Dictionary = opp.base_data.slots if opp.palito_adaptive and not opp.mirror_active else rival_data.slots
+	var next_height := maxf(1.0, float(opp.base_data.h if opp.palito_adaptive and not opp.mirror_active else rival_data.h))
+	var next_hp := maxf(1.0, float(opp.base_data.health if opp.palito_adaptive and not opp.mirror_active else opp.max_health))
+	var addition := adaptive_damage_addition(rival_slots)
+	var signature := Vector3(next_height, next_hp, addition)
+	if _palito_signature.is_equal_approx(signature):
+		return
+	_palito_signature = signature
+	palito_damage_bonus = addition
+	var ratio := next_height / maxf(1.0, float(base_data.h))
+	var own := base_data.duplicate(false)
+	own.h = next_height
+	own.w = float(base_data.w) * ratio
+	own.health = next_hp
+	var boxes: Array = base_data.get("hurtboxes", []).duplicate(true)
+	for b in boxes:
+		for key in ["x", "y", "w", "h"]:
+			if b.has(key):
+				b[key] = float(b[key]) * ratio
+	own.hurtboxes = boxes
+	var slots: Dictionary = base_data.slots.duplicate(false)
+	for slot in CharDB.ATTACK_SLOTS:
+		if slots.has(slot):
+			slots[slot] = _adapt_palito_move(slots[slot], ratio, addition)
+	own.slots = slots
+	var life_ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	max_health = next_hp
+	health = life_ratio * max_health
+	data = own
+	# A transformation that occurs during an ongoing physical combo changes
+	# subsequent hits as well, but does not restart the action or its timers.
+	if attack != null and slots.has(slot_in_use) and CharDB.ATTACK_SLOTS.has(slot_in_use):
+		attack.damage = slots[slot_in_use].damage.duplicate(true)
+		attack.hitbox = slots[slot_in_use].hitbox
+	sync_node()
+	queue_redraw()
 
 
 ## Cambia de fase ("base" o una definida por el personaje). Devuelve false si no existe,
@@ -290,6 +408,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	_palito_signature = Vector3(-1.0, -1.0, -1.0)
+	palito_damage_bonus = 0.0
 	entrance_frame = -1
 	# Soltar un anclaje de la ronda anterior antes de cualquier reposición.
 	status.erase("webbed")

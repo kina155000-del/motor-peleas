@@ -561,7 +561,8 @@ func _refresh() -> void:
 			v.meta.text = "Se elige al iniciar"
 		else:
 			v.name.text = "%s" % ch.name
-			v.meta.text = "%d / %d  ·  VIDA %d  ·  %s" % [idx[p] + 1, ids.size(), int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health)), "INTEGRADO" if ch.source == "builtin" else ("INCLUIDO" if ch.source == "bundled" else "MOD")]
+			var life_label := "VIDA VARIABLE" if ch.id == "palito" and ch.source == "builtin" else "VIDA %d" % int(ch.get("phases", {}).get(phase_id, {}).get("health", ch.health))
+			v.meta.text = "%d / %d  ·  %s  ·  %s" % [idx[p] + 1, ids.size(), life_label, "INTEGRADO" if ch.source == "builtin" else ("INCLUIDO" if ch.source == "bundled" else "MOD")]
 		if Game.mode in ["ai_vs_ai", "ai_tournament"]:
 			v.head.text = "CPU %d" % p
 		else:

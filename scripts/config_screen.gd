@@ -176,7 +176,7 @@ func refresh() -> void:
 	rounds_btn.disabled = tournament # el torneo fija sus propias reglas
 	time_btn.disabled = tournament
 	intro_btn.text = "ENTRADAS CINEMÁTICAS: %s" % _yes(Game.show_vs_intro)
-	announcer_btn.text = "LOCUTOR DE COMBATE: %s" % _yes(Game.announcer)
+	announcer_btn.text = "LOCUTOR: %s" % _yes(Game.announcer)
 	ultimates_btn.text = "ULTIS: %s" % _yes(Game.ultimates)
 	medkits_btn.text = "BOTIQUINES: %s" % _yes(Game.medkits)
 	var total := CharDB._list_global_music_paths()

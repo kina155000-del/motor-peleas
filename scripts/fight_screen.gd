@@ -140,11 +140,6 @@ var _intro_audio_done := true
 var _intro_audio_ticks := 0
 var _intro_clock_only := false
 var _intro_audio_length := 0.0
-var _entry_announcing := false
-var _entry_order: Array[int] = [1, 2]
-var _entry_tts := false
-var _entry_tts_started := false
-var _entry_tts_ticks := 0
 var tournament_next: Dictionary = {}
 var keep_music_on_exit := false
 var _ai_music_lifecycle := false # laboratorio y torneo seleccionan música por enfrentamiento
@@ -160,8 +155,6 @@ var _result_audio_length := 0.0
 
 ## Si el combate no puede empezar, vuelve al menú en vez de dejar una pantalla vacía.
 func _abort_to_menu() -> void:
-	_cancel_announcement()
-	_stop_intro_audio()
 	_stop_cinematic_audio()
 	phase = "error"
 	set_process(false)
@@ -173,7 +166,6 @@ func _abort_to_menu() -> void:
 func _exit_tree() -> void:
 	# Stop the scene-owned channel before releasing other scene resources.
 	_stop_cinematic_audio()
-	_cancel_announcement()
 	_stop_intro_audio()
 	_stop_result_audio()
 	if is_instance_valid(AITraining):
@@ -363,7 +355,6 @@ func _start_round() -> void:
 	snap_flash = 0
 	snap_defeated = 0
 	chrono_prison = false
-	_cancel_announcement()
 	_stop_intro_audio()
 	_stop_result_audio()
 	if ai_lab_panel != null:
@@ -375,7 +366,6 @@ func _start_round() -> void:
 	_presentation_index = 0
 	_presentation_frame = 0
 	_presentation_total_ticks = 0
-	_entry_order.assign([2, 1] if _announcer_enabled() else [1, 2])
 	# La velocidad de entrenamiento solo se aplica a la pelea real. La presentación
 	# y la cuenta previa transcurren a velocidad normal, como los clips de audio.
 	Engine.time_scale = 1.0
@@ -404,6 +394,7 @@ func _start_round() -> void:
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_1, f1.base_data.name])
 	if initial_phase_2 != "base" and not f2.set_phase(initial_phase_2, true):
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_2, f2.base_data.name])
+	_sync_palito_adaptation()
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
 	if round_no > 1:
@@ -474,10 +465,6 @@ func _clear_versus_overlay() -> void:
 func _start_intro_audio(who: Fighter) -> void:
 	_stop_intro_audio()
 	var stream: AudioStream = sfx.choose_intro_audio(_event_sounds(who, "intro")) if sfx != null else null
-	_start_entry_stream(stream)
-
-
-func _start_entry_stream(stream: AudioStream) -> void:
 	if stream == null:
 		return
 	_intro_audio_length = stream.get_length()
@@ -552,69 +539,6 @@ func _tick_intro_audio() -> void:
 			_intro_audio_done = _intro_audio_ticks == 0
 
 
-func _announcer_enabled() -> bool:
-	# Training and unattended AI batches keep their existing fast path.
-	return Game.announcer and Game.voice_volume > 0.001 and Game.mode not in ["training", "ai_tournament"]
-
-
-func _cancel_announcement() -> void:
-	if _entry_announcing and is_instance_valid(AudioManager):
-		AudioManager.set_announcer_duck(get_instance_id(), false)
-	if _entry_tts:
-		DisplayServer.tts_stop()
-	_entry_tts = false
-	_entry_tts_started = false
-	_entry_tts_ticks = 0
-	_entry_announcing = false
-
-
-func _start_announcement(who: Fighter, index: int) -> bool:
-	if not _announcer_enabled():
-		return false
-	_stop_intro_audio()
-	var name_text := str(who.base_data.get("name", who.data.name))
-	var stream := FightAnnouncer.recording(str(who.base_data.get("id", "")), name_text, index)
-	if stream != null:
-		_start_entry_stream(stream)
-		return true
-	# New or renamed custom fighters are spoken by the device at runtime.
-	# No URL, network request, or credential is needed for the current roster.
-	var voice := FightAnnouncer.spanish_voice()
-	if not voice.is_empty():
-		_entry_tts = true
-		_entry_tts_started = false
-		_entry_tts_ticks = 0
-		DisplayServer.tts_speak(FightAnnouncer.phrase(index, name_text), voice, int(Game.voice_volume * 100.0), 0.70, 0.88, 0, true)
-		return true
-	# Some televisions/browser configurations have no Spanish system voice:
-	# still announce the corner and show the exact name instead of stalling.
-	_start_entry_stream(FightAnnouncer.fallback_corner(index))
-	return not _intro_audio_done
-
-
-func _tick_announcement() -> bool:
-	if _entry_tts:
-		_entry_tts_ticks += 1
-		if DisplayServer.tts_is_speaking():
-			_entry_tts_started = true
-		if _entry_tts_started and not DisplayServer.tts_is_speaking():
-			_entry_tts = false
-			return true
-		if _entry_tts_ticks >= 1200:
-			DisplayServer.tts_stop()
-			_entry_tts = false
-			return true
-		if not _entry_tts_started and _entry_tts_ticks >= 90:
-			DisplayServer.tts_stop()
-			_entry_tts = false
-			_presentation_frame = 0
-			_start_entry_stream(FightAnnouncer.fallback_corner(_presentation_index))
-			return _intro_audio_done
-		return false
-	_tick_intro_audio()
-	return _intro_audio_done
-
-
 func _begin_intro_character(index: int, visual: bool) -> void:
 	_presentation_index = index
 	_presentation_frame = 0
@@ -643,16 +567,7 @@ func _begin_intro_character(index: int, visual: bool) -> void:
 	else:
 		msg = str(who.data.name).to_upper()
 		msg_t = 2
-	_entry_announcing = _start_announcement(who, index)
-	if _entry_announcing:
-		AudioManager.set_announcer_duck(get_instance_id(), true)
-		if visual and is_instance_valid(versus_subtitle):
-			versus_subtitle.text = "EN LA ESQUINA %s" % FightAnnouncer.corner(index).to_upper()
-		elif not visual:
-			msg = "EN LA ESQUINA %s: %s" % [FightAnnouncer.corner(index).to_upper(), str(who.base_data.get("name", who.data.name)).to_upper()]
-			msg_t = 2
-	else:
-		_start_intro_audio(who)
+	_start_intro_audio(who)
 
 
 func _entry_fx(who: Fighter, event: String) -> void:
@@ -763,25 +678,10 @@ func _step_presentation(visual: bool) -> void:
 	if visual:
 		phase_t = maxi(0, VS_FRAMES - _presentation_total_ticks)
 	if _presentation_index == 0:
-		_begin_intro_character(_entry_order[0], visual)
+		_begin_intro_character(1, visual)
 		return
 	_presentation_frame += 1
 	if _presentation_index <= 2:
-		if _entry_announcing:
-			if not visual:
-				msg_t = 2
-			if not _tick_announcement():
-				return
-			_cancel_announcement()
-			_presentation_frame = 0
-			var who: Fighter = f1 if _presentation_index == 1 else f2
-			if visual and is_instance_valid(versus_subtitle):
-				versus_subtitle.text = "PRESENTACIÓN   /   %02d" % (_entry_order.find(_presentation_index) + 1)
-			elif not visual:
-				msg = str(who.data.name).to_upper()
-				msg_t = 2
-			_start_intro_audio(who)
-			return
 		_tick_intro_audio()
 		if visual:
 			_vs_step(_presentation_frame)
@@ -789,16 +689,17 @@ func _step_presentation(visual: bool) -> void:
 			msg_t = 2
 		if not _intro_audio_done or (visual and _presentation_frame < _entry_duration):
 			return
-		var finished: Fighter = f1 if _presentation_index == 1 else f2
-		if visual:
-			var x := vs_x1 if _presentation_index == 1 else vs_x2
-			finished.pos = Vector2(x, stage_spawn_y(x))
-			finished.modulate.a = 1.0
-			finished.demo_step("idle", 0)
-		if _presentation_index == _entry_order[0]:
-			_begin_intro_character(_entry_order[1], visual)
+		if _presentation_index == 1:
+			if visual:
+				f1.pos = Vector2(vs_x1, stage_spawn_y(vs_x1))
+				f1.modulate.a = 1.0
+				f1.demo_step("idle", 0)
+			_begin_intro_character(2, visual)
 			return
 		if visual:
+			f2.pos = Vector2(vs_x2, stage_spawn_y(vs_x2))
+			f2.modulate.a = 1.0
+			f2.demo_step("idle", 0)
 			versus_overlay.call("show_faceoff")
 			_presentation_index = 3
 			_presentation_frame = 0
@@ -811,7 +712,6 @@ func _step_presentation(visual: bool) -> void:
 
 func _finish_presentation(visual: bool) -> void:
 	_presentation_pending = false
-	_cancel_announcement()
 	_stop_intro_audio()
 	if visual:
 		_end_versus()
@@ -1151,6 +1051,7 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 	tick_count += 1
 	if freezer == f1:
 		f1.tick(in1)
+		_sync_palito_adaptation()
 		if snap_defeated != 0:
 			_end_round()
 			return
@@ -1166,6 +1067,7 @@ func _frozen_tick(in1: Dictionary, in2: Dictionary) -> void:
 			_apply_hit(f1, f2, h1, f1.facing, true)
 	else:
 		f2.tick(in2)
+		_sync_palito_adaptation()
 		if snap_defeated != 0:
 			_end_round()
 			return
@@ -1265,7 +1167,15 @@ func hit_npcs_with_ray(actor: Fighter, start: Vector2, end: Vector2, atk: Dictio
 				_damage_entity(e, _damage_sum(atk))
 
 
+func _sync_palito_adaptation() -> void:
+	if is_instance_valid(f1) and f1.palito_adaptive:
+		f1.sync_palito_adaptation()
+	if is_instance_valid(f2) and f2.palito_adaptive:
+		f2.sync_palito_adaptation()
+
+
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
+	_sync_palito_adaptation()
 	# Cinematic uses the presentation clock, even during a bounded explicit
 	# pause, hitstop or time stop. It never changes the simulation on its own.
 	if _tick_cinematic():
@@ -1304,6 +1214,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		f2.tick_frozen_visual()
 	else:
 		_tick_domain_actor(f2, in2)
+	_sync_palito_adaptation()
 	if snap_defeated != 0:
 		_end_round()
 		return
@@ -1334,6 +1245,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	stage_events.tick(self)
 	_tick_visual_fx()
 	_tick_round_protection()
+	_sync_palito_adaptation()
 	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
 		_end_round()
 	_update_presentation_transform()

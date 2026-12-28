@@ -23,10 +23,6 @@ EngineUpdates="*res://scripts/engine_updates.gd"
 AudioManager="*res://scripts/sfx.gd"
 AITraining="*res://scripts/ai_training.gd"
 
-[audio]
-
-general/text_to_speech=true
-
 [display]
 
 window/size/viewport_width=1280

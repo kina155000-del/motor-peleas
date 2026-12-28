@@ -92,7 +92,7 @@ func _ready() -> void:
 	arena = load("res://scripts/fight_screen.gd").new()
 	add_child(arena);arena.set_physics_process(false)
 	source = arena.f1;target = arena.f2
-	# Real 90-tick attack in both directions against a shorter fighter.
+	# Real 90-tick attack in both directions against Palito, now matched to the giant.
 	for dir in [-1,1]:
 		_reset(dir)
 		var hp := target.health
@@ -109,7 +109,7 @@ func _ready() -> void:
 				var p := source.continuous_beam_points()
 				var trace: Dictionary = arena.continuous_beam_trace(source,source.attack,p.start,p.end)
 				if active == 1:
-					check("mouth origin and auto aim shorter enemy "+str(dir), p.start == source.pos+Vector2(75*dir,-235) and p.direction.x*dir>0 and p.direction.y>0 and trace.fighter)
+					check("mouth origin and auto aim adapted enemy "+str(dir), p.start == source.pos+Vector2(75*dir,-235) and p.direction.x*dir>0 and p.direction.y>0 and trace.fighter)
 					check("preserves authored attack color "+str(dir),source.attack.color==Color("#24bcff"))
 			if source.atk_hits > previous_hits:
 				pulses.append(active)
@@ -118,7 +118,12 @@ func _ready() -> void:
 				break
 		check("continuous 90 active frames "+str(dir),active==90)
 		check("six pulses at exact cadence "+str(dir),pulses==[1,16,31,46,61,76])
-		check("damage delivered without spawning projectile "+str(dir),target.health < hp-165 and arena.projectiles.is_empty())
+		# Palito now copies the giant's 3000 HP, so passive regeneration
+		# scales from 0.05 to 0.15 per tick. Bound the exact six 30-damage
+		# pulses by that regeneration rather than a fixed 1000-HP threshold.
+		var net_damage: float = hp - target.health
+		var regen_bound: float = float(ticks) * target.max_health * 0.00005
+		check("damage delivered without spawning projectile "+str(dir), target.max_health == source.max_health and net_damage >= 180.0 - regen_bound - 0.05 and net_damage <= 180.05 and arena.projectiles.is_empty())
 		hp = target.health
 		for i in range(45):
 			_step()

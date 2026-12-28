@@ -1,6 +1,6 @@
 {
   "name": "Palito",
-  "description": "Luchador de palitos cuerpo a cuerpo: puño, patada, combo y una lluvia de puños. Elige su color.",
+  "description": "Luchador adaptativo: iguala estatura y vida máxima del rival, y añade a cada ataque un octavo del daño total de sus cuatro habilidades. Conserva los puños, patadas y su color personalizable.",
   "color": "#f4f4f4",
   "visual_mode": "stickman",
   "customizable_color": true,

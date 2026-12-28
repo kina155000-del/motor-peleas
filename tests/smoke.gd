@@ -2778,8 +2778,96 @@ func _palito_tests() -> int:
 		var damage_done: bool = pf.f2.health < health_before
 		print("  palito ", slot, ": max_golpes=", max_combo_hits, " vida=", pf.f2.health)
 		fails += _ok("Palito %s conecta (>= %d golpes)" % [slot, need], max_combo_hits >= need and damage_done)
+	var mirror_bonus: float = pf.f1.palito_damage_bonus
+	for i in range(120):
+		pf._sync_palito_adaptation()
+	fails += _ok("Palito vs Palito: adaptación simétrica sin recursión", pf.f1.data.h == pc.h and pf.f2.data.h == pc.h and pf.f1.max_health == pc.health and pf.f2.max_health == pc.health and is_equal_approx(mirror_bonus, pf.f2.palito_damage_bonus) and is_equal_approx(mirror_bonus, pf.f1.palito_damage_bonus))
 	pf.queue_free()
 	await get_tree().process_frame
+	fails += await _palito_adaptation_tests()
+	return fails
+
+
+func _palito_adaptation_tests() -> int:
+	var fails := 0
+	var old_phase1 := Game.p1_phase
+	var old_phase2 := Game.p2_phase
+	var old_mode := Game.mode
+	Game.p1_phase = "base"
+	Game.p2_phase = "base"
+	var canonical: Dictionary = CharDB.get_character("palito")
+	var original := canonical.duplicate(true)
+	var duel = _mk_fight("palito", "metamorfo", 3121)
+	duel.set_physics_process(false)
+	var p: Fighter = duel.f1
+	var rival: Fighter = duel.f2
+	fails += _ok("Palito adaptativo: altura y vida máxima iniciales del rival real", p.palito_adaptive and not rival.palito_adaptive and is_equal_approx(p.data.h, rival.data.h) and p.max_health == rival.max_health and p.health == p.max_health and p.data.visual_mode == "stickman")
+	# Known example: four attacks inflict 100 + 200 + 300 + 400 = 1000.
+	# (1000/2)/4 = +125 raw damage per complete ability.
+	rival.data = rival.data.duplicate(true)
+	rival.data.h = 275.0
+	rival.data.health = 3000.0
+	rival.max_health = 3000.0
+	rival.health = 1700.0
+	for i in range(CharDB.ATTACK_SLOTS.size()):
+		var slot: String = CharDB.ATTACK_SLOTS[i]
+		rival.data.slots[slot] = {"kind":"melee","damage":[{"type":"physical","amount":100.0 * (i + 1)}],"max_hits":1}
+	p.health = p.max_health * 0.4
+	duel._sync_palito_adaptation()
+	var scale_ratio := 275.0 / float(canonical.h)
+	fails += _ok("Palito adaptativo: fórmula exacta 1000/2/4 = 125", is_equal_approx(p.palito_damage_bonus, 125.0))
+	fails += _ok("Palito adaptativo: gigante proporcional, hurtbox y hitbox escaladas", is_equal_approx(p.data.h, 275.0) and is_equal_approx(p.data.w, canonical.w * scale_ratio) and is_equal_approx(p.hurtbox().size.y, 275.0) and p.data.slots.ataque_1.hitbox.is_equal_approx(Rect2(canonical.slots.ataque_1.hitbox.position * scale_ratio, canonical.slots.ataque_1.hitbox.size * scale_ratio)))
+	fails += _ok("Palito adaptativo: vida conserva 40% propio, no copia vida actual ajena", p.max_health == 3000.0 and is_equal_approx(p.health, 1200.0) and rival.health == 1700.0 and p.data.speed == canonical.speed and p.data.jump == canonical.jump)
+	var all_attacks := true
+	for slot in CharDB.ATTACK_SLOTS:
+		all_attacks = all_attacks and is_equal_approx(Fighter.adaptive_move_damage(p.data.slots[slot]) - Fighter.adaptive_move_damage(canonical.slots[slot]), 125.0)
+	fails += _ok("Palito adaptativo: los cuatro ataques reciben +125 por uso completo, no por impacto", all_attacks)
+	var snap: Dictionary = p.data.slots.duplicate(true)
+	for i in range(120):
+		duel._sync_palito_adaptation()
+	fails += _ok("Palito adaptativo: no acumula daño, mantiene catálogo intacto", p.data.slots == snap and canonical == original and is_same(canonical, CharDB.get_character("palito")))
+	# Shrink and adjust the damage while a combo is underway.
+	p.start_attack("ataque_3")
+	p.atk_frame = 9
+	rival.data.h = 94.0
+	rival.max_health = 500.0
+	rival.data.health = 500.0
+	rival.data.slots.ataque_1.damage[0].amount = 180.0
+	duel._sync_palito_adaptation()
+	fails += _ok("Palito adaptativo: cambia a rival pequeño en combate y conserva fracción", is_equal_approx(p.data.h, 94.0) and p.max_health == 500.0 and is_equal_approx(p.health, 200.0) and is_equal_approx(p.palito_damage_bonus, 135.0))
+	fails += _ok("Palito adaptativo: combo en curso no se reinicia ni pierde impactos", p.attack != null and p.atk_frame == 9 and p.slot_in_use == "ataque_3" and is_equal_approx(Fighter.adaptive_move_damage(p.attack) - Fighter.adaptive_move_damage(canonical.slots.ataque_3), 135.0))
+	p.health = 0.0
+	p.state = Fighter.S.KO
+	rival.max_health = 4000.0
+	duel._sync_palito_adaptation()
+	fails += _ok("Palito adaptativo: cambio del rival no resucita un KO", p.health == 0.0)
+	duel.queue_free()
+	await get_tree().process_frame
+	# Both directions and real transformation during a round, plus initial
+	# selection of a phase. Native skill/cosmetics on Palito remain original.
+	Game.p1_phase = "tempestad"
+	Game.p2_phase = "base"
+	var reverse = _mk_fight("metamorfo", "palito", 3122)
+	reverse.set_physics_process(false)
+	var a: Fighter = reverse.f2
+	var b: Fighter = reverse.f1
+	fails += _ok("Palito adaptativo: J2 nace igual a la fase inicial seleccionada de J1", a.palito_adaptive and b.phase_id == "tempestad" and a.data.h == b.data.h and a.max_health == b.max_health)
+	var old_bonus: float = a.palito_damage_bonus
+	b.set_phase("abismo")
+	reverse._fight_tick({}, {})
+	fails += _ok("Palito adaptativo: cambia al tamaño y arsenal de la nueva fase en el mismo tick", b.phase_id == "abismo" and a.data.h == b.data.h and is_equal_approx(a.palito_damage_bonus, Fighter.adaptive_damage_addition(b.data.slots)) and not is_equal_approx(old_bonus, a.palito_damage_bonus))
+	Game.p1_phase = "base"
+	reverse._start_round()
+	fails += _ok("Palito adaptativo: ronda nueva reinicia adaptación y recupera vida máxima", a.data.h == b.data.h and a.max_health == b.max_health and a.health == a.max_health)
+	reverse.queue_free()
+	await get_tree().process_frame
+	var multi := {"kind":"melee","damage":[{"type":"physical","amount":40.0},{"type":"fire","amount":10.0}],"max_hits":3}
+	var burst := {"kind":"projectile","damage":[{"type":"energy","amount":25.0}],"projectile":{"burst_count":4},"max_hits":1}
+	var cycle := {"cycle":[multi,burst],"cycle_mode":"random","cycle_weights":[1,3]}
+	fails += _ok("Palito adaptativo: suma componentes, ráfagas, multigolpes y promedio ponderado de variantes", Fighter.adaptive_move_damage(multi) == 150.0 and Fighter.adaptive_move_damage(burst) == 100.0 and Fighter.adaptive_slot_damage(cycle) == 112.5)
+	Game.p1_phase = old_phase1
+	Game.p2_phase = old_phase2
+	Game.mode = old_mode
 	return fails
 
 
@@ -3719,69 +3807,6 @@ func _intro_sequence_tests() -> int:
 	var intro_warnings: Array = []
 	var invalid := CharDB._norm_presentation({"duration":999999, "zoom":9999, "timeline":[{"at":3}]}, intro_warnings)
 	fails += _ok("entrada: datos inválidos y duraciones acotadas", invalid.duration == 600 and invalid.zoom == 3.5 and invalid.timeline.is_empty() and not intro_warnings.is_empty())
-	# The new voice is a separate, sequential stage. The original intro stays
-	# byte-for-byte unchanged, and the announcer can be disabled in Settings.
-	var saved_announcer := Game.announcer
-	Game.announcer = true
-	Game.show_vs_intro = true
-	Game.mode = "versus"
-	Game.p1_phase = "base"
-	Game.voice_volume = 0.85
-	var ann = _mk_fight("arcano", "filo", 224)
-	ann.set_physics_process(false)
-	ann.f1.sounds = {"intro": [_intro_wav(2.0)]}
-	ann.f2.sounds = {"intro": [_intro_wav(3.0)]}
-	ann._start_round()
-	ann._physics_process(0.0)
-	var right_ticks: int = ann._intro_audio_ticks
-	fails += _ok("locutor: atenúa la música durante la narración", AudioManager._announcer_duck_owners.has(ann.get_instance_id()))
-	fails += _ok("locutor: esquina derecha primero, sin intro simultánea", ann._presentation_index == 2 and ann._entry_announcing and right_ticks > 60 and ann.versus_subtitle.text.contains("DERECHA") and not ann.f1.visible)
-	for i in range(maxi(0, right_ticks - 1)):
-		ann._physics_process(0.0)
-	fails += _ok("locutor: no anticipa la entrada antes del final de la voz", ann._entry_announcing and ann._intro_audio_ticks == 1 and ann.tick_count == 0)
-	ann._physics_process(0.0)
-	fails += _ok("locutor: después de la voz empieza la intro derecha completa", not ann._entry_announcing and ann._intro_audio_ticks == 180 and ann._presentation_frame == 0 and not AudioManager._announcer_duck_owners.has(ann.get_instance_id()))
-	for i in range(maxi(180, ann._entry_duration)):
-		ann._physics_process(0.0)
-	var left_ticks: int = ann._intro_audio_ticks
-	fails += _ok("locutor: anuncia izquierda solamente después de la intro derecha", ann._presentation_index == 1 and ann._entry_announcing and left_ticks > 60 and ann.versus_subtitle.text.contains("IZQUIERDA"))
-	for i in range(left_ticks):
-		ann._physics_process(0.0)
-	fails += _ok("locutor: intro izquierda sin recorte", not ann._entry_announcing and ann._intro_audio_ticks == 120 and ann._presentation_frame == 0)
-	for i in range(maxi(120, ann._entry_duration) + ann.VS_END_FRAMES):
-		ann._physics_process(0.0)
-	fails += _ok("locutor: final sin audio residual ni daño", not ann._presentation_pending and ann.phase == "intro" and ann._intro_audio_done and ann.tick_count == 0)
-	ann.round_no = 2
-	ann._start_round()
-	fails += _ok("locutor: no repite en rondas posteriores", not ann._presentation_pending and not ann._entry_announcing)
-	ann.round_no = 1
-	Game.announcer = false
-	ann._start_round()
-	ann._physics_process(0.0)
-	fails += _ok("locutor: desactivado conserva la entrada original", ann._presentation_index == 1 and not ann._entry_announcing and ann._intro_audio_ticks == 120)
-	Game.announcer = true
-	Game.voice_volume = 0.0
-	ann._start_round()
-	ann._physics_process(0.0)
-	fails += _ok("locutor: silencio no inicia síntesis", not ann._entry_announcing and not ann._entry_tts)
-	Game.voice_volume = 0.85
-	Game.show_vs_intro = false
-	ann._start_round()
-	ann._physics_process(0.0)
-	fails += _ok("locutor: también funciona sin cinemática", ann._entry_announcing and ann._presentation_index == 2 and ann.msg.contains("DERECHA") and ann.phase == "intro")
-	ann._start_round()
-	fails += _ok("locutor: reinicio cancela voz y cronómetro", not ann._entry_announcing and not ann._entry_tts and ann._intro_audio_done)
-	ann.queue_free()
-	await get_tree().process_frame
-	var voice_index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/announcer/index.json")).voices
-	var all_voices_ok := voice_index.size() >= 61
-	for id in voice_index:
-		for side in [1, 2]:
-			var recording := FightAnnouncer.recording(id, voice_index[id].name, side)
-			all_voices_ok = all_voices_ok and recording != null and recording.get_length() > 1.0 and recording.get_length() < 12.0
-	fails += _ok("locutor: 122 grabaciones válidas en los bancos", all_voices_ok)
-	fails += _ok("locutor: personaje renombrado o nuevo no recibe un nombre incorrecto", FightAnnouncer.recording("arcano", "Otra identidad", 2) == null and FightAnnouncer.recording("nuevo", "Nuevo", 1) == null and FightAnnouncer.fallback_corner(1) != null)
-	Game.announcer = saved_announcer
 	Game.voice_volume = saved_volume
 	Game.show_vs_intro = saved_intro
 	Game.p1_phase = saved_p1_phase
