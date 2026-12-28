@@ -81,8 +81,8 @@ func _p(owner: Fighter, pos: Vector2, vel: Vector2, damage: float, type: String 
 
 
 func _pair(da: float=100.0, db: float=201.0, y: float=300.0, extra_a: Dictionary={}, extra_b: Dictionary={}) -> void:
-	arena.projectiles.append(_p(source,Vector2(610,y),Vector2(30,0),da,"energy",Color.CYAN,extra_a))
-	arena.projectiles.append(_p(target,Vector2(650,y),Vector2(-30,0),db,"energy",Color.ORANGE,extra_b))
+	arena.projectiles.append(_p(source,Vector2(620,y),Vector2(30,0),da,"energy",Color.CYAN,extra_a))
+	arena.projectiles.append(_p(target,Vector2(660,y),Vector2(-30,0),db,"energy",Color.ORANGE,extra_b))
 
 
 func _equal_damage(value: float) -> bool:
@@ -122,11 +122,60 @@ func _ready() -> void:
 	_reset()
 	_pair()
 	source.state=Fighter.S.GUARD;target.state=Fighter.S.GUARD
+	source.guard_frames=10;target.guard_frames=10
 	source.guard_meter=100;target.guard_meter=100
 	source.add_status("armor",500,0.9);target.add_status("armor",500,0.9)
 	source.data.resist["energy"]=0.9;target.data.resist["energy"]=0.9
 	arena._tick_projectiles()
-	check("swept contact between ticks ignores shield armor resistance, leaves guard meter",_equal_damage(150.5) and source.guard_meter==100 and target.guard_meter==100 and arena.projectiles.is_empty())
+	check("swept contact between ticks mitigated by guard with normal chip and meter",_equal_damage(150.5*0.1*0.08) and is_equal_approx(source.guard_meter,100-150.5*0.1*0.6-4) and is_equal_approx(target.guard_meter,source.guard_meter) and arena.projectiles.is_empty() and source.state==Fighter.S.GUARD and target.state==Fighter.S.GUARD)
+	# A real off-centre clash, with either player closer and both directions.
+	for dir in [-1,1]:
+		for shield in [false,true]:
+			_reset(dir)
+			var point := Vector2(640-180*dir,300)
+			arena.projectiles.append(_p(source,point-Vector2(20*dir,0),Vector2(30*dir,0),100))
+			arena.projectiles.append(_p(target,point+Vector2(20*dir,0),Vector2(-30*dir,0),201))
+			if shield:
+				source.state=Fighter.S.GUARD; source.guard_frames=10
+			arena._tick_projectiles()
+			var contact: Vector2=arena.projectile_clash_bursts[0].point
+			var d1:=source.hurtbox().get_center().distance_to(contact)
+			var d2:=target.hurtbox().get_center().distance_to(contact)
+			var near:=150.5*(1+0.5*(d2-d1)/(d1+d2))
+			check("near ball takes more, distant takes less " + str([dir,shield]), d1<d2 and absf(3000-target.health-(301-near))<0.01 and absf(3000-source.health-(near*0.1*0.08 if shield else near))<0.01)
+			check("resolves and consumes once " + str([dir,shield]), arena.projectiles.is_empty() and arena.projectile_clash_bursts.size()==1)
+	# A parry is a normal shield interaction; broken, sealed and wrong-way
+	# guards do not absorb the blast. Very large shots break a weak shield.
+	_reset(); _pair()
+	source.state=Fighter.S.GUARD; source.guard_frames=0
+	arena._tick_projectiles()
+	check("ball explosion can be parried", source.health==3000 and target.health==2849.5 and source.guard_meter==100 and source.state==Fighter.S.GUARD)
+	_reset(); _pair()
+	source.state=Fighter.S.GUARD; source.guard_frames=10; source.facing=-1
+	arena._tick_projectiles()
+	check("back-facing shield doesn't block",_equal_damage(150.5))
+	_reset(); _pair()
+	source.state=Fighter.S.GUARD; source.guard_frames=10; source.guard_meter=0
+	arena._tick_projectiles()
+	check("empty shield doesn't block",_equal_damage(150.5))
+	_reset(); _pair(1500,1500)
+	source.state=Fighter.S.GUARD; source.guard_frames=10; source.guard_meter=5
+	arena._tick_projectiles()
+	check("shield breaks, but chip is mitigated", source.health==2988 and target.health==1500 and source.guard_meter==0 and source.guard_break_t==42 and source.state==Fighter.S.HIT)
+	# Real simultaneous explosions at different centres and different powers:
+	# sum each distance-scaled effect, not an average of the centres.
+	_reset()
+	for event in [[Vector2(480,280),100.0],[Vector2(780,360),300.0]]:
+		var c: Vector2=event[0]
+		arena.projectiles.append(_p(source,c-Vector2(20,0),Vector2(30,0),event[1]))
+		arena.projectiles.append(_p(target,c+Vector2(20,0),Vector2(-30,0),event[1]))
+	arena._tick_projectiles()
+	var expected:=0.0
+	for burst in arena.projectile_clash_bursts:
+		var d1:=source.hurtbox().get_center().distance_to(burst.point)
+		var d2:=target.hurtbox().get_center().distance_to(burst.point)
+		expected+=float(burst.damage)*(1+0.5*(d2-d1)/(d1+d2))
+	check("two off-centre unequal blasts use separate contact points",arena.projectile_clash_bursts.size()==2 and absf(3000-source.health-expected)<0.01 and absf(3000-target.health-(800-expected))<0.01)
 	_reset()
 	_pair()
 	arena.projectiles[1].owner=source

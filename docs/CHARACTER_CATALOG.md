@@ -25,6 +25,12 @@ Es un **repositorio público**. Los .CHA/ZIP son archivos completos: incluyen sp
 
 El catálogo no usa servicios externos de almacenamiento ni código de terceros en el navegador. Para lotes, acepta hasta 20 archivos de 50 MiB cada uno, 200 MiB totales desde la interfaz; archivos mayores a ese límite no se suben por la interfaz.
 
+## Descarga desde el juego
+
+En **Configuración → Personajes .CHA → Catálogo en línea**, pulsa **Buscar novedades**. La opción **Revisar e instalar** conserva la instalación individual con sus permisos. **Descargar todos** solicita una autorización de lote con cantidad, tamaño total y posibles permisos de combate; después descarga e instala los pendientes de uno en uno. Cada archivo conserva las verificaciones de tamaño, SHA-256, ID, versión y permisos. Los personajes idénticos, integrados o más recientes no se descargan ni se degradan. Si una entrada reemplazará una copia personal, vuelve a solicitar confirmación específica y guarda el respaldo; rechazarla permite continuar con el resto.
+
+El progreso muestra el personaje actual y la posición dentro del lote; **Detener lote** conserva lo ya instalado y cancela la cola restante (si se está escribiendo un personaje, termina esa operación segura antes de detenerse). Un archivo inválido o una descarga fallida no impiden los siguientes: al terminar se informa cuántos se instalaron, omitieron o fallaron. Puedes reintentar los pendientes en lote o individualmente. No se instalan personajes automáticamente al abrir el catálogo.
+
 ## Edición completa (personajes incluidos)
 
 El flujo [Compilar edición completa](https://github.com/kina155000-del/motor-peleas/actions/workflows/bundled-build.yml) también se inicia con cambios de paquetes y del motor. Publica un release separado `bundle-N` cuando haya personajes compatibles, sin sustituir la edición normal ni el ZIP independiente del catálogo. Si la carpeta está vacía no publica una edición completa ficticia. Las pruebas del flujo pueden ejecutarse manualmente con `verification_only` o automáticamente al cambiar el empaquetado: usan personajes de prueba generados en el entorno de CI, no se suben al catálogo ni a un release.

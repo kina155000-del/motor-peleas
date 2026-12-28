@@ -99,11 +99,36 @@ func _ready() -> void:
 		source.add_status("armor",500,0.8); target.add_status("armor",500,0.8)
 		source.guard_meter = source.data.slots.escudo.meter; target.guard_meter = target.data.slots.escudo.meter
 		_clash_step(dir)
-		check("exact direct 500 each at tick 300 ignores armor " + str(dir), is_equal_approx(hp1 - source.health,500.0) and is_equal_approx(hp2 - target.health,500.0))
+		check("equal-distance 500 each at tick 300 ignores armor " + str(dir), is_equal_approx(hp1 - source.health,500.0) and is_equal_approx(hp2 - target.health,500.0))
 		check("both attacks terminate simultaneously " + str(dir), source.state == Fighter.S.HIT and target.state == Fighter.S.HIT and arena.beam_clash.is_empty() and not arena.beam_clash_burst.is_empty())
 		for i in range(70):
 			_clash_step(dir)
 		check("no repeated explosion " + str(dir), source.health > hp1 - 501.0 and target.health > hp2 - 501.0 and arena.beam_clash_burst.is_empty())
+	# Aim the two rays to meet nearer J1, through normal input and clock.
+	for dir in [-1, 1]:
+		for block in [false, true]:
+			_reset(dir)
+			source.guard_meter = 500.0
+			source.data.slots.escudo.meter = 500.0
+			source.start_attack("ataque_2"); target.start_attack("ataque_2")
+			var i1 := _aim(dir, 1.0)
+			var i2 := _aim(-dir, 0.2)
+			i1["shield"] = block
+			for i in range(304):
+				_step(i1, i2)
+			var point: Vector2 = arena.beam_clash.get("point", Vector2.INF)
+			var d1 := point.distance_to(source.hurtbox().get_center())
+			var d2 := point.distance_to(target.hurtbox().get_center())
+			check("tilted contact is closer to J1 " + str([dir,block]), arena.beam_clash.get("ticks",0)==299 and d1 < d2)
+			var expected1 := 500.0 * (1.0 + 0.5 * (d2-d1)/(d1+d2))
+			var expected2 := 1000.0 - expected1
+			_step(i1,i2)
+			check("closer ray damage conserved, J2 unguarded " + str([dir,block]), absf(3000.0-target.health-expected2)<0.01)
+			if block:
+				check("held shield protects on release without free parry " + str(dir), absf(3000.0-source.health-expected1*0.5*0.08)<0.01 and source.state==Fighter.S.GUARD and source.guard_meter<500.0 and source.guard_meter>0.0)
+			else:
+				check("near ray receives increased damage " + str(dir), absf(3000.0-source.health-expected1)<0.01 and source.health<target.health)
+			check("angled rays consumed once " + str([dir,block]), arena.beam_clash.is_empty() and not arena.beam_clash_burst.is_empty() and not source.uses_continuous_beam() and not target.uses_continuous_beam())
 	# Divergence resets buildup. A fresh meeting starts at 1, not 299.
 	_cast_pair()
 	for i in range(39): _clash_step()
@@ -155,7 +180,7 @@ func _ready() -> void:
 	source.start_attack("ataque_2");target.start_attack("ataque_2")
 	target.attack.beam_config.origin_y=source._heat_eye_y()
 	for i in range(305): _clash_step()
-	check("legacy heat with low energy sustains for full 5 seconds",source.health<2501 and target.health<2501 and arena.beam_clash.is_empty())
+	check("legacy heat with low energy sustains for full 5 seconds",source.health<3000 and target.health<3000 and is_equal_approx(6000-source.health-target.health,1000.0) and arena.beam_clash.is_empty())
 	_reset()
 	source.data=source.data.duplicate(true);source.data.id="superman"
 	source.data.slots.ataque_2=heat

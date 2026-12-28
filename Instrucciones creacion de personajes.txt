@@ -2238,8 +2238,14 @@ no garantizan que toda combinación sea jugable.
   Choque global automático (también visión de calor de Superman y copias):
   si dos rayos continuos de luchadores convergen antes de un obstáculo,
   quedan interceptados y forman una esfera creciente. Mantener contacto
-  durante 300 ticks (5 s) la hace explotar por 500 de vida directa a
-  cada luchador, sin bloqueo, reflejo ni resistencias. El motor sostiene
+  durante 300 ticks (5 s) la hace explotar con base 500 por luchador.
+  El daño depende de la distancia al centro de su hurtbox: D = base *
+  (1 + 0.5 * (dist_rival - dist_propia) / max(1, dist_propia + dist_rival)).
+  A igual distancia ambos reciben 500; más cerca hasta 750, más lejos
+  al menos 250, antes de bloqueo. Mantener ESCUDO durante el choque
+  activa la guardia al explotar si está en tierra, con medidor y sin sello;
+  no regala un parry. Aplica la mitigación frontal de energía normal, chip
+  y desgaste del escudo, sin reflejo ni resistencias. El motor sostiene
   las emisiones de duración fija solo durante el choque, sin alterar
   la duración de un ataque normal. Romper contacto, interrumpir a uno,
   soltar visión mantenida o detener el tiempo reinicia la acumulación.
@@ -2249,9 +2255,12 @@ no garantizan que toda combinación sea jugable.
   water, ice o wind chocan con bolas de otro luchador. true permite activar
   una bola ficticia de otro tipo; false la excluye. Si ambos volúmenes se
   encuentran en el mismo instante del tick (incluso entre dos cuadros),
-  desaparecen y estallan con los dos colores. Cada luchador pierde
+  desaparecen y estallan con los dos colores. La base de daño es
   (suma del daño bruto del proyectil A + suma del daño bruto del B) / 2,
-  simultáneamente, sin escudo, reflejo ni multiplicadores. No transmite
+  ponderada por la misma fórmula de distancia del choque continuo. Cada
+  explosión conserva su punto real; ambas vidas se descuentan simultáneamente.
+  La guardia frontal puede mitigar o hacer parry, con chip/desgaste normales;
+  no hay reflejo, resistencias ni multiplicadores de ataque. No transmite
   estados ni impactos adicionales; cada proyectil participa una sola vez.
   Se mantiene el choque de rayos continuos aparte. No afecta meteoritos
   ininterceptables, proyectiles capturados ni del mismo dueño; los obstáculos

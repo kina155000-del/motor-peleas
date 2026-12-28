@@ -1229,7 +1229,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	if Game.mode != "training" and freeze_t == 0:
 		_separate()
 	# Resolver ambos rayos juntos, antes de que uno golpee/interrumpa al otro.
-	var clash_intercepted := _tick_beam_clash()
+	var clash_intercepted := _tick_beam_clash(in1, in2)
 	for actor in [f1, f2]:
 		if clash_intercepted:
 			continue
@@ -1544,7 +1544,7 @@ func beam_clash_endpoint(actor: Fighter) -> Vector2:
 	return beam_clash.point if beam_clash_holds(actor) else Vector2.INF
 
 
-func _tick_beam_clash() -> bool:
+func _tick_beam_clash(in1: Dictionary = {}, in2: Dictionary = {}) -> bool:
 	if freeze_t > 0 or phase != "fight" or f1.clash_beam_points().is_empty() or f2.clash_beam_points().is_empty():
 		beam_clash.clear()
 		return false
@@ -1567,34 +1567,141 @@ func _tick_beam_clash() -> bool:
 	beam_clash.point = contact
 	beam_clash.ticks += 1
 	if int(beam_clash.ticks) >= BEAM_CLASH_TICKS:
-		_explode_beam_clash()
+		_explode_beam_clash(in1, in2)
 	return true
 
 
-## Daño ambiental exacto y simultáneo, independiente del tipo de ataque,
-## escudo, resistencias, multiplicadores, reflejo o armadura de los combatientes.
-func _explode_beam_clash() -> void:
+## Daño de la explosión según la distancia real al centro de cada hurtbox.
+## Conserva el daño total original: 2 * base (antes de bloquear).
+## El más cercano recibe hasta 150% de base; el más lejano al menos 50%.
+## Si las distancias coinciden, ambos reciben exactamente base.
+func _clash_damage_share(base: float, distance: float, other_distance: float) -> float:
+	var balance := clampf((other_distance - distance) / maxf(distance + other_distance, 1.0), -1.0, 1.0)
+	return maxf(0.0, base) * (1.0 + 0.5 * balance)
+
+
+## Dirección de salida de la onda, no la dirección del rival o del disparo.
+func _clash_side(actor: Fighter, point: Vector2) -> int:
+	var dx := actor.hurtbox().get_center().x - point.x
+	if absf(dx) < 0.001:
+		return -actor.facing
+	return -1 if dx < 0.0 else 1
+
+
+## Resuelve todas las explosiones de este tick a partir de la posición y
+## guardia previas a los impactos. Cada explosión conserva su propio centro.
+## Es daño ambiental bruto, no un ataque de ninguno de los luchadores:
+## no aplica combo, reflejo, armadura, resistencias ni on-hit de personajes.
+## La guardia frontal sí usa mitigación de energía, chip, medidor y parry
+## habituales. Las guardias se evalúan antes de descontar el medidor total
+## del tick, para no privilegiar un proyectil por orden de almacenamiento.
+func _resolve_clash_damage(bursts: Array, stun_frames: int, knockback: Vector2, sparkle: float) -> void:
+	var actors: Array[Fighter] = [f1, f2]
+	var outcomes: Array[Dictionary] = []
+	for actor in actors:
+		var result := {"actor": actor, "raw": 0.0, "chip": 0.0, "guard_cost": 0.0, "parry": false, "block": false, "side": -actor.facing, "max": -1.0, "block_side": -actor.facing, "block_max": -1.0}
+		if actor.health <= 0.0 or actor.state == Fighter.S.KO:
+			outcomes.append(result)
+			continue
+		var other: Fighter = f2 if actor == f1 else f1
+		var center := actor.hurtbox().get_center()
+		var other_center := other.hurtbox().get_center()
+		var guard: Dictionary = actor.data.slots.escudo
+		var guarding := actor.state == Fighter.S.GUARD and actor.guard_meter > 0.0 and not actor.status.has("seal")
+		for burst in bursts:
+			var point: Vector2 = burst.point
+			var amount := _clash_damage_share(float(burst.damage), center.distance_to(point), other_center.distance_to(point))
+			if amount <= 0.0:
+				continue
+			var side := _clash_side(actor, point)
+			if guarding and actor.facing == -side:
+				if actor.guard_frames <= int(guard.parry_window):
+					result.parry = true
+					continue
+				var mitigation := Combat.lookup(guard.get("by", {}), "energy", float(guard.mitigation))
+				if inside_hex(actor):
+					mitigation *= 0.5
+				var guarded := amount * (1.0 - clampf(mitigation, 0.0, 1.0))
+				result.chip += guarded * 0.08
+				result.guard_cost += guarded * 0.6 + 4.0
+				result.block = true
+				if amount > float(result.block_max):
+					result.block_max = amount
+					result.block_side = side
+			else:
+				result.raw += amount
+				if amount > float(result.max):
+					result.max = amount
+					result.side = side
+		outcomes.append(result)
+	# Descontar la vida de ambos antes de KO/revivir o invocar efectos.
+	for result in outcomes:
+		var actor: Fighter = result.actor
+		var before := actor.health
+		if before <= 0.0:
+			continue
+		var chip_hp := minf(before, maxf(1.0, before - float(result.chip)))
+		actor.health = maxf(0.0, chip_hp - float(result.raw))
+		result.loss = before - actor.health
+		actor.guard_meter = maxf(0.0, actor.guard_meter - float(result.guard_cost))
+	# Reacciones y audio una sola vez por luchador, incluso con varias bolas.
+	for result in outcomes:
+		var actor: Fighter = result.actor
+		if not result.has("loss"):
+			continue
+		var hit_pos := actor.hurtbox().get_center()
+		var side := int(result.side)
+		if float(result.raw) > 0.0:
+			if actor.health <= 0.0:
+				actor.ko(side)
+			else:
+				actor.start_hit(stun_frames, Vector2(knockback.x * side, knockback.y))
+				actor.flash = 8
+				play_sound(actor, "hurt")
+			add_spark(hit_pos, Color.WHITE, sparkle, str(snappedf(float(result.loss), 0.01)))
+		if actor.health <= 0.0 or actor.state == Fighter.S.KO:
+			continue
+		if bool(result.parry):
+			actor.energy = minf(actor.energy_max, actor.energy + 12.0)
+			actor.flash = 4
+			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
+			play_sound(actor, "parry")
+			fire(actor, "parry", {})
+		if bool(result.block):
+			add_spark(hit_pos, actor.data.slots.escudo.color, 0.8, "BLOQUEO")
+			play_sound(actor, "block")
+			fire(actor, "block", {})
+			if actor.guard_meter <= 0.0:
+				actor.guard_break_t = 42
+				actor.start_hit(55, Vector2(float(result.block_side) * 5.0, -4.0))
+				add_spark(hit_pos, Color("#ff5a5a"), 1.4, "¡GUARDIA ROTA!")
+				play_sound(actor, "guard_break")
+			elif float(result.raw) <= 0.0 and not actor.guard_anchored():
+				actor.vel.x = float(result.block_side) * 3.5
+	_impact_pause(2, outcomes.any(func(r): return bool(r.parry)))
+
+
+## Los rayos dejan de atacar antes de liberar la esfera. Se puede mantener
+## ESCUDO mientras se sostienen: al explotar, una guardia válida en tierra
+## entra sin parry gratuito, aunque el rayo estuviera consumiendo el ataque.
+func _explode_beam_clash(in1: Dictionary = {}, in2: Dictionary = {}) -> void:
 	var point: Vector2 = beam_clash.point
 	var c1: Color = beam_clash.color1
 	var c2: Color = beam_clash.color2
 	var radius := maxf(240.0, maxf(point.distance_to(f1.hurtbox().get_center()), point.distance_to(f2.hurtbox().get_center())) + 75.0)
 	beam_clash_burst = {"point": point, "radius": radius, "color1": c1, "color2": c2, "life": 38, "max": 38}
 	beam_clash.clear()
-	# Restar a ambos antes de resolver KO/revivir, sin ventaja por orden.
-	for actor in [f1, f2]:
-		actor.health = maxf(0.0, actor.health - BEAM_CLASH_DAMAGE)
-	for actor in [f1, f2]:
-		var side := -1 if actor.pos.x < point.x else 1
+	for actor: Fighter in [f1, f2]:
+		var inp := in1 if actor == f1 else in2
 		actor.atk_connected = true
 		cancel_cinematic_interrupt(actor)
 		actor._end_attack()
-		if actor.health <= 0.0:
-			actor.ko(side)
-		else:
-			actor.start_hit(26, Vector2(9.0 * side, -4.0))
-			actor.flash = 8
-			play_sound(actor, "hurt")
-		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.5, "%d" % int(BEAM_CLASH_DAMAGE))
+		if bool(inp.get("shield", false)) and actor.grounded() and not actor.flying and actor.guard_meter > 5.0 and not actor.status.has("seal"):
+			actor.state = Fighter.S.GUARD
+			actor.guard_frames = int(actor.data.slots.escudo.parry_window) + 1
+			actor.vel = Vector2.ZERO
+			play_sound(actor, "escudo")
+	_resolve_clash_damage([{"point": point, "damage": BEAM_CLASH_DAMAGE}], 26, Vector2(9.0, -4.0), 1.5)
 	emit_shockwave(point, c1.lerp(c2, 0.5).lerp(Color.WHITE, 0.55), radius, 28, 14)
 	emit_particles(point, c1, 26, 34, 7.5, 0.03, 4.0)
 	emit_particles(point, c2, 26, 34, 7.5, 0.03, 4.0)
@@ -2493,8 +2600,7 @@ func _resolve_projectile_clashes() -> void:
 		matches.append(event)
 	if matches.is_empty():
 		return
-	var total := 0.0
-	var center := Vector2.ZERO
+	var bursts: Array = []
 	for event in matches:
 		var i := int(event.y)
 		var j := int(event.z)
@@ -2502,8 +2608,8 @@ func _resolve_projectile_clashes() -> void:
 		var b: Dictionary = projectiles[j]
 		var point := _projectile_clash_point(paths[i], paths[j], event.x)
 		var damage := (_damage_sum(a.atk) + _damage_sum(b.atk)) * 0.5
-		total += damage
-		center += point
+		if damage > 0.0:
+			bursts.append({"point": point, "damage": damage})
 		_projectile_clash_visual(point, a.color, b.color, damage)
 	var write := 0
 	for i in range(projectiles.size()):
@@ -2511,11 +2617,9 @@ func _resolve_projectile_clashes() -> void:
 			projectiles[write] = projectiles[i]
 			write += 1
 	projectiles.resize(write)
-	# Daño bruto ambiental simultáneo, sin escudo, resistencias, reflejo,
-	# armadura ni multiplicadores (igual que el choque continuo); cada pareja
-	# suma su promedio UNA vez. Resolver ambos KO solo tras descontar a ambos.
-	if total > 0.0:
-		_damage_projectile_clash(total, center / float(matches.size()))
+	# Resolver cada punto real, no promediar centros de explosiones distintas.
+	if not bursts.is_empty():
+		_resolve_clash_damage(bursts, 18, Vector2(5.0, -2.0), 1.3)
 
 
 func _projectile_clash_visual(point: Vector2, c1: Color, c2: Color, damage: float) -> void:
@@ -2528,21 +2632,6 @@ func _projectile_clash_visual(point: Vector2, c1: Color, c2: Color, damage: floa
 	emit_particles(point, c2, 12, 24, 6.5, 0.025, 3.0)
 	emit_shockwave(point, c1.lerp(c2, 0.5).lerp(Color.WHITE, 0.5), radius, 20, 8)
 	shake = maxf(shake, clampf(5.0 + damage * 0.025, 5.0, 15.0))
-
-
-func _damage_projectile_clash(total: float, point: Vector2) -> void:
-	for actor in [f1, f2]:
-		actor.health = maxf(0.0, actor.health - total)
-	for actor in [f1, f2]:
-		var side := -1 if actor.pos.x < point.x else 1
-		if actor.health <= 0.0:
-			actor.ko(side)
-		else:
-			actor.start_hit(18, Vector2(float(side) * 5.0, -2.0))
-			actor.flash = 8
-			play_sound(actor, "hurt")
-		add_spark(actor.hurtbox().get_center(), Color.WHITE, 1.3, str(snappedf(total, 0.01)))
-	_impact_pause(2)
 
 
 func _tick_projectiles(allow_clashes: bool = true) -> void:

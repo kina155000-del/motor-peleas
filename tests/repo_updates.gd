@@ -170,6 +170,18 @@ func _ready() -> void:
 	check("controller opens catalog",await wait_screen("updates"))
 	var screen = main.current
 	check("catalog focus graph complete",graph_valid(screen))
+	screen.check_btn.grab_focus()
+	await press(JOY_BUTTON_DPAD_UP)
+	check("search Up retains individual install shortcut",get_viewport().gui_get_focus_owner()==find_button(screen,"Revisar e instalar"))
+	check("bulk action reachable without auto-download",not screen.bulk_btn.disabled and screen.bulk_btn.text.contains("Descargar todos"))
+	screen.bulk_btn.grab_focus()
+	await press(JOY_BUTTON_A)
+	await frames()
+	check("bulk action requires explicit confirmation before any download",is_instance_valid(screen.prompt) and not RepoUpdates.batch_active and screen.prompt._summary.contains("copias personales"))
+	check("bulk consent lists every known permission",screen.prompt.permission_count==CharDB.PERMISSIONS.size() and get_viewport().gui_get_focus_owner()==screen.prompt.cancel_button)
+	await press(JOY_BUTTON_B)
+	await frames()
+	check("bulk consent cancel preserves pending rows and focus",not is_instance_valid(screen.prompt) and not RepoUpdates.batch_active and RepoUpdates.available.size()==1 and get_viewport().gui_get_focus_owner()==screen.bulk_btn)
 	await press(JOY_BUTTON_DPAD_UP)
 	check("controller directional navigation stays in catalog",screen.is_ancestor_of(get_viewport().gui_get_focus_owner()))
 	# Simulate failed fetch; never downloads anything automatically.

@@ -1,5 +1,5 @@
 extends Node
-## Read-only official repository; no token, upload, arbitrary URL or automatic install.
+## Read-only official repository; packages install only after explicit individual or batch consent.
 signal changed
 const CATALOG := "https://kina155000-del.github.io/motor-peleas/catalog.json"
 const RAW := "https://raw.githubusercontent.com/kina155000-del/motor-peleas/"
@@ -24,6 +24,120 @@ var _last_skipped := 0
 var _cached_only := false
 var _last_progress_at := 0
 var _last_bytes := 0
+# Batch snapshots the rows selected at the explicit confirmation. It never
+# changes the pinned URLs or bypasses the single-package validation pipeline.
+var batch_active := false
+var batch_total := 0
+var batch_installed := 0
+var batch_skipped := 0
+var batch_failed: Array[String] = []
+var _batch_rows: Array[Dictionary] = []
+var _batch_permissions: Array = []
+var _batch_current := 0
+var _batch_failed_name := ""
+var _batch_stop_requested := false
+
+func batch_progress() -> float:
+	if batch_total == 0:
+		return 0.0
+	var finished := batch_installed + batch_skipped + batch_failed.size()
+	return clampf((float(finished) + progress) / float(batch_total), 0.0, 1.0)
+
+func _batch_label(message: String) -> String:
+	return "Lote %d/%d · %s" % [_batch_current, batch_total, message] if batch_active else message
+
+func start_batch(rows: Array, approved_permissions: Array) -> void:
+	if batch_active or state not in ["idle", "error"] or rows.is_empty():
+		return
+	var selected: Array[Dictionary] = []
+	var seen := {}
+	for row in rows:
+		if not row is Dictionary or not available.has(row) or seen.has(row.id):
+			return
+		seen[row.id] = true
+		selected.append(row.duplicate(true))
+	for permission in approved_permissions:
+		if not CharDB.PERMISSIONS.has(permission):
+			return
+	batch_active = true
+	batch_total = selected.size()
+	batch_installed = 0
+	batch_skipped = 0
+	batch_failed.clear()
+	_batch_rows = selected
+	_batch_permissions = approved_permissions.duplicate()
+	_batch_current = 0
+	_batch_stop_requested = false
+	_schedule_batch_next()
+
+func _schedule_batch_next() -> void:
+	state = "batch_next"
+	progress = 0.0
+	changed.emit()
+	_batch_next.call_deferred(_serial)
+
+func _batch_next(expected_serial: int) -> void:
+	if expected_serial != _serial or not batch_active or state != "batch_next":
+		return
+	if _batch_stop_requested or _batch_rows.is_empty():
+		_finish_batch(_batch_stop_requested)
+		return
+	var row: Dictionary = _batch_rows.pop_front()
+	_batch_current += 1
+	_batch_failed_name = str(row.name)
+	state = "batch_check"
+	_serial += 1
+	var serial := _serial
+	detail = _batch_label("Comprobando %s…" % row.name)
+	changed.emit()
+	var ch = CharDB.get_character(row.id)
+	var identical := false
+	if ch != null:
+		var cmp := _version_cmp(str(ch.version), _engine_version(row))
+		if ch.source == "builtin" or cmp > 0:
+			identical = true # nothing to install, never downgrade
+		elif cmp == 0:
+			var hash := str(_bundle_hashes().get(row.id, "")) if ch.source == "bundled" else await _sha(_local_path(ch), serial)
+			if serial != _serial or not batch_active:
+				return
+			identical = hash == row.sha256
+	if identical:
+		available = available.filter(func(r): return r.id != row.id)
+		batch_skipped += 1
+		_schedule_batch_next()
+		return
+	_download_row(row)
+
+func _finish_batch(cancelled: bool, fatal: String = "") -> void:
+	batch_active = false
+	_batch_rows.clear()
+	_batch_permissions.clear()
+	_batch_stop_requested = false
+	progress = 0.0
+	state = "error" if not fatal.is_empty() else "idle"
+	var remaining := maxi(0, batch_total - batch_installed - batch_skipped - batch_failed.size())
+	detail = "%s: %d instalados · %d omitidos · %d errores · %d pendientes." % [
+		"Lote cancelado" if cancelled else "Lote terminado", batch_installed, batch_skipped, batch_failed.size(), remaining]
+	if not fatal.is_empty():
+		detail += " " + fatal
+	if not batch_failed.is_empty():
+		detail += " Primer error: " + batch_failed[0] + " Reintenta con Descargar todos."
+	changed.emit()
+
+func skip_batch_personal() -> void:
+	# Rejecting a personal replacement skips only this entry. The global Cancel
+	# button remains available for stopping the whole batch.
+	if not batch_active or state != "ready_install" or pending.get("kind") != "personal":
+		return
+	_serial += 1
+	var clean := _clean_temp()
+	pending.clear()
+	batch_skipped += 1
+	if clean:
+		_schedule_batch_next()
+	else:
+		_finish_batch(true, "No se pudo borrar el archivo temporal.")
+
 
 func _ready() -> void:
 	# Only known temporary files belonging to this updater are removed.
@@ -85,7 +199,7 @@ func schedule_auto_check() -> void:
 		start_check()
 
 func start_check() -> void:
-	if state in ["checking", "comparing", "downloading", "verifying", "ready_install", "installing"]:
+	if batch_active or state in ["checking", "comparing", "downloading", "verifying", "ready_install", "installing"]:
 		return
 	_serial += 1
 	state = "checking"
@@ -99,7 +213,7 @@ func start_check() -> void:
 		_fail("No se pudo iniciar la consulta. Puedes intentarlo de nuevo.")
 
 func refresh_local() -> void:
-	if state in ["idle", "error"] and not _last_rows.is_empty():
+	if not batch_active and state in ["idle", "error"] and not _last_rows.is_empty():
 		_serial += 1
 		await _compare(_last_rows, _serial, _last_skipped)
 
@@ -295,8 +409,12 @@ func _compare(rows: Array[Dictionary], serial: int, skipped: int = 0) -> void:
 	changed.emit()
 
 func download(row: Dictionary) -> void:
-	if state not in ["idle", "error"] or not available.has(row):
+	if batch_active or state not in ["idle", "error"] or not available.has(row):
 		return
+	batch_failed.clear()
+	_download_row(row)
+
+func _download_row(row: Dictionary) -> void:
 	if not str(row.url).begins_with(RAW):
 		_fail("La dirección no pertenece al repositorio oficial.")
 		return
@@ -314,7 +432,7 @@ func download(row: Dictionary) -> void:
 		pending.kind = "update"
 	progress = 0.0
 	state = "downloading"
-	detail = "Descargando %s…" % row.name
+	detail = _batch_label("Descargando %s…" % row.name)
 	if not _clean_temp():
 		_fail("No se pudo limpiar la descarga temporal. Comprueba el almacenamiento.")
 		return
@@ -326,8 +444,12 @@ func download(row: Dictionary) -> void:
 	_last_bytes = 0
 	_last_progress_at = Time.get_ticks_msec()
 	changed.emit()
-	if request.request(row.url) != OK:
+	if _request_package(request, row) != OK:
 		_fail("No se pudo iniciar la descarga.")
+
+# Separate transport call for offline tests; production accepts only pinned RAW.
+func _request_package(request: HTTPRequest, row: Dictionary) -> Error:
+	return request.request(row.url)
 
 func _completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray, request_serial: int = -1) -> void:
 	var serial := _serial if request_serial < 0 else request_serial
@@ -362,7 +484,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, body: Packe
 		await _compare(_last_rows, serial,_last_skipped)
 		return
 	state = "verifying"
-	detail = "Verificando tamaño, integridad y compatibilidad…"
+	detail = _batch_label("Verificando tamaño, integridad y compatibilidad…")
 	progress = 1.0
 	changed.emit()
 	var row := pending.duplicate()
@@ -395,8 +517,16 @@ func _completed(result: int, code: int, _headers: PackedStringArray, body: Packe
 		pending.kind = "personal"
 	pending.snapshot = snapshot
 	state = "ready_install"
-	detail = "Paquete verificado. Confirma la instalación."
-	changed.emit()
+	detail = _batch_label("Paquete verificado. Confirma la instalación.")
+	if batch_active and pending.kind != "personal":
+		# Bulk permission scope is fixed once, at the initial explicit prompt.
+		for permission in r.character.permissions:
+			if not _batch_permissions.has(permission):
+				_fail("Permisos no autorizados. Revisa este personaje individualmente.")
+				return
+		await install(_batch_permissions)
+	else:
+		changed.emit()
 
 func _fail(message: String) -> void:
 	if state == "checking":
@@ -404,12 +534,29 @@ func _fail(message: String) -> void:
 	_serial += 1
 	var clean := _clean_temp()
 	pending.clear()
+	if batch_active:
+		batch_failed.append(_batch_failed_name + ": " + message)
+		if clean:
+			_schedule_batch_next()
+		else:
+			_finish_batch(true, message + " No se pudo borrar el archivo temporal.")
+		return
 	state = "error"
 	detail = message if clean else message + " No se pudo borrar el archivo temporal."
 	changed.emit()
 
 func cancel() -> void:
 	if state == "installing":
+		if batch_active:
+			_batch_stop_requested = true
+			detail = _batch_label("Terminando instalación actual antes de cancelar…")
+			changed.emit()
+		return
+	if batch_active:
+		_serial += 1
+		var batch_clean := _clean_temp()
+		pending.clear()
+		_finish_batch(true, "" if batch_clean else "No se pudo borrar el archivo temporal.")
 		return
 	_serial += 1
 	var clean := _clean_temp()
@@ -427,7 +574,7 @@ func install(permissions: Array) -> void:
 		_fail("La copia instalada cambió. No se reemplazará.")
 		return
 	state = "installing"
-	detail = "Instalando %s…" % row.name
+	detail = _batch_label("Instalando %s…" % row.name)
 	changed.emit()
 	await get_tree().process_frame
 	var serial := _serial
@@ -462,11 +609,18 @@ func install(permissions: Array) -> void:
 		_fail("No se pudo instalar: " + str(result.get("error", "paquete incompatible")))
 		return
 	CharDB.refresh_installed_character(result.character)
-	_clean_temp()
+	var clean := _clean_temp()
 	if OS.has_feature("web"):
 		JavaScriptBridge.force_fs_sync()
 	available = available.filter(func(r): return r.id != row.id)
 	pending.clear()
+	if batch_active:
+		batch_installed += 1
+		if clean:
+			_schedule_batch_next()
+		else:
+			_finish_batch(true, "No se pudo borrar el archivo temporal.")
+		return
 	state = "idle"
 	detail = "%s v%s instalado." % [row.name, row.version]
 	changed.emit()

@@ -1,11 +1,12 @@
 extends Control
-## Controller-first one-at-a-time installation, with explicit permissions and replacement.
+## Controller-first individual or batch installation with explicit consent.
 const PER_PAGE := 4
 var rows: VBoxContainer
 var status: Label
 var paging: Label
 var check_btn: Button
 var cancel_btn: Button
+var bulk_btn: Button
 var prev_btn: Button
 var next_btn: Button
 var back_btn: Button
@@ -59,8 +60,9 @@ func _ready() -> void:
 	box.add_child(actions)
 	back_btn = UI.back_button(go_back, "Volver", Vector2(0,52))
 	check_btn = UI.primary(UI.make_button("Buscar novedades", RepoUpdates.start_check, Vector2(0,52)))
+	bulk_btn = UI.primary(UI.make_button("Descargar todos", _confirm_batch, Vector2(0,52)))
 	cancel_btn = UI.make_button("Cancelar operación", RepoUpdates.cancel, Vector2(0,52))
-	for b in [back_btn, check_btn, cancel_btn]:
+	for b in [back_btn, bulk_btn, check_btn, cancel_btn]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 18)
 		actions.add_child(b)
@@ -72,7 +74,7 @@ func _ready() -> void:
 		RepoUpdates.refresh_local()
 
 func _process(_dt: float) -> void:
-	bar.value = RepoUpdates.progress
+	bar.value = RepoUpdates.batch_progress() if RepoUpdates.batch_active else RepoUpdates.progress
 	if RepoUpdates.state == "downloading":
 		status.text = "%s  %d%%" % [RepoUpdates.detail, roundi(RepoUpdates.progress * 100.0)]
 
@@ -86,11 +88,18 @@ func _pages() -> int:
 func _refresh() -> void:
 	if not is_instance_valid(rows):
 		return
-	var busy := RepoUpdates.state not in ["idle", "error"]
+	var busy := RepoUpdates.batch_active or RepoUpdates.state not in ["idle", "error"]
 	status.text = RepoUpdates.detail if not RepoUpdates.detail.is_empty() else "Pulsa Buscar novedades."
-	bar.visible = RepoUpdates.state in ["downloading","verifying","installing"]
+	bar.visible = RepoUpdates.batch_active or RepoUpdates.state in ["downloading","verifying","installing"]
 	check_btn.disabled = busy
-	cancel_btn.visible = busy and RepoUpdates.state != "installing"
+	bulk_btn.disabled = busy or RepoUpdates.available.is_empty()
+	bulk_btn.visible = not busy
+	bulk_btn.text = "Descargar todos (%d)" % RepoUpdates.available.size()
+	bulk_btn.tooltip_text = "Instala los pendientes del catálogo oficial, omitiendo los que ya tienes."
+	status.tooltip_text = "\n".join(RepoUpdates.batch_failed)
+	cancel_btn.text = "Detener lote" if RepoUpdates.batch_active else "Cancelar operación"
+	cancel_btn.visible = busy and (RepoUpdates.batch_active or RepoUpdates.state != "installing")
+	cancel_btn.disabled = RepoUpdates.batch_active and RepoUpdates._batch_stop_requested
 	back_btn.disabled = RepoUpdates.state == "installing"
 	page = clampi(page,0,_pages()-1)
 	paging.text = "%d / %d" % [page+1,_pages()]
@@ -134,7 +143,29 @@ func _rewire() -> void:
 	UI.wire_focus_navigation(self)
 	var focus := get_viewport().gui_get_focus_owner()
 	if not is_instance_valid(focus) or not is_ancestor_of(focus) or not focus.is_visible_in_tree() or (focus is BaseButton and focus.disabled):
-		(cancel_btn if cancel_btn.visible else check_btn if not check_btn.disabled else back_btn).grab_focus()
+		(cancel_btn if cancel_btn.visible and not cancel_btn.disabled else check_btn if not check_btn.disabled else back_btn).grab_focus()
+
+func _confirm_batch() -> void:
+	if is_instance_valid(prompt) or RepoUpdates.batch_active or RepoUpdates.state not in ["idle", "error"] or RepoUpdates.available.is_empty():
+		return
+	var snapshot := RepoUpdates.available.duplicate(true)
+	var permissions := CharDB.PERMISSIONS.keys()
+	permissions.sort()
+	var bytes := 0
+	for row in snapshot:
+		bytes += int(row.size)
+	prompt = PermissionPrompt.new()
+	prompt.configure("¿Descargar todos?", "Descargar e instalar %d personajes pendientes (%.1f MB) del catálogo oficial, uno por uno.\nAutorizarás los permisos de combate de la lista para este lote. Las copias personales se revisarán por separado. Puedes detenerlo en cualquier momento." % [snapshot.size(), float(bytes)/1048576.0],
+		permissions, "", "Cancelar", "Permitir y descargar")
+	prompt.canceled.connect(func():
+		_close_prompt()
+		bulk_btn.grab_focus()
+		_rewire())
+	prompt.confirmed.connect(func():
+		_close_prompt()
+		RepoUpdates.start_batch(snapshot, permissions)
+		_rewire())
+	add_child(prompt)
 
 func _confirm() -> void:
 	var row := RepoUpdates.pending
@@ -146,10 +177,13 @@ func _confirm() -> void:
 		note += "\nLa copia incluida seguirá intacta; se instalará una copia personal más reciente."
 	var warning := "" if row.warnings.is_empty() else str(row.warnings[0])
 	prompt = PermissionPrompt.new()
-	prompt.configure("Confirmar instalación",note,ch.permissions,warning,"Cancelar","Permitir e instalar")
+	prompt.configure("Confirmar instalación",note,ch.permissions,warning,"Omitir personaje" if RepoUpdates.batch_active else "Cancelar","Permitir e instalar")
 	prompt.canceled.connect(func():
 		_close_prompt()
-		RepoUpdates.cancel())
+		if RepoUpdates.batch_active:
+			RepoUpdates.skip_batch_personal()
+		else:
+			RepoUpdates.cancel())
 	prompt.confirmed.connect(func():
 		_close_prompt()
 		RepoUpdates.install(ch.permissions))
@@ -166,6 +200,8 @@ func go_back() -> void:
 		prompt._finish(false)
 		return
 	if RepoUpdates.state == "installing":
+		if RepoUpdates.batch_active:
+			RepoUpdates.cancel()
 		return
 	if RepoUpdates.state != "idle" and RepoUpdates.state != "error":
 		RepoUpdates.cancel()
