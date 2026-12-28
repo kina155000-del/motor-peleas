@@ -246,6 +246,16 @@ func roster_layout(screen: Control) -> void:
 	await frames(3)
 	check("one roster tile per character plus random", screen.roster_tiles.size() == ids.size() + 1 and screen.roster_tiles.back().button.tooltip_text == "Personaje al azar")
 	var roster_rect: Rect2 = screen.roster_scroll.get_global_rect()
+	var square := true
+	var large := true
+	for item in screen.roster_tiles:
+		var tile: Button = item.button
+		var portrait: PortraitView = tile.get_child(0).get_child(0)
+		square = square and is_equal_approx(tile.size.x, tile.size.y) and tile.size.x >= 66.0
+		large = large and portrait.size.x >= 59.0 and portrait.size.y >= 59.0
+	check("every roster cell is an exact square, with full-size portrait", square and large)
+	check("roster has clean six-pixel gaps", screen.roster_grid.get_theme_constant("h_separation") >= 6 and screen.roster_grid.get_theme_constant("v_separation") >= 6)
+	check("grid stays within horizontal viewport", screen.roster_grid.size.x <= roster_rect.size.x)
 	var menu_rect: Rect2 = screen.items_box.get_global_rect()
 	var head1: Rect2 = screen.views[1].head.get_global_rect()
 	var head2: Rect2 = screen.views[2].head.get_global_rect()
@@ -255,9 +265,9 @@ func roster_layout(screen: Control) -> void:
 	check("bounded player card and options layout", screen.views[1].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y and screen.views[2].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y)
 	screen._select_index(1, 0)
 	screen._select_index(2, 1)
-	if ids.size() >= screen.GRID_COLUMNS:
+	if ids.size() >= screen.roster_grid.columns:
 		screen._card_command(1, "down")
-		check("vertical grid navigation preserves column", screen.idx[1] == screen.GRID_COLUMNS and screen.idx[2] == 1)
+		check("vertical grid navigation preserves column", screen.idx[1] == screen.roster_grid.columns and screen.idx[2] == 1)
 		screen._card_command(1, "up")
 		check("vertical grid navigation reverses exactly", screen.idx[1] == 0 and screen.idx[2] == 1)
 	screen.views[2].head.pressed.emit()

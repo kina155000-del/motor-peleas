@@ -12,7 +12,9 @@ const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
 const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
 const CYCLE_ITEMS := ["mode", "stage", "fighter1", "rival"]
 const DIRECTIONS := ["left", "right", "up", "down"]
-const GRID_COLUMNS := 11
+const GRID_COLUMNS := 13
+const ROSTER_TILE := 66
+const ROSTER_GAP := 6
 const P1_ACCENT := Color("#ff526a")
 const P2_ACCENT := Color("#53bfff")
 var roster_tiles: Array[Dictionary] = []
@@ -105,15 +107,17 @@ func _ready() -> void:
 	heading.add_child(roster_caption)
 	roster_scroll = ScrollContainer.new()
 	roster_scroll.name = "Roster"
-	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(roster_scroll)
 	roster_grid = GridContainer.new()
 	roster_grid.columns = GRID_COLUMNS
-	roster_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	roster_grid.add_theme_constant_override("h_separation", 4)
-	roster_grid.add_theme_constant_override("v_separation", 4)
+	roster_grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	roster_grid.add_theme_constant_override("h_separation", ROSTER_GAP)
+	roster_grid.add_theme_constant_override("v_separation", ROSTER_GAP)
 	roster_scroll.add_child(roster_grid)
+	roster_scroll.resized.connect(_reflow_roster)
+	roster_scroll.get_v_scroll_bar().visibility_changed.connect(_reflow_roster)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 8)
 	left.add_child(cards)
@@ -263,6 +267,20 @@ func _build_player(p: int) -> Control:
 	return panel
 
 
+## Match the grid navigation to the number of whole square cells that fit.
+## Smaller safe areas use more rows, never distort/crop a tile horizontally.
+func _reflow_roster() -> void:
+	if not is_instance_valid(roster_grid) or roster_scroll.size.x < ROSTER_TILE:
+		return
+	var available := roster_scroll.size.x
+	var bar := roster_scroll.get_v_scroll_bar()
+	if bar.visible:
+		available -= bar.get_combined_minimum_size().x
+	var columns := clampi(floori((available + ROSTER_GAP) / float(ROSTER_TILE + ROSTER_GAP)), 1, GRID_COLUMNS)
+	if roster_grid.columns != columns:
+		roster_grid.columns = columns
+
+
 func _build_roster() -> void:
 	var ids := _ids()
 	for i in range(ids.size() + 1):
@@ -270,32 +288,43 @@ func _build_roster() -> void:
 		var tile := Button.new()
 		tile.name = "Roster_%d" % i
 		tile.focus_mode = Control.FOCUS_NONE
-		tile.custom_minimum_size = Vector2(54, 60)
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size = Vector2(ROSTER_TILE, ROSTER_TILE)
+		tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		tile.tooltip_text = str(ch.name) if ch != null else "Personaje al azar"
 		tile.pressed.connect(_choose_tile.bind(i))
 		roster_grid.add_child(tile)
-		var content := VBoxContainer.new()
+		var content := Control.new()
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.clip_contents = true
+		tile.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		content.offset_left = 3
 		content.offset_right = -3
 		content.offset_top = 3
 		content.offset_bottom = -3
-		content.add_theme_constant_override("separation", 0)
-		tile.add_child(content)
 		var portrait := PortraitView.new()
 		portrait.thumbnail_size = 112
-		portrait.custom_minimum_size = Vector2(0, 39)
-		portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		portrait.custom_minimum_size = Vector2.ZERO
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(portrait)
+		portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		portrait.set_character(ch)
+		# Name over the bottom edge, rather than a second row stealing height.
+		var nameplate := ColorRect.new()
+		nameplate.color = Color(0.025, 0.035, 0.065, 0.87)
+		nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(nameplate)
+		nameplate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		nameplate.offset_top = -15
 		var label := UI.make_label(str(ch.name) if ch != null else "AL AZAR", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_child(label)
+		nameplate.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var badge := UI.make_label("", 11, Color.WHITE)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.position = Vector2(4, 2)
@@ -303,6 +332,7 @@ func _build_roster() -> void:
 		badge.add_theme_constant_override("outline_size", 6)
 		tile.add_child(badge)
 		roster_tiles.append({"button": tile, "badge": badge})
+	_reflow_roster.call_deferred()
 
 
 func _refresh_roster() -> void:
@@ -322,7 +352,7 @@ func _refresh_roster() -> void:
 		sb.bg_color = Color("#27354b") if random_tile else Color("#182236")
 		sb.set_corner_radius_all(5)
 		sb.set_border_width_all(3 if one or two else 1)
-		sb.border_color = P1_ACCENT if one else (P2_ACCENT if two else Color("#45516a"))
+		sb.border_color = P1_ACCENT if one else (P2_ACCENT if two else Color("#38475f"))
 		if one and two:
 			sb.border_width_left = 4
 			sb.border_color = Color("#d8a5ff")
@@ -646,7 +676,7 @@ func _move(p: int, d: int) -> void:
 
 
 func _grid_vertical(p: int, d: int) -> void:
-	var target: int = idx[p] + d * GRID_COLUMNS
+	var target: int = idx[p] + d * roster_grid.columns
 	if target >= 0 and target <= _ids().size():
 		if _locked(p):
 			ready_flag[p] = false

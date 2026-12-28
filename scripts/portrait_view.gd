@@ -112,7 +112,7 @@ func _draw() -> void:
 		StickmanDraw.render(self, StickmanDraw.pose(ctx), c, size.y * 0.76, 0, Vector2(size.x * 0.5, size.y * 0.93))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif texture != null:
-		draw_texture_rect(texture, fitted_rect(texture, r.grow(-4)), false)
+		draw_texture_rect(texture, fitted_rect(texture, r.grow(-1 if thumbnail_size > 0 else -4)), false)
 	else:
 		draw_rect(r.grow(-4), color.darkened(0.55))
 		draw_circle(Vector2(size.x * 0.5, size.y * 0.62), size.x * 0.34, color.darkened(0.25))
@@ -120,4 +120,7 @@ func _draw() -> void:
 		var f := ThemeDB.fallback_font
 		var fs := int(size.y * 0.3)
 		draw_string(f, Vector2(0, size.y * 0.5 + fs * 0.35), initial, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(1, 1, 1, 0.9))
-	draw_rect(r, color, false, 4.0)
+	# Roster selection supplies its own neutral/dual-player border. The
+	# thumbnail itself should not add a second saturated frame.
+	if thumbnail_size <= 0:
+		draw_rect(r, color, false, 4.0)
