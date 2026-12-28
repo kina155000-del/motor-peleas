@@ -72,6 +72,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
           python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
+          python3 -m unittest discover -s tests -p 'test_launcher_icons.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -688,6 +689,9 @@ jobs:
           path: bundled_characters/manifest.json
           if-no-files-found: error
 
+      - name: Verificar los cuatro iconos de inicio de cada APK
+        run: python3 tools/verify_launcher_apk.py build/android/FightClash.apk build/android/FightClash-LowEnd.apk build/android/FightClash-AndroidTV.apk build/android/FightClash-FireTV.apk
+
       - name: Verificar todas las memorias IA dentro de las cuatro APK
         run: python3 tools/verify_packaged_ai_memories.py build/android/FightClash.apk build/android/FightClash-LowEnd.apk build/android/FightClash-AndroidTV.apk build/android/FightClash-FireTV.apk
 
@@ -742,6 +746,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
           python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
+          python3 -m unittest discover -s tests -p 'test_launcher_icons.py' -v
 
       - name: Preparar plantillas de exportación
         run: |
@@ -793,6 +798,8 @@ jobs:
           mkdir -v -p build/windows
           timeout -k 15s 600s godot --headless --path . --export-release "Windows Desktop" build/windows/FightClash.exe
           test -s build/windows/FightClash.exe
+          python3 tools/patch_pe_icon.py build/windows/FightClash.exe assets/icon/game.ico
+          python3 tools/patch_pe_icon.py build/windows/FightClash.exe assets/icon/game.ico --verify
 
       - name: Compilar diseñador de personajes independiente para Windows
         shell: bash
@@ -811,6 +818,8 @@ jobs:
           mkdir -p build/character-studio
           timeout -k 15s 300s godot --headless --path tools/character_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/character-studio/CharacterStudio.exe"
           test -s build/character-studio/CharacterStudio.exe
+          python3 tools/patch_pe_icon.py build/character-studio/CharacterStudio.exe tools/character_studio/icon.ico
+          python3 tools/patch_pe_icon.py build/character-studio/CharacterStudio.exe tools/character_studio/icon.ico --verify
           cp tools/character_studio/README.md build/character-studio/LEEME.md
           test -s build/character-studio/CharacterStudio.exe
           ls -lh build/character-studio/CharacterStudio.exe
@@ -851,6 +860,8 @@ jobs:
         run: |
           mkdir -v -p build/linux
           timeout -k 15s 600s godot --headless --path . --export-release "Linux" build/linux/FightClash.x86_64
+          cp icon.png build/linux/FightClash.png
+          cp tools/install_linux_launcher.py build/linux/Instalar-acceso-Linux.py
           cd build/linux && zip -r ../FightClash-Linux.zip . && cd ../..
       - name: Probar música de respaldo en el ejecutable Linux exportado
         shell: bash
@@ -918,7 +929,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --no-input "pyinstaller==6.22.3"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --clean --noupx --onefile --console --name Fusionador-Memorias-IA tools/merge_ai_memories.py
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --console --name Fusionador-Memorias-IA --icon assets/icon/ia.ico tools/merge_ai_memories.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/Fusionador-Memorias-IA.exe")) { throw "Falta el ejecutable del fusionador" }
 
@@ -959,6 +970,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_ai_memory_merge.py' -v
           python3 -m unittest discover -s tests -p 'test_packaged_ai_memories.py' -v
           python3 -m unittest discover -s tests -p 'test_bundled_catalog.py' -v
+          python3 -m unittest discover -s tests -p 'test_launcher_icons.py' -v
           python3 tools/package_ai_merger.py --output "$RUNNER_TEMP/Fusionador-Memorias-IA-portable.zip"
 
       - name: Importar recursos en Godot
@@ -1225,6 +1237,8 @@ jobs:
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
           timeout -k 15s 300s godot --headless --path tools/audio_studio --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/audio-studio/FightClash-Audio-Studio.exe"
           test -s build/audio-studio/FightClash-Audio-Studio.exe
+          python3 tools/patch_pe_icon.py build/audio-studio/FightClash-Audio-Studio.exe tools/audio_studio/icon.ico
+          python3 tools/patch_pe_icon.py build/audio-studio/FightClash-Audio-Studio.exe tools/audio_studio/icon.ico --verify
           cp tools/audio_studio/README.md build/audio-studio/LEEME.md
 
       - name: Firma Authenticode opcional del editor de audio

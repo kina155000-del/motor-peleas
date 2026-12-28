@@ -64,19 +64,19 @@ def patch_gradle(path: Path) -> None:
 def make_banner(path: Path, root: Path, variant: str = "android") -> None:
     # Launcher banner uses existing Fight Clash artwork and project font.
     path.parent.mkdir(parents=True, exist_ok=True)
-    image = Image.new("RGB", (320, 180), "#10182d")
+    image = Image.new("RGB", (320, 180), "#11100e")
     paint = ImageDraw.Draw(image)
-    paint.polygon([(0, 180), (124, 0), (191, 0), (67, 180)], fill="#192542")
-    paint.rectangle((0, 171, 320, 180), fill="#f25872")
+    paint.polygon([(0, 180), (124, 0), (191, 0), (67, 180)], fill="#282319")
+    paint.rectangle((0, 171, 320, 180), fill="#dfb75c")
     icon = Image.open(root / "assets/icon/icon_192.png").convert("RGBA")
     icon.thumbnail((128, 128), getattr(Image, "Resampling", Image).LANCZOS)
     image.paste(icon, (12, 26), icon)
     font = root / "assets/fonts/Poppins-Regular.ttf"
     title = ImageFont.truetype(str(font), 25)
     subtitle = ImageFont.truetype(str(font), 16)
-    paint.text((148, 40), "FIGHT", font=title, fill="#f5f7fa")
-    paint.text((148, 73), "CLASH", font=title, fill="#f25872")
-    paint.text((148, 116), ("FIRE TV" if variant == "fire" else "ANDROID TV"), font=subtitle, fill="#d3defa")
+    paint.text((148, 40), "FIGHT", font=title, fill="#fff8e8")
+    paint.text((148, 73), "CLASH", font=title, fill="#dfb75c")
+    paint.text((148, 116), ("FIRE TV" if variant == "fire" else "ANDROID TV"), font=subtitle, fill="#c8c1ae")
     image.save(path)
 
 

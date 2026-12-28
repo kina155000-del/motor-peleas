@@ -20,6 +20,21 @@ if grep -E 'SCRIPT ERROR|Parse Error' "$OUT/import.log"; then exit 1; fi
 timeout -k 15s 300s "$GODOT_BIN" --headless --path . --export-release Web "$STAGE/site/index.html" 2>&1 | tee "$OUT/export.log"
 if grep -E 'SCRIPT ERROR|Parse Error|Failed to export|Export failed' "$OUT/export.log"; then exit 1; fi
 for f in index.html index.js index.wasm index.pck; do test -s "$STAGE/site/$f"; done
+# Godot generates the browser and mobile home-screen icon from config/icon.
+python3 - "$ROOT/icon.png" "$STAGE/site/index.icon.png" <<'PYICON'
+from PIL import Image,ImageChops,ImageStat
+import sys
+with Image.open(sys.argv[1]) as reference, Image.open(sys.argv[2]) as actual:
+    a=actual.convert("RGBA")
+    r=reference.convert("RGBA").resize(a.size,getattr(Image, "Resampling", Image).LANCZOS)
+    plates=[]
+    for im in [a,r]:
+        plate=Image.new("RGBA",im.size,(0,0,0,255));plate.alpha_composite(im);plates.append(plate.convert("RGB"))
+    if max(ImageStat.Stat(ImageChops.difference(*plates)).rms)>15:
+        raise ValueError("El favicon Web no coincide con el escudo de Fight Clash")
+print("WEB ICON OK")
+PYICON
+
 cp "$ROOT/tools/web_build/fc-engine-sw.js" "$ROOT/tools/web_build/fc-engine-web.js" "$STAGE/site/"
 python3 - "$STAGE/site/index.html" <<'PYHTML'
 from pathlib import Path
