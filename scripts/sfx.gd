@@ -16,6 +16,7 @@ var _protected_voices: Array[AudioStreamPlayer] = []
 var _voice_owners: Dictionary = {} # instance_id -> fighter owner_id
 var _attack_voices: Dictionary = {} # instance_id -> fighter owner_id; grupo del ataque vigente
 var _music: AudioStreamPlayer
+var _announcer_duck_owners: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _last_ms := {}
 var played := 0
@@ -230,10 +231,19 @@ func play(sounds: Dictionary, event: String, pitch: float = 1.0, owner_id: int =
 func stop_owner(_owner_id: int) -> void:
 	pass
 
+## Lower the backing track without stopping or resetting it while the
+## independent narrator speaks. The scene owns its duck token.
+func set_announcer_duck(owner: int, enabled: bool) -> void:
+	if enabled:
+		_announcer_duck_owners[owner] = true
+	else:
+		_announcer_duck_owners.erase(owner)
+	apply_volumes()
+
+
 func apply_volumes() -> void:
 	if is_instance_valid(_music):
-		_music.volume_db = linear_to_db(maxf(0.001, Game.music_volume))
-		_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume)
+		_music.volume_db = -80.0 if Game.music_volume <= 0.001 else linear_to_db(Game.music_volume) - (7.0 if not _announcer_duck_owners.is_empty() else 0.0)
 
 func _ensure_music_player() -> void:
 	# El autoload suele crear el reproductor en _ready; esta protección también

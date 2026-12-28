@@ -3672,6 +3672,69 @@ func _intro_sequence_tests() -> int:
 	var intro_warnings: Array = []
 	var invalid := CharDB._norm_presentation({"duration":999999, "zoom":9999, "timeline":[{"at":3}]}, intro_warnings)
 	fails += _ok("entrada: datos inválidos y duraciones acotadas", invalid.duration == 600 and invalid.zoom == 3.5 and invalid.timeline.is_empty() and not intro_warnings.is_empty())
+	# The new voice is a separate, sequential stage. The original intro stays
+	# byte-for-byte unchanged, and the announcer can be disabled in Settings.
+	var saved_announcer := Game.announcer
+	Game.announcer = true
+	Game.show_vs_intro = true
+	Game.mode = "versus"
+	Game.p1_phase = "base"
+	Game.voice_volume = 0.85
+	var ann = _mk_fight("arcano", "filo", 224)
+	ann.set_physics_process(false)
+	ann.f1.sounds = {"intro": [_intro_wav(2.0)]}
+	ann.f2.sounds = {"intro": [_intro_wav(3.0)]}
+	ann._start_round()
+	ann._physics_process(0.0)
+	var right_ticks: int = ann._intro_audio_ticks
+	fails += _ok("locutor: atenúa la música durante la narración", AudioManager._announcer_duck_owners.has(ann.get_instance_id()))
+	fails += _ok("locutor: esquina derecha primero, sin intro simultánea", ann._presentation_index == 2 and ann._entry_announcing and right_ticks > 60 and ann.versus_subtitle.text.contains("DERECHA") and not ann.f1.visible)
+	for i in range(maxi(0, right_ticks - 1)):
+		ann._physics_process(0.0)
+	fails += _ok("locutor: no anticipa la entrada antes del final de la voz", ann._entry_announcing and ann._intro_audio_ticks == 1 and ann.tick_count == 0)
+	ann._physics_process(0.0)
+	fails += _ok("locutor: después de la voz empieza la intro derecha completa", not ann._entry_announcing and ann._intro_audio_ticks == 180 and ann._presentation_frame == 0 and not AudioManager._announcer_duck_owners.has(ann.get_instance_id()))
+	for i in range(maxi(180, ann._entry_duration)):
+		ann._physics_process(0.0)
+	var left_ticks: int = ann._intro_audio_ticks
+	fails += _ok("locutor: anuncia izquierda solamente después de la intro derecha", ann._presentation_index == 1 and ann._entry_announcing and left_ticks > 60 and ann.versus_subtitle.text.contains("IZQUIERDA"))
+	for i in range(left_ticks):
+		ann._physics_process(0.0)
+	fails += _ok("locutor: intro izquierda sin recorte", not ann._entry_announcing and ann._intro_audio_ticks == 120 and ann._presentation_frame == 0)
+	for i in range(maxi(120, ann._entry_duration) + ann.VS_END_FRAMES):
+		ann._physics_process(0.0)
+	fails += _ok("locutor: final sin audio residual ni daño", not ann._presentation_pending and ann.phase == "intro" and ann._intro_audio_done and ann.tick_count == 0)
+	ann.round_no = 2
+	ann._start_round()
+	fails += _ok("locutor: no repite en rondas posteriores", not ann._presentation_pending and not ann._entry_announcing)
+	ann.round_no = 1
+	Game.announcer = false
+	ann._start_round()
+	ann._physics_process(0.0)
+	fails += _ok("locutor: desactivado conserva la entrada original", ann._presentation_index == 1 and not ann._entry_announcing and ann._intro_audio_ticks == 120)
+	Game.announcer = true
+	Game.voice_volume = 0.0
+	ann._start_round()
+	ann._physics_process(0.0)
+	fails += _ok("locutor: silencio no inicia síntesis", not ann._entry_announcing and not ann._entry_tts)
+	Game.voice_volume = 0.85
+	Game.show_vs_intro = false
+	ann._start_round()
+	ann._physics_process(0.0)
+	fails += _ok("locutor: también funciona sin cinemática", ann._entry_announcing and ann._presentation_index == 2 and ann.msg.contains("DERECHA") and ann.phase == "intro")
+	ann._start_round()
+	fails += _ok("locutor: reinicio cancela voz y cronómetro", not ann._entry_announcing and not ann._entry_tts and ann._intro_audio_done)
+	ann.queue_free()
+	await get_tree().process_frame
+	var voice_index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/announcer/index.json")).voices
+	var all_voices_ok := voice_index.size() >= 61
+	for id in voice_index:
+		for side in [1, 2]:
+			var recording := FightAnnouncer.recording(id, voice_index[id].name, side)
+			all_voices_ok = all_voices_ok and recording != null and recording.get_length() > 1.0 and recording.get_length() < 12.0
+	fails += _ok("locutor: 122 grabaciones válidas en los bancos", all_voices_ok)
+	fails += _ok("locutor: personaje renombrado o nuevo no recibe un nombre incorrecto", FightAnnouncer.recording("arcano", "Otra identidad", 2) == null and FightAnnouncer.recording("nuevo", "Nuevo", 1) == null and FightAnnouncer.fallback_corner(1) != null)
+	Game.announcer = saved_announcer
 	Game.voice_volume = saved_volume
 	Game.show_vs_intro = saved_intro
 	Game.p1_phase = saved_p1_phase

@@ -153,7 +153,7 @@ func refresh() -> void:
 	rounds_btn.disabled = tournament # el torneo fija sus propias reglas
 	time_btn.disabled = tournament
 	intro_btn.text = "ENTRADAS CINEMÁTICAS: %s" % _yes(Game.show_vs_intro)
-	announcer_btn.text = "LOCUTOR: %s" % _yes(Game.announcer)
+	announcer_btn.text = "LOCUTOR DE COMBATE: %s" % _yes(Game.announcer)
 	events_btn.text = "EVENTOS ALEATORIOS: %s" % _yes(Game.random_events)
 	frequency_btn.text = "FRECUENCIA: %s" % FREQUENCIES[clampi(Game.event_frequency, 0, 2)]
 	frequency_btn.disabled = not Game.random_events

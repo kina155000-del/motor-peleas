@@ -328,7 +328,8 @@ async function main() {
     await focusCanvas(page);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(12000);
+    // Two full announcer clips precede both original character entrances.
+    await page.waitForTimeout(20000);
     const battle=await shot('05-fight');assert.notEqual(battle,menu);
     await page.keyboard.down('KeyD');await page.waitForTimeout(900);await page.keyboard.up('KeyD');
     await page.keyboard.press('KeyJ');await page.waitForTimeout(600);
