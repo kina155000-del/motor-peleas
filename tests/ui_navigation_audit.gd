@@ -185,7 +185,7 @@ func selector_order(screen: Control) -> void:
 	remove_child(cfg)
 	cfg.queue_free()
 	Game.submenu_parent = "select"
-	var ids := CharDB.ids()
+	var ids: Array = screen._ids()
 	good = true
 	for p in [1, 2]:
 		for i in range(ids.size() + 1):
@@ -280,7 +280,7 @@ func clash_theme_audit(screen: Control) -> void:
 
 
 func roster_layout(screen: Control) -> void:
-	var ids := CharDB.ids()
+	var ids: Array = screen._ids()
 	var original_idx: Dictionary = screen.idx.duplicate()
 	var original_colors: Dictionary = screen.color_sel.duplicate()
 	var original_skin: Dictionary = screen.skin_i.duplicate()
