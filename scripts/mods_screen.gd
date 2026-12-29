@@ -153,7 +153,7 @@ func _rebuild() -> void:
 	for c in list_box.get_children():
 		list_box.remove_child(c)
 		c.queue_free()
-	var ids := CharDB.ids()
+	var ids := CharDB.menu_ids()
 	_refresh_delete_all()
 	page = clampi(page, 0, _pages() - 1)
 	page_lbl.text = "%d / %d" % [page + 1, _pages()]

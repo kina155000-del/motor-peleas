@@ -475,7 +475,7 @@ func _build_stage_preview() -> void:
 # ================================================================ refresco
 
 func _ids() -> Array:
-	return CharDB.ids()
+	return CharDB.menu_ids()
 
 
 func _skins_of(p: int) -> Array:

@@ -393,6 +393,27 @@ func ids() -> Array:
 	return order.duplicate()
 
 
+## Orden de los menús: alfabético por el nombre visible, sin distinguir
+## mayúsculas ni acentos, aunque el personaje se acabe de instalar.
+func menu_ids() -> Array:
+	var keys := {}
+	for id in order:
+		keys[id] = _menu_key(str(characters[id].get("name", id)))
+	var out := order.duplicate()
+	out.sort_custom(func(a, b):
+		var cmp: int = str(keys[a]).naturalnocasecmp_to(str(keys[b]))
+		return cmp < 0 if cmp != 0 else str(a) < str(b))
+	return out
+
+
+func _menu_key(text: String) -> String:
+	var key := text.strip_edges().to_lower()
+	var plain := {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u"}
+	for accented in plain:
+		key = key.replace(accented, plain[accented])
+	return key
+
+
 func get_character(id: String):
 	return characters.get(id, null)
 

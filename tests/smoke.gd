@@ -573,7 +573,11 @@ func _ready() -> void:
 	press.call(1, JOY_BUTTON_B)
 	fails += _ok("mandos: B cancela solo al que lo pulsa", pads.ready_flag[1] and not pads.ready_flag[2])
 	# Palito: skin, color de la lista y color mezclado, todo con el mando.
-	pads.idx[2] = CharDB.ids().find("palito")
+	var shown: Array = pads._ids().map(func(id): return CharDB._menu_key(str(CharDB.get_character(id).name)))
+	var sorted_names: Array = shown.duplicate()
+	sorted_names.sort_custom(func(a, b): return str(a).naturalnocasecmp_to(str(b)) < 0)
+	fails += _ok("selector: personajes en orden alfabético", shown == sorted_names)
+	pads.idx[2] = CharDB.menu_ids().find("palito")
 	pads.skin_i[2] = 0
 	pads._refresh()
 	press.call(1, JOY_BUTTON_Y)

@@ -50,9 +50,9 @@ func _ready() -> void:
 	var preview_ids: Array = CharDB.ids().filter(func(id): return CharDB.get_character(id).source == "bundled" and CharDB.get_character(id).portrait_path != "")
 	if preview_ids.size() > 1:
 		# Quick two successive choices before the one-archive-per-frame queue starts.
-		main.current.idx[1] = CharDB.ids().find(preview_ids[0])
+		main.current.idx[1] = CharDB.menu_ids().find(preview_ids[0])
 		main.current._refresh()
-		main.current.idx[1] = CharDB.ids().find(preview_ids[1])
+		main.current.idx[1] = CharDB.menu_ids().find(preview_ids[1])
 		main.current._refresh()
 		var portrait_view = main.current.views[1].portrait
 		var portrait_deadline := Time.get_ticks_msec() + 5000
