@@ -36,7 +36,8 @@ var lift_ticks := 0
 var lift_velocity := Vector2.ZERO
 var runner = null             # ScriptRunner de mods (null si el personaje no tiene scripts)
 var born_tick := 0
-var base_data: Dictionary = {}   # datos del personaje en su fase base
+var base_data: Dictionary = {}   # datos efectivos del personaje en su fase base
+var geometry_source_data: Dictionary = {} # datos canónicos para reconstruir una skin/fase sin duplicar escala
 # Palito takes a local, non-recursive snapshot of the opponent's current form.
 var palito_adaptive := false
 var palito_damage_bonus := 0.0
@@ -211,8 +212,9 @@ const HIST_MAX := 60                # 6 s de historial
 
 
 func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary = {}, ready_phases: Dictionary = {}) -> void:
-	data = ch
-	base_data = ch
+	geometry_source_data = ch
+	data = CharDB.combat_data_for_skin(ch, skin_res)
+	base_data = data
 	palito_adaptive = str(ch.get("id", "")) == "palito" and str(ch.get("source", "")) == "builtin"
 	index = idx
 	skin = skin_res
@@ -347,14 +349,18 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 	if id != "base" and not base_data.get("phases", {}).has(id):
 		return false
 	restore_copied_skill()
+	var authored := geometry_source_data if base_data.get("skin_combat_geometry", false) and not geometry_source_data.is_empty() else base_data
+	var wanted_skin := str(base_skin.get("id", "")) if id == "base" else CharDB.phase_skin_id(authored, id, str(base_skin.get("id", "")))
+	if not visual_original_skin.is_empty() and (data.get("skin_combat_geometry", false) or skin.has("combat_geometry") or visual_original_skin.has("combat_geometry") or (id != "base" and CharDB.skin_spec(authored, wanted_skin).has("combat_geometry"))):
+		restore_visual()
 	if id == "base":
 		data = base_data
 		skin = base_skin
 	else:
-		var phs: Dictionary = base_data.get("phases", {})
+		var phs: Dictionary = authored.get("phases", {})
 		var pd: Dictionary = phs[id]
-		var d: Dictionary = base_data.duplicate(false)
-		var sl: Dictionary = base_data.slots.duplicate(false)
+		var d: Dictionary = authored.duplicate(false)
+		var sl: Dictionary = authored.slots.duplicate(false)
 		for k in pd.slots.keys():
 			sl[k] = pd.slots[k]
 		d["slots"] = sl
@@ -370,12 +376,12 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		d["color"] = pd.color
 		d["phase_name"] = pd.name
 		data = d
-		var wanted_skin := CharDB.phase_skin_id(base_data, id, str(base_skin.get("id", "")))
 		var phase_skin: Dictionary = prepared_phase_skins.get(wanted_skin, {})
 		if phase_skin.is_empty():
 			phase_skin = CharDB.get_skin_res(str(base_data.id), wanted_skin)
 		if not phase_skin.is_empty():
 			skin = phase_skin
+		data = CharDB.combat_data_for_skin(d, skin)
 	_randomize_cycle_slots()
 	_reset_rig_pose()
 	# Cambiar el máximo conserva la proporción. La curación se declara en el personaje.
@@ -451,6 +457,8 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	restore_copied_skill()
 	data = base_data
 	_randomize_cycle_slots()
+	if base_data.get("skin_combat_geometry", false) or skin.has("combat_geometry") or visual_original_skin.has("combat_geometry"):
+		visual_original_skin = {}
 	skin = base_skin
 	visual_level = 0
 	visual_style = ""
@@ -598,8 +606,13 @@ func is_active() -> bool:
 func hurtbox_parts() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var specs: Array = data.get("hurtboxes", [])
-	if bool(skin.get("hurtboxes_custom", false)):
-		specs = skin.get("hurtboxes", specs)
+	# La geometría efectiva se calculó al seleccionar la skin/formar la fase.
+	# Un disfraz temporal que solo trae arte no altera las cajas de combate.
+	var logical_skin := skin
+	if skin.has("combat_geometry") and not visual_original_skin.is_empty():
+		logical_skin = visual_original_skin
+	if not data.get("skin_combat_geometry", false) and not logical_skin.has("combat_geometry") and bool(logical_skin.get("hurtboxes_custom", false)):
+		specs = logical_skin.get("hurtboxes", specs)
 	if specs.is_empty():
 		out.append({"part": "body", "rect": Rect2(pos.x - data.w * 0.5, pos.y - data.h, data.w, data.h)})
 		return out
@@ -1586,7 +1599,8 @@ func begin_mirror(source: Fighter, factor: float = 1.15) -> bool:
 		return false
 	restore_copied_skill()
 	restore_visual()
-	mirror_source = (source.mirror_source if source.mirror_active else source.base_data).duplicate(false)
+	var original := source.geometry_source_data if source.base_data.get("skin_combat_geometry", false) and not source.geometry_source_data.is_empty() else source.base_data
+	mirror_source = (source.mirror_source if source.mirror_active else original).duplicate(false)
 	mirror_source_id = source.form_character_id()
 	mirror_base_skin_id = source.mirror_base_skin_id if source.mirror_active else str(source.base_skin.get("id", ""))
 	mirror_factor = clampf(factor, 1.0, 1.15) * (source.mirror_factor if source.mirror_active else 1.0)
@@ -1604,7 +1618,10 @@ func begin_mirror(source: Fighter, factor: float = 1.15) -> bool:
 	# Una imitación de otra imitación usa su origen sin multiplicar dos veces.
 	if source.mirror_active:
 		active_data = _mirror_form_data(source.phase_id)
-	_apply_mirror_data(active_data, source.phase_id, source.skin)
+	var form_skin := source.skin
+	if not source.visual_original_skin.is_empty() and (source.data.get("skin_combat_geometry", false) or source.skin.has("combat_geometry") or source.visual_original_skin.has("combat_geometry")):
+		form_skin = source.visual_original_skin
+	_apply_mirror_data(active_data, source.phase_id, form_skin)
 	phase_remaining = source.phase_remaining
 	phase_protection = source.phase_protection
 	# Copiar efectos/diálogos de habilidades del paquete autorizado, conservando
@@ -1826,6 +1843,7 @@ func _mirror_form_data(id: String) -> Dictionary:
 
 
 func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictionary) -> void:
+	source_form = CharDB.combat_data_for_skin(source_form, form_skin)
 	var life_ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
 	var energy_ratio := clampf(energy / maxf(energy_max, 1.0), 0.0, 1.0)
 	var previous_guard := float(data.slots.escudo.meter)
@@ -2349,7 +2367,7 @@ func _copy_head_from(source: Fighter) -> Dictionary:
 	var anchor: Vector2 = source.skin.get("anchor", Vector2.ZERO)
 	if sc <= 0.0:
 		return {}
-	var boxes: Array = source.skin.get("hurtboxes", []) if source.skin.get("hurtboxes_custom", false) else source.data.get("hurtboxes", [])
+	var boxes: Array = source.skin.get("hurtboxes", []) if source.skin.get("hurtboxes_custom", false) and not source.data.get("skin_combat_geometry", false) and not source.skin.has("combat_geometry") else source.data.get("hurtboxes", [])
 	for hb in boxes:
 		if str(hb.get("part", "")) != "head":
 			continue

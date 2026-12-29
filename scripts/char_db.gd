@@ -1996,6 +1996,103 @@ func _norm_body_parts(raw, pack, label: String, warnings: Array) -> Array:
 	return out
 
 
+## Tamaño/alcance opcionales por skin. No se normalizan ni cambian las
+## estadísticas del personaje: solo la geometría, que se materializa en
+## una copia por luchador. Un objeto inválido se ignora por completo.
+func _norm_skin_combat_geometry(raw, label: String, warnings: Array) -> Dictionary:
+	if raw == null:
+		return {}
+	if typeof(raw) != TYPE_DICTIONARY or not raw.has("width") or not raw.has("height"):
+		warnings.append(label + ".combat_geometry requiere width y height numéricos; se ignora")
+		return {}
+	var errors: Array = []
+	var out := {
+		"width": _num(raw, "width", 4.0, 280.0, 58.0, label + ".combat_geometry", errors, true),
+		"height": _num(raw, "height", 4.0, 440.0, 120.0, label + ".combat_geometry", errors, true),
+	}
+	for axis in ["attack_scale_x", "attack_scale_y"]:
+		if raw.has(axis):
+			out[axis] = _num(raw, axis, 0.25, 4.0, 1.0, label + ".combat_geometry", errors, true)
+	if not errors.is_empty():
+		warnings.append_array(errors)
+		return {}
+	return out
+
+
+func _scaled_skin_boxes(boxes: Array, sx: float, sy: float) -> Array:
+	var out := boxes.duplicate(true)
+	for box in out:
+		box.x = float(box.x) * sx
+		box.w = float(box.w) * sx
+		box.y = float(box.y) * sy
+		box.h = float(box.h) * sy
+	return out
+
+
+## Solamente las medidas de los ataques del luchador; no se escalan
+## daño, velocidad, empuje, duración, tiempos ni entidades invocadas.
+func _skin_attack_geometry(move: Dictionary, sx: float, sy: float) -> Dictionary:
+	var out := move.duplicate(true)
+	if move.has("hitbox"):
+		var hb: Rect2 = move.hitbox
+		out.hitbox = Rect2(
+			clampf(hb.position.x * sx, -1600.0, 1600.0),
+			clampf(hb.position.y * sy, -1600.0, 200.0),
+			clampf(hb.size.x * sx, 1.0, 1600.0),
+			clampf(hb.size.y * sy, 1.0, 1600.0))
+	var pj: Dictionary = move.get("projectile", {})
+	if not pj.is_empty():
+		var q := pj.duplicate(false)
+		q.spawn_x = clampf(float(pj.spawn_x) * sx, -400.0, 800.0)
+		q.spawn_y = clampf(float(pj.spawn_y) * sy, -1000.0, 0.0)
+		q.w = clampf(float(pj.w) * sx, 1.0, 960.0)
+		q.h = clampf(float(pj.h) * sy, 1.0, 960.0)
+		q.barrel_gap = clampf(float(pj.get("barrel_gap", 0.0)) * sy, 0.0, 240.0)
+		out.projectile = q
+	var beam: Dictionary = move.get("beam_config", {})
+	if not beam.is_empty():
+		var b := beam.duplicate(false)
+		b.origin_x = clampf(float(beam.origin_x) * sx, 0.0, 1600.0)
+		b.origin_y = clampf(float(beam.origin_y) * sy, -1600.0, 160.0)
+		b.range = clampf(float(beam.range) * sx, 5.0, 8000.0)
+		b.thickness = clampf(float(beam.thickness) * sy, 0.5, 400.0)
+		out.beam_config = b
+	if move.has("cycle"):
+		var variants: Array = []
+		for variant in move.cycle:
+			variants.append(_skin_attack_geometry(variant, sx, sy))
+		out.cycle = variants
+	return out
+
+
+## Usar solo desde datos canónicos de la forma, nunca desde una forma ya
+## escalada. Las cajas explícitas de la skin están en coordenadas finales.
+## La ruta antigua devuelve exactamente el mismo Dictionary.
+func combat_data_for_skin(form: Dictionary, spec: Dictionary) -> Dictionary:
+	var geometry: Dictionary = spec.get("combat_geometry", {})
+	if geometry.is_empty() or form.get("skin_combat_geometry", false):
+		return form
+	var out := form.duplicate(false)
+	var width := float(geometry.width)
+	var height := float(geometry.height)
+	var sx := width / maxf(1.0, float(form.w))
+	var sy := height / maxf(1.0, float(form.h))
+	out.w = width
+	out.h = height
+	out.hurtboxes = spec.hurtboxes.duplicate(true) if spec.get("hurtboxes_custom", false) else _scaled_skin_boxes(form.get("hurtboxes", []), sx, sy)
+	var ax := float(geometry.get("attack_scale_x", clampf(sy, 0.25, 4.0)))
+	var ay := float(geometry.get("attack_scale_y", clampf(sy, 0.25, 4.0)))
+	var slots: Dictionary = form.slots.duplicate(false)
+	if slots.has("escudo"):
+		slots.escudo = slots.escudo.duplicate(true)
+	for slot in ATTACK_SLOTS:
+		if slots.has(slot):
+			slots[slot] = _skin_attack_geometry(slots[slot], ax, ay)
+	out.slots = slots
+	out["skin_combat_geometry"] = true
+	return out
+
+
 func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, warnings: Array) -> Array:
 	var out: Array = []
 	var rx := RegEx.new()
@@ -2050,9 +2147,18 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 						skin.body_parts_hide_base = o.body_parts_hide_base
 						skin.hurtboxes = o.hurtboxes.duplicate(true)
 						skin.hurtboxes_custom = o.hurtboxes_custom
+					if o.has("combat_geometry"):
+						skin["combat_geometry"] = o.combat_geometry.duplicate()
 				if not found:
 					warnings.append("Skin '%s': 'base' %s debe declararse antes" % [sid, bid])
 			var lb := "skin " + sid
+			var inherited_geometry: Dictionary = skin.get("combat_geometry", {})
+			if s.has("combat_geometry"):
+				skin.erase("combat_geometry")
+				var normalized_geometry := _norm_skin_combat_geometry(s.combat_geometry, lb, warnings)
+				if not normalized_geometry.is_empty():
+					skin["combat_geometry"] = normalized_geometry
+			var geometry: Dictionary = skin.get("combat_geometry", {})
 			if s.has("ko_result_animation"):
 				skin.ko_result_animation = s.get("ko_result_animation") == true
 			var pr := str(s.get("portrait", ""))
@@ -2084,8 +2190,14 @@ func _norm_skins(cj: Dictionary, pack, base_portrait: String, ch: Dictionary, wa
 				if body_bone >= skin.rig.get("bones", []).size():
 					warnings.append("%s.body_parts.%s: bone %d no existe en el rig; se usará x/y fijo" % [lb, body_part.id, body_bone])
 			if s.has("hurtboxes"):
-				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, ch.w, ch.h, lb, warnings)
+				skin.hurtboxes = _norm_hurtboxes(s.hurtboxes, float(geometry.get("width", ch.w)), float(geometry.get("height", ch.h)), lb, warnings)
 				skin.hurtboxes_custom = true
+			elif skin.hurtboxes_custom and inherited_geometry != geometry:
+				# Una variante que hereda anatomía y cambia explícitamente de
+				# tamaño ajusta esas cajas a la nueva escala una sola vez.
+				var old_w := maxf(1.0, float(inherited_geometry.get("width", ch.w)))
+				var old_h := maxf(1.0, float(inherited_geometry.get("height", ch.h)))
+				skin.hurtboxes = _scaled_skin_boxes(skin.hurtboxes, float(geometry.get("width", ch.w)) / old_w, float(geometry.get("height", ch.h)) / old_h)
 			out.append(skin)
 	if out.is_empty():
 		out.append({"id": "default", "name": "Clásica", "color": ch.color, "tint": Color.WHITE, "portrait": base_portrait,
@@ -2680,6 +2792,8 @@ func _begin_skin_load(char_id: String, skin_id: String) -> Dictionary:
 		"hurtboxes": spec.get("hurtboxes", ch.get("hurtboxes", [])).duplicate(true), "hurtboxes_custom": bool(spec.get("hurtboxes_custom", false)),
 		"anims": {}, "attacks": {}, "air_attacks": {}, "projectiles": {}, "entities": {}, "effects": {}, "props": {}, "warnings": [],
 	}
+	if spec.has("combat_geometry"):
+		res["combat_geometry"] = spec.combat_geometry.duplicate()
 	var pack = _open_pack(ch)
 	var tasks: Array[Dictionary] = []
 	if pack != null:

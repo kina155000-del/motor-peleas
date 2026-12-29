@@ -306,6 +306,18 @@ jobs:
           grep -Fx "PHASE_DIAGNOSTICS: 10/10" phase-diagnostics.log
           if grep -E "SCRIPT ERROR|Parse Error" phase-diagnostics.log; then exit 1; fi
 
+      - name: Regresión de geometría de combate por skin (PC y TV)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-skin-geometry"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/skin_combat_geometry.tscn 2>&1 | tee "skin-combat-geometry-$TV.log"
+            grep -Fx "SKIN_COMBAT_GEOMETRY: 38/38" "skin-combat-geometry-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "skin-combat-geometry-$TV.log"; then exit 1; fi
+          done
+
       - name: Regresión de golpe serio y fondos temporales
         shell: bash
         run: |
@@ -1162,6 +1174,18 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/phase_diagnostics.tscn 2>&1 | tee phase-diagnostics.log
           grep -Fx "PHASE_DIAGNOSTICS: 10/10" phase-diagnostics.log
           if grep -E "SCRIPT ERROR|Parse Error" phase-diagnostics.log; then exit 1; fi
+
+      - name: Regresión de geometría de combate por skin (PC y TV)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-skin-geometry"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/skin_combat_geometry.tscn 2>&1 | tee "skin-combat-geometry-$TV.log"
+            grep -Fx "SKIN_COMBAT_GEOMETRY: 38/38" "skin-combat-geometry-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "skin-combat-geometry-$TV.log"; then exit 1; fi
+          done
 
       - name: Regresión de golpe serio y fondos temporales
         shell: bash

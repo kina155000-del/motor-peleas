@@ -2882,3 +2882,35 @@ Ejemplo (fragmentos para incorporar al character.json existente):
 - En Character Studio: Visual y animaciones > intro importa la hoja;
   Capacidades avanzadas > JSON incluye "presentation". No se necesita
   GDScript externo, vídeo ni permisos de red.
+
+
+GEOMETRÍA DE COMBATE OPCIONAL POR SKIN
+====================================
+- Una skin sigue siendo cosmética salvo que declare combat_geometry en su
+  propio objeto dentro de character.json / skins. Ejemplo:
+    "combat_geometry": {"width":49, "height":166,
+                        "attack_scale_x":1.766, "attack_scale_y":1.766}
+  width/height son medidas lógicas en píxeles (4..280 y 4..440).
+  Las escalas ofensivas opcionales (0.25..4) sustituyen la escala uniforme
+  por defecto, calculada como altura nueva / altura canónica de la forma.
+  La skin tiene su escala visual y anclaje habituales: diseñar el cuerpo
+  con el tamaño visual que coincide con la geometría; no se amplía el atlas.
+- hurtboxes explícitas de la skin son coordenadas finales respecto al
+  centro de los pies (x hacia delante, y negativo hacia arriba), NO se
+  escalan de nuevo. Sin ellas el motor ajusta las cajas canónicas por la
+  relación de altura y ancho. El espejo horizontal sigue siendo automático.
+- Los cuatro slots, incluyendo cada variante de cycle, escalan posiciones
+  y medidas de hitboxes, spawn_x/spawn_y y dimensiones de proyectiles,
+  barrel_gap y origen/alcance/grosor de rayos continuos. No cambia velocidad
+  del proyectil, daño, vida, energía, guardia, desplazamientos, empuje,
+  tiempos/cooldowns, scripts ni entidades invocadas. Tamaños escalados
+  tienen límites geométricos finitos.
+- Dos jugadores pueden seleccionar skins diferentes del mismo personaje.
+  La skin de la fase en uso puede declarar su propia geometría absoluta;
+  una fase sin ella conserva sus medidas declaradas. Al volver a base se
+  restaura la skin inicialmente elegida. Herencia base entre skins propaga
+  combat_geometry; null la elimina. Una skin solo visual/temporal no
+  cambia la geometría efectiva de estas skins. Ditto copia la geometría activa una sola
+  vez, Palito observa su altura actual; Kirby conserva su propio cuerpo.
+- El objeto opcional mal formado se ignora completo y produce un aviso.
+  Paquetes antiguos que no lo declaran conservan todas sus reglas previas.
