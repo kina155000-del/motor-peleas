@@ -107,6 +107,7 @@ func _stage_gap_ahead(me: Fighter, direction: float) -> bool:
 func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var inp := _think(me, foe)
 	_face_foe(inp, me, foe)
+	_break_wall(inp, me, foe)
 	if me == null or me.fight == null or me.state == Fighter.S.KO or not str(me.fight.stage.get("scene", "")) in ["quake", "ocean"]:
 		return inp
 	var events: StageEvents = me.fight.stage_events
@@ -140,6 +141,24 @@ func _face_foe(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
 	if acting or absf(float(inp.get("move", 0.0))) <= 0.2:
 		var target: Vector2 = me.npc_focus.get("pos", foe.pos)
 		inp["face"] = 1 if target.x >= me.pos.x else -1
+
+
+## Las paredes y edificios no se empujan: si cortan el paso, la CPU los golpea.
+func _break_wall(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if me == null or foe == null or me.fight == null or me.state in [Fighter.S.KO, Fighter.S.HIT]:
+		return
+	var dir := 1 if foe.pos.x >= me.pos.x else -1
+	for e in me.fight.entities:
+		if not e.get("prop", "") in StageProps.STATIC or e.hp <= 0.0:
+			continue
+		var gap: float = (e.pos.x - me.pos.x) * dir - (float(e.w) + float(me.data.w)) * 0.5
+		var box: Rect2 = me.fight.entity_rect(e)
+		if gap >= -8.0 and gap <= 40.0 and (foe.pos.x - e.pos.x) * dir > 0.0 and me.pos.y > box.position.y + 6.0:
+			inp["a1"] = true
+			inp["shield"] = false
+			inp["move"] = float(dir)
+			inp["face"] = dir
+			return
 
 
 func _floor_at(me: Fighter, x: float) -> bool:
@@ -580,7 +599,11 @@ func _barrier_to_cross(me: Fighter, foe: Fighter, dir: float) -> Dictionary:
 	for entity in me.fight.entities:
 		if str(entity.get("kind", "")) != "barrier" or float(entity.get("hp", 0.0)) <= 0.0:
 			continue
-		if entity.get("owner") == me or entity.get("owner") != foe:
+		# Los objetos del escenario estorban a cualquiera; los escombros, no.
+		if entity.has("prop"):
+			if not entity.get("solid", false):
+				continue
+		elif entity.get("owner") != foe:
 			continue
 		var center_x := float(entity.get("pos", Vector2.ZERO).x)
 		var half_width := float(entity.get("w", 0.0)) * 0.5

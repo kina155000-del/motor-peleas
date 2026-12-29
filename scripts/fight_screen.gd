@@ -28,6 +28,7 @@ var stage_scene := StageScene.new()
 var scroll_x := 0.0 # avance de los mapas en cinta (StageProps)
 var props_rng := RandomNumberGenerator.new()
 var props_next := 0 # ticks para el próximo obstáculo que cae
+var pending_chunks: Array = [] # paredes y edificios que dejan escombros
 var victory: VictoryOverlay
 var _victor: Fighter
 var _victor_floor := 0.0

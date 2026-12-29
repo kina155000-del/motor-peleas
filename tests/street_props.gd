@@ -102,12 +102,49 @@ func _ready() -> void:
 	var count: int = arena.entities.size()
 	arena._damage_entity(wall, 9999.0)
 	_steps(2)
-	check("la pared se destruye", arena.entities.size() == count - 1 and _prop("wall") != wall)
+	check("la pared se destruye", not arena.entities.has(wall))
 	check("sus restos quedan en el suelo", arena.stage.rubble.size() == 1 and is_equal_approx(arena.stage.rubble[0].x, wall.pos.x + arena.scroll_x))
 	_steps(300)
 	check("los restos no desaparecen", arena.stage.rubble.size() == 1)
 	_reset()
 	check("la calle empieza limpia en cada ronda", arena.stage.rubble.is_empty())
+	_reset()
+	wall = _prop("wall")
+	_only(wall)
+	wall.pos.x = 600.0
+	f1.pos.x = wall.pos.x - (wall.w + f1.data.w) * 0.5 - 1.0
+	f2.pos.x = 1100.0
+	_steps(30, {"move": 1.0})
+	check("la pared no se empuja", is_equal_approx(wall.pos.x + arena.scroll_x, 600.0 + 1460.0) or wall.pos.x == 600.0)
+	_steps(1, {"shield": true, "a1": true})
+	check("la pared no se lanza", wall.vel == Vector2.ZERO and wall.solid)
+	_steps(30)
+	arena._damage_entity(wall, wall.spec.hp * 0.3)
+	_steps(30)
+	check("un golpe fuerte no la mueve", wall.vel == Vector2.ZERO and wall.pos.y == Game.GROUND_Y)
+	arena._damage_entity(wall, 9999.0)
+	_steps(60)
+	var chunks: Array = arena.entities.filter(func(e): return e.prop == "rubble")
+	check("al romperse deja escombros en el suelo", chunks.size() == 3 and chunks.all(func(e): return is_equal_approx(e.pos.y, Game.GROUND_Y) and not e.solid))
+	var chunk: Dictionary = chunks[0]
+	arena.entities = [chunk]
+	f1.pos.x = 500.0; f2.pos.x = 800.0
+	chunk.pos.x = 505.0
+	var before: float = f2.health
+	_steps(1, {"shield": true, "a1": true})
+	check("los escombros se lanzan", chunk.vel.x > 0.0)
+	_steps(60)
+	check("golpean al rival y se deshacen", f2.health < before and arena.entities.is_empty())
+	_reset()
+	wall = _prop("wall")
+	_only(wall)
+	wall.pos.x = 600.0
+	f1.pos.x = wall.pos.x - (wall.w + f1.data.w) * 0.5 - 4.0
+	f2.pos.x = 900.0
+	var brain := NpcBrain.new(3)
+	var cpu_input := {"move": 0.0}
+	brain._break_wall(cpu_input, f1, f2)
+	check("la CPU golpea la pared que le corta el paso", cpu_input.get("a1", false) and cpu_input.move == 1.0)
 	_reset()
 	car = _prop("car")
 	car.pos = Vector2(2000.0, Game.GROUND_Y)

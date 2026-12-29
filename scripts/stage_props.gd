@@ -2,8 +2,9 @@ class_name StageProps
 extends RefCounted
 ## Objetos de calle (carros, paredes, edificios) y la "cinta" que se desplaza.
 ## Los objetos son bloques sólidos normales de FightScreen.entities: chocan,
-## se pueden pisar, frenan disparos y reciben golpes. Aquí se añade empujarlos,
-## lanzarlos, que caigan y que golpeen.
+## se pueden pisar, frenan disparos y reciben golpes. Los carros se empujan y se
+## lanzan; paredes y edificios son fijos y, al romperse, dejan escombros que sí
+## se pueden lanzar. Aquí están esas reglas, las caídas y los golpes.
 ##
 ## La cinta no usa cámara: la simulación sigue en la pantalla de 1280 y, al
 ## avanzar, todo el mundo (luchadores, objetos, disparos) se corre a la vez.
@@ -12,7 +13,12 @@ const KINDS := {
 	"car": {"w": 186.0, "h": 86.0, "hp": 480.0, "mass": 2.0, "color": "#d8433f"},
 	"wall": {"w": 58.0, "h": 176.0, "hp": 400.0, "mass": 1.6, "color": "#b8663f"},
 	"building": {"w": 168.0, "h": 292.0, "hp": 1000.0, "mass": 4.0, "color": "#8593ab"},
+	# Trozo suelto: no estorba ni se rompe a golpes; solo sirve para lanzarlo.
+	"rubble": {"w": 46.0, "h": 34.0, "hp": 1.0, "mass": 0.8, "color": "#a9a29a"},
 }
+const STATIC := ["wall", "building"]   # ni se empujan ni se lanzan
+const CHUNKS := {"wall": 3, "building": 5}
+const MAX_RUBBLE := 24
 const HIT_PER_MASS := 90.0      # daño de un objeto lanzado, por unidad de masa
 const THROW_REACH := 34.0
 const FLY_SPEED := 4.0          # más rápido que esto golpea y deja de ser sólido
@@ -28,6 +34,7 @@ static func spawn(fight) -> void:
 	fight.scroll_x = maxf(0.0, (float(stage.get("scroll_length", 1280.0)) - 1280.0) * 0.5)
 	stage["scroll_x"] = fight.scroll_x
 	stage["rubble"] = [] # cada ronda empieza con la calle limpia
+	fight.pending_chunks.clear()
 	# Misma semilla de combate, misma calle: las repeticiones no cambian.
 	fight.props_rng.seed = hash([fight.match_seed, fight.round_no, "props"])
 	fight.props_next = fight.props_rng.randi_range(DROP_EVERY[0], DROP_EVERY[1])
@@ -39,7 +46,8 @@ static func spawn(fight) -> void:
 
 static func _add(fight, kind: String, at: Vector2, color: Color) -> Dictionary:
 	var def: Dictionary = KINDS[kind]
-	var spec := {"hp": def.hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": color}
+	var spec := {"hp": def.hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": color,
+		"invulnerable": kind == "rubble"}
 	var atk := {"id": "objeto_escenario", "damage": [], "effects": [], "hitstun": 1, "knockback": Vector2.ZERO, "color": color, "slot": "ambiente"}
 	fight._entity_seq += 1
 	var e := {"seq": fight._entity_seq, "owner": fight.f1, "atk": atk, "atk_id": "objeto_escenario",
@@ -87,7 +95,7 @@ static func _drop(fight) -> void:
 		return
 	var rng: RandomNumberGenerator = fight.props_rng
 	fight.props_next = rng.randi_range(DROP_EVERY[0], DROP_EVERY[1])
-	var props := _props(fight)
+	var props := _props(fight).filter(func(e): return e.prop != "rubble")
 	if props.filter(func(e): return e.pos.x > -200.0 and e.pos.x < 1480.0).size() >= MAX_ALIVE:
 		return
 	var kind := "car" if rng.randf() < 0.6 else "wall"
@@ -117,10 +125,14 @@ static func try_throw(fight, actor: Fighter, inp: Dictionary) -> Dictionary:
 	var chosen: Dictionary = {}
 	var nearest := THROW_REACH
 	for e in _props(fight):
+		if e.prop in STATIC:
+			continue
 		var ahead: float = (e.pos.x - actor.pos.x) * actor.facing
 		var gap: float = absf(e.pos.x - actor.pos.x) - (float(e.w) + float(actor.data.w)) * 0.5
 		var box: Rect2 = fight.entity_rect(e)
-		if ahead > 0.0 and gap <= nearest and actor.pos.y > box.position.y + 6.0 and actor.pos.y - actor.data.h < box.end.y:
+		# Los escombros se pueden recoger también desde encima.
+		var low := -float(e.w) * 0.5 if e.prop == "rubble" else 0.0
+		if ahead > low and gap <= nearest and actor.pos.y > box.position.y + 6.0 and actor.pos.y - actor.data.h < box.end.y:
 			nearest = gap
 			chosen = e
 	if chosen.is_empty():
@@ -141,6 +153,9 @@ static func launch(e: Dictionary, velocity: Vector2, thrower) -> void:
 
 
 static func tick(fight, in1: Dictionary, in2: Dictionary) -> void:
+	for fallen in fight.pending_chunks:
+		_spawn_chunks(fight, fallen)
+	fight.pending_chunks.clear()
 	_drop(fight)
 	var props := _props(fight)
 	if props.is_empty():
@@ -158,7 +173,7 @@ static func _push(fight, props: Array, actor: Fighter, inp: Dictionary) -> void:
 	if move == 0.0 or actor.state in [Fighter.S.HIT, Fighter.S.KO, Fighter.S.ATTACK, Fighter.S.GUARD]:
 		return
 	for e in props:
-		if not e.solid:
+		if not e.solid or e.prop in STATIC:
 			continue
 		var gap: float = (e.pos.x - actor.pos.x) * move - (float(e.w) + float(actor.data.w)) * 0.5
 		var box: Rect2 = fight.entity_rect(e)
@@ -186,7 +201,7 @@ static func _react_to_damage(fight, e: Dictionary) -> void:
 		fight.shake = maxf(fight.shake, 3.0 + float(e.mass))
 	e.last_hp = e.hp
 	# El choque propio de un objeto lanzado no lo vuelve a lanzar.
-	if lost < 1.0 or e.pos.y < Game.GROUND_Y or absf(e.vel.x) > FLY_SPEED:
+	if e.prop in STATIC or lost < 1.0 or e.pos.y < Game.GROUND_Y or absf(e.vel.x) > FLY_SPEED:
 		return
 	var middle: Vector2 = fight.entity_rect(e).get_center()
 	var actor: Fighter = fight.f1 if fight.f1.pos.distance_to(middle) <= fight.f2.pos.distance_to(middle) else fight.f2
@@ -203,13 +218,13 @@ static func _move(fight, props: Array, e: Dictionary) -> void:
 	if not airborne and vel.length_squared() < 0.04:
 		e.vel = Vector2.ZERO
 		# Vuelve a ser sólido (y se puede pisar) al detenerse.
-		e.solid = true
+		e.solid = e.prop != "rubble"
 		return
 	vel.y += 0.75 * fight.stage_gravity
 	e.pos += vel
 	if e.pos.y >= Game.GROUND_Y:
 		e.pos.y = Game.GROUND_Y
-		if vel.y > 6.0:
+		if vel.y > 6.0 and e.prop != "rubble":
 			fight.shake = maxf(fight.shake, 3.0 * float(e.mass))
 			fight.emit_particles(e.pos, Color("#c9b9a6"), 14, 26, 4.0, 0.1, 4.0, PI)
 			e.hp -= vel.y * 2.0
@@ -217,8 +232,10 @@ static func _move(fight, props: Array, e: Dictionary) -> void:
 		vel.y = 0.0
 		vel.x *= 0.86
 	e.vel = vel
-	e.solid = e.pos.y >= Game.GROUND_Y and absf(vel.x) <= FLY_SPEED
-	if e.solid:
+	var resting: bool = e.pos.y >= Game.GROUND_Y and absf(vel.x) <= FLY_SPEED
+	e.solid = resting and e.prop != "rubble"
+	# Un escombro suelto solo golpea si alguien lo lanzó.
+	if resting or (e.prop == "rubble" and e.thrower == null):
 		return
 	var box: Rect2 = fight.entity_rect(e)
 	var thrower = e.thrower
@@ -228,11 +245,11 @@ static func _move(fight, props: Array, e: Dictionary) -> void:
 			_strike(fight, e, victim)
 			return
 	for other in props:
-		if other != e and other.hp > 0.0 and box.intersects(fight.entity_rect(other)):
+		if other != e and other.prop != "rubble" and other.hp > 0.0 and box.intersects(fight.entity_rect(other)):
 			var force: float = HIT_PER_MASS * float(e.mass)
 			fight._damage_entity(other, force)
-			fight._damage_entity(e, force * 0.5)
-			if other.hp > 0.0:
+			_wear(fight, e, force * 0.5)
+			if other.hp > 0.0 and not other.prop in STATIC:
 				launch(other, Vector2(vel.x * 0.6 * float(e.mass) / float(other.mass), -4.0), thrower)
 			e.vel = Vector2(-vel.x * 0.25, vel.y)
 			e.thrower = null
@@ -250,12 +267,38 @@ static func _strike(fight, e: Dictionary, victim: Fighter) -> void:
 	if victim.state != Fighter.S.KO and not blocked:
 		victim.start_hit(int(16 + 5 * float(e.mass)), Vector2(side * (6.0 + float(e.mass) * 2.0), -7.0))
 	fight.shake = maxf(fight.shake, 6.0 * float(e.mass))
-	fight._damage_entity(e, damage * 0.5)
+	_wear(fight, e, damage * 0.5)
 	e.vel = Vector2(-e.vel.x * 0.25, -3.0)
 	e.thrower = null
 
 
+## Lo que sufre un objeto al chocar; un escombro se deshace.
+static func _wear(fight, e: Dictionary, amount: float) -> void:
+	if e.prop == "rubble":
+		e.hp = 0.0
+	else:
+		fight._damage_entity(e, amount)
+
+
+## Al caer una pared o un edificio quedan trozos que se pueden lanzar.
+static func _spawn_chunks(fight, e: Dictionary) -> void:
+	var count: int = CHUNKS.get(e.prop, 0)
+	var made: Array = []
+	for i in range(count):
+		var side := (float(i) / float(count - 1) - 0.5)
+		var chunk := _add(fight, "rubble", Vector2(float(e.pos.x) + side * float(e.w), Game.GROUND_Y - 30.0 - i % 2 * 24.0), e.color)
+		chunk.solid = false
+		chunk.vel = Vector2(side * 6.0, -4.0 - i % 3)
+		made.append(chunk)
+	var loose := _props(fight).filter(func(o): return o.prop == "rubble")
+	for i in range(loose.size() - MAX_RUBBLE):
+		loose[i].hp = 0.0
+
+
 static func debris(fight, e: Dictionary) -> void:
+	if e.prop == "rubble":
+		fight.emit_particles(fight.entity_rect(e).get_center(), e.color, 10, 24, 4.0, 0.25, 5.0)
+		return
 	# Los restos se guardan en coordenadas de la cinta y se quedan en el suelo.
 	if fight.stage.has("rubble"):
 		fight.stage.rubble.append({"kind": e.prop, "x": float(e.pos.x) + fight.scroll_x, "w": float(e.w), "color": e.color, "seed": int(e.seq)})
@@ -265,6 +308,9 @@ static func debris(fight, e: Dictionary) -> void:
 	fight.emit_particles(middle, Color("#c9b9a6"), 24, 40, 5.0, 0.05, 9.0)
 	fight.add_spark(middle, Color("#ffb347"), 2.2, "¡ROTO!")
 	fight.shake = maxf(fight.shake, 6.0 * float(e.mass))
+	if CHUNKS.has(e.prop):
+		# Se crean al siguiente tick: ahora se está recorriendo la lista.
+		fight.pending_chunks.append(e)
 
 
 ## ¿Se puede correr la cinta? Solo con los dos libres, para no descolocar
@@ -328,6 +374,16 @@ static func draw(canvas: CanvasItem, kind: String, r: Rect2, color: Color, healt
 	match kind:
 		"car": _draw_car(canvas, r, c, level, t)
 		"wall": _draw_wall(canvas, r, c, level, t)
+		"rubble":
+			# Más grande y con borde claro para distinguirlo del montón de fondo.
+			var chunk := [Vector2(0.0, 1.0), Vector2(0.06, 0.35), Vector2(0.36, 0.0), Vector2(0.78, 0.18), Vector2(1.0, 0.7), Vector2(0.86, 1.0)]
+			_shape(canvas, r, chunk, c)
+			var edge := PackedVector2Array()
+			for p in chunk:
+				edge.append(_at(r, p.x, p.y))
+			edge.append(edge[0])
+			canvas.draw_polyline(edge, Color("#f2e9dc"), 2.0)
+			_crack(canvas, r, [Vector2(0.4, 0.15), Vector2(0.55, 0.5), Vector2(0.45, 0.85)], 2.0)
 		_: _draw_building(canvas, r, c, level, t)
 
 
