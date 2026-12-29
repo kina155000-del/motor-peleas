@@ -4,7 +4,7 @@ extends Node2D
 
 const SPACING := 26.0
 const MAX_LENGTH := 320.0
-const AIM_GUIDE_OPACITY := 0.78
+const AIM_GUIDE_OPACITY := 0.38
 const AIM_GUIDE_COLOR := Color("#d9efff")
 
 var fight = null
