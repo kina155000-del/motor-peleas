@@ -1190,6 +1190,12 @@ func _tick_attack(inp: Dictionary = {}) -> void:
 			atk_frame += 1
 	else:
 		atk_frame += 1
+	# La puntería de un disparo se puede corregir hasta el momento de soltarlo.
+	if str(a.get("kind", "")) == "projectile" and atk_frame <= int(a.startup) and aim_input.length() > 0.2:
+		attack_aim = aim_input
+		attack_aimed = aim_guide
+		if absf(aim_input.x) > 0.2:
+			facing = 1 if aim_input.x > 0.0 else -1
 	if uses_continuous_beam():
 		var horizontal := aim_input.x if aim_input.length() > 0.08 else _beam_target().x - pos.x
 		if absf(horizontal) > 0.08:

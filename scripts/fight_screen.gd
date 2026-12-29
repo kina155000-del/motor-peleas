@@ -2420,7 +2420,29 @@ func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
 		var delta := entity_rect(who.npc_focus).get_center() - origin
 		if delta.length_squared() > 0.01:
 			return delta.normalized() * speed
+	var assisted := _assisted_aim(who, spec)
+	if assisted != Vector2.ZERO:
+		return assisted * speed
 	return Vector2(who.facing * speed, float(spec.vy))
+
+
+## Ayuda de puntería sin apuntar: si un tiro recto pasaría por arriba o por
+## debajo del rival que se tiene delante, sale inclinado hacia él. No corrige
+## ángulos muy abiertos, disparos parabólicos ni los que ya persiguen.
+const AIM_ASSIST_LIMIT := deg_to_rad(40.0)
+
+func _assisted_aim(who: Fighter, spec: Dictionary) -> Vector2:
+	var foe: Fighter = who.opp
+	if foe == null or foe.state == Fighter.S.KO or float(spec.vy) != 0.0 or int(spec.get("homing_ticks", 0)) > 0:
+		return Vector2.ZERO
+	var origin := who.pos + Vector2(who.facing * float(spec.spawn_x), float(spec.spawn_y))
+	var box := foe.hurtbox()
+	var delta := box.get_center() - origin
+	if delta.x * who.facing <= 0.0 or (origin.y >= box.position.y and origin.y <= box.end.y):
+		return Vector2.ZERO
+	if absf(atan2(delta.y, absf(delta.x))) > AIM_ASSIST_LIMIT:
+		return Vector2.ZERO
+	return delta.normalized()
 
 
 ## Predicción pura del siguiente desplazamiento; también la usa el camino

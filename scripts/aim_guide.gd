@@ -3,7 +3,7 @@ extends Node2D
 ## Línea de puntos que muestra hacia dónde saldrá el disparo al mover el stick derecho.
 
 const SPACING := 26.0
-const MAX_LENGTH := 210.0
+const MAX_LENGTH := 320.0
 const AIM_GUIDE_OPACITY := 0.78
 const AIM_GUIDE_COLOR := Color("#d9efff")
 
@@ -64,13 +64,14 @@ func _line(f: Fighter, p: Dictionary) -> PackedVector2Array:
 
 
 func _can_guide(f: Fighter) -> bool:
-	return f != null and fight.phase == "fight" and f.state != Fighter.S.KO and f.aim_guide
+	# También al apuntar con teclado o cruceta, no solo con el stick derecho.
+	return f != null and fight.phase == "fight" and f.state != Fighter.S.KO and (f.aim_guide or absf(f.aim_input.y) > 0.2)
 
 
 ## Puntos donde caerían las invocaciones del luchador.
 func spawn_marks(f: Fighter) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	if not _can_guide(f):
+	if not _can_guide(f) or not f.aim_guide:
 		return out
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
 		var a: Dictionary = f.data.slots.get(slot, {})

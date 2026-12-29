@@ -122,6 +122,10 @@ La [edición completa](docs/CHARACTER_CATALOG.md#edición-completa-personajes-in
 
 Los luchadores (también la CPU y los aliados) miran hacia donde apuntan o caminan; sin indicar ninguna dirección vuelven a mirar al rival. Los ataques y el escudo salen hacia ese lado, así que un escudo de espaldas no protege. La CPU encara a su objetivo al atacar o cubrirse.
 
+## Puntería de proyectiles
+
+Sin apuntar, si un tiro recto pasaría por arriba o por debajo del rival que tienes delante (hasta 40°), sale inclinado hacia él. La dirección se puede corregir mientras se prepara el disparo, y la línea de puntos también aparece al apuntar arriba o abajo con teclado o cruceta. Apuntar a mano siempre manda; los tiros parabólicos y los teledirigidos no cambian.
+
 ## Eventos del escenario y opciones de partida
 
 En CONFIGURACIÓN se activa cada evento aleatorio: meteoritos, rayos, terremotos, gravedad baja, tornado, géiseres, bombas y ventisca. Los botiquines son un ajuste aparte (apagado de fábrica) y **ULTIS: NO** desactiva las ultis de jugadores y CPU. El mapa **Volcán** entra en erupción cada 15 segundos (las rocas de lava solo caen con los eventos encendidos) y en el **Ring de Boxeo** el público reacciona a los golpes y celebra al ganador. **CANCIONES ALEATORIAS** permite elegir cuáles de las pistas generales pueden sonar; la música propia de cada personaje no cambia.

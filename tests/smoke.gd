@@ -954,8 +954,8 @@ func _two_pads_tests() -> int:
 	gun.f1.record_input(cpu_aim)
 	cpu_aim_ok = cpu_aim_ok and gun.f1.aim_input.dot(cpu_aim.aim) > 0.99
 	fails += _ok("IA: calcula y aplica apuntado predictivo de proyectiles a objetivos móviles y elevados", cpu_aim_ok)
-	gun.f1.record_input({"aim": Vector2.UP, "aim_stick": false})
-	fails += _ok("apuntado: sin stick derecho o sin armas no hay línea", guide.points(gun.f1).is_empty() and guide.points(gun.f2).is_empty())
+	gun.f1.record_input({"aim": Vector2.RIGHT, "aim_stick": false})
+	fails += _ok("apuntado: solo caminar o sin armas no muestra línea", guide.points(gun.f1).is_empty() and guide.points(gun.f2).is_empty())
 	guide.queue_free()
 	gun.queue_free()
 	await get_tree().process_frame
