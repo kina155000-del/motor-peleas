@@ -118,6 +118,10 @@ La [edición completa](docs/CHARACTER_CATALOG.md#edición-completa-personajes-in
 
 - **Operador**: luchador táctico de media distancia. A1 pistola, A2 escopeta, A3 lanzamisiles y ulti **Lluvia de balas** (16 proyectiles que puedes seguir guiando mientras están en vuelo). Su defensa cambia directamente a una pose con escudo antidisturbios blindado, sin burbuja genérica.
 
+## Hacia dónde miran
+
+Los luchadores (también la CPU y los aliados) miran hacia donde apuntan o caminan; sin indicar ninguna dirección vuelven a mirar al rival. Los ataques y el escudo salen hacia ese lado, así que un escudo de espaldas no protege. La CPU encara a su objetivo al atacar o cubrirse.
+
 ## Eventos del escenario y opciones de partida
 
 En CONFIGURACIÓN se activa cada evento aleatorio: meteoritos, rayos, terremotos, gravedad baja, tornado, géiseres, bombas y ventisca. Los botiquines son un ajuste aparte (apagado de fábrica) y **ULTIS: NO** desactiva las ultis de jugadores y CPU. El mapa **Volcán** entra en erupción cada 15 segundos (las rocas de lava solo caen con los eventos encendidos) y en el **Ring de Boxeo** el público reacciona a los golpes y celebra al ganador. **CANCIONES ALEATORIAS** permite elegir cuáles de las pistas generales pueden sonar; la música propia de cada personaje no cambia.

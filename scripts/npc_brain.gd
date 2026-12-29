@@ -106,6 +106,7 @@ func _stage_gap_ahead(me: Fighter, direction: float) -> bool:
 ## huye de la grieta y salta ante las olas.
 func think(me: Fighter, foe: Fighter) -> Dictionary:
 	var inp := _think(me, foe)
+	_face_foe(inp, me, foe)
 	if me == null or me.fight == null or me.state == Fighter.S.KO or not str(me.fight.stage.get("scene", "")) in ["quake", "ocean"]:
 		return inp
 	var events: StageEvents = me.fight.stage_events
@@ -126,6 +127,19 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 		if direction != 0.0 and not (_floor_at(me, me.pos.x + direction * 45.0) and _floor_at(me, me.pos.x + direction * 90.0)):
 			inp.move = 0.0
 	return inp
+
+
+## La CPU mira hacia donde camina, pero encara a su objetivo para atacar,
+## cubrirse o esperar.
+func _face_foe(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if me == null or foe == null:
+		return
+	var acting := false
+	for key in ["a1", "a2", "a3", "ulti", "a1_hold", "a2_hold", "a3_hold", "ulti_hold", "shield"]:
+		acting = acting or bool(inp.get(key, false))
+	if acting or absf(float(inp.get("move", 0.0))) <= 0.2:
+		var target: Vector2 = me.npc_focus.get("pos", foe.pos)
+		inp["face"] = 1 if target.x >= me.pos.x else -1
 
 
 func _floor_at(me: Fighter, x: float) -> bool:

@@ -30,6 +30,24 @@ func focus_side() -> int:
 		return int(signf(aim_input.x))
 	return 1 if x >= pos.x else -1
 
+## Lado hacia el que el jugador está apuntando o caminando este tick (0 = ninguno).
+var _look := 0
+
+func input_side(inp: Dictionary) -> int:
+	# La CPU usa "face" para encarar al rival cuando ataca mientras retrocede.
+	if int(inp.get("face", 0)) != 0:
+		return int(signf(float(inp.face)))
+	if absf(aim_input.x) > 0.2:
+		return 1 if aim_input.x > 0.0 else -1
+	var walk := float(inp.get("move", 0.0))
+	if absf(walk) > 0.2:
+		return 1 if walk > 0.0 else -1
+	return 0
+
+## Se mira hacia donde se apunta o camina; sin indicar nada, al rival.
+func look_side() -> int:
+	return _look if _look != 0 else focus_side()
+
 var fight = null
 const LIFT_TIME := 38
 var lift_ticks := 0
@@ -477,6 +495,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	vel = Vector2.ZERO
 	facing = face
 	state = S.IDLE
+	_look = 0
 	max_health = base_data.health
 	health = max_health
 	energy = 0.0
@@ -799,6 +818,9 @@ func tick_frozen_visual() -> void:
 
 func tick(inp: Dictionary) -> void:
 	anim_t += 1
+	_look = input_side(inp)
+	if state == S.GUARD and _look != 0:
+		facing = _look # con el escudo arriba también se puede girar
 	if anim_t % HIST_STEP == 0 and state != S.KO:
 		hp_history.append(health)
 		if hp_history.size() > HIST_MAX:
@@ -932,13 +954,16 @@ func _tick_free(inp: Dictionary) -> void:
 		if dash_t <= 0:
 			vel.x *= 0.55
 		return
-	if opp != null and (on_ground or not npc_focus.is_empty()):
+	if _look != 0:
+		facing = _look
+	elif opp != null and (on_ground or not npc_focus.is_empty()):
 		facing = focus_side()
 	if _try_attacks():
 		return
 	if bool(inp.get("dash", false)) and dash_cd <= 0:
 		var dash_input := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
 		dash_dir = int(signf(dash_input)) if absf(dash_input) > 0.1 else facing
+		facing = dash_dir
 		dash_t = 10
 		dash_cd = 42
 		vel.x = float(dash_dir) * data.speed * 2.8
@@ -1127,7 +1152,9 @@ func start_attack(slot: String) -> void:
 			borrowed_protection = true
 	if grounded():
 		vel.x = 0.0
-	if opp != null and (grounded() or not npc_focus.is_empty()):
+	if _look != 0:
+		facing = _look
+	elif opp != null and (grounded() or not npc_focus.is_empty()):
 		facing = focus_side()
 
 
@@ -1447,7 +1474,7 @@ func _integrate() -> void:
 			if state != S.GUARD:
 				state = S.AIR
 			if opp != null:
-				facing = focus_side()
+				facing = look_side()
 		vel = _drive * float(data.speed) * slow_mult()
 		pos += vel
 		pos.y = clampf(pos.y, 182.0, Game.GROUND_Y - 20.0)
