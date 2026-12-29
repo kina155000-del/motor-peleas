@@ -590,6 +590,7 @@ func read(p: int) -> Dictionary:
 	if aim.length() > 1.0:
 		aim = aim.normalized()
 	var gesture := _gestures(p)
+	var shield_button := _game_pressed(pre + "shield")
 	return {
 		"move": move,
 		"vertical": vertical,
@@ -605,7 +606,11 @@ func read(p: int) -> Dictionary:
 		"a2": _game_just_pressed(pre + "a2"),
 		"a3": _game_just_pressed(pre + "a3"),
 		"ulti": _game_just_pressed(pre + "ulti"),
-		"shield": _game_pressed(pre + "shield") or _guard_tap[p],
+		"shield": shield_button or _guard_tap[p],
+		# La cruceta no tiene que bajar al luchador cuando se mantiene la
+		# segunda pulsación de abajo como escudo. El botón dedicado sí permite
+		# mover libremente ambos ejes.
+		"shield_from_down": _guard_tap[p] and not shield_button,
 		"dash": _game_just_pressed(pre + "dash") or gesture.left or gesture.right,
 	}
 

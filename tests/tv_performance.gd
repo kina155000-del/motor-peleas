@@ -242,6 +242,29 @@ func _real_menu_entry() -> void:
 			check("phase transition does not reopen evicted skin", not CharDB._skin_cache.has("monster_waifu/dragon"))
 			check("phase transition under one frame", elapsed < 16667)
 			print("PHASE PRELOAD BENCH ",float(elapsed)/1000.0," ms")
+			# The exact published dragon also uses the new shared aerial guard.
+			for i in range(200):
+				main.current._fight_tick({}, {})
+			for i in range(6):
+				var input := {"jump": i % 2 == 0}
+				fighter.record_input(input)
+				main.current._fight_tick(input, {})
+			check("Esmeralda dragon takes flight from real inputs", fighter.flying and fighter.phase_id == "dragon")
+			var flight_origin := fighter.pos
+			for i in range(20):
+				var input := {"shield":true}
+				fighter.record_input(input)
+				main.current._fight_tick(input, {})
+			check("Esmeralda dragon holds air guard with own art", fighter.flying and fighter.state == Fighter.S.GUARD and fighter.pos.is_equal_approx(flight_origin) and fighter._current_anim() == ready.anims.guard)
+			for i in range(10):
+				var input := {"shield":true,"move":1.0,"vertical":-0.5}
+				fighter.record_input(input)
+				main.current._fight_tick(input, {})
+			check("Esmeralda dragon moves in guard", fighter.state == Fighter.S.GUARD and fighter.flying and fighter.pos.x > flight_origin.x and fighter.pos.y < flight_origin.y)
+			fighter.set_phase("base")
+			main.current._fight_tick({"shield":true}, {})
+			check("Esmeralda base loses flight guard after reversion", not fighter.flying and fighter.state != Fighter.S.GUARD)
+
 	main.queue_free()
 	await get_tree().process_frame
 

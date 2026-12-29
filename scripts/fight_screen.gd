@@ -1696,7 +1696,7 @@ func _resolve_clash_damage(bursts: Array, stun_frames: int, knockback: Vector2, 
 
 
 ## Los rayos dejan de atacar antes de liberar la esfera. Se puede mantener
-## ESCUDO mientras se sostienen: al explotar, una guardia válida en tierra
+## ESCUDO mientras se sostienen: al explotar, una guardia en tierra o vuelo
 ## entra sin parry gratuito, aunque el rayo estuviera consumiendo el ataque.
 func _explode_beam_clash(in1: Dictionary = {}, in2: Dictionary = {}) -> void:
 	var point: Vector2 = beam_clash.point
@@ -1710,7 +1710,7 @@ func _explode_beam_clash(in1: Dictionary = {}, in2: Dictionary = {}) -> void:
 		actor.atk_connected = true
 		cancel_cinematic_interrupt(actor)
 		actor._end_attack()
-		if bool(inp.get("shield", false)) and actor.grounded() and not actor.flying and actor.guard_meter > 5.0 and not actor.status.has("seal"):
+		if bool(inp.get("shield", false)) and actor.can_guard_here() and actor.guard_meter > 5.0 and not actor.status.has("seal"):
 			actor.state = Fighter.S.GUARD
 			actor.guard_frames = int(actor.data.slots.escudo.parry_window) + 1
 			actor.vel = Vector2.ZERO

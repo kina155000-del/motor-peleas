@@ -145,10 +145,77 @@ func _ready() -> void:
 		landing_fighter._flight_input({"down": false, "vertical": 0.0})
 	var landing_ok: bool = not landing_fighter.flying and landing_fighter.state != Fighter.S.GUARD and landing_fighter._drive == Vector2.ZERO and landing_fighter.vel.y >= 4.0
 	fails += _ok("vuelo: aterrizar limpia la guardia persistente y devuelve la física normal", landing_ok)
-	landing_fighter.state = Fighter.S.AIR
+	# Defensa desde las entradas reales de combate: suspensión, movimiento,
+	# parry/bloqueo normales, recursos, sellado, IA y aterrizaje.
+	flight_fight._start_round()
+	flight_fight.phase = "fight"
+	landing_fighter.data = landing_fighter.data.duplicate(true)
+	landing_fighter.data["flight"] = true
 	landing_fighter.flying = true
-	landing_fighter._tick_guard({"shield": true})
-	fails += _ok("vuelo: no permite mantener guardia mientras está en el aire", landing_fighter.state == Fighter.S.AIR)
+	landing_fighter.state = Fighter.S.AIR
+	landing_fighter.pos = Vector2(400, 320)
+	flight_fight.f2.pos = Vector2(850, 320)
+	flight_fight.f2.flying = true
+	landing_fighter.buffer.clear()
+	var guard_origin := landing_fighter.pos
+	var guard_input := {"shield": true}
+	for i in range(15):
+		landing_fighter.record_input(guard_input)
+		flight_fight._fight_tick(guard_input, {})
+	fails += _ok("vuelo: escudo sostenido sin gravedad ni pérdida de vuelo", landing_fighter.state == Fighter.S.GUARD and landing_fighter.flying and landing_fighter.pos.is_equal_approx(guard_origin))
+	for i in range(10):
+		var dpad_guard := {"shield":true,"shield_from_down":true,"down":true,"vertical":1.0}
+		landing_fighter.record_input(dpad_guard)
+		flight_fight._fight_tick(dpad_guard, {})
+	fails += _ok("vuelo: escudo por doble abajo no provoca descenso involuntario", landing_fighter.state == Fighter.S.GUARD and landing_fighter.pos.is_equal_approx(guard_origin))
+	# Restablecer la secuencia de pulsaciones antes del ensayo de aterrizaje.
+	landing_fighter._drop_taps = 0
+	landing_fighter._tap_left = 0
+	var moving_guard := {"shield":true, "move":1.0, "vertical":-0.5}
+	for i in range(8):
+		landing_fighter.record_input(moving_guard)
+		flight_fight._fight_tick(moving_guard, {})
+	fails += _ok("vuelo: escudo permite movimiento horizontal y vertical", landing_fighter.state == Fighter.S.GUARD and landing_fighter.pos.x > guard_origin.x and landing_fighter.pos.y < guard_origin.y)
+	var air_guard_hit: Dictionary = flight_fight.f2.data.slots.ataque_1.duplicate(true)
+	air_guard_hit.damage = [{"type":"blunt","amount":40.0}]
+	var hp_guard := landing_fighter.health
+	var meter_guard := landing_fighter.guard_meter
+	var air_result: String = flight_fight._apply_hit(flight_fight.f2, landing_fighter, air_guard_hit, -landing_fighter.facing, false)
+	fails += _ok("vuelo: daño frontal usa escudo real y consume medidor", air_result == "block" and landing_fighter.health <= hp_guard and landing_fighter.guard_meter < meter_guard and landing_fighter.flying)
+	flight_fight.hitstop = 0
+	landing_fighter.record_input({})
+	flight_fight._fight_tick({}, {})
+	fails += _ok("vuelo: soltar escudo vuelve a AIR sin caer", landing_fighter.state == Fighter.S.AIR and landing_fighter.flying)
+	landing_fighter.guard_meter = float(landing_fighter.data.slots.escudo.meter)
+	flight_fight._fight_tick(guard_input, {})
+	var cpu_guard := NpcBrain.new(777)
+	cpu_guard.focus_seq = -1
+	cpu_guard.guard_t = 10
+	fails += _ok("vuelo: IA mantiene defensa aérea", bool(cpu_guard.think(landing_fighter, flight_fight.f2).shield))
+	landing_fighter.guard_meter = 0.0
+	flight_fight._fight_tick(guard_input, {})
+	fails += _ok("vuelo: medidor vacío desactiva escudo sin cancelar vuelo", landing_fighter.state == Fighter.S.AIR and landing_fighter.flying)
+	landing_fighter.guard_meter = float(landing_fighter.data.slots.escudo.meter)
+	flight_fight._fight_tick(guard_input, {})
+	landing_fighter.add_status("seal", 60, 1.0)
+	flight_fight._fight_tick(guard_input, {})
+	fails += _ok("vuelo: sellado desactiva guardia", landing_fighter.state == Fighter.S.AIR and landing_fighter.flying)
+	landing_fighter.status.erase("seal")
+	landing_fighter.data.slots.escudo.anchor = true
+	flight_fight._fight_tick(guard_input, {})
+	guard_origin = landing_fighter.pos
+	flight_fight._fight_tick(moving_guard, {})
+	fails += _ok("vuelo: escudo anclado mantiene su inmovilidad", landing_fighter.guard_anchored() and landing_fighter.pos.is_equal_approx(guard_origin))
+	for i in range(3):
+		flight_fight._fight_tick({"shield":true,"down":true,"vertical":1.0}, {})
+		flight_fight._fight_tick(guard_input, {})
+	fails += _ok("vuelo: aterrizaje deliberado libera anclaje y guardia aérea", not landing_fighter.flying and not landing_fighter.guard_anchored() and landing_fighter.pos.y > guard_origin.y)
+	landing_fighter.pos = Vector2(400, 300)
+	landing_fighter.state = Fighter.S.AIR
+	landing_fighter.vel = Vector2.ZERO
+	flight_fight._fight_tick(guard_input, {})
+	fails += _ok("salto y caída normales no habilitan guardia aérea", landing_fighter.state == Fighter.S.AIR and not landing_fighter.flying)
+
 	flight_fight.queue_free()
 	await get_tree().process_frame
 
@@ -825,6 +892,9 @@ func _two_pads_tests() -> int:
 		var one: Dictionary = await tap.call(3, gesture[0])
 		var two: Dictionary = await tap.call(3, gesture[0])
 		fails += _ok("mando toque doble %s (uno solo no)" % gesture[2], not one[gesture[1]] and two[gesture[1]])
+		if gesture[1] == "shield":
+			fails += _ok("mando: escudo de cruceta se distingue del botón dedicado", not one.shield_from_down and two.shield_from_down)
+
 		for i in range(25):
 			await get_tree().physics_frame
 		Controls.read(1)
@@ -846,7 +916,7 @@ func _two_pads_tests() -> int:
 	_pad_axis(7, JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_pad_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	var trig := Controls.read(2)
-	fails += _ok("mando: L2 cubre y R2 lanza la ulti", trig.shield and trig.ulti)
+	fails += _ok("mando: L2 cubre y R2 lanza la ulti", trig.shield and trig.ulti and not trig.shield_from_down)
 	_pad_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	_pad_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
 

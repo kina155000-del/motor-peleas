@@ -129,6 +129,23 @@ func _ready() -> void:
 			else:
 				check("near ray receives increased damage " + str(dir), absf(3000.0-source.health-expected1)<0.01 and source.health<target.health)
 			check("angled rays consumed once " + str([dir,block]), arena.beam_clash.is_empty() and not arena.beam_clash_burst.is_empty() and not source.uses_continuous_beam() and not target.uses_continuous_beam())
+	# The same explosion can be blocked by a sustained airborne shield.
+	for dir in [-1, 1]:
+		_reset(dir)
+		for actor: Fighter in [source, target]:
+			actor.data = actor.data.duplicate(true)
+			actor.data["flight"] = true
+			actor.flying = true
+			actor.pos.y = 450.0
+			actor.data.slots.escudo.meter = 500.0
+			actor.guard_meter = 500.0
+			actor.start_attack("ataque_2")
+		var flying_guard := _aim(dir)
+		flying_guard.shield = true
+		for i in range(305):
+			_step(flying_guard, _aim(-dir))
+		check("airborne beam clash uses shield without free parry " + str(dir), source.state == Fighter.S.GUARD and source.flying and absf(source.health - 2980.0) < 0.01 and source.guard_meter < 500.0 and source.guard_meter > 0.0 and absf(target.health - 2500.0) < 0.01)
+		check("airborne beam clash keeps altitude " + str(dir), is_equal_approx(source.pos.y, 450.0) and arena.beam_clash.is_empty())
 	# Divergence resets buildup. A fresh meeting starts at 1, not 299.
 	_cast_pair()
 	for i in range(39): _clash_step()

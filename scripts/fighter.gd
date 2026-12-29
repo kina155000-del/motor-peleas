@@ -630,8 +630,14 @@ func hurtbox_intersects(box: Rect2) -> bool:
 	return false
 
 
-## Guardia de suelo opcional. La defensa se desactiva al soltarla, vaciar
-## el medidor, sellarla o al salir del estado GUARD (incluido el KO).
+## La guardia normal de suelo se amplía únicamente al vuelo activo.
+func can_guard_here() -> bool:
+	# Saltar o caer no equivale a volar. Solo el vuelo activo amplía la guardia.
+	return flying or grounded()
+
+
+## Guardia anclada opcional, también durante el vuelo activo.
+## Se desactiva al soltarla, vaciar el medidor, sellarla o salir de GUARD.
 func guard_anchored() -> bool:
 	return state == S.GUARD and guard_meter > 0.0 and not status.has("seal") and bool(data.get("slots", {}).get("escudo", {}).get("anchor", false))
 
@@ -923,7 +929,7 @@ func _tick_free(inp: Dictionary) -> void:
 		state = S.WALK if on_ground else S.AIR
 		_snd("dash")
 		return
-	if on_ground and inp.get("shield", false) and guard_meter > 5.0 and not status.has("seal"):
+	if can_guard_here() and inp.get("shield", false) and guard_meter > 5.0 and not status.has("seal"):
 		state = S.GUARD
 		guard_frames = 0
 		if guard_anchored():
@@ -1244,7 +1250,7 @@ func _tick_guard(inp: Dictionary) -> void:
 		combo_taken = 0
 	else:
 		vel.x *= 0.8
-	if flying or not grounded() or not inp.get("shield", false) or guard_meter <= 0.0 or status.has("seal"):
+	if not can_guard_here() or not inp.get("shield", false) or guard_meter <= 0.0 or status.has("seal"):
 		state = S.AIR if flying or not grounded() else S.IDLE
 		guard_frames = 0
 
@@ -1359,8 +1365,8 @@ func _tick_ko() -> void:
 
 func _integrate() -> void:
 	if guard_anchored():
-		# _tick_guard ya verifica si aún hay suelo/plataforma. Si el apoyo
-		# desaparece, vuelve a AIR y la gravedad funciona inmediatamente.
+		# Mantiene el anclaje también en vuelo activo. Si pierde vuelo y suelo,
+		# _tick_guard devuelve el control a AIR y la gravedad funciona.
 		vel = Vector2.ZERO
 		sync_node()
 		return
@@ -1396,9 +1402,10 @@ func _integrate() -> void:
 				return
 		elif atk_frame > attack.startup + attack.active:
 			vel.x = 0.0
-	if flying and state in [S.IDLE, S.AIR, S.WALK, S.ATTACK] and _carry == 0:
+	if flying and state in [S.IDLE, S.AIR, S.WALK, S.ATTACK, S.GUARD] and _carry == 0:
 		if state != S.ATTACK:
-			state = S.AIR
+			if state != S.GUARD:
+				state = S.AIR
 			if opp != null:
 				facing = focus_side()
 		vel = _drive * float(data.speed) * slow_mult()
@@ -3464,13 +3471,16 @@ func _flight_input(inp: Dictionary) -> void:
 	var press := down and not _down_prev
 	_down_prev = down
 	_heat_hold = bool(inp.get("a2_hold", false))
-	_drive = Vector2(float(inp.get("move", 0.0)), float(inp.get("vertical", 1.0 if down else 0.0))).limit_length()
+	var vertical := float(inp.get("vertical", 1.0 if down else 0.0))
+	if bool(inp.get("shield_from_down", false)):
+		vertical = 0.0
+	_drive = Vector2(float(inp.get("move", 0.0)), vertical).limit_length()
 	if _tap_left > 0:
 		_tap_left -= 1
 	else:
 		_lift_taps = 0
 		_drop_taps = 0
-	if state in [S.KO, S.HIT] or _carry > 0 or guard_anchored():
+	if state in [S.KO, S.HIT] or _carry > 0 or (guard_anchored() and not flying):
 		return
 	if not flying and bool(inp.get("jump", false)):
 		if _lift_taps == 0:
