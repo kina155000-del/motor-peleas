@@ -24,6 +24,7 @@ static func spawn(fight) -> void:
 	var stage: Dictionary = fight.stage
 	fight.scroll_x = maxf(0.0, (float(stage.get("scroll_length", 1280.0)) - 1280.0) * 0.5)
 	stage["scroll_x"] = fight.scroll_x
+	stage["rubble"] = [] # cada ronda empieza con la calle limpia
 	for item in stage.get("props", []):
 		var kind: String = item.kind
 		var def: Dictionary = KINDS[kind]
@@ -178,10 +179,14 @@ static func _strike(fight, e: Dictionary, victim: Fighter) -> void:
 
 
 static func debris(fight, e: Dictionary) -> void:
+	# Los restos se guardan en coordenadas de la cinta y se quedan en el suelo.
+	if fight.stage.has("rubble"):
+		fight.stage.rubble.append({"kind": e.prop, "x": float(e.pos.x) + fight.scroll_x, "w": float(e.w), "color": e.color, "seed": int(e.seq)})
+		fight.queue_redraw()
 	var middle: Vector2 = fight.entity_rect(e).get_center()
 	fight.emit_particles(middle, e.color, 40, 55, 9.0, 0.3, 7.0)
 	fight.emit_particles(middle, Color("#c9b9a6"), 24, 40, 5.0, 0.05, 9.0)
-	fight.add_spark(middle, Color("#ffb347"), 2.2, "¡DESTRUIDO!")
+	fight.add_spark(middle, Color("#ffb347"), 2.2, "¡ROTO!")
 	fight.shake = maxf(fight.shake, 6.0 * float(e.mass))
 
 
@@ -304,12 +309,55 @@ static func draw_city(canvas: CanvasItem, scroll_x: float, length: float) -> voi
 						canvas.draw_rect(Rect2(bx + 24 + col * (spacing - 70) / 2.0, 614.0 - bh + row * 38, 14, 16), Color("#ffd97a", 0.55))
 
 
-static func draw_street(canvas: CanvasItem, scroll_x: float, length: float) -> void:
+static func draw_street(canvas: CanvasItem, scroll_x: float, length: float, rubble: Array = []) -> void:
 	canvas.draw_rect(Rect2(0, 600, 1280, 120), Color("#2c2f3a"))
 	canvas.draw_rect(Rect2(0, 600, 1280, 8), Color("#8b90a0"))
 	for i in range(int(floor(scroll_x / 160.0)), int(floor(scroll_x / 160.0)) + 10):
 		canvas.draw_rect(Rect2(i * 160.0 - scroll_x, 656, 84, 9), Color("#e8c547"))
+	for pile in rubble:
+		var at := float(pile.x) - scroll_x
+		if at > -200.0 and at < 1480.0:
+			draw_rubble(canvas, pile, at)
 	# Posición dentro de la cinta.
 	if length > 1280.0:
 		canvas.draw_rect(Rect2(540, 700, 200, 6), Color(1, 1, 1, 0.2))
 		canvas.draw_rect(Rect2(540 + 200.0 * scroll_x / length, 700, 200.0 * 1280.0 / length, 6), Color("#8deaff"))
+
+
+## Montón de restos de un objeto destruido. Es solo decoración: no estorba.
+static func draw_rubble(canvas: CanvasItem, pile: Dictionary, at: float) -> void:
+	var kind: String = pile.kind
+	var color: Color = pile.color.darkened(0.25)
+	var spread: float = float(pile.w) * (1.5 if kind == "wall" else 0.62)
+	var count := 34 if kind == "building" else 16
+	var size := 17.0 if kind == "building" else 11.0
+	var height := 46.0 if kind == "building" else 18.0
+	for i in range(count):
+		var n: int = int(pile.seed) * 31 + i * 17
+		var dx := (float(posmod(n * 37, 101)) / 50.0 - 1.0) * spread
+		# Más alto en el centro del montón.
+		var lift := height * (1.0 - absf(dx) / spread) * float(posmod(n * 13, 11)) / 10.0
+		var c := Vector2(at + dx, 601.0 - lift)
+		var turn := float(posmod(n * 7, 63)) / 10.0
+		var piece := size * (0.6 + float(posmod(n * 11, 7)) / 10.0)
+		var tone := color.lightened(float(posmod(n, 4)) * 0.08)
+		if kind == "wall":
+			canvas.draw_set_transform(c, turn * 0.25 - 0.8, Vector2.ONE)
+			canvas.draw_rect(Rect2(-piece, -piece * 0.45, piece * 2.0, piece * 0.9), tone)
+			canvas.draw_rect(Rect2(-piece, -piece * 0.45, piece * 2.0, piece * 0.9), color.darkened(0.5), false, 1.5)
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var points := PackedVector2Array()
+			for k in range(3 if i % 3 == 0 else 4):
+				var angle := turn + TAU * k / (3.0 if i % 3 == 0 else 4.0)
+				points.append(c + Vector2(cos(angle), sin(angle) * 0.6) * piece)
+			canvas.draw_colored_polygon(points, tone)
+	if kind == "car":
+		for side in [-0.55, 0.45]:
+			var wheel := Vector2(at + float(pile.w) * side, 595.0)
+			canvas.draw_circle(wheel, 14.0, Color("#15161c"))
+			canvas.draw_circle(wheel, 6.0, Color("#aab2c0"))
+	elif kind == "building":
+		# Vigas dobladas que asoman entre el hormigón.
+		canvas.draw_line(Vector2(at - 46, 596), Vector2(at - 12, 540), Color("#3a3f4c"), 6.0)
+		canvas.draw_line(Vector2(at + 18, 598), Vector2(at + 62, 556), Color("#3a3f4c"), 5.0)

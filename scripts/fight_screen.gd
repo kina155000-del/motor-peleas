@@ -5075,7 +5075,7 @@ func _draw() -> void:
 	if not bool(stage.get("custom_ground", false)):
 		draw_rect(Rect2(0, 600, 1280, 6), line)
 	if str(stage.get("scene", "")) == "city":
-		StageProps.draw_street(self, scroll_x, float(stage.get("scroll_length", 1280.0)))
+		StageProps.draw_street(self, scroll_x, float(stage.get("scroll_length", 1280.0)), stage.get("rubble", []))
 	# Vacío visible en escenarios con caída lateral: el suelo termina en los
 	# límites reales y los cantos quedan iluminados para que el peligro se lea.
 	if bool(stage.get("pit_edges", false)) and not bool(stage.get("custom_ground", false)):
