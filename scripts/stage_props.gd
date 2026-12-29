@@ -9,9 +9,9 @@ extends RefCounted
 ## avanzar, todo el mundo (luchadores, objetos, disparos) se corre a la vez.
 
 const KINDS := {
-	"car": {"w": 186.0, "h": 86.0, "hp": 340.0, "mass": 2.0, "color": "#d8433f"},
-	"wall": {"w": 58.0, "h": 176.0, "hp": 280.0, "mass": 1.6, "color": "#b8663f"},
-	"building": {"w": 168.0, "h": 292.0, "hp": 720.0, "mass": 4.0, "color": "#8593ab"},
+	"car": {"w": 186.0, "h": 86.0, "hp": 480.0, "mass": 2.0, "color": "#d8433f"},
+	"wall": {"w": 58.0, "h": 176.0, "hp": 400.0, "mass": 1.6, "color": "#b8663f"},
+	"building": {"w": 168.0, "h": 292.0, "hp": 1000.0, "mass": 4.0, "color": "#8593ab"},
 }
 const HIT_PER_MASS := 90.0      # daño de un objeto lanzado, por unidad de masa
 const THROW_REACH := 34.0
@@ -170,8 +170,20 @@ static func _push(fight, props: Array, actor: Fighter, inp: Dictionary) -> void:
 			e.pos.x = target
 
 
+## 0 intacto, 1 rayado, 2 muy dañado, 3 a punto de romperse.
+static func damage_stage(health: float) -> int:
+	return 0 if health > 0.75 else (1 if health > 0.5 else (2 if health > 0.25 else 3))
+
+
 static func _react_to_damage(fight, e: Dictionary) -> void:
 	var lost: float = float(e.last_hp) - float(e.hp)
+	var full := float(e.spec.hp)
+	if e.hp > 0.0 and damage_stage(float(e.hp) / full) > damage_stage(float(e.last_hp) / full):
+		# Al pasar de fase saltan pedazos: el cambio se ve y se siente.
+		var middle: Vector2 = fight.entity_rect(e).get_center()
+		fight.emit_particles(middle, e.color, 18, 34, 6.0, 0.25, 6.0)
+		fight.emit_particles(middle, Color("#c9b9a6"), 12, 30, 3.0, 0.04, 7.0)
+		fight.shake = maxf(fight.shake, 3.0 + float(e.mass))
 	e.last_hp = e.hp
 	# El choque propio de un objeto lanzado no lo vuelve a lanzar.
 	if lost < 1.0 or e.pos.y < Game.GROUND_Y or absf(e.vel.x) > FLY_SPEED:
@@ -309,53 +321,143 @@ static func shift(fight, step: float) -> void:
 
 
 ## Dibujo de un objeto; `canvas` es la capa de efectos o la miniatura del mapa.
-static func draw(canvas: CanvasItem, kind: String, r: Rect2, color: Color, health: float, flash: bool = false) -> void:
-	var c := color.lerp(Color.WHITE, 0.6) if flash else color.darkened((1.0 - health) * 0.35)
-	var dark := c.darkened(0.45)
-	var glass := Color("#9fd8ff", 0.9) if health > 0.5 else Color("#3a4a5e")
-	var x := r.position.x
-	var y := r.position.y
-	var w := r.size.x
-	var h := r.size.y
+## El daño se ve en cuatro fases (ver damage_stage); `t` anima humo y fuego.
+static func draw(canvas: CanvasItem, kind: String, r: Rect2, color: Color, health: float, flash: bool = false, t: int = 0) -> void:
+	var level := damage_stage(health)
+	var c := color.lerp(Color.WHITE, 0.6) if flash else color.darkened((1.0 - health) * 0.3)
 	match kind:
-		"car":
-			canvas.draw_colored_polygon(PackedVector2Array([Vector2(x + w * 0.2, y + h * 0.42), Vector2(x + w * 0.32, y), Vector2(x + w * 0.7, y), Vector2(x + w * 0.83, y + h * 0.42)]), c)
-			canvas.draw_colored_polygon(PackedVector2Array([Vector2(x + w * 0.26, y + h * 0.42), Vector2(x + w * 0.35, y + h * 0.09), Vector2(x + w * 0.49, y + h * 0.09), Vector2(x + w * 0.49, y + h * 0.42)]), glass)
-			canvas.draw_colored_polygon(PackedVector2Array([Vector2(x + w * 0.53, y + h * 0.09), Vector2(x + w * 0.68, y + h * 0.09), Vector2(x + w * 0.77, y + h * 0.42), Vector2(x + w * 0.53, y + h * 0.42)]), glass)
-			canvas.draw_rect(Rect2(x, y + h * 0.4, w, h * 0.38), c)
-			canvas.draw_rect(Rect2(x, y + h * 0.68, w, h * 0.1), dark)
-			canvas.draw_rect(Rect2(x, y + h * 0.4, w, h * 0.38), dark, false, 2.0)
-			canvas.draw_rect(Rect2(x + 3, y + h * 0.47, 10, 9), Color("#ffe9a3"))
-			canvas.draw_rect(Rect2(x + w - 13, y + h * 0.47, 10, 9), Color("#ff6a5a"))
-			for wx in [0.22, 0.78]:
-				canvas.draw_circle(Vector2(x + w * wx, y + h * 0.77), h * 0.23, Color("#15161c"))
-				canvas.draw_circle(Vector2(x + w * wx, y + h * 0.77), h * 0.1, Color("#aab2c0"))
-		"wall":
-			canvas.draw_rect(r, c)
-			for row in range(int(h / 22.0)):
-				var ry := y + row * 22.0
-				canvas.draw_line(Vector2(x, ry), Vector2(x + w, ry), dark, 2.0)
-				var jx := x + (w * 0.33 if row % 2 == 0 else w * 0.66)
-				canvas.draw_line(Vector2(jx, ry), Vector2(jx, ry + 22.0), dark, 2.0)
-			canvas.draw_rect(Rect2(x - 4, y, w + 8, 10), c.lightened(0.25))
-		_:
-			canvas.draw_rect(r, c)
-			canvas.draw_rect(Rect2(x - 7, y, w + 14, 14), dark)
-			for row in range(4):
-				for col in range(3):
-					var lit := (row * 5 + col * 3) % 4 != 0 and health > 0.4
-					canvas.draw_rect(Rect2(x + 16 + col * 51, y + 32 + row * 52, 34, 34), Color("#ffe08a") if lit else Color("#26303f"))
-			canvas.draw_rect(Rect2(x + w * 0.38, y + h - 56, w * 0.24, 56), dark)
-	if kind != "car":
-		canvas.draw_rect(r, dark, false, 2.0)
-	# Grietas según el daño acumulado.
-	var cracks := int((1.0 - health) * 7.0)
-	for i in range(cracks):
-		# En el carro solo sobre la carrocería, no en el aire a su alrededor.
-		var tall := 0.3 if kind == "car" else 1.0
-		var top := y + h * 0.42 if kind == "car" else y
-		var p := Vector2(x + w * fposmod(0.17 + i * 0.37, 0.9), top + h * tall * fposmod(0.23 + i * 0.29, 0.8))
-		canvas.draw_polyline(PackedVector2Array([p, p + Vector2(11, 9) * tall, p + Vector2(4, 20) * tall, p + Vector2(16, 30) * tall]), Color("#111018"), 2.5)
+		"car": _draw_car(canvas, r, c, level, t)
+		"wall": _draw_wall(canvas, r, c, level, t)
+		_: _draw_building(canvas, r, c, level, t)
+
+
+static func _at(r: Rect2, u: float, v: float) -> Vector2:
+	return r.position + r.size * Vector2(u, v)
+
+
+static func _part(r: Rect2, u: float, v: float, w: float, h: float) -> Rect2:
+	return Rect2(_at(r, u, v), r.size * Vector2(w, h))
+
+
+static func _shape(canvas: CanvasItem, r: Rect2, points: Array, color: Color) -> void:
+	var out := PackedVector2Array()
+	for p in points:
+		out.append(_at(r, p.x, p.y))
+	canvas.draw_colored_polygon(out, color)
+
+
+## Grieta en zigzag desde un punto, en proporciones del objeto.
+static func _crack(canvas: CanvasItem, r: Rect2, points: Array, width: float) -> void:
+	var out := PackedVector2Array()
+	for p in points:
+		out.append(_at(r, p.x, p.y))
+	canvas.draw_polyline(out, Color("#111018"), width)
+
+
+static func _smoke(canvas: CanvasItem, at: Vector2, t: int, size: float) -> void:
+	for i in range(4):
+		var age := fposmod(float(t) * 0.014 + i * 0.25, 1.0)
+		canvas.draw_circle(at + Vector2(sin(age * 7.0 + i) * 9.0, -age * 80.0), size * (0.5 + age), Color(0.16, 0.16, 0.19, 0.55 * (1.0 - age)))
+
+
+static func _fire(canvas: CanvasItem, at: Vector2, t: int, size: float) -> void:
+	for i in range(3):
+		var x := at.x + (i - 1) * size * 0.7
+		var tall := size * (1.5 + 0.5 * sin(t * 0.3 + i * 2.1))
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - size * 0.5, at.y), Vector2(x, at.y - tall), Vector2(x + size * 0.5, at.y)]), Color("#ff6a1f", 0.9))
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - size * 0.25, at.y), Vector2(x, at.y - tall * 0.55), Vector2(x + size * 0.25, at.y)]), Color("#ffd23f", 0.95))
+
+
+static func _draw_car(canvas: CanvasItem, r: Rect2, c: Color, level: int, t: int) -> void:
+	var dark := c.darkened(0.45)
+	var glass := Color("#9fd8ff", 0.9) if level < 2 else Color("#141922")
+	# El techo se hunde en las dos últimas fases.
+	var roof: float = [0.0, 0.0, 0.1, 0.2][level]
+	_shape(canvas, r, [Vector2(0.2, 0.42), Vector2(0.32, roof * 0.4), Vector2(0.5, roof), Vector2(0.7, roof * 0.3), Vector2(0.83, 0.42)], c)
+	_shape(canvas, r, [Vector2(0.26, 0.42), Vector2(0.35, 0.09 + roof * 0.6), Vector2(0.49, 0.09 + roof), Vector2(0.49, 0.42)], glass)
+	_shape(canvas, r, [Vector2(0.53, 0.09 + roof), Vector2(0.68, 0.09 + roof * 0.5), Vector2(0.77, 0.42), Vector2(0.53, 0.42)], glass)
+	var hood: float = [0.4, 0.4, 0.47, 0.54][level]
+	_shape(canvas, r, [Vector2(0, hood), Vector2(0.11, 0.4), Vector2(0.89, 0.4), Vector2(1, 0.4), Vector2(1, 0.78), Vector2(0, 0.78)], c)
+	canvas.draw_rect(_part(r, 0.0, 0.68, 1.0, 0.1), dark)
+	canvas.draw_rect(Rect2(_at(r, 0.0, maxf(0.47, hood + 0.03)) + Vector2(3, 0), Vector2(10, 9)), Color("#ffe9a3") if level == 0 else Color("#2a2a30"))
+	canvas.draw_rect(Rect2(_at(r, 1.0, 0.47) - Vector2(13, 0), Vector2(10, 9)), Color("#ff6a5a") if level < 2 else Color("#2a2a30"))
+	for i in range(2):
+		var flat := level >= 2 and i == 0
+		var wheel := _at(r, 0.22 if i == 0 else 0.78, 0.82 if flat else 0.77)
+		var radius := r.size.y * (0.18 if flat else 0.23)
+		canvas.draw_circle(wheel, radius, Color("#15161c"))
+		canvas.draw_circle(wheel, radius * 0.43, Color("#aab2c0"))
+	if level >= 1:
+		# Parabrisas astillado y rayones.
+		for end in [Vector2(0.29, 0.34), Vector2(0.45, 0.16), Vector2(0.47, 0.4), Vector2(0.34, 0.14)]:
+			_crack(canvas, r, [Vector2(0.39, 0.27), end], 1.5)
+		_crack(canvas, r, [Vector2(0.52, 0.52), Vector2(0.7, 0.6)], 2.0)
+		_crack(canvas, r, [Vector2(0.56, 0.48), Vector2(0.68, 0.53)], 2.0)
+	if level >= 2:
+		_crack(canvas, r, [Vector2(0.1, 0.44), Vector2(0.18, 0.56), Vector2(0.12, 0.66)], 3.0)
+		_crack(canvas, r, [Vector2(0.82, 0.41), Vector2(0.9, 0.55), Vector2(0.85, 0.67)], 3.0)
+		_smoke(canvas, _at(r, 0.12, hood), t, 11.0)
+	if level >= 3:
+		_shape(canvas, r, [Vector2(0.4, 0.45), Vector2(0.6, 0.43), Vector2(0.55, 0.55), Vector2(0.63, 0.66), Vector2(0.43, 0.67), Vector2(0.47, 0.56)], Color("#15131a"))
+		_fire(canvas, _at(r, 0.14, hood), t, 17.0)
+
+
+static func _draw_wall(canvas: CanvasItem, r: Rect2, c: Color, level: int, t: int) -> void:
+	var dark := c.darkened(0.45)
+	# La parte alta se va desmoronando.
+	var top: Array = [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.08, 0.02], [0.03, 0.14, 0.1, 0.2], [0.2, 0.12, 0.34, 0.26]][level]
+	var outline := [Vector2(0, top[0]), Vector2(0.3, top[1]), Vector2(0.62, top[2]), Vector2(1, top[3]), Vector2(1, 1), Vector2(0, 1)]
+	_shape(canvas, r, outline, c)
+	var from: float = maxf(maxf(top[0], top[1]), maxf(top[2], top[3])) * r.size.y
+	for row in range(int(ceil(from / 22.0)), int(r.size.y / 22.0)):
+		var y := r.position.y + row * 22.0
+		canvas.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), dark, 2.0)
+		var x := r.position.x + r.size.x * (0.33 if row % 2 == 0 else 0.66)
+		canvas.draw_line(Vector2(x, y), Vector2(x, y + 22.0), dark, 2.0)
+	if level == 0:
+		canvas.draw_rect(Rect2(r.position.x - 4, r.position.y, r.size.x + 8, 10), c.lightened(0.25))
+	if level >= 1:
+		_crack(canvas, r, [Vector2(0.55, 0.1), Vector2(0.4, 0.2), Vector2(0.6, 0.3), Vector2(0.45, 0.42)], 2.5)
+	if level >= 2:
+		_crack(canvas, r, [Vector2(0, 0.52), Vector2(0.3, 0.58), Vector2(0.2, 0.66), Vector2(0.6, 0.74)], 3.5)
+		_shape(canvas, r, [Vector2(0.55, 0.38), Vector2(0.88, 0.4), Vector2(0.8, 0.5), Vector2(0.58, 0.49)], Color("#2a1b17"))
+	if level >= 3:
+		_shape(canvas, r, [Vector2(0.08, 0.7), Vector2(0.45, 0.66), Vector2(0.56, 0.78), Vector2(0.32, 0.86), Vector2(0.1, 0.82)], Color("#2a1b17"))
+		_crack(canvas, r, [Vector2(0.8, 0.5), Vector2(0.6, 0.68), Vector2(0.75, 0.82), Vector2(0.55, 1.0)], 4.5)
+		_smoke(canvas, _at(r, 0.4, 0.25), t, 10.0)
+
+
+static func _draw_building(canvas: CanvasItem, r: Rect2, c: Color, level: int, t: int) -> void:
+	var dark := c.darkened(0.45)
+	var top: Array = [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.06, 0.13], [0.11, 0.04, 0.15, 0.22]][level]
+	_shape(canvas, r, [Vector2(0, top[0]), Vector2(0.36, top[1]), Vector2(0.68, top[2]), Vector2(1, top[3]), Vector2(1, 1), Vector2(0, 1)], c)
+	if level < 2:
+		canvas.draw_rect(Rect2(r.position.x - 7, r.position.y, r.size.x + 14, 14), dark)
+	for row in range(4):
+		for col in range(3):
+			var window := Rect2(r.position + Vector2(16 + col * 51, 32 + row * 52), Vector2(34, 34))
+			if level >= 3 and row == 0:
+				continue
+			# En cada fase se rompen más ventanas.
+			var broken: bool = (row * 5 + col * 7) % 12 < [0, 3, 7, 10][level]
+			if broken:
+				canvas.draw_rect(window, Color("#11151d"))
+				canvas.draw_colored_polygon(PackedVector2Array([window.position, window.position + Vector2(14, 0), window.position + Vector2(4, 16)]), Color("#9fd8ff", 0.6))
+				canvas.draw_colored_polygon(PackedVector2Array([window.end, window.end - Vector2(17, 0), window.end - Vector2(6, 12)]), Color("#9fd8ff", 0.6))
+			else:
+				canvas.draw_rect(window, Color("#ffe08a") if (row + col) % 3 != 0 else Color("#26303f"))
+	canvas.draw_rect(_part(r, 0.38, 0.81, 0.24, 0.19), dark)
+	if level >= 1:
+		_crack(canvas, r, [Vector2(0.05, 0.3), Vector2(0.18, 0.38), Vector2(0.12, 0.47), Vector2(0.27, 0.55)], 3.0)
+	if level >= 2:
+		_crack(canvas, r, [Vector2(0.9, 0.2), Vector2(0.72, 0.33), Vector2(0.84, 0.46), Vector2(0.62, 0.62), Vector2(0.7, 0.75)], 4.5)
+		_shape(canvas, r, [Vector2(0.0, 0.6), Vector2(0.2, 0.62), Vector2(0.27, 0.72), Vector2(0.12, 0.8), Vector2(0.0, 0.78)], Color("#161922"))
+		_smoke(canvas, _at(r, 0.8, 0.2), t, 16.0)
+	if level >= 3:
+		_shape(canvas, r, [Vector2(0.48, 0.34), Vector2(0.8, 0.3), Vector2(0.92, 0.48), Vector2(0.72, 0.6), Vector2(0.52, 0.52)], Color("#161922"))
+		_crack(canvas, r, [Vector2(0.5, 0.2), Vector2(0.34, 0.45), Vector2(0.46, 0.66), Vector2(0.28, 1.0)], 5.5)
+		_fire(canvas, _at(r, 0.7, 0.57), t, 18.0)
+		_fire(canvas, _at(r, 0.13, 0.78), t + 9, 14.0)
 
 
 ## Ciudad en paralaje que avanza con la cinta.

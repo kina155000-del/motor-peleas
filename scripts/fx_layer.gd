@@ -571,7 +571,7 @@ func _draw_entity(e: Dictionary) -> void:
 		if area.end.x < -20.0 or area.position.x > 1300.0:
 			return
 		var health := clampf(float(e.hp) / float(e.spec.hp), 0.0, 1.0)
-		StageProps.draw(self, e.prop, area, e.color, health, e.flash > 0)
+		StageProps.draw(self, e.prop, area, e.color, health, e.flash > 0, e.t)
 		if health < 1.0:
 			_hp_bar(e)
 		return
