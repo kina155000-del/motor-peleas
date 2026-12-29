@@ -1,0 +1,359 @@
+{
+  "proyecto": "Cosméticos de copia para Kirby 1.3",
+  "estado": "PAUSADO_NO_PUBLICADO",
+  "fecha": "2026-12-28 23:37 Ecuador",
+  "aprobados": [
+    {
+      "orden": 1,
+      "id": "alba_berserker",
+      "nombre": "Alba",
+      "diseno": "Mini hacha blanca de dos filos",
+      "archivo": "01_Alba.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": false,
+      "sha256": "87f8dfafe1623b9280718d5f3f1adde212fba36b93dc24e612de16fc54ee5ce7",
+      "bytes": 584391
+    },
+    {
+      "orden": 2,
+      "id": "arcano",
+      "nombre": "Arcano",
+      "diseno": "Capucha ajustada azul oscuro y visor celeste fino",
+      "archivo": "02_Arcano.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": false,
+      "sha256": "29ea37d5abe01de74795daa106d016f57bc9587c3e468607a18610029ca90996",
+      "bytes": 41916
+    },
+    {
+      "orden": 3,
+      "id": "asta",
+      "nombre": "Asta",
+      "diseno": "Mini espada negra de antimagia",
+      "archivo": "03_Asta.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": false,
+      "sha256": "cd13b2a2cd4a038b9626f17defae336175bd414117ac1ff188f2b35b27114c9f",
+      "bytes": 760144
+    },
+    {
+      "orden": 4,
+      "id": "ben10",
+      "nombre": "Ben 10",
+      "diseno": "Pelo castaño ajustado y Omnitrix con correa alrededor de su manito",
+      "archivo": "04_Ben_10.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": true,
+      "sha256": "5c9b16cb82e2b9bff291a581665d0d58a6115d59a284619bfc29556f4d6a6eb9",
+      "bytes": 3227741
+    },
+    {
+      "orden": 5,
+      "id": "bob_esponja",
+      "nombre": "Bob Esponja",
+      "diseno": "Corbata roja sola en base; casco azul con aro elevado en Invincibubble",
+      "archivo": "05_Bob_Esponja.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": true,
+      "sha256": "c0171bd6f689d63851dcadbad1792a9b6d9775644a39dcc214809347836ca368",
+      "bytes": 5472971
+    },
+    {
+      "orden": 6,
+      "id": "bowser",
+      "nombre": "Bowser",
+      "diseno": "Pelo naranja y cuernos marfil en base; cresta y cuernos más afilados en Giga",
+      "archivo": "06_Bowser.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": true,
+      "sha256": "8d2acdedd20c5eb70e1b4dfb22baad603d2f549cb9cb7c813b8ed77d1a860a45",
+      "bytes": 7822119
+    },
+    {
+      "orden": 7,
+      "id": "wanda",
+      "nombre": "Bruja Escarlata",
+      "diseno": "Solo diadema roja de dos puntas",
+      "archivo": "07_Bruja_Escarlata.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": true,
+      "sha256": "b085e6e03d2cad72ff6d2bc3132e7f490a46349b51490154f06c01aa1bd977ca",
+      "bytes": 3012762
+    },
+    {
+      "orden": 8,
+      "id": "bumblebee",
+      "nombre": "Bumblebee",
+      "diseno": "Brazo mecánico de energón que sustituye el brazo rosa y el martillo visual",
+      "archivo": "08_Bumblebee.zip",
+      "estado": "APROBADO_VISUALMENTE",
+      "fusionado": true,
+      "sha256": "59255fd75c7b36bc22c9077f127c01acb16fa82df576d03e0dc2330f1226be94",
+      "bytes": 2807195
+    }
+  ],
+  "siguiente": {
+    "id": "byte_prime",
+    "nombre": "Byte Prime",
+    "estado": "PENDIENTE_DE_ELECCION"
+  },
+  "restantes": [
+    {
+      "id": "byte_prime",
+      "nombre": "Byte Prime"
+    },
+    {
+      "id": "caballerito",
+      "nombre": "Caballerito"
+    },
+    {
+      "id": "claudius",
+      "nombre": "Claudius"
+    },
+    {
+      "id": "cronos",
+      "nombre": "Cronos"
+    },
+    {
+      "id": "darkseid",
+      "nombre": "Darkseid"
+    },
+    {
+      "id": "darth_vader",
+      "nombre": "Darth Vader"
+    },
+    {
+      "id": "dash_parr",
+      "nombre": "Dash"
+    },
+    {
+      "id": "dino_megazord",
+      "nombre": "Dino Megazord"
+    },
+    {
+      "id": "ditto",
+      "nombre": "Ditto"
+    },
+    {
+      "id": "doctor_doom",
+      "nombre": "Doctor Doom"
+    },
+    {
+      "id": "el_primo",
+      "nombre": "El Primo"
+    },
+    {
+      "id": "elastigirl",
+      "nombre": "Elastigirl"
+    },
+    {
+      "id": "eren_jaeger",
+      "nombre": "Eren Jaeger"
+    },
+    {
+      "id": "monster_waifu",
+      "nombre": "Esmeralda"
+    },
+    {
+      "id": "eva_01",
+      "nombre": "EVA-01"
+    },
+    {
+      "id": "filo",
+      "nombre": "Filo"
+    },
+    {
+      "id": "frieren",
+      "nombre": "Frieren"
+    },
+    {
+      "id": "frozono",
+      "nombre": "Frozono"
+    },
+    {
+      "id": "gipsy_danger",
+      "nombre": "Gipsy Danger"
+    },
+    {
+      "id": "godzilla",
+      "nombre": "Godzilla"
+    },
+    {
+      "id": "goku",
+      "nombre": "Goku"
+    },
+    {
+      "id": "hatsune_miku",
+      "nombre": "Hatsune Miku"
+    },
+    {
+      "id": "hornet",
+      "nombre": "Hornet"
+    },
+    {
+      "id": "ingeniero",
+      "nombre": "Ingeniero"
+    },
+    {
+      "id": "iron_man",
+      "nombre": "Iron Man"
+    },
+    {
+      "id": "jeffrey_ep",
+      "nombre": "Jeffrey EP"
+    },
+    {
+      "id": "jogo",
+      "nombre": "Jogo"
+    },
+    {
+      "id": "king_kong",
+      "nombre": "King Kong"
+    },
+    {
+      "id": "kirby",
+      "nombre": "Kirby"
+    },
+    {
+      "id": "luigi",
+      "nombre": "Luigi"
+    },
+    {
+      "id": "mario",
+      "nombre": "Mario"
+    },
+    {
+      "id": "mark_emperador",
+      "nombre": "Mark Emperador"
+    },
+    {
+      "id": "mechagodzilla",
+      "nombre": "Mechagodzilla"
+    },
+    {
+      "id": "megatron_prime",
+      "nombre": "Megatron"
+    },
+    {
+      "id": "metamorfo",
+      "nombre": "Metamorfo"
+    },
+    {
+      "id": "metro_man",
+      "nombre": "Metro Man"
+    },
+    {
+      "id": "mewtwo",
+      "nombre": "Mewtwo"
+    },
+    {
+      "id": "mr_increible",
+      "nombre": "Mr. Increíble"
+    },
+    {
+      "id": "navi_cartografa",
+      "nombre": "Navi"
+    },
+    {
+      "id": "nexo",
+      "nombre": "Nexo"
+    },
+    {
+      "id": "operador",
+      "nombre": "Operador"
+    },
+    {
+      "id": "optimus_prime",
+      "nombre": "Optimus Prime"
+    },
+    {
+      "id": "palito",
+      "nombre": "Palito"
+    },
+    {
+      "id": "princesa_peach",
+      "nombre": "Princesa Peach"
+    },
+    {
+      "id": "rx78_2_gundam",
+      "nombre": "RX-78-2 Gundam"
+    },
+    {
+      "id": "ryomen_sukuna",
+      "nombre": "Ryomen Sukuna"
+    },
+    {
+      "id": "saitama",
+      "nombre": "Saitama"
+    },
+    {
+      "id": "samus_aran",
+      "nombre": "Samus Aran"
+    },
+    {
+      "id": "satoru_gojo",
+      "nombre": "Satoru Gojo"
+    },
+    {
+      "id": "scorpion_hanzo",
+      "nombre": "Scorpion · Hanzo Hasashi"
+    },
+    {
+      "id": "sellador",
+      "nombre": "Sellador"
+    },
+    {
+      "id": "sentry",
+      "nombre": "Sentry"
+    },
+    {
+      "id": "shadow",
+      "nombre": "Shadow"
+    },
+    {
+      "id": "spider_man",
+      "nombre": "Spider-Man"
+    },
+    {
+      "id": "steve",
+      "nombre": "Steve"
+    },
+    {
+      "id": "strelitzia",
+      "nombre": "Strelitzia"
+    },
+    {
+      "id": "sung_jinwoo",
+      "nombre": "Sung Jinwoo"
+    },
+    {
+      "id": "superman",
+      "nombre": "Superman"
+    },
+    {
+      "id": "thanos",
+      "nombre": "Thanos"
+    },
+    {
+      "id": "titán",
+      "nombre": "Titán"
+    },
+    {
+      "id": "tung_tung_tung_sahur",
+      "nombre": "Tung Tung Tung Sahur"
+    },
+    {
+      "id": "violeta",
+      "nombre": "Violeta"
+    },
+    {
+      "id": "voltron",
+      "nombre": "Voltron"
+    },
+    {
+      "id": "yor_forger",
+      "nombre": "Yor Forger"
+    }
+  ],
+  "nota": "Retomar por orden alfabético; no activar cosméticos archivados hasta una nueva aprobación explícita. Los scripts de revisión usan rutas portables a review-work; preparar esa carpeta antes de probar."
+}
