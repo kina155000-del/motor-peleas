@@ -2914,3 +2914,6 @@ GEOMETRÍA DE COMBATE OPCIONAL POR SKIN
   vez, Palito observa su altura actual; Kirby conserva su propio cuerpo.
 - El objeto opcional mal formado se ignora completo y produce un aviso.
   Paquetes antiguos que no lo declaran conservan todas sus reglas previas.
+
+RAYO SOSTENIDO POR BARRA DE DEFINITIVA (beam_config.energy_per_tick)
+Dentro de beam_config, energy_per_tick: 0.5 (rango 0.01–300) activa la emisión por botón mantenido y drena la barra por cada tick efectivo, sin límite fijo. gain: 0; cost: 30 opcional como fallback para motores antiguos (que mantienen active/max_hits). El motor nuevo normaliza el coste inicial a cero; exige energía para un tick y no recarga pasivamente durante la preparación/emisión. active solo define pose y max_hits fallback. Se corta cuando sueltas, agotas la barra o sufres interrupción. Respeta recuperación, cooldown, escudos, vuelo y choque; el choque nunca regala energía.

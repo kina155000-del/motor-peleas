@@ -141,6 +141,7 @@ var _heat_hold := false
 var beam_cast_serial := 0
 var _heat_frame := -1
 var _beam_last_frame := -1
+var _energy_beam_ticks := 0
 var _carry := 0
 var _lift_start := Vector2.ZERO
 var _arc_drive := Vector2.ZERO
@@ -452,6 +453,7 @@ func reset_round(start_pos: Vector2, face: int) -> void:
 	_heat_hold = false
 	_heat_frame = -1
 	_beam_last_frame = -1
+	_energy_beam_ticks = 0
 	_carry = 0
 	_drive = Vector2.ZERO
 	restore_copied_skill()
@@ -706,7 +708,7 @@ func can_use(slot: String) -> bool:
 		return false
 	if status.has("seal") and slot == "escudo":
 		return false
-	return energy >= a.cost
+	return energy + 0.000001 >= float(a.beam_config.energy_per_tick) if a.get("beam_config", {}).has("energy_per_tick") else energy >= a.cost
 
 
 func slow_mult() -> float:
@@ -859,7 +861,8 @@ func tick(inp: Dictionary) -> void:
 	# Recuperación pasiva: la vida y la energía suben gradualmente durante el combate.
 	if state != S.KO:
 		health = minf(max_health, health + max_health * 0.00005)
-		energy = minf(energy_max, energy + energy_max * 0.00025)
+		if not uses_energy_beam() or atk_frame > int(attack.startup + attack.active):
+			energy = minf(energy_max, energy + energy_max * 0.00025)
 	if runner != null and state != S.KO:
 		runner.tick()
 	if borrowed_runner != null and borrowed_started and state != S.KO:
@@ -908,7 +911,7 @@ func tick(inp: Dictionary) -> void:
 		S.HIT:
 			_tick_hit()
 		S.ATTACK:
-			_tick_attack()
+			_tick_attack(inp)
 		S.GUARD:
 			_tick_guard(inp)
 		_:
@@ -1074,6 +1077,7 @@ func start_attack(slot: String) -> void:
 		last_cycle_attack = a.duplicate(true)
 	_heat_frame = -1
 	_beam_last_frame = -1
+	_energy_beam_ticks = 0
 	if slot == "ataque_1":
 		attack1_is_kick = _attack1_next_kick
 		_attack1_next_kick = not _attack1_next_kick
@@ -1127,7 +1131,7 @@ func start_attack(slot: String) -> void:
 		facing = focus_side()
 
 
-func _tick_attack() -> void:
+func _tick_attack(inp: Dictionary = {}) -> void:
 	if _using_heat():
 		_tick_heat()
 		return
@@ -1135,21 +1139,44 @@ func _tick_attack() -> void:
 		atk_frame += 1
 		return
 	var a = attack
-	atk_frame += 1
+	var energy_beam := uses_energy_beam()
+	var first_emission := true
+	if energy_beam and atk_frame <= int(a.startup + a.active):
+		var action := str(SLOT_ACT.get(slot_in_use, "ulti"))
+		var held := bool(inp.get(action + "_hold", inp.get(action, false)))
+		var rate: float = float(a.beam_config.energy_per_tick)
+		if not held:
+			if atk_frame <= int(a.startup):
+				_end_attack()
+				return
+			atk_frame = int(a.startup + a.active) + 1
+		elif atk_frame >= int(a.startup):
+			if energy + 0.000001 < rate:
+				energy = 0.0
+				atk_frame = int(a.startup + a.active) + 1
+			else:
+				energy = maxf(0.0, energy - rate)
+				first_emission = _energy_beam_ticks == 0
+				_energy_beam_ticks += 1
+				atk_frame = mini(atk_frame + 1, int(a.startup + a.active))
+		else:
+			atk_frame += 1
+	else:
+		atk_frame += 1
 	if uses_continuous_beam():
 		var horizontal := aim_input.x if aim_input.length() > 0.08 else _beam_target().x - pos.x
 		if absf(horizontal) > 0.08:
 			facing = 1 if horizontal > 0.0 else -1
 		# Mantener el último cuadro de emisión mientras exista contacto real.
 		# Al romperse el choque, el ataque retoma su recuperación original.
-		if fight != null and atk_frame == int(a.startup + a.active) + 1:
+		if not energy_beam and fight != null and atk_frame == int(a.startup + a.active) + 1:
 			atk_frame -= 1
 			if not fight.beam_clash_holds(self):
 				atk_frame += 1
 	if a.has("arc_slam") and (atk_hits > 0 or atk_frame > a.startup + a.active):
 		# Sin captura se omiten los cuadros del vuelo y el impacto.
 		atk_frame = maxi(atk_frame, a.startup + a.active + a.arc_slam.frames)
-	if atk_frame == a.startup + 1:
+	if atk_frame == a.startup + 1 and first_emission:
 		if a.has("random_phase"):
 			_snd("attack_release")
 			if slot_in_use == "ulti" and not a.get("_random_copy", false):
@@ -1218,7 +1245,7 @@ func _tick_attack() -> void:
 				buffer.erase(s)
 				start_attack(s)
 				return
-	if atk_frame >= a.startup + a.active + a.recovery:
+	if atk_frame >= a.startup + a.active + a.recovery and (not energy_beam or not is_active()):
 		_end_attack()
 
 
@@ -1699,6 +1726,7 @@ func finish_random_phase() -> void:
 	_heat_hold = false
 	_heat_frame = -1
 	_beam_last_frame = -1
+	_energy_beam_ticks = 0
 	counter_riposte = false
 	counter_mult_active = 1.0
 	buffer.clear()
@@ -1805,6 +1833,7 @@ func end_roster_mirror() -> void:
 	_heat_hold = false
 	_heat_frame = -1
 	_beam_last_frame = -1
+	_energy_beam_ticks = 0
 	attack = null
 	attack_aim = Vector2.ZERO
 	atk_frame = 0
@@ -3608,6 +3637,10 @@ func uses_continuous_beam() -> bool:
 	return state == S.ATTACK and attack != null and attack.has("beam_config")
 
 
+func uses_energy_beam() -> bool:
+	return uses_continuous_beam() and attack.beam_config.has("energy_per_tick")
+
+
 func _beam_target() -> Vector2:
 	if fight != null and not npc_focus.is_empty() and float(npc_focus.get("hp", 0.0)) > 0.0 and int(npc_focus.get("life", 0)) > 0:
 		return fight.entity_rect(npc_focus).get_center()
@@ -3683,13 +3716,14 @@ func resolve_continuous_beam() -> void:
 		return
 	# Un frame de simulación congelado jamás puede infligir varias veces el
 	# mismo pulso. El primer frame activo es 0, luego interval/rehit.
-	if atk_frame == _beam_last_frame:
+	var clock := _energy_beam_ticks if uses_energy_beam() else atk_frame
+	if clock == _beam_last_frame:
 		return
-	_beam_last_frame = atk_frame
+	_beam_last_frame = clock
 	var a: Dictionary = attack
-	var elapsed := atk_frame - int(a.startup) - 1
+	var elapsed := _energy_beam_ticks - 1 if uses_energy_beam() else atk_frame - int(a.startup) - 1
 	var cadence := maxi(int(a.beam_config.interval), int(a.rehit))
-	if elapsed % cadence != 0 or elapsed >= cadence * int(a.max_hits):
+	if elapsed < 0 or elapsed % cadence != 0 or (not uses_energy_beam() and elapsed >= cadence * int(a.max_hits)):
 		return
 	var points := continuous_beam_points()
 	var trace: Dictionary = fight.continuous_beam_trace(self, a, points.start, points.end)

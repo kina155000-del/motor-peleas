@@ -1381,6 +1381,12 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 				"thickness": _num(raw_beam, "thickness", 2.0, 100.0, 18.0, label + " beam_config", errors, true),
 				"interval": int(_num(raw_beam, "interval", 1, 180, 15, label + " beam_config", errors, true)),
 			}
+			if raw_beam.has("energy_per_tick"):
+				out.beam_config.energy_per_tick = _num(raw_beam, "energy_per_tick", 0.01, 300.0, 0.5, label + " beam_config", errors, true)
+				if a.has("gain") and float(out.gain) != 0.0:
+					errors.append(label + ": energy_per_tick exige gain: 0")
+				out.cost = 0.0 # coste original es fallback de motores anteriores
+				out.gain = 0.0
 			out.active = int(_num(a, "active", 1, 180, 60, label, errors, true))
 			out.max_hits = int(_num(a, "max_hits", 1, 12, 1, label, errors, true))
 			out.rehit = int(_num(a, "rehit", 1, 180, 8, label, errors, true))
