@@ -26,6 +26,8 @@ var meteor_impacts: Array = []
 var stage_events := StageEvents.new()
 var stage_scene := StageScene.new()
 var scroll_x := 0.0 # avance de los mapas en cinta (StageProps)
+var props_rng := RandomNumberGenerator.new()
+var props_next := 0 # ticks para el próximo obstáculo que cae
 var victory: VictoryOverlay
 var _victor: Fighter
 var _victor_floor := 0.0

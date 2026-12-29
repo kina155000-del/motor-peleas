@@ -30,6 +30,14 @@ func _steps(n: int, i1: Dictionary = {}, i2: Dictionary = {}) -> void:
 
 func _reset() -> void:
 	arena._start_round(); arena.phase = "fight"
+	# Calle fija para medir: un objeto de cada clase en posiciones conocidas.
+	arena.entities.clear()
+	for item in [["car", -600.0], ["wall", -300.0], ["building", 1700.0]]:
+		StageProps._add(arena, item[0], Vector2(item[1], Game.GROUND_Y), Color.RED)
+
+
+func _layout() -> Array:
+	return arena.entities.map(func(e): return [e.prop, e.pos.x])
 
 
 func _ready() -> void:
@@ -41,7 +49,24 @@ func _ready() -> void:
 	var f1: Fighter = arena.f1
 	var f2: Fighter = arena.f2
 	_reset()
-	check("objetos colocados", arena.entities.size() == 9 and arena.scroll_x == 1460.0)
+	arena._start_round()
+	var first := _layout()
+	check("obstáculos al azar", first.size() >= 6 and arena.scroll_x == 1460.0)
+	check("salidas libres", arena.entities.all(func(e): return absf(e.pos.x - 430.0) > e.w * 0.5 + 60.0 and absf(e.pos.x - 850.0) > e.w * 0.5 + 60.0))
+	arena._start_round()
+	check("misma semilla, misma calle", _layout() == first)
+	arena.round_no = 2
+	arena._start_round()
+	check("otra ronda, otra calle", _layout() != first)
+	arena.round_no = 1
+	arena._start_round(); arena.phase = "fight"
+	arena.entities.clear()
+	arena.props_next = 1
+	_steps(1)
+	var fell: bool = arena.entities.size() == 1 and arena.entities[0].pos.y < 200.0
+	_steps(90)
+	check("caen obstáculos nuevos", fell and is_equal_approx(arena.entities[0].pos.y, Game.GROUND_Y) and arena.entities[0].solid)
+	_reset()
 	check("sin eventos al azar", arena.stage_events.enabled.is_empty())
 	var car := _prop("car")
 	_only(car)
@@ -95,7 +120,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	arena = load("res://scripts/fight_screen.gd").new()
 	add_child(arena); arena.set_physics_process(false)
-	_reset()
+	arena._start_round()
 	check("los mapas normales no cambian", arena.entities.is_empty() and arena.scroll_x == 0.0)
 	print("STREET FAILS ", failures)
 	arena.queue_free()

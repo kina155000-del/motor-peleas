@@ -156,6 +156,7 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		# Cinta: ancho total recorrible (1280 = pantalla fija) y objetos movibles.
 		"scroll_length": CharDB._num(d, "scroll_length", 1280.0, 8000.0, 1280.0, label, errors, true),
 		"props": [],
+		"random_props": bool(d.get("random_props", false)),
 		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),
 	}
 	var raw_props = d.get("props", [])

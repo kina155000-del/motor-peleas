@@ -7,15 +7,5 @@
   "background": "res://assets/stages/avenida_destructible.svg",
   "scene": "city",
   "scroll_length": 4200,
-  "props": [
-    {"kind": "building", "x": 260},
-    {"kind": "car", "x": 640, "color": "#3f7fd8"},
-    {"kind": "wall", "x": 1100},
-    {"kind": "car", "x": 1530, "color": "#d8433f"},
-    {"kind": "car", "x": 2110, "color": "#e0b13a"},
-    {"kind": "wall", "x": 2700},
-    {"kind": "building", "x": 3050, "color": "#9a7d8f"},
-    {"kind": "car", "x": 3480, "color": "#48a86a"},
-    {"kind": "building", "x": 3920, "color": "#6f8f9e"}
-  ]
+  "random_props": true
 }

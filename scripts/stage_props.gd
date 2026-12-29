@@ -18,6 +18,9 @@ const THROW_REACH := 34.0
 const FLY_SPEED := 4.0          # más rápido que esto golpea y deja de ser sólido
 const MAX_STEP := 8.0
 const DEAD_ZONE := 90.0
+const CAR_COLORS := ["#d8433f", "#3f7fd8", "#e0b13a", "#48a86a", "#8a5fc7", "#d9dde6"]
+const MAX_ALIVE := 10
+const DROP_EVERY := [360, 600]   # ticks entre obstáculos nuevos (6 a 10 s)
 
 
 static func spawn(fight) -> void:
@@ -25,18 +28,79 @@ static func spawn(fight) -> void:
 	fight.scroll_x = maxf(0.0, (float(stage.get("scroll_length", 1280.0)) - 1280.0) * 0.5)
 	stage["scroll_x"] = fight.scroll_x
 	stage["rubble"] = [] # cada ronda empieza con la calle limpia
-	for item in stage.get("props", []):
-		var kind: String = item.kind
-		var def: Dictionary = KINDS[kind]
-		var color := Color(str(item.get("color", def.color)))
-		var spec := {"hp": def.hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": color}
-		var atk := {"id": "objeto_escenario", "damage": [], "effects": [], "hitstun": 1, "knockback": Vector2.ZERO, "color": color, "slot": "ambiente"}
-		fight._entity_seq += 1
-		fight.entities.append({"seq": fight._entity_seq, "owner": fight.f1, "atk": atk, "atk_id": "objeto_escenario",
-			"kind": "barrier", "spec": spec, "pos": Vector2(float(item.x) - fight.scroll_x, Game.GROUND_Y),
-			"w": def.w, "h": def.h, "life": 999999, "persistent": true, "solid": true, "stackable": false,
-			"hp": def.hp, "t": 0, "cd": 0, "dir": 1, "melee_cd": 0, "flash": 0, "color": color, "anim": null,
-			"prop": kind, "mass": def.mass, "vel": Vector2.ZERO, "last_hp": def.hp, "thrower": null})
+	# Misma semilla de combate, misma calle: las repeticiones no cambian.
+	fight.props_rng.seed = hash([fight.match_seed, fight.round_no, "props"])
+	fight.props_next = fight.props_rng.randi_range(DROP_EVERY[0], DROP_EVERY[1])
+	var items: Array = _random_layout(fight) if bool(stage.get("random_props", false)) else stage.get("props", [])
+	for item in items:
+		var color := Color(str(item.get("color", KINDS[item.kind].color)))
+		_add(fight, item.kind, Vector2(float(item.x) - fight.scroll_x, Game.GROUND_Y), color)
+
+
+static func _add(fight, kind: String, at: Vector2, color: Color) -> Dictionary:
+	var def: Dictionary = KINDS[kind]
+	var spec := {"hp": def.hp, "arm": 0, "interval": 60, "range": 0.0, "speed": 0.0, "projectile": {}, "color": color}
+	var atk := {"id": "objeto_escenario", "damage": [], "effects": [], "hitstun": 1, "knockback": Vector2.ZERO, "color": color, "slot": "ambiente"}
+	fight._entity_seq += 1
+	var e := {"seq": fight._entity_seq, "owner": fight.f1, "atk": atk, "atk_id": "objeto_escenario",
+		"kind": "barrier", "spec": spec, "pos": at, "w": def.w, "h": def.h, "life": 999999, "persistent": true,
+		"solid": true, "stackable": false, "hp": def.hp, "t": 0, "cd": 0, "dir": 1, "melee_cd": 0, "flash": 0,
+		"color": color, "anim": null, "prop": kind, "mass": def.mass, "vel": Vector2.ZERO, "last_hp": def.hp, "thrower": null}
+	fight.entities.append(e)
+	return e
+
+
+static func _random_kind(rng: RandomNumberGenerator) -> String:
+	var roll := rng.randf()
+	return "car" if roll < 0.5 else ("wall" if roll < 0.8 else "building")
+
+
+static func _random_color(rng: RandomNumberGenerator, kind: String) -> Color:
+	if kind == "car":
+		return Color(CAR_COLORS[rng.randi_range(0, CAR_COLORS.size() - 1)])
+	var base := Color(str(KINDS[kind].color))
+	return Color.from_hsv(fposmod(base.h + rng.randf_range(-0.06, 0.06), 1.0), base.s, base.v)
+
+
+## Obstáculos repartidos por toda la cinta, dejando libres las dos salidas.
+static func _random_layout(fight) -> Array:
+	var rng: RandomNumberGenerator = fight.props_rng
+	var length := float(fight.stage.get("scroll_length", 1280.0))
+	var out: Array = []
+	var x := rng.randf_range(160.0, 320.0)
+	while x < length - 140.0:
+		var kind := _random_kind(rng)
+		var room: float = float(KINDS[kind].w) * 0.5 + 80.0
+		var on_screen: float = x - fight.scroll_x
+		if absf(on_screen - 430.0) > room and absf(on_screen - 850.0) > room:
+			out.append({"kind": kind, "x": x, "color": _random_color(rng, kind).to_html(false)})
+		x += rng.randf_range(300.0, 520.0)
+	return out
+
+
+## De vez en cuando cae un carro o una pared nueva, lejos de los luchadores.
+static func _drop(fight) -> void:
+	if not bool(fight.stage.get("random_props", false)):
+		return
+	fight.props_next -= 1
+	if fight.props_next > 0:
+		return
+	var rng: RandomNumberGenerator = fight.props_rng
+	fight.props_next = rng.randi_range(DROP_EVERY[0], DROP_EVERY[1])
+	var props := _props(fight)
+	if props.filter(func(e): return e.pos.x > -200.0 and e.pos.x < 1480.0).size() >= MAX_ALIVE:
+		return
+	var kind := "car" if rng.randf() < 0.6 else "wall"
+	var width: float = KINDS[kind].w
+	for attempt in range(12):
+		var x := rng.randf_range(width * 0.5 + 20.0, 1260.0 - width * 0.5)
+		if absf(x - fight.f1.pos.x) < width * 0.5 + 150.0 or absf(x - fight.f2.pos.x) < width * 0.5 + 150.0:
+			continue
+		if props.any(func(e): return absf(e.pos.x - x) < (float(e.w) + width) * 0.5 + 20.0):
+			continue
+		var e := _add(fight, kind, Vector2(x, -20.0), _random_color(rng, kind))
+		e.solid = false
+		return
 
 
 static func _props(fight) -> Array:
@@ -77,6 +141,7 @@ static func launch(e: Dictionary, velocity: Vector2, thrower) -> void:
 
 
 static func tick(fight, in1: Dictionary, in2: Dictionary) -> void:
+	_drop(fight)
 	var props := _props(fight)
 	if props.is_empty():
 		return
