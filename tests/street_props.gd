@@ -1,0 +1,98 @@
+extends Node
+## Mapa en cinta: empujar, lanzar, destruir y avanzar.
+var failures := 0
+var arena
+
+
+func check(label: String, passed: bool) -> void:
+	print("STREET ", label, ": ", passed)
+	if not passed:
+		failures += 1
+
+
+func _prop(kind: String) -> Dictionary:
+	for e in arena.entities:
+		if e.get("prop", "") == kind:
+			return e
+	return {}
+
+
+## Deja solo ese objeto para que los demás no estorben la medición.
+func _only(e: Dictionary) -> void:
+	arena.entities = [e]
+
+
+func _steps(n: int, i1: Dictionary = {}, i2: Dictionary = {}) -> void:
+	for i in range(n):
+		arena.f1.record_input(i1); arena.f2.record_input(i2)
+		arena._fight_tick(i1, i2)
+
+
+func _reset() -> void:
+	arena._start_round(); arena.phase = "fight"
+
+
+func _ready() -> void:
+	Game.show_vs_intro = false; Game.unlimited_time = true; Game.music_volume = 0
+	Game.mode = "versus"; Game.stage_id = "avenida_destructible"
+	Game.p1_id = "palito"; Game.p2_id = "palito"
+	arena = load("res://scripts/fight_screen.gd").new()
+	add_child(arena); arena.set_physics_process(false)
+	var f1: Fighter = arena.f1
+	var f2: Fighter = arena.f2
+	_reset()
+	check("objetos colocados", arena.entities.size() == 9 and arena.scroll_x == 1460.0)
+	check("sin eventos al azar", arena.stage_events.enabled.is_empty())
+	var car := _prop("car")
+	_only(car)
+	car.pos.x = 640.0
+	f1.pos.x = car.pos.x - (car.w + f1.data.w) * 0.5 - 1.0
+	f2.pos.x = 1100.0
+	var x0: float = car.pos.x
+	var s0: float = arena.scroll_x
+	_steps(20, {"move": 1.0})
+	check("caminar empuja el carro", car.pos.x + (arena.scroll_x - s0) > x0 + 15.0)
+	_reset()
+	car = _prop("car")
+	_only(car)
+	car.pos.x = 500.0
+	f1.pos.x = car.pos.x - (car.w + f1.data.w) * 0.5 - 4.0
+	f2.pos.x = 760.0
+	var hp: float = f2.health
+	_steps(1, {"shield": true, "a1": true})
+	check("escudo + ataque lanza", car.vel.x > 0.0 and not car.solid)
+	_steps(90)
+	check("el carro lanzado golpea al rival", f2.health < hp - 100.0)
+	check("y vuelve a apoyarse en el suelo", is_equal_approx(car.pos.y, Game.GROUND_Y) and car.solid)
+	_reset()
+	var wall := _prop("wall")
+	var count: int = arena.entities.size()
+	arena._damage_entity(wall, 9999.0)
+	_steps(2)
+	check("la pared se destruye", arena.entities.size() == count - 1 and _prop("wall") != wall)
+	_reset()
+	car = _prop("car")
+	car.pos = Vector2(2000.0, Game.GROUND_Y)
+	f1.pos.x = 800.0; f2.pos.x = 1100.0
+	var other: float = _prop("building").pos.x
+	_steps(30)
+	check("la cinta avanza con los personajes", arena.scroll_x > 1500.0 and f1.pos.x < 800.0)
+	check("los objetos se mueven con el fondo", is_equal_approx(other - _prop("building").pos.x, arena.scroll_x - 1460.0))
+	for i in range(900):
+		f1.pos.x = minf(1150.0, f1.pos.x + 6.0); f2.pos.x = minf(1200.0, f2.pos.x + 6.0)
+		for e in arena.entities:
+			e.solid = false
+			e.thrower = null
+		StageProps.scroll(arena)
+	check("la cinta termina en su extremo", is_equal_approx(arena.scroll_x, 4200.0 - 1280.0))
+	Game.stage_id = "arena"
+	arena.queue_free()
+	await get_tree().process_frame
+	arena = load("res://scripts/fight_screen.gd").new()
+	add_child(arena); arena.set_physics_process(false)
+	_reset()
+	check("los mapas normales no cambian", arena.entities.is_empty() and arena.scroll_x == 0.0)
+	print("STREET FAILS ", failures)
+	arena.queue_free()
+	await get_tree().process_frame
+	get_tree().quit(1 if failures else 0)

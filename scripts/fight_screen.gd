@@ -25,6 +25,7 @@ var ultimate_fields: Array = []
 var meteor_impacts: Array = []
 var stage_events := StageEvents.new()
 var stage_scene := StageScene.new()
+var scroll_x := 0.0 # avance de los mapas en cinta (StageProps)
 var victory: VictoryOverlay
 var _victor: Fighter
 var _victor_floor := 0.0
@@ -447,6 +448,13 @@ func _start_round() -> void:
 		if hud != null:
 			hud.visible = false
 		_show_versus_intro()
+	StageProps.spawn(self)
+	if float(stage.get("scroll_length", 1280.0)) > 1280.0:
+		# Los eventos al azar usan posiciones de pantalla fija: aquí no caen.
+		stage_events.enabled.clear()
+		stage_events.medkit_next = 0
+		stage_events.banner = "ESCUDO + ATAQUE 1: LANZAR OBJETO"
+		stage_events.banner_ticks = 240
 	# El tema se elige al entrar y suena seguido entre asaltos, sin reiniciarse.
 	# En IA termina al haber un ganador; el siguiente cruce elige sus temas.
 	if _battle_music_stream != null and round_no == 1:
@@ -1224,6 +1232,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		timer_frames -= 1
 	tick_count += 1
 	stage_tick_count += 1
+	in1 = StageProps.try_throw(self, f1, in1)
+	in2 = StageProps.try_throw(self, f2, in2)
 	_carry_stage_platform(f1)
 	_carry_stage_platform(f2)
 	_apply_wind(f1)
@@ -1262,9 +1272,11 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		_apply_hit(f2, f1, h2, f2.facing, true)
 	_tick_ultimate_fields()
 	_tick_projectiles()
+	StageProps.tick(self, in1, in2)
 	_tick_entities()
 	_tick_hazards()
 	stage_events.tick(self)
+	StageProps.scroll(self)
 	_tick_visual_fx()
 	_tick_round_protection()
 	_sync_palito_adaptation()
@@ -2744,7 +2756,7 @@ func _make_entity_room(who: Fighter) -> bool:
 	var owned := 0
 	var regular := 0
 	for e in entities:
-		if e.spec.get("domain", false):
+		if e.spec.get("domain", false) or e.has("prop"):
 			continue # one separately bounded domain per fighter
 		regular += 1
 		if e.owner == who:
@@ -2753,7 +2765,7 @@ func _make_entity_room(who: Fighter) -> bool:
 		var victim := -1
 		for i in range(entities.size()):
 			var e: Dictionary = entities[i]
-			if e.spec.get("domain", false) or e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
+			if e.spec.get("domain", false) or e.has("prop") or e.get("persistent", false) or (owned >= MAX_PER_OWNER and e.owner != who):
 				continue
 			victim = i
 			break
@@ -3153,6 +3165,8 @@ func _tick_entities() -> void:
 			entities[write_index] = e
 			write_index += 1
 		else:
+			if e.has("prop"):
+				StageProps.debris(self, e)
 			_discard_entity(e)
 			add_spark(Vector2(e.pos.x, e.pos.y - e.h * 0.5), e.color, 0.6, "")
 	entities.resize(write_index)
@@ -3167,7 +3181,7 @@ func _dir_to(e: Dictionary, def: Fighter) -> int:
 
 func _tick_barrier(e: Dictionary, def: Fighter) -> void:
 	# Solo bloquea al rival; el dueño la atraviesa. Se puede saltar por encima.
-	if _is_solid_block(e) or def.state == Fighter.S.KO or def.motion_locked():
+	if e.has("prop") or _is_solid_block(e) or def.state == Fighter.S.KO or def.motion_locked():
 		return
 	var box := entity_rect(e)
 	if not def.hurtbox_intersects(box) or def.pos.y <= box.position.y + 6.0:
@@ -5038,6 +5052,8 @@ func _draw() -> void:
 					draw_line(Vector2(i, 606), Vector2(i - 40, 720), dark.lightened(0.1), 2.0)
 	if not bool(stage.get("custom_ground", false)):
 		draw_rect(Rect2(0, 600, 1280, 6), line)
+	if str(stage.get("scene", "")) == "city":
+		StageProps.draw_street(self, scroll_x, float(stage.get("scroll_length", 1280.0)))
 	# Vacío visible en escenarios con caída lateral: el suelo termina en los
 	# límites reales y los cantos quedan iluminados para que el peligro se lea.
 	if bool(stage.get("pit_edges", false)) and not bool(stage.get("custom_ground", false)):

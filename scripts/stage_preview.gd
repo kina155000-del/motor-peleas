@@ -33,6 +33,12 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(0, 600, 1280, 120), colors.ground)
 		draw_rect(Rect2(0, 600, 1280, 10), colors.line)
+	if str(stage.get("scene", "")) == "city":
+		StageProps.draw_city(self, 0.0, 1280.0)
+		StageProps.draw_street(self, 0.0, 1280.0)
+		for item in [["building", 180.0], ["car", 560.0], ["wall", 860.0], ["car", 1090.0]]:
+			var def: Dictionary = StageProps.KINDS[item[0]]
+			StageProps.draw(self, item[0], Rect2(float(item[1]) - def.w * 0.5, 600.0 - def.h, def.w, def.h), Color(def.color), 1.0)
 	for platform in stage.platforms:
 		_surface(platform)
 	# Zonas de daño o curación: solo una marca de color sobre el suelo.

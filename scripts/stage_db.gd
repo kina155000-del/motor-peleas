@@ -14,7 +14,7 @@ const MAX_RIDGE_POINTS := 64
 const FLOORS := ["lines", "tiles", "grid", "ice", "hex", "metal", "wood", "sand", "neon"]
 const HAZARD_KINDS := ["damage", "heal", "status"]
 const FIELD_MIN_W := 300.0
-const SCENES := ["crowd", "volcano", "quake", "ocean"]   # fondos animados
+const SCENES := ["crowd", "volcano", "quake", "ocean", "city"]   # fondos animados
 const WEATHER := ["rain", "storm", "snow", "fog", "sand", "leaves", "petals", "embers"]
 
 const PRESETS := {
@@ -153,8 +153,24 @@ static func normalize(d: Dictionary, label: String, errors: Array) -> Dictionary
 		"walls": bool(d.get("walls", false)),
 		"custom_ground": bool(d.get("custom_ground", false)),
 		"ground_segments": [],
+		# Cinta: ancho total recorrible (1280 = pantalla fija) y objetos movibles.
+		"scroll_length": CharDB._num(d, "scroll_length", 1280.0, 8000.0, 1280.0, label, errors, true),
+		"props": [],
 		"fall_y": CharDB._num(d, "fall_y", 650.0, 1600.0, 850.0, label, errors, true),
 	}
+	var raw_props = d.get("props", [])
+	if typeof(raw_props) != TYPE_ARRAY:
+		raw_props = []
+	if raw_props.size() > 32:
+		errors.append("%s: demasiados objetos (máximo 32)" % label)
+	for item in raw_props.slice(0, 32):
+		if typeof(item) != TYPE_DICTIONARY or not StageProps.KINDS.has(str(item.get("kind", ""))):
+			errors.append("%s: objeto inválido (car, wall o building)" % label)
+			continue
+		var prop := {"kind": str(item.kind), "x": CharDB._num(item, "x", 0.0, 8000.0, 640.0, label + " objeto", errors, true)}
+		if item.has("color"):
+			prop["color"] = "#" + _color(item.color, Color.GRAY).to_html(false)
+		out.props.append(prop)
 	var raw_ground = d.get("ground_segments", [])
 	if typeof(raw_ground) != TYPE_ARRAY:
 		raw_ground = []

@@ -566,6 +566,15 @@ func _hp_bar(e: Dictionary) -> void:
 func _draw_entity(e: Dictionary) -> void:
 	if e.spec.get("domain", false):
 		return # stage paints domains behind fighters
+	if e.has("prop"):
+		var area: Rect2 = fight.entity_rect(e)
+		if area.end.x < -20.0 or area.position.x > 1300.0:
+			return
+		var health := clampf(float(e.hp) / float(e.spec.hp), 0.0, 1.0)
+		StageProps.draw(self, e.prop, area, e.color, health, e.flash > 0)
+		if health < 1.0:
+			_hp_bar(e)
+		return
 	if e.spec.get("hex", false):
 		var box: Rect2 = fight.entity_rect(e)
 		var fade_hex := minf(1.0, minf(e.t + 1, e.life) / 16.0)

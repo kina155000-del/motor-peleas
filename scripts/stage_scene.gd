@@ -64,6 +64,7 @@ func draw(canvas: CanvasItem, stage: Dictionary, eruption_age: int) -> void:
 		"volcano": _draw_volcano(canvas, eruption_age)
 		"quake": _draw_fault(canvas, stage)
 		"ocean": _draw_ocean(canvas, stage)
+		"city": StageProps.draw_city(canvas, float(stage.get("scroll_x", 0.0)), float(stage.get("scroll_length", 1280.0)))
 
 
 ## Lo que va por delante de los luchadores: grieta anunciada y agua.
