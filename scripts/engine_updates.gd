@@ -8,6 +8,7 @@ const RELEASE_ROOT := "https://github.com/" + REPO + "/releases/"
 const BUILD := "res://engine_build.json"
 const ROOT := "user://engine_downloads"
 const PART := ROOT + "/engine.part"
+const PENDING := ROOT + "/background.json"
 const MAX_ASSET := 1024 * 1024 * 1024
 const BLOCK := 512 * 1024
 const PATCH_TMP := "user://patch/tmp"
@@ -28,8 +29,152 @@ var _hash_file: FileAccess
 var _web_callback: JavaScriptObject
 var _web_result: Array = []
 var _delta_running := false
+var _notice: CanvasLayer
+var _android
+var _android_id := -1
+var _poll_at := 0
+var _verify_thread: Thread
+var _pending_restore: Dictionary = {}
+
+func ready_key() -> String:
+	return str(candidate.get("tag","")) + ":" + str(candidate.get("asset","")) + ":" + str(candidate.get("sha256","")) if not candidate.is_empty() else ""
+
+func _make_notice() -> void:
+	_notice = preload("res://scripts/engine_update_notice.gd").new()
+	add_child(_notice)
+
+func _pending() -> Dictionary:
+	if not _safe_root():
+		return {}
+	var dir := DirAccess.open(ROOT)
+	if dir == null or dir.is_link(PENDING.get_file()) or not FileAccess.file_exists(PENDING):
+		return {}
+	var f := FileAccess.open(PENDING, FileAccess.READ)
+	if f == null or f.get_length() > 4096:
+		return {}
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not data is Dictionary or data.get("schema") != 1:
+		return {}
+	return data
+
+func _save_pending(mode: String, job: int = -1) -> bool:
+	if not _safe_root() or ready_key().is_empty() or not _matches("^release-[1-9][0-9]{0,9}$",str(candidate.get("tag",""))):
+		return false
+	var dir := DirAccess.open(ROOT)
+	if dir == null or dir.is_link(PENDING.get_file()) or DirAccess.dir_exists_absolute(PENDING):
+		return false
+	var temp := PENDING + ".tmp"
+	if dir.is_link(temp.get_file()) or DirAccess.dir_exists_absolute(temp):
+		return false
+	var f := FileAccess.open(temp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify({"schema":1,"key":ready_key(),"mode":mode,"job":job}))
+	f.flush()
+	var ok := f.get_error() == OK
+	f.close()
+	if not ok:
+		return false
+	# Replace only our receipt; never trust it as an installation authorization.
+	return DirAccess.rename_absolute(temp,PENDING) == OK
+
+func _clear_pending() -> void:
+	DirAccess.remove_absolute(PENDING)
+
+func _android_bridge() -> bool:
+	if _android != null:
+		return true
+	var bridge = preload("res://scripts/engine_android_download.gd").new()
+	if not bridge.initialize():
+		return false
+	_android = bridge
+	return true
+
+func _drop_android() -> void:
+	if _android_id > 0 and _android != null:
+		_android.remove(_android_id)
+	_android_id = -1
+
+func _start_android() -> bool:
+	if not _android_bridge():
+		return false
+	_android_id = _android.start(candidate)
+	if _android_id <= 0:
+		return false
+	if not _save_pending("android_job", _android_id):
+		_drop_android()
+		return false
+	detail = "Descargando en segundo plano. Puedes minimizar o seguir jugando."
+	changed.emit()
+	return true
+
+func _poll_android() -> void:
+	if Time.get_ticks_msec() < _poll_at:
+		return
+	_poll_at = Time.get_ticks_msec() + 600
+	var row: Dictionary = _android.poll(_android_id)
+	if row.is_empty():
+		_fail("La descarga del sistema ya no está disponible. Reintenta.")
+		return
+	progress = clampf(float(row.bytes)/float(candidate.size),0.0,1.0)
+	if int(row.bytes) > int(candidate.size) or (int(row.total) > 0 and int(row.total) != int(candidate.size)):
+		_fail("El tamaño anunciado por Android no coincide con el oficial.")
+	elif int(row.status) == 16:
+		_fail("Android no pudo descargar la actualización. Revisa la conexión y el espacio.")
+	elif int(row.status) == 8:
+		_finish_android(_serial)
+
+func _finish_android(serial: int) -> void:
+	state = "verifying"
+	detail = "Comprobando SHA-256 y tamaño de la descarga del sistema…"
+	changed.emit()
+	var source: String = _android.path(candidate)
+	if not _safe_regular(source) or not _safe_root():
+		_fail("No se pudo abrir la descarga privada del sistema.")
+		return
+	var input := FileAccess.open(source,FileAccess.READ)
+	if input == null or input.get_length() != int(candidate.size) or not _clean_partial():
+		_fail("La descarga del sistema está incompleta.")
+		return
+	var output := FileAccess.open(PART,FileAccess.WRITE)
+	if output == null:
+		_fail("No se pudo guardar la actualización.")
+		return
+	while input.get_position() < int(candidate.size):
+		var bytes := input.get_buffer(mini(BLOCK,int(candidate.size)-input.get_position()))
+		if bytes.is_empty():
+			break
+		output.store_buffer(bytes)
+		if output.get_error() != OK:
+			break
+		await get_tree().process_frame
+		if serial != _serial:
+			input.close()
+			output.close()
+			return
+	input.close()
+	output.close()
+	var digest := await _verify_file(PART,int(candidate.size),serial)
+	if serial != _serial:
+		return
+	if digest != str(candidate.sha256):
+		_fail("El archivo del sistema no coincide con la publicación.")
+		return
+	_drop_android()
+	_mark_ready("full_ready","Descarga verificada. Confirma para instalar.")
+
+func _mark_ready(mode: String, message: String) -> void:
+	_save_pending(mode)
+	state = "ready"
+	progress = 1.0
+	detail = message
+	changed.emit()
+
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	call_deferred("_make_notice")
 	if Patch.rolled_back:
 		detail = "La última actualización no abrió bien y se quitó. Puedes descargarla de nuevo."
 	if FileAccess.file_exists(BUILD):
@@ -38,6 +183,13 @@ func _ready() -> void:
 			local = raw
 	if OS.get_name()=="Android" and not local.is_empty():
 		call_deferred("_clean_installed_apk")
+	if not local.is_empty() and not _pending().is_empty():
+		call_deferred("schedule_auto_check")
+
+func _exit_tree() -> void:
+	if _verify_thread != null and _verify_thread.is_started():
+		_verify_thread.wait_to_finish()
+		_verify_thread = null
 
 func _clean_installed_apk() -> void:
 	var receipt := ROOT.path_join("apk_pending.json")
@@ -50,6 +202,8 @@ func _clean_installed_apk() -> void:
 		if dir != null and not dir.is_link(expected) and not DirAccess.dir_exists_absolute(ROOT.path_join(expected)):
 			DirAccess.remove_absolute(ROOT.path_join(expected))
 			DirAccess.remove_absolute(receipt)
+			_clean_partial()
+			_clear_pending()
 
 
 func _matches(pattern: String, value: String) -> bool:
@@ -147,13 +301,15 @@ func schedule_auto_check() -> void:
 	if local.is_empty():
 		return
 	await get_tree().create_timer(8.0).timeout
-	while Game.main != null and Game.main.current_name == "fight":
+	# Reconcile an explicitly requested prior download even during combat.
+	# A fresh passive check still waits for the menu.
+	while _pending().is_empty() and Game.main != null and Game.main.current_name == "fight":
 		await get_tree().create_timer(3.0).timeout
 	if state == "idle":
 		check_now()
 
 func busy() -> bool:
-	return state in ["checking", "downloading", "verifying", "installing"]
+	return state in ["checking", "downloading", "verifying", "installing", "canceling"]
 
 func _stop() -> void:
 	if is_instance_valid(_request):
@@ -167,6 +323,7 @@ func _stop() -> void:
 func _request_url(url: String, download: bool) -> void:
 	_stop()
 	var req := HTTPRequest.new()
+	req.use_threads = not OS.has_feature("web")
 	req.max_redirects = 0
 	req.accept_gzip = false
 	req.body_size_limit = int(candidate.size) if download else 1024 * 1024
@@ -201,6 +358,7 @@ func check_now() -> void:
 		return
 	_serial += 1
 	candidate.clear()
+	_pending_restore = _pending()
 	state = "checking"
 	detail = "Buscando una versión oficial del motor…"
 	progress = 0.0
@@ -236,6 +394,7 @@ func _fetch(url: String, serial: int, from: int = -1, to: int = -1, redirect_ok:
 	for hop in range(4):
 		_stop()
 		var req := HTTPRequest.new()
+		req.use_threads = not OS.has_feature("web")
 		req.max_redirects = 0
 		req.accept_gzip = false
 		req.timeout = 120.0
@@ -307,11 +466,13 @@ func _plan_delta(serial: int) -> void:
 
 
 func _clean_patch_tmp() -> void:
+	if not DirAccess.dir_exists_absolute(PATCH_TMP):
+		return
 	for name in DirAccess.get_files_at(PATCH_TMP):
 		DirAccess.remove_absolute(PATCH_TMP.path_join(name))
 
 
-func _download_delta(redirect_ok: Callable = valid_redirect) -> void:
+func _download_delta(redirect_ok: Callable = valid_redirect, resume: bool = false) -> void:
 	_serial += 1
 	var serial := _serial
 	var target: Dictionary = candidate.delta.target
@@ -322,21 +483,36 @@ func _download_delta(redirect_ok: Callable = valid_redirect) -> void:
 	progress = 0.0
 	changed.emit()
 	var ok := DirAccess.make_dir_recursive_absolute(PATCH_TMP) == OK
-	_clean_patch_tmp()
-	# Los archivos vacíos no necesitan descarga.
-	for path in todo.fetch:
-		if int(target.files[path][3]) == 0:
-			ok = ok and _store(str(target.files[path][0]), PackedByteArray())
-	var url := str(candidate.url)
+	if not resume:
+		_clean_patch_tmp()
+	_save_pending("delta_pending")
+	# Retain only files independently verified against the official target index
+	# after a relaunch; never trust a local prebuilt PCK or its receipt.
+	var remaining: Array = []
 	var done := 0
-	for group in EngineDelta.ranges(target, todo.fetch):
+	var inspected := 0
+	for path in todo.fetch:
+		var row: Array = target.files[path]
+		var cached := PATCH_TMP.path_join(str(row[0]))
+		if int(row[3]) == 0:
+			ok = ok and _store(str(row[0]), PackedByteArray())
+		elif resume and FileAccess.file_exists(cached) and FileAccess.get_md5(cached) == str(row[0]):
+			done += int(row[3])
+		else:
+			remaining.append(path)
+		inspected += 1
+		if inspected % 12 == 0:
+			await get_tree().process_frame
+			if serial != _serial:
+				return
+	var url := str(candidate.url)
+	for group in EngineDelta.ranges(target, remaining):
 		if not ok:
 			break
 		var got := await _fetch(url, serial, group.from, group.to, redirect_ok)
 		if got.is_empty() and serial == _serial and url != str(candidate.url):
 			got = await _fetch(str(candidate.url), serial, group.from, group.to, redirect_ok) # enlace caducado
 		if serial != _serial:
-			_delta_running = false
 			return
 		if got.is_empty():
 			ok = false
@@ -353,7 +529,6 @@ func _download_delta(redirect_ok: Callable = valid_redirect) -> void:
 			progress = float(done) / float(maxi(1, int(todo.bytes)))
 		await get_tree().process_frame
 		if serial != _serial:
-			_delta_running = false
 			return
 	_delta_running = false
 	var pck := "user://patch/patch-%d.pck" % int(candidate.number)
@@ -365,13 +540,15 @@ func _download_delta(redirect_ok: Callable = valid_redirect) -> void:
 		if serial != _serial:
 			return
 		ok = EngineDelta.build_pack(pck, target, todo, PATCH_TMP)
-	_clean_patch_tmp()
 	if ok:
 		candidate.delta["pck"] = pck
-		state = "ready"
-		progress = 1.0
-		detail = "Cambios descargados. Confirma para aplicarlos."
+		candidate.delta["pck_sha256"] = FileAccess.get_sha256(pck)
+		# Keep the independently verifiable pieces until installation/cancel.
+		_mark_ready("delta_pending","Cambios descargados. Confirma para aplicarlos.")
+		return
 	else:
+		_clean_patch_tmp()
+		_clear_pending()
 		# Se ofrece la descarga completa como alternativa.
 		candidate.erase("delta")
 		state = "available"
@@ -395,9 +572,11 @@ func _apply_delta() -> void:
 	var row := {"base": Patch.base_number, "number": int(candidate.number), "commit": candidate.commit,
 		"pck": pck.get_file(), "sha256": FileAccess.get_sha256(pck),
 		"paths": candidate.delta.todo.copy + candidate.delta.todo.fetch}
-	if not FileAccess.file_exists(pck) or not _preserve_data() or not Patch.activate(row):
+	if not FileAccess.file_exists(pck) or row.sha256 != candidate.delta.get("pck_sha256","") or not _preserve_data() or not Patch.activate(row):
 		_fail("No se pudo guardar el parche o tus datos. Sigue la versión actual.")
 		return
+	_clean_patch_tmp()
+	_clear_pending()
 	state = "installing"
 	detail = "Listo. El juego se reiniciará; si no vuelve solo, ábrelo de nuevo."
 	changed.emit()
@@ -406,12 +585,16 @@ func _apply_delta() -> void:
 	get_tree().quit()
 
 
-func download() -> void:
+func download(full: bool = false) -> void:
 	if state != "available" or candidate.is_empty():
 		return
-	if candidate.has("delta"):
+	if candidate.has("delta") and not full:
 		_download_delta()
 		return
+	if full:
+		candidate.erase("delta")
+		_clean_patch_tmp()
+		_clear_pending()
 	if OS.has_feature("web"):
 		# The browser cannot replace files on its host server. Open only the
 		# exact official ZIP, with its SHA shown in the menu; no code execution.
@@ -440,6 +623,11 @@ func download() -> void:
 	detail = "Descargando la edición correcta…"
 	progress = 0.0
 	changed.emit()
+	if OS.get_name() == "Android":
+		if _start_android():
+			return
+		detail = "Descarga interna: sigue jugando. Si minimizas la app, Android puede suspenderla."
+		changed.emit()
 	_request_url(str(candidate.url), true)
 
 func import_web(path: String) -> void:
@@ -467,10 +655,7 @@ func import_web(path: String) -> void:
 	if digest != str(candidate.sha256):
 		_fail("SHA-256 distinto al oficial; no se cambió el juego.")
 		return
-	state = "ready"
-	progress = 1.0
-	detail = "ZIP verificado. Confirma para actualizar y recargar."
-	changed.emit()
+	_mark_ready("full_ready","ZIP verificado. Confirma para actualizar y recargar.")
 
 
 func _web_wait() -> bool:
@@ -543,12 +728,16 @@ func _apply_web() -> bool:
 		window.fcEngineAbort()
 		return false
 	_clean_partial()
+	_clear_pending()
 	await get_tree().create_timer(1.0).timeout
 	JavaScriptBridge.eval("window.location.reload()", true)
 	return true
 
 
 func _process(_dt: float) -> void:
+	if state == "downloading" and _android_id > 0:
+		_poll_android()
+		return
 	if state == "downloading" and not _delta_running and is_instance_valid(_request):
 		var count := _request.get_downloaded_bytes()
 		progress = clampf(float(count) / float(candidate.size), 0.0, 1.0)
@@ -574,10 +763,45 @@ func _completed(result: int, code: int, headers: PackedStringArray, body: Packed
 			_fail("GitHub todavía no ofrece una compilación compatible y verificada para esta edición.")
 			return
 		if not parsed.available:
+			if _pending_restore.get("mode") == "android_job" and OS.get_name()=="Android" and _positive_int(_pending_restore.get("job"),9223372036854775807) and _android_bridge():
+				_android.remove(int(_pending_restore.job))
+			_clean_partial()
+			_clear_pending()
+			_clean_patch_tmp()
+			_pending_restore = {}
 			state = "idle"
 			detail = "Ya tienes la versión más reciente."
 		else:
 			candidate = parsed
+			var saved := _pending_restore
+			_pending_restore = {}
+			if saved.get("key") == ready_key():
+				if saved.get("mode") == "full_ready" and FileAccess.file_exists(PART):
+					state = "verifying"
+					detail = "Verificando la descarga guardada…"
+					changed.emit()
+					var digest := await _verify_file(PART,int(candidate.size),serial)
+					if serial != _serial:
+						return
+					if digest == str(candidate.sha256):
+						_mark_ready("full_ready","Descarga guardada y verificada. Confirma para instalar.")
+						return
+					_clean_partial()
+					_clear_pending()
+				elif saved.get("mode") == "android_job" and OS.get_name() == "Android" and _positive_int(saved.get("job"),9223372036854775807) and _android_bridge():
+					_android_id = int(saved.job)
+					state = "downloading"
+					detail = "Recuperando la descarga en segundo plano…"
+					changed.emit()
+					return
+			elif not saved.is_empty():
+				# A newer official release supersedes the saved candidate. Remove
+				# only our previous job and never install it automatically.
+				if saved.get("mode") == "android_job" and OS.get_name()=="Android" and _positive_int(saved.get("job"),9223372036854775807) and _android_bridge():
+					_android.remove(int(saved.job))
+				_clean_partial()
+				_clear_pending()
+				_clean_patch_tmp()
 			if _delta_possible():
 				detail = "Comparando con lo que ya tienes instalado…"
 				changed.emit()
@@ -586,6 +810,9 @@ func _completed(result: int, code: int, headers: PackedStringArray, body: Packed
 					return
 			state = "available"
 			detail = "Nueva compilación %s · %.1f MB" % [candidate.tag.trim_prefix("release-"), float(candidate.size)/1048576.0]
+			if candidate.has("delta") and saved.get("key") == ready_key() and saved.get("mode") == "delta_pending":
+				_download_delta(valid_redirect,true)
+				return
 			if candidate.has("delta"):
 				detail = "Nueva compilación %s · solo se descargarán los cambios: %s (en vez de %.0f MB)" % [candidate.tag.trim_prefix("release-"), _size_text(candidate.delta.todo.bytes), float(candidate.size)/1048576.0]
 		changed.emit()
@@ -614,12 +841,41 @@ func _completed(result: int, code: int, headers: PackedStringArray, body: Packed
 	if digest != str(candidate.sha256):
 		_fail("El archivo no coincide con la publicación. No se instalará.")
 		return
-	state = "ready"
-	progress = 1.0
-	detail = "Descarga verificada. Confirma para aplicar la actualización."
-	changed.emit()
+	_mark_ready("full_ready","Descarga verificada. Confirma para aplicar la actualización.")
+
+func _verify_worker(path: String, size: int) -> String:
+	var f := FileAccess.open(path,FileAccess.READ)
+	if f == null or f.get_length() != size:
+		return ""
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	var remaining := size
+	while remaining > 0:
+		var bytes := f.get_buffer(mini(BLOCK,remaining))
+		if bytes.is_empty():
+			return ""
+		h.update(bytes)
+		remaining -= bytes.size()
+	return h.finish().hex_encode()
+
+func _safe_regular(path: String) -> bool:
+	var dir := DirAccess.open(path.get_base_dir())
+	return dir != null and not dir.is_link(path.get_file()) and not DirAccess.dir_exists_absolute(path) and FileAccess.file_exists(path)
 
 func _verify_file(path: String, size: int, serial: int) -> String:
+	if not _safe_regular(path):
+		return ""
+	if not OS.has_feature("web"):
+		# Each request owns its worker. Cancellation invalidates its result, but
+		# the worker retains only its open file handle; no writes or engine access.
+		var worker := Thread.new()
+		if worker.start(_verify_worker.bind(path,size)) == OK:
+			_verify_thread = worker
+			while worker.is_alive():
+				await get_tree().process_frame
+			var digest: String = worker.wait_to_finish()
+			_verify_thread = null
+			return digest if serial == _serial else ""
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null or f.get_length() != size:
 		return ""
@@ -641,10 +897,21 @@ func _verify_file(path: String, size: int, serial: int) -> String:
 	return h.finish().hex_encode()
 
 func cancel() -> void:
-	if state == "installing":
+	if state in ["installing","canceling"]:
 		return
 	_serial += 1
 	_stop()
+	if _verify_thread != null:
+		state = "canceling"
+		detail = "Cancelando la comprobación…"
+		changed.emit()
+		while _verify_thread != null:
+			await get_tree().process_frame
+	_drop_android()
+	if _pending_restore.get("mode") == "android_job" and OS.get_name()=="Android" and _positive_int(_pending_restore.get("job"),9223372036854775807) and _android_bridge():
+		_android.remove(int(_pending_restore.job))
+	_pending_restore = {}
+	_clear_pending()
 	_clean_partial()
 	_clean_patch_tmp()
 	_delta_running = false
@@ -656,7 +923,11 @@ func cancel() -> void:
 func _fail(message: String) -> void:
 	_serial += 1
 	_stop()
-	_clean_partial()
+	if state != "checking":
+		_drop_android()
+		_clean_partial()
+		_clear_pending()
+	_pending_restore = {}
 	state = "error"
 	detail = message
 	progress = 0.0
@@ -752,7 +1023,7 @@ func apply() -> void:
 		if FileAccess.file_exists(apk) and DirAccess.remove_absolute(apk) != OK:
 			_fail("Cierra el instalador anterior e inténtalo otra vez.")
 			return
-		if DirAccess.rename_absolute(PART, apk) != OK:
+		if DirAccess.copy_absolute(PART, apk) != OK or await _verify_file(apk,int(candidate.size),serial) != str(candidate.sha256):
 			_fail("No se pudo preparar la APK.")
 			return
 		var receipt := FileAccess.open(ROOT.path_join("apk_pending.json"),FileAccess.WRITE)
@@ -760,10 +1031,10 @@ func apply() -> void:
 			receipt.store_string(JSON.stringify({"asset":candidate.asset,"number":candidate.number}))
 			receipt.close()
 		if OS.shell_open(ProjectSettings.globalize_path(apk)) != OK:
-			state = "error"
+			state = "ready"
 			detail = "Android no abrió el instalador. Permite instalar apps desconocidas desde Fight Clash y vuelve a intentar."
 		else:
-			state = "idle"
+			state = "ready"
 			detail = "Confirma la actualización en el instalador de Android. Tus datos se conservan."
 		changed.emit()
 		return
@@ -795,6 +1066,7 @@ func apply() -> void:
 	if pid <= 0:
 		_fail("No se pudo iniciar la nueva versión. La anterior continúa intacta.")
 		return
+	_clear_pending()
 	get_tree().quit()
 
 

@@ -571,3 +571,26 @@ En los mapas pueden ocurrir meteoritos, rayos, terremotos (se esquivan saltando)
 En el APK normal y Lite, "Actualizar motor" descarga solo los archivos que cambiaron desde lo instalado. Cada publicación incluye un índice (`FightCha.apk.index.json`, `FightCha-lite.apk.index.json`) creado con `tools/make_update_index.py`; el juego toma esos archivos por rangos de la APK publicada, crea un parche `.pck` y lo carga al arrancar (`scripts/patch_boot.gd`). Si el parche no abre tres veces seguidas, se descarta.
 
 Se sigue pidiendo la APK completa la primera vez (instalaciones anteriores a esta función), cuando cambian la versión de Godot, los permisos de Android, `project.godot` o `patch_boot.gd`, y en las ediciones `-cha`, TV y Fire TV.
+
+### Actualizar el motor sin dejar de jugar
+En **Configuración → Actualizar motor**, elige la descarga y vuelve al juego.
+El progreso continúa incluso con otros menús o durante un combate. Cuando el
+archivo oficial (tamaño y SHA-256) esté verificado, aparecerá un aviso superior:
+**Instalar** pide confirmación; **Más tarde** permite seguir jugando. Con mando,
+usa el menú de pausa → **Instalar actualización**, o vuelve a Configuración.
+No se instala ni se reinicia automáticamente. El archivo completo ya verificado
+se puede recuperar al cerrar y abrir el juego, previa comprobación oficial.
+
+* Android/Android TV/Fire TV: la APK completa usa DownloadManager del sistema
+  cuando está disponible, incluida la descarga en segundo plano fuera de la
+  aplicación. Si se limita o desactiva por el sistema, la descarga interna
+  sigue funcionando mientras el juego esté activo. Para continuar minimizado
+  elige la APK completa en vez del parche ligero; los cambios ya descargados
+  del parche pueden recuperarse tras revalidar sus índices.
+* Windows/Linux: la descarga sigue en el proceso del juego minimizado. Cerrar
+  el proceso durante una transferencia completa exige volver a descargar; una
+  descarga completa verificada se conserva.
+* Web: el navegador descarga el ZIP oficial en segundo plano sin bloquear el
+  juego. Por seguridad, el navegador no expone las descargas externas a una
+  página; elige el ZIP descargado dentro del actualizador para verificarlo,
+  tras lo cual aparece el mismo aviso. No se modifica el servidor de origen.

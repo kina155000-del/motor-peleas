@@ -85,6 +85,43 @@ func _ready() -> void:
 	check("traversal archive rejected", EngineUpdates.extract_desktop(archive,dest,"Linux")=="" and not FileAccess.file_exists(dest))
 	DirAccess.remove_absolute(archive)
 	check("download hash rejects truncated file", await EngineUpdates._verify_file(dest,10,EngineUpdates._serial)=="")
+	# The same autoload must recover a saved update only after a new trusted
+	# release response. This exercises the precise completion handler without
+	# depending on an external service during CI.
+	var asset := EngineUpdates.select_asset(OS.get_name(),EngineUpdates._platform_features())
+	var bytes := "saved official engine bytes".to_utf8_buffer()
+	var digest := EngineUpdates._bytes_hash(bytes)
+	var recovery := fixture()
+	var marker: Dictionary = JSON.parse_string(str(recovery.body).trim_prefix("<!-- FIGHTCLASH_UPDATE_V1 ").trim_suffix(" -->"))
+	marker.files[asset] = {"sha256":digest,"size":bytes.size()}
+	recovery.body = "<!-- FIGHTCLASH_UPDATE_V1 "+JSON.stringify(marker)+" -->"
+	for a in recovery.assets:
+		if a.name == asset:
+			a.digest = "sha256:"+digest
+			a.size = bytes.size()
+	EngineUpdates.local = installed
+	EngineUpdates.candidate = EngineUpdates.parse_release(recovery,installed,asset)
+	EngineUpdates._safe_root()
+	var f := FileAccess.open(EngineUpdates.PART, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+	check("persist full verified candidate",EngineUpdates._save_pending("full_ready"))
+	EngineUpdates._pending_restore = EngineUpdates._pending()
+	EngineUpdates.state = "checking"
+	EngineUpdates._completed(HTTPRequest.RESULT_CANT_CONNECT,0,PackedStringArray(),PackedByteArray(),EngineUpdates._serial)
+	check("network failure preserves pending bytes",FileAccess.file_exists(EngineUpdates.PART) and not EngineUpdates._pending().is_empty() and EngineUpdates.state=="error")
+	EngineUpdates._pending_restore = EngineUpdates._pending()
+	EngineUpdates.state = "checking"
+	await EngineUpdates._completed(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),JSON.stringify(recovery).to_utf8_buffer(),EngineUpdates._serial)
+	check("saved update revalidated against official response",EngineUpdates.state=="ready" and EngineUpdates.progress==1.0)
+	f = FileAccess.open(EngineUpdates.PART,FileAccess.WRITE)
+	f.store_buffer("corrupt but equal length......".to_utf8_buffer())
+	f.close()
+	EngineUpdates._pending_restore = EngineUpdates._pending()
+	EngineUpdates.state = "checking"
+	await EngineUpdates._completed(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),JSON.stringify(recovery).to_utf8_buffer(),EngineUpdates._serial)
+	check("tampered saved update rejected, no ready",EngineUpdates.state=="available" and not FileAccess.file_exists(EngineUpdates.PART) and EngineUpdates._pending().is_empty())
+	EngineUpdates.local = {}
 	# Real selection UI: controller-visible updater entry and screen, without network.
 	EngineUpdates.state = "available"
 	EngineUpdates.candidate = result
@@ -109,10 +146,12 @@ func _ready() -> void:
 			await get_tree().process_frame
 		check("real updater screen",main.current_name=="engine_updates" and main.current.download_btn.visible and not main.current.download_btn.disabled)
 		if main.current_name=="engine_updates":
+			EngineUpdates.state = "downloading"
+			EngineUpdates.changed.emit()
 			main.current.go_back()
 			until=Time.get_ticks_msec()+5000
 			while main.current_name!="config" and Time.get_ticks_msec()<until:
 				await get_tree().process_frame
-			check("back navigation",main.current_name=="config")
+			check("back navigation during download without cancel",main.current_name=="config" and EngineUpdates.state=="downloading")
 	print("ENGINE UPDATE TOTAL %d FAILS %d"%[count,fails])
 	get_tree().quit(0 if fails==0 else 1)

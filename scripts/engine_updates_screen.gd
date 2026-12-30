@@ -5,6 +5,7 @@ var info: Label
 var bar: ProgressBar
 var check_btn: Button
 var download_btn: Button
+var full_btn: Button
 var apply_btn: Button
 var back_btn: Button
 var cancel_btn: Button
@@ -40,13 +41,14 @@ func _ready() -> void:
 	actions.add_theme_constant_override("separation", 8)
 	box.add_child(actions)
 	check_btn = UI.make_button("Buscar actualización", EngineUpdates.check_now, Vector2(0, 52))
-	download_btn = UI.primary(UI.make_button("Descargar actualización", EngineUpdates.download, Vector2(0, 52)))
+	download_btn = UI.primary(UI.make_button("Descargar actualización", _download_primary, Vector2(0, 52)))
+	full_btn = UI.make_button("Descargar solo cambios (mientras juegas)", EngineUpdates.download, Vector2(0, 52))
 	apply_btn = UI.primary(UI.make_button("Aplicar actualización y reiniciar", EngineUpdates.apply, Vector2(0, 52)))
 	cancel_btn = UI.make_button("Cancelar operación", EngineUpdates.cancel, Vector2(0, 52))
 	reload_btn = UI.make_button("Recargar sitio (Web)", _reload_web, Vector2(0, 52))
 	pick_btn = UI.make_button("Aplicar ZIP descargado", _pick_web, Vector2(0,52))
 	back_btn = UI.back_button(go_back, "Volver", Vector2(0,52))
-	for b in [check_btn, download_btn, pick_btn, apply_btn, cancel_btn, reload_btn, back_btn]:
+	for b in [check_btn, download_btn, full_btn, pick_btn, apply_btn, cancel_btn, reload_btn, back_btn]:
 		actions.add_child(b)
 	EngineUpdates.changed.connect(_refresh)
 	_refresh()
@@ -65,15 +67,19 @@ func _refresh() -> void:
 	if not row.is_empty():
 		info.text += "\n%s · SHA-256: %s" % [str(row.tag), str(row.sha256)]
 	status.text = EngineUpdates.detail if not EngineUpdates.detail.is_empty() else "Busca actualizaciones cuando quieras."
+	if state in ["downloading","verifying"]:
+		status.text += "\nPuedes volver al juego sin cancelar."
 	check_btn.visible = state in ["idle", "available", "error"]
 	download_btn.visible = state == "available"
+	full_btn.visible = state == "available" and OS.get_name()=="Android" and row.has("delta")
 	apply_btn.visible = state == "ready"
 	apply_btn.text = "Aplicar cambios y reiniciar" if row.has("delta") else "Abrir instalador de Android" if OS.get_name() == "Android" else "Aplicar y recargar juego" if OS.has_feature("web") else "Aplicar y reiniciar"
 	pick_btn.visible = OS.has_feature("web") and state == "available"
-	download_btn.text = "Descargar ZIP oficial de Web" if OS.has_feature("web") else "Descargar solo los cambios" if row.has("delta") else "Descargar actualización"
+	download_btn.text = "Descargar ZIP oficial de Web" if OS.has_feature("web") else "Descargar APK completa en segundo plano" if OS.get_name()=="Android" else "Descargar actualización"
 	cancel_btn.visible = state in ["checking", "downloading", "verifying", "ready"]
 	reload_btn.visible = OS.has_feature("web") and not EngineUpdates.busy()
 	back_btn.disabled = state == "installing"
+	back_btn.text = "Volver al juego (la descarga continúa)" if state in ["downloading","verifying"] else "Volver"
 	bar.visible = state in ["downloading", "verifying", "ready", "installing"]
 	_focus_serial += 1
 	var serial := _focus_serial
@@ -88,6 +94,9 @@ func _refresh() -> void:
 				button.grab_focus()
 				break
 
+func _download_primary() -> void:
+	EngineUpdates.download(OS.get_name()=="Android")
+
 func _pick_web() -> void:
 	BrowserFiles.pick(self,EngineUpdates.import_web,"single",".zip,application/zip")
 
@@ -100,9 +109,6 @@ func _reload_web() -> void:
 
 func go_back() -> void:
 	if EngineUpdates.state == "installing":
-		return
-	if EngineUpdates.busy() or EngineUpdates.state == "ready":
-		EngineUpdates.cancel()
 		return
 	Game.goto(Game.submenu_parent)
 

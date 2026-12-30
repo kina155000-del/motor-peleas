@@ -4783,9 +4783,16 @@ func _toggle_pause() -> void:
 			["Elegir personajes", _to_select],
 			["Salir al menú principal", _to_menu],
 		]
+		if EngineUpdates.state == "ready":
+			pause_items.insert(1, ["Instalar actualización", _confirm_engine_update])
 		if Game.mode == "ai_tournament":
 			pause_items.insert(0, ["DETENER TORNEO", _stop_tournament])
 		_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", pause_items)
+
+
+func _confirm_engine_update() -> void:
+	if EngineUpdates.state == "ready":
+		_show_menu("¿INSTALAR Y REINICIAR?", [["Seguir jugando", _resume], ["Confirmar instalación", EngineUpdates.apply]])
 
 
 func _resume() -> void:
