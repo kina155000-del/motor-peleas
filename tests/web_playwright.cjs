@@ -74,6 +74,52 @@ async function waitAction(page,region,minWidth,minHeight,message){
   },message,20000);
   return action;
 }
+// Selector's explicit keyboard focus uses the pink/red outline (#ff596e).
+// Find a pair of long horizontal border lines inside the central menu,
+// rather than treating any changed screenshot or gold scene art as a menu.
+// This also catches a changed item order before Enter can start a fight.
+async function selectorFocusRow(page){
+  const data=(await page.screenshot()).toString('base64');
+  return page.evaluate(async data=>{
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const canvas=document.createElement('canvas');
+    canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0);bitmap.close();
+    const w=canvas.width,h=canvas.height,p=ctx.getImageData(0,0,w,h).data;
+    const lines=[];
+    for(let y=Math.floor(.19*h);y<Math.floor(.79*h);y++){
+      let run=0,longest=0,from=0,bestFrom=0;
+      for(let x=Math.floor(.76*w);x<Math.floor(.99*w);x++){
+        const i=(y*w+x)*4,r=p[i],g=p[i+1],b=p[i+2];
+        if(r>=220&&g>=55&&g<=112&&b>=80&&b<=140&&r>=1.8*g&&r>=1.6*b){
+          if(!run)from=x;
+          run++;
+          if(run>longest){longest=run;bestFrom=from;}
+        }else run=0;
+      }
+      if(longest>=.10*w)lines.push({y,width:longest,x:bestFrom});
+    }
+    let best=null;
+    for(const a of lines)for(const b of lines){
+      const height=b.y-a.y;
+      if(height<.025*h||height>.085*h||Math.abs(a.x-b.x)>.025*w||
+         Math.min(a.width,b.width)/Math.max(a.width,b.width)<.8)continue;
+      const score=a.width+b.width;
+      if(!best||score>best.score)best={y:(a.y+b.y)/2,h,w,score};
+    }
+    return best;
+  },data);
+}
+async function waitSelectorFocus(page,previous,label){
+  let row=null;
+  await until(async()=>{
+    row=await selectorFocusRow(page);
+    return !!row&&(!previous||row.y>previous.y+.012*row.h);
+  },'Selector focus did not reach '+label,12000);
+  return row;
+}
 async function focusCanvas(page){
   const canvas=page.locator('canvas#canvas');
   await canvas.focus();
@@ -211,12 +257,29 @@ async function main() {
     const shot=async(name)=>{const b=await page.screenshot({path:path.join(out,name+'.png')});assert(b.length>20000,'blank screenshot: '+name);return hash(b);};
     const menu=await shot('01-menu');
     report('WEBGL2 menu rendered without cross-origin isolation');
-    // Default versus selector: Tab opens the central menu at PELEAR.
-    // The unified settings screen now contains PERSONAJES .CHA. Navigate
-    // the real focus order: PELEAR → MODO → MAPA → CONFIGURACIÓN.
+    // The default versus selector now has a dedicated relay toggle.
+    // Verify each visible focused row before confirming anything:
+    // PELEAR → MODO → EQUIPOS 3 VS 3 → MAPA → CONFIGURACIÓN.
     await focusCanvas(page);
     await page.keyboard.press('Tab');
-    for(let i=0;i<3;i++){await page.keyboard.press('KeyS');await wait(100);}
+    const rows=[await waitSelectorFocus(page,null,'PELEAR')];
+    assert(rows[0].y/rows[0].h>.20&&rows[0].y/rows[0].h<.34,
+      'Tab did not focus the central PELEAR action');
+    for(const label of ['MODO','EQUIPOS 3 VS 3','MAPA','CONFIGURACIÓN']){
+      await page.keyboard.press('KeyS');
+      rows.push(await waitSelectorFocus(page,rows.at(-1),label));
+      if(label==='EQUIPOS 3 VS 3')await shot('01a-relay-selected');
+      if(label==='MAPA')await shot('01a-map-selected');
+    }
+    // The preview occupies the larger vertical gap after the relay toggle,
+    // before MAPA. This rules out the pre-relay three-step navigation.
+    const gaps=rows.slice(1).map((r,i)=>r.y-rows[i].y);
+    assert(gaps[2]>.10*rows[0].h&&gaps[2]>2*Math.max(gaps[0],gaps[1],gaps[3]),
+      'Selector relay/map preview ordering changed: '+JSON.stringify(rows));
+    const configFocus=rows.at(-1);
+    assert(configFocus.y/configFocus.h>.63&&configFocus.y/configFocus.h<.70,
+      'Selector expected CONFIGURACIÓN focus, not MAPA or PELEAR');
+    report('Verified central focus rows (including relay): '+rows.map(r=>Math.round(r.y)).join(' → '));
     await shot('01a-config-selected');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(1200);
