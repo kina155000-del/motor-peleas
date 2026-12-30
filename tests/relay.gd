@@ -97,6 +97,34 @@ func _ready() -> void:
 	get_tree().paused = false
 	cpu.queue_free()
 	await get_tree().process_frame
+	# Selector: A añade, B quita al señalado y la CPU se elige igual de libre.
+	Game.mode = "npc"
+	Game.relay_picks = {1: [], 2: []}
+	var sel = load("res://scripts/select_screen.gd").new()
+	add_child(sel)
+	sel.set_process(false)
+	for i in [0, 1, 2]:
+		sel._select_index(sel.touch_player, i)
+		sel._command(1, "accept")
+	check("A añade tres a la lista", Game.relay_picks[1].size() == 3 and sel.ready_flag[1] and not sel.ready_flag[2] and sel.touch_player == 2)
+	for i in [3, 4]:
+		sel._select_index(2, i)
+		sel._command(1, "accept")
+	check("el mismo mando elige al rival", Game.relay_picks[2].size() == 2 and Game.relay_picks[2][0].id == ids[3])
+	sel._select_index(2, 3)
+	sel._command(1, "back")
+	check("B sobre un elegido lo quita", Game.relay_picks[2].size() == 1 and Game.relay_picks[2][0].id == ids[4])
+	sel._command(1, "back")
+	sel._command(1, "back")
+	check("con el rival vacío B vuelve a tu equipo", Game.relay_picks[2].is_empty() and sel.touch_player == 1)
+	sel._select_index(1, 0)
+	sel._command(1, "back")
+	check("quitar deja el equipo sin completar", Game.relay_picks[1].size() == 2 and not sel.ready_flag[1] and Game.relay_picks[1].all(func(p): return p.id != ids[0]))
+	sel._remove_slot(1, 0)
+	check("tocar un hueco lo quita", Game.relay_picks[1].size() == 1)
+	sel.queue_free()
+	await get_tree().process_frame
+	Game.relay_picks = {1: [], 2: []}
 	Game.relay = false
 	print("RELAY %s" % ("OK" if failures == 0 else "FALLOS %d" % failures))
 	get_tree().quit(1 if failures > 0 else 0)

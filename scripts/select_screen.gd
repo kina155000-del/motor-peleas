@@ -207,6 +207,8 @@ func _apply_mode() -> void:
 	Controls.rebuild()
 	ready_flag[1] = false
 	ready_flag[2] = cpu
+	if Relay.enabled():
+		_sync_team_ready()
 	row = {1: 0, 2: 0}
 	mixer = {1: {}, 2: {}}
 	start_t = -1
@@ -279,7 +281,22 @@ func _build_player(p: int) -> Control:
 	for b in [skin_b, color_b, phase_b, ready_b]:
 		b.custom_minimum_size.y = 28
 		b.add_theme_font_size_override("font_size", 12)
-	views[p] = {"portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad,
+	var team_row := HBoxContainer.new()
+	team_row.add_theme_constant_override("separation", 4)
+	box.add_child(team_row)
+	var slots: Array[Button] = []
+	for n in Relay.SIZE:
+		var slot := _value_button(_remove_slot.bind(p, n))
+		slot.custom_minimum_size = Vector2(0, 40)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.add_theme_font_size_override("font_size", 11)
+		slot.add_theme_constant_override("icon_max_width", 30)
+		slot.expand_icon = true
+		slot.clip_text = true
+		slot.focus_mode = Control.FOCUS_NONE
+		team_row.add_child(slot)
+		slots.append(slot)
+	views[p] = {"team_row": team_row, "slots": slots, "portrait": portrait, "name": name_l, "meta": meta, "head": head, "pad": pad,
 		"skin": skin_b, "color": color_b, "phase": phase_b, "ready_btn": ready_b, "cycles": [skin_cycle, color_cycle, phase_cycle]}
 	return panel
 
@@ -612,13 +629,22 @@ func _refresh() -> void:
 			v.color.text = "COLOR: ORIGINAL"
 			v.phase.text = "FASE: BASE"
 		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
-		if Relay.enabled():
-			var names: Array = Game.relay_picks[p].map(func(pick): return str(CharDB.get_character(pick.id).name))
-			if not names.is_empty():
-				v.meta.text = "EQUIPO: " + " + ".join(names)
-			if not is_cpu and not ready_flag[p]:
-				v.ready_btn.text = "A  ·  ELEGIR %d DE 3" % (names.size() + 1)
-		v.ready_btn.disabled = is_cpu
+		var teams := Relay.enabled()
+		v.team_row.visible = teams
+		if teams:
+			var picks: Array = Game.relay_picks[p]
+			for n in Relay.SIZE:
+				var slot: Button = v.slots[n]
+				var filled: bool = n < picks.size()
+				var info = CharDB.get_character(picks[n].id) if filled else null
+				slot.text = str(info.name) if info != null else "%d · vacío" % (n + 1)
+				slot.icon = CharDB.get_portrait(picks[n].id, str(picks[n].skin)) if info != null else null
+				slot.tooltip_text = "Quitar a %s" % info.name if info != null else ""
+				slot.disabled = info == null
+			v.ready_btn.text = "✔ EQUIPO LISTO" if _team_full(p) else "A  ·  ELEGIR %d DE 3" % (picks.size() + 1)
+			if touch_player == p and cursor[1] < 0 and is_cpu:
+				v.pad.text = "A añade · B quita"
+		v.ready_btn.disabled = is_cpu and not teams
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
 		var mixing: bool = not mixer[p].is_empty()
 		if mixing:
@@ -643,7 +669,8 @@ func _refresh() -> void:
 		for i in range(buttons.size()):
 			var b: Button = buttons[i]
 			var role := "strike" if b.theme_type_variation == &"PrimaryButton" else "steel"
-			var mark := ("p1" if p == 1 else "p2") if i == marked and not is_cpu and cursor[p] < 0 else ""
+			var picking_cpu: bool = teams and touch_player == p and cursor[1] < 0
+			var mark := ("p1" if p == 1 else "p2") if i == marked and (not is_cpu or picking_cpu) and cursor[p] < 0 else ""
 			UI.skin_button(b, role, mark, 5, 2)
 
 	_refresh_roster()
@@ -677,6 +704,8 @@ func _has_pad(p: int) -> bool:
 # ================================================================ acciones
 
 func _locked(p: int) -> bool:
+	if Relay.enabled():
+		return false # se puede seguir recorriendo la lista para quitar o cambiar
 	return ready_flag[p] and not (p == 2 and cpu)
 
 
@@ -747,18 +776,66 @@ func _toggle_ready(p: int) -> void:
 	if Game.mode == "ai_tournament" and AITraining.tournament_eligible(_ids()).size() < 2:
 		_open_exclusions()
 		return
-	if p == 2 and cpu:
+	if Relay.enabled():
+		_add_pick(p) # también para la CPU: se eligen sus tres a mano
 		return
-	# En 3 contra 3 las dos primeras confirmaciones guardan compañeros.
-	if Relay.enabled() and not ready_flag[p] and Game.relay_picks[p].size() < Relay.SIZE - 1:
-		Game.relay_picks[p].append(_current_pick(p))
-		_refresh()
+	if p == 2 and cpu:
 		return
 	ready_flag[p] = not ready_flag[p]
 	if ready_flag[p] and touch_player == p and not ready_flag[3-p]:
 		touch_player = 3-p
 	start_t = -1
 	_refresh()
+
+
+# ---------------------------------------------------------------- equipos 3 contra 3
+
+func _team_full(p: int) -> bool:
+	return Game.relay_picks[p].size() >= Relay.SIZE
+
+
+## Un lado está listo exactamente cuando tiene sus tres.
+func _sync_team_ready() -> void:
+	for p in [1, 2]:
+		ready_flag[p] = _team_full(p)
+	start_t = -1
+
+
+func _add_pick(p: int) -> void:
+	if _team_full(p):
+		return
+	Game.relay_picks[p].append(_current_pick(p))
+	_sync_team_ready()
+	# Completado un equipo, el control pasa al que falta.
+	if _team_full(p) and touch_player == p and not _team_full(3 - p):
+		touch_player = 3 - p
+		row[touch_player] = 0
+	_refresh()
+
+
+func _remove_slot(p: int, n: int) -> void:
+	if n >= Game.relay_picks[p].size():
+		return
+	Game.relay_picks[p].remove_at(n)
+	touch_player = p
+	_sync_team_ready()
+	_refresh()
+
+
+## B: quita al luchador señalado si está en el equipo; si no, el último.
+func _remove_pick(p: int) -> bool:
+	var picks: Array = Game.relay_picks[p]
+	if picks.is_empty():
+		return false
+	var target := picks.size() - 1
+	if not _random_selected(p):
+		var id := str(_ids()[idx[p]])
+		for n in range(picks.size() - 1, -1, -1):
+			if picks[n].id == id:
+				target = n
+				break
+	_remove_slot(p, target)
+	return true
 
 
 # ---------------------------------------------------------------- tarjeta del jugador
@@ -780,7 +857,7 @@ func _step_row(p: int, d: int) -> void:
 	while i >= 0 and i <= 4:
 		if _row_enabled(p, i):
 			# Moverse a otra fila estando listo quita el "listo" para poder cambiarla.
-			if ready_flag[p]:
+			if ready_flag[p] and not Relay.enabled():
 				ready_flag[p] = false
 				start_t = -1
 			row[p] = i
@@ -849,7 +926,7 @@ func _tap_delta(p: int, i: int, d: int) -> void:
 
 ## Toque o clic sobre un botón de la tarjeta.
 func _tap_row(p: int, i: int) -> void:
-	if p == 2 and cpu and i == 4:
+	if p == 2 and cpu and i == 4 and not Relay.enabled():
 		return
 	if not mixer[p].is_empty():
 		if i in [1, 2, 4]:
@@ -901,11 +978,13 @@ func _card_command(p: int, cmd: String) -> void:
 			else:
 				_toggle_ready(p)
 		"back":
-			if ready_flag[p]:
-				_toggle_ready(p)
-			elif Relay.enabled() and not Game.relay_picks[p].is_empty():
-				Game.relay_picks[p].pop_back()
+			if Relay.enabled() and _remove_pick(p):
+				pass
+			elif Relay.enabled() and cpu and p == 2 and touch_player == 2:
+				touch_player = 1 # el rival quedó vacío: volver a tu equipo
 				_refresh()
+			elif ready_flag[p] and not Relay.enabled():
+				_toggle_ready(p)
 			elif row[p] > 0:
 				row[p] = 0
 				_refresh()
@@ -928,7 +1007,7 @@ func _change_item(id: String, d: int) -> void:
 			Game.relay = not Game.relay
 			Game.relay_picks = {1: [], 2: []}
 			ready_flag[1] = false
-			ready_flag[2] = cpu
+			ready_flag[2] = cpu and not Game.relay
 			start_t = -1
 		"stage":
 			var list := _stage_options()
@@ -967,13 +1046,12 @@ func _press_item(id: String, p: int = 1) -> void:
 			_show_help()
 		"rival", "fighter1":
 			if Relay.enabled():
-				# Fija al rival mostrado y pasa a elegir el siguiente; con el equipo completo, vacía.
-				var side := 2 if id == "rival" else 1
-				if Game.relay_picks[side].size() < Relay.SIZE - 1:
-					Game.relay_picks[side].append(_current_pick(side))
-				else:
-					Game.relay_picks[side].clear()
+				# Lleva el control a la lista para elegir el equipo de ese lado.
+				touch_player = 2 if id == "rival" else 1
+				cursor[p] = -1
+				row[touch_player] = 0
 				_refresh()
+				_reveal_tile(touch_player)
 			else:
 				_change_item(id, 1)
 		"exit":
@@ -1173,21 +1251,29 @@ func _command(p: int, cmd: String) -> void:
 			"back", "menu": cursor[p] = -1
 		_refresh()
 		return
-	if not mixer[p].is_empty():
-		_mixer_command(p, cmd)
+	# Contra la CPU, el mismo mando arma también el equipo rival.
+	var side := p
+	if Relay.enabled() and cpu and p == 1 and touch_player == 2:
+		side = 2
+	if not mixer[side].is_empty():
+		_mixer_command(side, cmd)
 		return
 	if cmd == "options":
-		cursor[p] = -1
-		row[p] = 0
-		_step_row(p, 1)
+		cursor[side] = -1
+		row[side] = 0
+		_step_row(side, 1)
 		return
 	if cmd == "menu":
 		cursor[p] = 0
 		_refresh()
 		return
-	if p == 2 and cpu:
+	if side == 2 and cpu and not Relay.enabled():
 		return
-	_card_command(p, cmd)
+	_card_command(side, cmd)
+	if side != p and cursor[side] >= 0: # B sin nada que quitar abre el menú del jugador
+		cursor[p] = cursor[side]
+		cursor[side] = -1
+		_refresh()
 
 
 ## Devuelve el jugador que usa ese mando; si el mando es nuevo, ocupa un lado libre.
@@ -1492,7 +1578,8 @@ func _start_fight() -> void:
 		if Relay.enabled():
 			for side in [1, 2]:
 				var team: Array = Game.relay_picks[side].duplicate()
-				team.append(_current_pick(side))
+				if team.is_empty(): # PELEAR sin elegir: abre el señalado, el resto al azar
+					team.append(_current_pick(side))
 				Game.relay_teams[side] = Relay.fill(team, ids)
 			Game.relay_picks = {1: [], 2: []}
 	Game.goto("fight")

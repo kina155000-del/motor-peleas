@@ -124,7 +124,7 @@ Los luchadores (también la CPU y los aliados) miran hacia donde apuntan o camin
 
 ## Modo 3 contra 3 (relevos)
 
-En el selector, activa **EQUIPOS 3 VS 3** (2 jugadores, contra la CPU o CPU vs CPU). Cada jugador confirma tres peleadores; contra la CPU, pulsa **RIVAL** para fijar cada uno y los que falten salen al azar. Se juega a una sola ronda.
+En el selector, activa **EQUIPOS 3 VS 3** (2 jugadores, contra la CPU o CPU vs CPU). Con **A** se añade cada peleador a la lista de tres de su panel, y con **B** sobre uno ya elegido (o tocando su hueco) se quita. Contra la CPU, al completar tu equipo el mismo mando elige el del rival; si pulsas **PELEAR** antes, los huecos se llenan al azar. Se juega a una sola ronda.
 
 - Relevos: **cruceta ◀ / ▶** del mando (**Q / E** y **[ / ]** en teclado), configurables en Controles. En este modo se mueve con el stick.
 - Quien espera conserva vida, ulti y fase, y recupera poco a poco la mitad del daño recibido (la parte roja de su barra).
