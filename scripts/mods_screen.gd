@@ -139,7 +139,7 @@ func _say(text: String, col: Color = Color("#aab3d6")) -> void:
 
 
 func _pages() -> int:
-	return maxi(1, ceili(float(CharDB.ids().size()) / PER_PAGE))
+	return maxi(1, ceili(float((CharDB.ids().size() + _map_ids().size())) / PER_PAGE))
 
 
 func _turn(d: int) -> void:
@@ -157,16 +157,59 @@ func _rebuild() -> void:
 	_refresh_delete_all()
 	page = clampi(page, 0, _pages() - 1)
 	page_lbl.text = "%d / %d" % [page + 1, _pages()]
-	for id in ids.slice(page * PER_PAGE, (page + 1) * PER_PAGE):
-		list_box.add_child(_row(CharDB.get_character(id)))
+	var maps := _map_ids()
+	for id in (maps + ids).slice(page * PER_PAGE, (page + 1) * PER_PAGE):
+		list_box.add_child(_map_row(StageDB.get_stage(id)) if maps.has(id) else _row(CharDB.get_character(id)))
 	var errors: Array = CharDB.load_errors
 	if errors.size() > 0:
 		var l := UI.make_label("%d paquete(s) con errores: %s" % [errors.size(), str(errors[0])], 16, Color("#ff9a5a"))
 		l.clip_text = true
 		list_box.add_child(l)
 	if status_lbl.text == "":
-		_say("%d personajes instalados · los integrados no se pueden eliminar" % ids.size())
+		_say("%d personajes instalados%s · los integrados no se pueden eliminar" % [ids.size(), "" if maps.is_empty() else " · mapas: %d" % maps.size()])
 	_queue_focus_graph()
+
+
+## Mapas instalados desde .CHA; comparten lista y paginación con los personajes.
+func _map_ids() -> Array:
+	return StageDB.ids().filter(func(id): return str(id).begins_with(MapPacks.PREFIX))
+
+
+func _map_row(stage: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	panel.add_child(margin)
+	var content := HBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	margin.add_child(content)
+	var preview := StagePreview.new()
+	preview.custom_minimum_size = Vector2(128, 72)
+	content.add_child(preview)
+	preview.show_stage(stage)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(text)
+	text.add_child(UI.make_label(str(stage.name), 24))
+	text.add_child(UI.make_label("%s · mapa importado" % stage.owner, 16, Color("#8a93b8")))
+	var del := UI.make_button("ELIMINAR MAPA", func(): _ask_delete_map(stage), Vector2(150, 44))
+	content.add_child(del)
+	return panel
+
+
+func _ask_delete_map(stage: Dictionary) -> void:
+	if _batch_active:
+		return
+	_open_delete_confirmation("¿ELIMINAR EL MAPA %s?" % stage.name,
+		"Se borrará el mapa importado. Podrás volver a instalarlo cuando quieras.",
+		func():
+			_close_confirm()
+			if MapPacks.remove(stage.id):
+				_say("Eliminado: %s" % stage.name, Color("#46d17a"))
+			else:
+				_say("No se pudo eliminar %s" % stage.name, Color("#ff5a5a"))
+			_rebuild())
 
 
 func _queue_focus_graph() -> void:

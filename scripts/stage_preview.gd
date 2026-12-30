@@ -9,8 +9,7 @@ var _background: Texture2D
 
 func show_stage(value: Dictionary) -> void:
 	stage = value
-	var path := str(value.get("background", ""))
-	_background = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
+	_background = MapPacks.background_texture(value)
 	queue_redraw()
 
 

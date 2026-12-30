@@ -130,6 +130,17 @@ En el selector, activa **EQUIPOS 3 VS 3** (2 jugadores, contra la CPU o CPU vs C
 - Quien espera conserva vida, ulti y fase, y recupera poco a poco la mitad del daño recibido (la parte roja de su barra).
 - Tras un K.O. entra el siguiente; pierde el equipo que se queda sin peleadores.
 
+## Mapas instalables (.CHA)
+
+Se importan igual que los personajes: **Personajes y mods → Importar .CHA / ZIP**. Aparecen en el selector de escenarios y se eliminan desde esa misma pantalla.
+
+Un mapa es un ZIP renombrado a `.cha` con:
+
+- `stage.json`: obligatorio, con el mismo formato que los de `stages/` (`id`, `name`, `author`, tema, plataformas, peligros, gravedad, clima…).
+- Una imagen de fondo opcional (PNG, JPG, WEBP o SVG; 1280×720 recomendado), indicada en `"background": "fondo.png"`.
+
+No debe llevar `manifest.json`, que es lo que identifica a un personaje. Hay un ejemplo en `samples/mapa_ejemplo/` y ya empaquetado en `samples/mapa_ejemplo.cha`.
+
 ## Puntería de proyectiles
 
 Sin apuntar, si un tiro recto pasaría por arriba o por debajo del rival que tienes delante (hasta 40°), sale inclinado hacia él. La dirección se puede corregir mientras se prepara el disparo, y la línea de puntos también aparece al apuntar arriba o abajo con teclado o cruceta. Apuntar a mano siempre manda; los tiros parabólicos y los teledirigidos no cambian. La ayuda se activa o desactiva con **AUTO APUNTADO** en Configuración o en Controles.

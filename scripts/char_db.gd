@@ -470,6 +470,8 @@ func scan_character_folder(root: String) -> Dictionary:
 ## Prevalidar sin instalar ni copiar archivos. El importador vuelve a validar
 ## el paquete antes de escribirlo, incluso si cambió desde la inspección.
 func inspect_cha(path: String) -> Dictionary:
+	if MapPacks.is_map(path):
+		return MapPacks.read(path)
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return _err("No se pudo abrir el archivo")
@@ -514,6 +516,11 @@ func _recover_interrupted_imports() -> void:
 
 
 func import_cha(path: String, confirmed: bool = true, reload_after: bool = true, expected_id: String = "", allowed_permissions = null, expected_version: String = "", expected_sha256: String = "") -> Dictionary:
+	# Los mapas usan el mismo botón: se reconocen por su stage.json.
+	if MapPacks.is_map(path):
+		if not expected_sha256.is_empty():
+			return _err("Los mapas no se instalan desde el catálogo")
+		return MapPacks.install(path, expected_id)
 	# La extensión no se exige: Android puede entregar rutas/nombres sin .cha.
 	# Copiar en bloques evita mantener el paquete completo en RAM (límite comprimido: 512 MB).
 	var f := FileAccess.open(path, FileAccess.READ)

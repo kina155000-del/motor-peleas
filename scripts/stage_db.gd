@@ -299,6 +299,8 @@ static func rebuild() -> void:
 		var ch = CharDB.get_character(cid)
 		for st in ch.get("stage_defs", []):
 			_register("%s/%s" % [cid, st.id], st, str(ch.name))
+	for pack in MapPacks.installed():
+		_register(pack.character.id, pack.stage, str(pack.character.author))
 	# Integrated maps first, then sorted namespaced maps. Rebuilding after
 	# a character install cannot shuffle the relative order of existing IDs.
 	_order.sort_custom(func(a, b):

@@ -5347,7 +5347,7 @@ func _draw() -> void:
 	var bg_path := str(stage.get("background", ""))
 	if bg_path != _stage_background_path:
 		_stage_background_path = bg_path
-		_stage_background_texture = load(bg_path) as Texture2D if not bg_path.is_empty() and ResourceLoader.exists(bg_path) else null
+		_stage_background_texture = MapPacks.background_texture(stage)
 	# El recurso debe vivir mientras Godot conserva el comando de dibujo.
 	# Si un script o el laboratorio cambia el tema, se ve el cielo de ese tema.
 	if stage_theme == str(stage.preset) and _stage_background_texture != null:

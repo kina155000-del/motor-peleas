@@ -1,0 +1,13 @@
+{
+  "id": "ciudad_aurora",
+  "name": "Ciudad Aurora",
+  "author": "Ejemplo",
+  "version": "1.0",
+  "description": "Mapa de ejemplo instalable: aurora, dos plataformas y nieve.",
+  "background": "fondo.svg",
+  "theme": {"preset": "night", "ground": "#152033", "line": "#5ff0c4", "floor": "neon", "moon": false, "mountains": false},
+  "bounds": {"left": 70, "right": 1210},
+  "gravity": 1.0,
+  "platforms": [{"x": 190, "y": 455, "w": 260}, {"x": 830, "y": 455, "w": 260}],
+  "weather": {"type": "snow", "intensity": 0.6}
+}
