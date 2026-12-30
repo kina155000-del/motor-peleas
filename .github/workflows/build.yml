@@ -256,6 +256,18 @@ jobs:
           grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
           if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
 
+      - name: Regresión de embestidas en vuelo
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-air-lunge"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/air_lunge.tscn 2>&1 | tee "air-lunge-$TV.log"
+            grep -Fx "AIR LUNGE FAILS 0" "air-lunge-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "air-lunge-$TV.log"; then exit 1; fi
+          done
+
       - name: Regresión de rayos sostenidos por energía
         shell: bash
         run: |
@@ -1136,6 +1148,18 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/continuous_beam.tscn 2>&1 | tee continuous-beam.log
           grep -Fx "CONTINUOUS BEAM FAILS 0" continuous-beam.log
           if grep -E "SCRIPT ERROR|Parse Error" continuous-beam.log; then exit 1; fi
+
+      - name: Regresión de embestidas en vuelo
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-air-lunge"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/air_lunge.tscn 2>&1 | tee "air-lunge-$TV.log"
+            grep -Fx "AIR LUNGE FAILS 0" "air-lunge-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "air-lunge-$TV.log"; then exit 1; fi
+          done
 
       - name: Regresión de rayos sostenidos por energía
         shell: bash

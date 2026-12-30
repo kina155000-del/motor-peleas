@@ -1365,6 +1365,17 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 		"spawn": {},
 		"color": _color(a.get("color", ""), Color("#ffffff")),
 	}
+	# Dos modificadores explícitos del lunge normal. Los ataques antiguos
+	# conservan exactamente sus claves y comportamiento de movimiento.
+	for flag in ["air_lunge", "lunge_stop_on_hit"]:
+		if a.has(flag):
+			if typeof(a[flag]) != TYPE_BOOL:
+				errors.append(label + ": " + flag + " debe ser booleano")
+			elif a[flag]:
+				if kind != "melee" or out.lunge == 0.0 or out.beam or a.has("arc_slam"):
+					errors.append(label + ": " + flag + " requiere melee con lunge distinto de cero, sin beam ni arc_slam")
+				else:
+					out[flag] = true
 	# Rayo continuo genérico: solo el nuevo objeto habilita esta ruta.
 	# Los rayos antiguos conservan sus controladores y sus tiempos.
 	if a.has("beam_config"):

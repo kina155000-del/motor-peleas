@@ -1217,6 +1217,8 @@ Campos comunes reconocidos por el validador:
 - timestop: 0–180 frames; predeterminado 0. Requiere permiso time.
 - phase: id de fase a activar; requiere permiso phase y una fase declarada.
 - lunge: -20 a 20; desplazamiento/impulso horizontal durante la ventana activa.
+- air_lunge: true opcional; conserva el avance de lunge durante vuelo activo, sin variar altura; al terminar recupera el control de vuelo normal.
+- lunge_stop_on_hit: true opcional; detiene la embestida al contacto confirmado (incluye escudo), tanto en suelo como en vuelo. No altera daño, impactos permitidos ni animación. Ambos modificadores requieren melee con lunge no nulo, sin beam ni arc_slam; no afectan ataques antiguos.
 - max_hits: 1–12 impactos por ejecución.
 - rehit: 1–60 frames entre impactos repetidos.
 - effects: estados/efectos aplicados al objetivo al impactar.
@@ -1735,6 +1737,8 @@ Campos normalizados de ataque:
 - hitstop: 0–30 frames.
 - knockback: {"x": -25..25, "y": -25..25}.
 - lunge: -20..20; desplazamiento de avance durante la ventana activa.
+- air_lunge: true opcional; conserva el avance de lunge durante vuelo activo, sin variar altura; al terminar recupera el control de vuelo normal.
+- lunge_stop_on_hit: true opcional; detiene la embestida al contacto confirmado (incluye escudo), tanto en suelo como en vuelo. No altera daño, impactos permitidos ni animación. Ambos modificadores requieren melee con lunge no nulo, sin beam ni arc_slam; no afectan ataques antiguos.
 - max_hits: 1–12 impactos.
 - rehit: 1–60 frames entre impactos repetidos.
 - effects: lista de estados que aplica al objetivo.

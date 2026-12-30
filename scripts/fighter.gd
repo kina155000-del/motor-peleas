@@ -1264,7 +1264,9 @@ func _tick_attack(inp: Dictionary = {}) -> void:
 			fight.spawn_projectile(self, a)
 		elif a.kind == "spawn":
 			fight.spawn_entity(self, a)
-	if atk_frame > a.startup and atk_frame <= a.startup + a.active and a.lunge != 0.0:
+	if bool(a.get("lunge_stop_on_hit", false)) and atk_connected:
+		vel.x = 0.0 # ya hubo contacto; no volver a empujar durante la animación
+	elif atk_frame > a.startup and atk_frame <= a.startup + a.active and a.lunge != 0.0:
 		vel.x = facing * a.lunge
 	elif grounded():
 		vel.x *= (fight.stage_friction if fight != null else FRICTION)
@@ -1481,7 +1483,12 @@ func _integrate() -> void:
 				state = S.AIR
 			if opp != null:
 				facing = look_side()
-		vel = _drive * float(data.speed) * slow_mult()
+		if state == S.ATTACK and attack != null and is_active() and bool(attack.get("air_lunge", false)) and float(attack.lunge) != 0.0:
+			# La embestida sustituye al control manual solamente en emisión.
+			# Conserva la altitud y usa el mismo avance firmado que en suelo.
+			vel = Vector2(0.0 if bool(attack.get("lunge_stop_on_hit", false)) and atk_connected else facing * float(attack.lunge), 0.0)
+		else:
+			vel = _drive * float(data.speed) * slow_mult()
 		pos += vel
 		pos.y = clampf(pos.y, 182.0, Game.GROUND_Y - 20.0)
 		pos.x = clampf(pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
