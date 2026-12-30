@@ -99,6 +99,11 @@ var _portrait_worker_running := false
 var bundled_validation_count := 0
 var bundled_asset_open_count := 0
 var _skin_cache := {}       # "personaje/skin" -> recursos de la skin
+var _phase_prefetch: Dictionary = {}
+var _phase_prefetch_thread: Thread
+var _phase_prefetch_disabled := false
+var phase_prefetch_max_step_usec := 0 # profiling only; no gameplay timing
+
 var _sound_cache := {}      # personaje -> {evento: [AudioStream]}
 var _audio_load_warnings := {} # personaje -> errores de decodificación de audio
 var _music_cache := {}      # personaje -> AudioStream
@@ -180,9 +185,11 @@ class ZipPack:
 		if z != null:
 			z.close()
 
-	func _decode(p: String) -> Image:
+	func _decode(p: String, limit: int = -1) -> Image:
 		var bytes := read(p)
-		if bytes.is_empty() or bytes.size() > CharDB.MAX_IMAGE_BYTES:
+		if limit < 0:
+			limit = CharDB.MAX_IMAGE_BYTES
+		if bytes.is_empty() or bytes.size() > limit:
 			return null
 		var img := Image.new()
 		var err := ERR_FILE_UNRECOGNIZED
@@ -1138,6 +1145,11 @@ func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = fa
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
+				if ph.has("health_floor_on_transform"):
+					var floor_value := _num(ph, "health_floor_on_transform", 0.0, 1.0, 0.0, "fase " + pid, errors, true)
+					if not perms.has("heal"):
+						errors.append("fase %s: health_floor_on_transform requiere el permiso 'heal'" % pid)
+					pd.health_floor_on_transform = floor_value
 				var psl = ph.get("slots", {})
 				if typeof(psl) == TYPE_DICTIONARY:
 					for sk in psl.keys():
@@ -2283,6 +2295,7 @@ func _norm_sounds(raw, pack, warnings: Array, budget: Array) -> Dictionary:
 # ---------------------------------------------------------------- carga diferida
 
 func clear_cache() -> void:
+	cancel_phase_prefetch()
 	portrait_revision += 1
 	_portrait_cache.clear()
 	_skin_cache.clear()
@@ -2298,6 +2311,7 @@ func clear_cache() -> void:
 ## Las miniaturas permanecen para el menú. Las hojas, fases y audios de combate
 ## se recargan bajo demanda al volver a luchar; no quedan residentes en selección.
 func release_battle_resources() -> void:
+	cancel_phase_prefetch()
 	_skin_cache.clear()
 	_sound_cache.clear()
 	_music_cache.clear()
@@ -2560,10 +2574,11 @@ func get_portrait(char_id: String, skin_id: String = "") -> Texture2D:
 
 ## Separar ANTES de crear texturas. Cada página contiene cuadros enteros.
 ## Un cuadro excepcionalmente grande se distribuye en varias teselas.
-func _sheet_pages(img: Image, fw: int, limit: int) -> Dictionary:
+static func _sheet_pages(img: Image, fw: int, limit: int, cpu_only: bool = false) -> Dictionary:
 	var stride := maxi(1, limit / fw)
 	var step_x := mini(limit, fw * stride)
-	var pages: Array[Texture2D] = []
+	var textures: Array[Texture2D] = []
+	var pages: Array = [] if cpu_only else textures
 	var rows := ceili(float(img.get_height()) / limit)
 	var cols := ceili(float(fw) / limit)
 	for start in range(0, img.get_width(), fw * stride):
@@ -2573,7 +2588,7 @@ func _sheet_pages(img: Image, fw: int, limit: int) -> Dictionary:
 				var w := mini(step_x, mini(img.get_width() - x, fw * stride - col * limit))
 				var h := mini(limit, img.get_height() - y)
 				var part := img if img.get_size() == Vector2i(w, h) else img.get_region(Rect2i(x, y, w, h))
-				var tex := ImageTexture.create_from_image(part)
+				var tex = part if cpu_only else ImageTexture.create_from_image(part)
 				if tex == null:
 					return {}
 				pages.append(tex)
@@ -2584,7 +2599,7 @@ func _sheet_pages(img: Image, fw: int, limit: int) -> Dictionary:
 ## Cada cuadro conserva un rectángulo lógico original, su desplazamiento y su
 ## página. Se copia un margen transparente para que el filtrado no mezcle cuadros.
 ## Si no ahorra al menos 15% o un cuadro no cabe, se usa el cargador convencional.
-func _compact_tv_sheet(img: Image, fw: int, frame_count: int, preserve_first: bool = false) -> Dictionary:
+static func _compact_tv_sheet(img: Image, fw: int, frame_count: int, preserve_first: bool = false, cpu_only: bool = false) -> Dictionary:
 	if img == null or fw > TV_ATLAS_PAGE or img.get_height() > TV_ATLAS_PAGE or frame_count < 2:
 		return {}
 	var fh := img.get_height()
@@ -2650,7 +2665,8 @@ func _compact_tv_sheet(img: Image, fw: int, frame_count: int, preserve_first: bo
 	# usan RGBA8 como cualquier ImageTexture de una hoja con transparencia.
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
-	var pages: Array[Texture2D] = []
+	var textures: Array[Texture2D] = []
+	var pages: Array = [] if cpu_only else textures
 	for page_index in range(extents.size()):
 		var extent := extents[page_index]
 		var cropped := Image.create_empty(extent.x, extent.y, false, Image.FORMAT_RGBA8)
@@ -2662,7 +2678,7 @@ func _compact_tv_sheet(img: Image, fw: int, frame_count: int, preserve_first: bo
 			var rect: Rect2i = frame.rect
 			var original := Rect2i(Vector2i(int(frame.index) * fw, 0) + rect.position, rect.size)
 			cropped.blit_rect(img, original, region.source.position)
-		var tex := ImageTexture.create_from_image(cropped)
+		var tex = cropped if cpu_only else ImageTexture.create_from_image(cropped)
 		if tex == null:
 			return {}
 		pages.append(tex)
@@ -2719,53 +2735,121 @@ func draw_frame(canvas: CanvasItem, a: Dictionary, frame: int, dest: Rect2, tint
 			canvas.draw_texture_rect_region(page, Rect2(dest.position + offset * scale_xy, size * scale_xy), Rect2((frame % stride) * fw, 0, size.x, size.y), tint)
 
 
-func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android") or OS.has_feature("web")):
+## Native background worker: read/decode and copy only CPU Image data.
+## An independent ZipPack is used exclusively by the current task. The main
+## thread never touches its reader until Thread.wait_to_finish has returned.
+static func _prepare_phase_atlas(pack, a: Dictionary, label: String, tv: bool, mobile: bool, remaining: int, max_size: Vector2i, max_image_bytes: int) -> Dictionary:
+	var sheet: Image = pack._decode(a.file, max_image_bytes)
+	if sheet == null or sheet.get_width() > max_size.x or sheet.get_height() > max_size.y:
+		return {"error": "%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, max_size.x, max_size.y]}
+	var width := sheet.get_width()
+	var height := sheet.get_height()
+	var cost := width * height * 4
+	var frame_count := int(a.frames)
+	if remaining < cost:
+		return {"error": "%s: la skin supera el presupuesto de memoria de texturas" % label}
+	var data: Dictionary = {}
+	if tv and frame_count > 1 and width % frame_count == 0 and width / frame_count >= 4 and height >= 4:
+		data = _compact_tv_sheet(sheet, width / frame_count, frame_count, true, true)
+	if data.is_empty() and mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
+		if frame_count < 1 or width % frame_count != 0 or width / frame_count < 4 or height < 4:
+			return {"error": "%s: dimensiones de cuadros inválidas en %s" % [label, a.file]}
+		data = _sheet_pages(sheet, width / frame_count, ANDROID_PAGE, true)
+	elif data.is_empty():
+		data = {"tex": sheet}
+	if data.get("tex") == null:
+		return {"error": "%s: no se pudo crear la textura %s" % [label, a.file]}
+	data.width = width
+	data.fh = height
+	data.texture_bytes = int(data.get("texture_bytes", cost))
+	if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0 and not data.has("bounds_frames"):
+		var frame_width: int = width / frame_count
+		data.bounds_frames = frame_count
+		data.first_bounds = sheet.get_region(Rect2i(0, 0, frame_width, height)).get_used_rect()
+		data.last_bounds = sheet.get_region(Rect2i((frame_count - 1) * frame_width, 0, frame_width, height)).get_used_rect()
+	return {"data": data, "cost": cost}
+
+
+## Only the render/main thread may create or replace GPU textures.
+func _upload_prepared_atlas(cpu: Dictionary) -> Dictionary:
+	if cpu.has("error"):
+		return {}
+	var data: Dictionary = cpu.data
+	for key in ["compact_pages", "pages"]:
+		if not data.has(key):
+			continue
+		var textures: Array[Texture2D] = []
+		for image in data[key]:
+			var texture: Texture2D = image if image is Texture2D else ImageTexture.create_from_image(image)
+			if texture == null:
+				return {}
+			textures.append(texture)
+		data[key] = textures
+		data.tex = textures[0]
+		return data
+	if data.tex is Image:
+		data.tex = ImageTexture.create_from_image(data.tex)
+	return data if data.tex != null else {}
+
+
+func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: String, warnings: Array, android: bool = OS.has_feature("android") or OS.has_feature("web"), prepared: Dictionary = {}):
 	var frame_count := int(a.frames)
 	var tv := Game.tv_performance_enabled() and pack is ZipPack
 	var mobile := (android or tv) and pack is ZipPack
 	var key := str(a.file) + ("#%d" % frame_count if mobile else "")
 	if not loaded.has(key):
-		var sheet = pack.sheet(a.file)
-		if sheet == null:
-			warnings.append("%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
-			return null
-		var width: int = sheet.get_width()
-		var height: int = sheet.get_height()
-		if width > MAX_SHEET_W or height > MAX_SHEET_H:
-			warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
-			return null
-		var cost := width * height * 4
-		if budget[0] < cost:
-			warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
-			return null
-		var data: Dictionary = {}
-		var keep_first := true
-		if tv and frame_count > 1 and width % frame_count == 0 and width / frame_count >= 4 and height >= 4:
-			data = _compact_tv_sheet(sheet, width / frame_count, frame_count, keep_first)
-		if data.is_empty() and mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
-			if frame_count < 1 or width % frame_count != 0 or width / frame_count < 4 or height < 4:
-				warnings.append("%s: dimensiones de cuadros inválidas en %s" % [label, a.file])
+		if not prepared.is_empty():
+			if prepared.has("error"):
+				warnings.append(str(prepared.error))
 				return null
-			data = _sheet_pages(sheet, width / frame_count, ANDROID_PAGE)
-		elif data.is_empty():
-			data = {"tex": ImageTexture.create_from_image(sheet) if sheet is Image else sheet}
-		if data.get("tex") == null:
-			warnings.append("%s: no se pudo crear la textura %s" % [label, a.file])
-			return null
-		data.width = width
-		data.fh = height
-		data.texture_bytes = int(data.get("texture_bytes", cost))
-		# Solo metadatos de presentación: detectar un KO dibujado ya tumbado
-		# y calcular su apoyo en el suelo, sin tocar la textura del paquete.
-		if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0 and not data.has("bounds_frames"):
-			var image: Image = sheet if sheet is Image else sheet.get_image()
-			if image != null and not image.is_empty():
-				var frame_width: int = width / frame_count
-				data.bounds_frames = frame_count
-				data.first_bounds = image.get_region(Rect2i(0, 0, frame_width, height)).get_used_rect()
-				data.last_bounds = image.get_region(Rect2i((frame_count - 1) * frame_width, 0, frame_width, height)).get_used_rect()
-		loaded[key] = data
-		budget[0] -= cost
+			var data := _upload_prepared_atlas(prepared)
+			if data.is_empty():
+				warnings.append("%s: no se pudo crear la textura %s" % [label, a.file])
+				return null
+			loaded[key] = data
+			budget[0] -= int(prepared.cost)
+		else:
+			var sheet = pack.sheet(a.file)
+			if sheet == null:
+				warnings.append("%s: no se pudo leer %s (máx %dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+				return null
+			var width: int = sheet.get_width()
+			var height: int = sheet.get_height()
+			if width > MAX_SHEET_W or height > MAX_SHEET_H:
+				warnings.append("%s: %s supera las dimensiones máximas (%dx%d px)" % [label, a.file, MAX_SHEET_W, MAX_SHEET_H])
+				return null
+			var cost := width * height * 4
+			if budget[0] < cost:
+				warnings.append("%s: la skin supera el presupuesto de memoria de texturas" % label)
+				return null
+			var data: Dictionary = {}
+			var keep_first := true
+			if tv and frame_count > 1 and width % frame_count == 0 and width / frame_count >= 4 and height >= 4:
+				data = _compact_tv_sheet(sheet, width / frame_count, frame_count, keep_first)
+			if data.is_empty() and mobile and (width > ANDROID_PAGE or height > ANDROID_PAGE):
+				if frame_count < 1 or width % frame_count != 0 or width / frame_count < 4 or height < 4:
+					warnings.append("%s: dimensiones de cuadros inválidas en %s" % [label, a.file])
+					return null
+				data = _sheet_pages(sheet, width / frame_count, ANDROID_PAGE)
+			elif data.is_empty():
+				data = {"tex": ImageTexture.create_from_image(sheet) if sheet is Image else sheet}
+			if data.get("tex") == null:
+				warnings.append("%s: no se pudo crear la textura %s" % [label, a.file])
+				return null
+			data.width = width
+			data.fh = height
+			data.texture_bytes = int(data.get("texture_bytes", cost))
+			# Solo metadatos de presentación: detectar un KO dibujado ya tumbado
+			# y calcular su apoyo en el suelo, sin tocar la textura del paquete.
+			if (label in ["idle", "ko"] or label.ends_with(" anims.idle") or label.ends_with(" anims.ko")) and frame_count > 0 and width % frame_count == 0 and not data.has("bounds_frames"):
+				var image: Image = sheet if sheet is Image else sheet.get_image()
+				if image != null and not image.is_empty():
+					var frame_width: int = width / frame_count
+					data.bounds_frames = frame_count
+					data.first_bounds = image.get_region(Rect2i(0, 0, frame_width, height)).get_used_rect()
+					data.last_bounds = image.get_region(Rect2i((frame_count - 1) * frame_width, 0, frame_width, height)).get_used_rect()
+			loaded[key] = data
+			budget[0] -= cost
 	var anim: Dictionary = loaded[key].duplicate()
 	var full_width: int = anim.width
 	if frame_count < 1 or full_width % frame_count != 0:
@@ -2782,6 +2866,19 @@ func _load_anim(pack, a: Dictionary, loaded: Dictionary, budget: Array, label: S
 ## Recursos visuales completos de una skin (se usan en combate). Siempre devuelve un diccionario;
 ## si algo falla queda vacío y el luchador se dibuja con formas.
 func get_skin_res(char_id: String, skin_id: String = "") -> Dictionary:
+	var key := "%s/%s" % [char_id, skin_id]
+	if not _phase_prefetch.is_empty() and not _phase_prefetch.get("cancelled", false) and str(_phase_prefetch.job.key) == key:
+		var active_job: Dictionary = _phase_prefetch.job
+		if _phase_prefetch_thread != null:
+			var prepared = _phase_prefetch_thread.wait_to_finish()
+			_phase_prefetch_thread = null
+			_skin_load_step(active_job, prepared if prepared is Dictionary else {})
+		elif _phase_prefetch.has("prepared"):
+			_skin_load_step(active_job, _phase_prefetch.prepared)
+		_phase_prefetch = {}
+		while int(active_job.next) < active_job.tasks.size():
+			_skin_load_step(active_job)
+		return _finish_skin_load(active_job)
 	var job := _begin_skin_load(char_id, skin_id)
 	if job.has("cached"):
 		return job.cached
@@ -2807,6 +2904,136 @@ func get_skin_res_incremental(char_id: String, skin_id: String, progress: Callab
 		progress.call(int(job.next), total)
 		await get_tree().process_frame
 	return _finish_skin_load(job)
+
+
+## One speculative native ZIP skin at a time. Caller accounts for the
+## scene's strong references before opening it; normal on-demand loaders
+## retain the original fallback and compatibility/permission behavior.
+func request_phase_prefetch(owner: Node, char_id: String, skin_id: String) -> bool:
+	if not phase_prefetch_allowed() or not is_instance_valid(owner):
+		return false
+	var ch = characters.get(char_id)
+	var key := "%s/%s" % [char_id, skin_id]
+	if ch == null or str(ch.get("pack_ref", {}).get("kind", "")) != "zip" or _skin_cache.has(key):
+		return false
+	var job := _begin_skin_load(char_id, skin_id)
+	if job.has("cached") or not job.pack is ZipPack:
+		if job.get("pack") != null:
+			job.pack.close()
+		return false
+	_phase_prefetch = {"owner": weakref(owner), "job": job, "cancelled": false,
+		"tv": Game.tv_performance_enabled(), "mobile": OS.has_feature("android") or Game.tv_performance_enabled()}
+	return true
+
+
+func cancel_phase_prefetch(owner: Node = null) -> void:
+	if _phase_prefetch.is_empty():
+		return
+	if owner == null or _phase_prefetch.owner.get_ref() == owner:
+		_phase_prefetch.cancelled = true
+
+
+func phase_prefetch_pending() -> bool:
+	return not _phase_prefetch.is_empty()
+
+
+func phase_prefetch_allowed() -> bool:
+	return not OS.has_feature("web") and not _phase_prefetch_disabled and _phase_prefetch.is_empty()
+
+
+func phase_skin_is_cached(char_id: String, skin_id: String) -> bool:
+	return _skin_cache.has("%s/%s" % [char_id, skin_id])
+
+
+## Upload exactly one page of CPU results in a render frame. The ordinary
+## synchronous path simply reuses pages already uploaded when a cast ends.
+func _upload_phase_page(prepared: Dictionary) -> bool:
+	if prepared.has("error"):
+		return true
+	var data: Dictionary = prepared.data
+	for key in ["compact_pages", "pages"]:
+		if not data.has(key):
+			continue
+		for i in range(data[key].size()):
+			if data[key][i] is Image:
+				var texture := ImageTexture.create_from_image(data[key][i])
+				if texture == null:
+					prepared.error = "No se pudo crear la textura de la fase"
+					return true
+				data[key][i] = texture
+				if i == 0:
+					data.tex = texture
+				return i == data[key].size() - 1
+		return true
+	if data.tex is Image:
+		data.tex = ImageTexture.create_from_image(data.tex)
+		if data.tex == null:
+			prepared.error = "No se pudo crear la textura de la fase"
+	return true
+
+
+func _process(_delta: float) -> void:
+	if _phase_prefetch.is_empty():
+		return
+	var job: Dictionary = _phase_prefetch.job
+	var owner = _phase_prefetch.owner.get_ref()
+	if not is_instance_valid(owner) or not owner._phase_prefetch_still_wanted(str(job.key)):
+		_phase_prefetch.cancelled = true
+	if _phase_prefetch_thread != null:
+		if _phase_prefetch_thread.is_alive():
+			return
+		var prepared = _phase_prefetch_thread.wait_to_finish()
+		_phase_prefetch_thread = null
+		if prepared is Dictionary and not prepared.is_empty():
+			_phase_prefetch.prepared = prepared
+		else:
+			_phase_prefetch.cancelled = true
+			_phase_prefetch_disabled = true
+	# Close the ZIP once its private reader is no longer being used. Never
+	# publish incomplete or canceled resources into a later match/catalog.
+	if _phase_prefetch.cancelled:
+		job.pack.close()
+		_phase_prefetch = {}
+		return
+	if _phase_prefetch.has("prepared"):
+		var prepared: Dictionary = _phase_prefetch.prepared
+		var start := Time.get_ticks_usec()
+		var uploaded := _upload_phase_page(prepared)
+		if uploaded:
+			_skin_load_step(job, prepared)
+			_phase_prefetch.erase("prepared")
+		phase_prefetch_max_step_usec = maxi(phase_prefetch_max_step_usec, Time.get_ticks_usec() - start)
+		if not uploaded:
+			return
+	if int(job.next) >= job.tasks.size():
+		if not _skin_cache.has(str(job.key)) and owner._phase_cache_slot_available(str(job.key)):
+			_finish_skin_load(job)
+		else:
+			job.pack.close()
+		_phase_prefetch = {}
+		return
+	var task: Dictionary = job.tasks[int(job.next)]
+	var mobile: bool = _phase_prefetch.mobile
+	var lookup := str(task.anim.file) + ("#%d" % int(task.anim.frames) if mobile else "")
+	if job.loaded.has(lookup):
+		_skin_load_step(job)
+		return
+	_phase_prefetch_thread = Thread.new()
+	var err := _phase_prefetch_thread.start(_prepare_phase_atlas.bind(job.pack, task.anim, task.label, _phase_prefetch.tv, mobile, int(job.budget[0]), Vector2i(MAX_SHEET_W, MAX_SHEET_H), MAX_IMAGE_BYTES), Thread.PRIORITY_LOW)
+	if err != OK:
+		_phase_prefetch_thread = null
+		_phase_prefetch.cancelled = true
+		_phase_prefetch_disabled = true
+
+
+func _exit_tree() -> void:
+	# Only application shutdown waits for an in-flight CPU task.
+	if _phase_prefetch_thread != null:
+		_phase_prefetch_thread.wait_to_finish()
+		_phase_prefetch_thread = null
+	if not _phase_prefetch.is_empty():
+		_phase_prefetch.job.pack.close()
+		_phase_prefetch = {}
 
 
 func _begin_skin_load(char_id: String, skin_id: String) -> Dictionary:
@@ -2852,9 +3079,9 @@ func _begin_skin_load(char_id: String, skin_id: String) -> Dictionary:
 		"loaded": {}, "budget": [MAX_TEXTURE_BYTES]}
 
 
-func _skin_load_step(job: Dictionary) -> void:
+func _skin_load_step(job: Dictionary, prepared: Dictionary = {}) -> void:
 	var task: Dictionary = job.tasks[int(job.next)]
-	var a = _load_anim(job.pack, task.anim, job.loaded, job.budget, task.label, job.res.warnings)
+	var a = _load_anim(job.pack, task.anim, job.loaded, job.budget, task.label, job.res.warnings, OS.has_feature("android") or OS.has_feature("web"), prepared)
 	if a != null:
 		task.dest[task.key] = a
 	job.next = int(job.next) + 1

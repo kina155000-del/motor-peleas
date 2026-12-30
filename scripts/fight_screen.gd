@@ -20,6 +20,7 @@ const MAX_METEOR_IMPACTS := 80
 
 var f1: Fighter
 var f2: Fighter
+var _phase_prefetch_failed: Dictionary = {}
 var relay: Relay = null # solo en 3 contra 3
 var projectiles: Array = []
 var ultimate_fields: Array = []
@@ -173,6 +174,7 @@ func _abort_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	CharDB.cancel_phase_prefetch(self)
 	Controls.relay = false
 	Controls.rebuild()
 	# Stop the scene-owned channel before releasing other scene resources.
@@ -863,6 +865,118 @@ func announce(text: String) -> void:
 		return
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(text, voices[0], int(clampf(Game.voice_volume, 0.2, 1.0) * 100.0), 0.55, 0.8)
+
+
+# Speculation is render-clock work, never a tick or gameplay transition.
+# The pending ZIP worker is autoload-owned and can finish disposal after a
+# rematch. No random phase/copy/relay prediction, no loading at boot.
+func _process(_delta: float) -> void:
+	if phase != "fight" or Game.tutorial_active or relay != null or not CharDB.phase_prefetch_allowed():
+		return
+	if not is_instance_valid(f1) or not is_instance_valid(f2) or _phase_prefetch_has_borrowed_resources():
+		return
+	for actor in [f1, f2]:
+		if _prefetch_next_phase(actor):
+			break
+
+
+func _phase_prefetch_has_borrowed_resources() -> bool:
+	for actor in [f1, f2]:
+		if actor.mirror_active or actor.random_phase_active or not actor.visual_original_skin.is_empty() or not actor.borrowed_source.is_empty():
+			return true
+	return false
+
+
+func _phase_prefetch_candidate(actor: Fighter) -> String:
+	if actor.state == Fighter.S.KO or actor.mirror_active or actor.random_phase_active or actor.base_data.get("pack_ref", {}).get("kind") != "zip":
+		return ""
+	# The action already selected by a real cast outranks a future guess.
+	var candidates: Array = []
+	if actor.state == Fighter.S.ATTACK and actor.attack != null and not actor.attack.get("_random_copy", false):
+		candidates.append(actor.attack)
+	for slot in ["ulti", "ataque_1", "ataque_2", "ataque_3"]:
+		var a: Dictionary = actor.data.slots.get(slot, {})
+		if a.get("cycle", []).is_empty() and not a.has("random_phase") and not a.has("random_roster"):
+			candidates.append(a)
+	for a in candidates:
+		var target := str(a.get("phase", ""))
+		if target.is_empty() or target == "base" or target == actor.phase_id or not actor.base_data.get("phases", {}).has(target):
+			continue
+		var id := str(actor.base_data.id)
+		var sid := CharDB.phase_skin_id(actor.base_data, target, str(actor.base_skin.get("id", "")))
+		if sid != str(actor.skin.get("id", "")):
+			return "%s/%s" % [id, sid]
+	return ""
+
+
+func _phase_prefetch_still_wanted(key: String) -> bool:
+	if phase != "fight" or Game.tutorial_active or relay != null or not is_instance_valid(f1) or not is_instance_valid(f2) or _phase_prefetch_has_borrowed_resources():
+		return false
+	return _phase_prefetch_candidate(f1) == key or _phase_prefetch_candidate(f2) == key
+
+
+func _prefetch_next_phase(actor: Fighter) -> bool:
+	var key := _phase_prefetch_candidate(actor)
+	if key.is_empty() or _phase_prefetch_failed.has(key):
+		return false
+	var id := key.get_slice("/", 0)
+	var sid := key.get_slice("/", 1)
+	if actor.prepared_phase_skins.has(sid) or CharDB.phase_skin_is_cached(id, sid):
+		return false
+	# Ditto/identical selections can keep a skin alive after LRU eviction.
+	# Share that exact immutable resource dictionary instead of decoding a
+	# second copy of the same key and silently exceeding the memory budget.
+	for other in [f1, f2]:
+		if str(other.base_data.id) != id:
+			continue
+		for res in [other.skin, other.base_skin, other.prepared_phase_skins.get(sid, {})]:
+			if str(res.get("id", "")) == sid:
+				actor.prepared_phase_skins[sid] = res
+				return false
+	if not _phase_cache_slot_available(key):
+		return false
+	if CharDB.request_phase_prefetch(self, id, sid):
+		return true
+	_phase_prefetch_failed[key] = true
+	return false
+
+
+## Cache budget counts both the LRU and the fighters' strong references,
+## which otherwise keep evicted old forms permanently alive. The selected
+## base and active form for each fighter can never be evicted by speculation.
+func _phase_cache_slot_available(wanted: String) -> bool:
+	var resident := {}
+	var protect := {}
+	for key in CharDB._skin_cache.keys():
+		resident[key] = true
+	for actor in [f1, f2]:
+		var id := str(actor.base_data.id)
+		var forecast := _phase_prefetch_candidate(actor)
+		if not forecast.is_empty():
+			protect[forecast] = true
+		for res in [actor.base_skin, actor.skin]:
+			var key := "%s/%s" % [id, str(res.get("id", ""))]
+			protect[key] = true
+			resident[key] = true
+		for sid in actor.prepared_phase_skins.keys():
+			resident["%s/%s" % [id, sid]] = true
+	if resident.has(wanted):
+		return false
+	while resident.size() >= CharDB.TV_SKIN_CACHE_LIMIT:
+		var victim := ""
+		# Evict an entry that is not visible now or required by either fighter.
+		for key in resident.keys():
+			if not protect.has(key):
+				victim = str(key)
+				break
+		if victim.is_empty():
+			return false
+		CharDB._skin_cache.erase(victim)
+		for actor in [f1, f2]:
+			if str(actor.base_data.id) == victim.get_slice("/", 0):
+				actor.prepared_phase_skins.erase(victim.get_slice("/", 1))
+		resident.erase(victim)
+	return true
 
 
 # ================================================================ bucle principal

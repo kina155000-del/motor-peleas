@@ -412,6 +412,10 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		health = clampf(health / maxf(max_health, 1.0), 0.0, 1.0) * next_max
 		max_health = next_max
 	var form: Dictionary = base_data.get("phases", {}).get(id, {})
+	# Opt-in declarative healing floor only on a successful combat transformation. Never lowers life.
+	# Initial selection and a fighter with no remaining health cannot receive this recovery.
+	if not spawning and health > 0.0 and form.has("health_floor_on_transform"):
+		health = maxf(health, max_health * float(form.health_floor_on_transform))
 	phase_remaining = int(form.get("duration", 0))
 	phase_protection = int(form.get("protection_ticks", 0))
 	if phase_protection > 0:

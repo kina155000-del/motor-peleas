@@ -2051,6 +2051,12 @@ de base. Cada fase admite id, name, color, skin_id, stats y slots.
 - Una habilidad puede declarar "phase": "id_fase" para cambiar al comenzar
   su ventana activa (frame startup + 1).
 - Las fases requieren permiso phase en manifest.json.
+- Opcional por fase: "health_floor_on_transform": 0.5 (rango 0..1; requiere
+  permiso heal). Solo al cambiar válidamente a esa fase en combate, conserva
+  primero el porcentaje actual de vida y lo eleva al mínimo declarado si era
+  inferior. No suma un porcentaje, no reduce vida si ya supera el mínimo,
+  no se activa al seleccionar la fase inicial, repetir la misma fase o KO.
+  Ejemplo: 20% pasa a 50%; 75% queda en 75% del nuevo máximo.
 - La transición restaura el arsenal base al volver a "base"; no asumir que
   se conserva una ranura temporal después del cambio de fase.
 - Probar el ciclo completo, cambios de fase consecutivos, muerte y reinicio

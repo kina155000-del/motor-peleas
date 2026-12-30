@@ -280,6 +280,18 @@ jobs:
             if grep -E "SCRIPT ERROR|Parse Error" "air-lunge-$TV.log"; then exit 1; fi
           done
 
+      - name: Regresión de curación mínima al transformar
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-phase-health-floor"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/phase_health_floor.tscn 2>&1 | tee "phase-health-floor-$TV.log"
+            grep -Fx "PHASE HEALTH FLOOR FAILS 0" "phase-health-floor-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "phase-health-floor-$TV.log"; then exit 1; fi
+          done
+
       - name: Regresión de rayos sostenidos por energía
         shell: bash
         run: |
@@ -1171,6 +1183,18 @@ jobs:
             FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/air_lunge.tscn 2>&1 | tee "air-lunge-$TV.log"
             grep -Fx "AIR LUNGE FAILS 0" "air-lunge-$TV.log"
             if grep -E "SCRIPT ERROR|Parse Error" "air-lunge-$TV.log"; then exit 1; fi
+          done
+
+      - name: Regresión de curación mínima al transformar
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-phase-health-floor"
+          for TV in 0 1; do
+            mkdir -p "$PROFILE-$TV"
+            FIGHTCLASH_TV_PERF_TEST="$TV" FIGHTCLASH_TV_STARTUP_TEST="$TV" XDG_DATA_HOME="$PROFILE-$TV" timeout -k 15s 120s godot --headless --path . res://tests/phase_health_floor.tscn 2>&1 | tee "phase-health-floor-$TV.log"
+            grep -Fx "PHASE HEALTH FLOOR FAILS 0" "phase-health-floor-$TV.log"
+            if grep -E "SCRIPT ERROR|Parse Error" "phase-health-floor-$TV.log"; then exit 1; fi
           done
 
       - name: Regresión de rayos sostenidos por energía
