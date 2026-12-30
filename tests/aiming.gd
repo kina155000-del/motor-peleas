@@ -32,6 +32,9 @@ func _ready() -> void:
 	f1.facing = -1
 	check("mirando al otro lado no corrige", arena._projectile_velocity(f1, spec) == Vector2(-12, 0))
 	f1.facing = 1
+	Game.aim_assist = false
+	check("con el interruptor apagado sale recto", arena._projectile_velocity(f1, spec) == Vector2(12, 0))
+	Game.aim_assist = true
 	f1.attack_aim = Vector2(1, 0)
 	check("apuntar a mano manda", arena._projectile_velocity(f1, spec) == Vector2(12, 0))
 	f1.attack_aim = Vector2.ZERO

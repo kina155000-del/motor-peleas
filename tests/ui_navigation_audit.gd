@@ -499,6 +499,26 @@ func _ready() -> void:
 		return
 	var cs = main.current
 	check("controls graph valid", graph_valid(cs))
+	# Menú de mando: elegir qué hace un botón y cancelar con B.
+	cs.pad_cells[JOY_BUTTON_Y].btn.grab_focus()
+	await pad(JOY_BUTTON_A)
+	check("button function picker opens", cs.choosing == JOY_BUTTON_Y and cs.picker.visible and graph_valid(cs.picker))
+	await pad(JOY_BUTTON_B)
+	check("gamepad B closes picker without changes", cs.choosing == null and main.current_name == "controls" and Controls.bindings[1].a2.joy == JOY_BUTTON_Y)
+	cs.pad_cells[JOY_BUTTON_Y].btn.grab_focus()
+	await pad(JOY_BUTTON_A)
+	cs.picker_btns["a3"].grab_focus()
+	await pad(JOY_BUTTON_A)
+	check("choosing a function swaps buttons", Controls.bindings[1].a3.joy == JOY_BUTTON_Y and Controls.bindings[1].a2.joy == JOY_BUTTON_B)
+	cs._choose("lt")
+	cs._assign("dash")
+	check("trigger function can be chosen", Controls.triggers[1].lt == "dash" and InputMap.action_get_events("p1_dash").any(func(e): return e is InputEventJoypadMotion and e.axis == JOY_AXIS_TRIGGER_LEFT))
+	Controls.load_cfg()
+	check("trigger choice is saved", Controls.triggers[1].lt == "dash")
+	cs._reset(1)
+	check("restore brings default functions back", Controls.triggers[1].lt == "shield" and Controls.bindings[1].a2.joy == JOY_BUTTON_Y)
+	cs.show_view("key")
+	await frames()
 	var key_cell: Button = cs.cells["1_a1"].key
 	key_cell.grab_focus()
 	await pad(JOY_BUTTON_A)

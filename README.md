@@ -124,7 +124,9 @@ Los luchadores (también la CPU y los aliados) miran hacia donde apuntan o camin
 
 ## Puntería de proyectiles
 
-Sin apuntar, si un tiro recto pasaría por arriba o por debajo del rival que tienes delante (hasta 40°), sale inclinado hacia él. La dirección se puede corregir mientras se prepara el disparo, y la línea de puntos también aparece al apuntar arriba o abajo con teclado o cruceta. Apuntar a mano siempre manda; los tiros parabólicos y los teledirigidos no cambian.
+Sin apuntar, si un tiro recto pasaría por arriba o por debajo del rival que tienes delante (hasta 40°), sale inclinado hacia él. La dirección se puede corregir mientras se prepara el disparo, y la línea de puntos también aparece al apuntar arriba o abajo con teclado o cruceta. Apuntar a mano siempre manda; los tiros parabólicos y los teledirigidos no cambian. La ayuda se activa o desactiva con **AUTO APUNTADO** en Configuración o en Controles.
+
+En **Controles** se elige el jugador y, en la vista de mando, qué función hace cada botón (incluidos LT/L2 y RT/R2); en la vista de teclado se cambia la tecla de cada acción.
 
 ## Eventos del escenario y opciones de partida
 

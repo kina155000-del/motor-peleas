@@ -22,6 +22,8 @@ const ANDROID_PAD_MAP := "a:b0,b:b1,x:b2,y:b3,back:b4,start:b6,leftstick:b7,righ
 
 var bindings := {}        # bindings[p][accion] = {"key": int, "joy": int}
 var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
+const DEFAULT_TRIGGERS := {"lt": "shield", "rt": "ulti"}
+var triggers := {1: DEFAULT_TRIGGERS.duplicate(), 2: DEFAULT_TRIGGERS.duplicate()} # función de LT/L2 y RT/R2 ("" = ninguna)
 var two_players := false
 var _signature := {}         # mapeo aplicado a cada jugador
 var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
@@ -184,6 +186,7 @@ func reset_player(p: int) -> void:
 			"pause": {"key": KEY_ESCAPE, "joy": JOY_BUTTON_START},
 		}
 	device[p] = DEVICE_AUTO
+	triggers[p] = DEFAULT_TRIGGERS.duplicate()
 
 
 # ---------------------------------------------------------------- InputMap
@@ -231,7 +234,7 @@ func rebuild() -> void:
 		var relevant := Array(Input.get_connected_joypads()) if dev == DEVICE_ANY else [dev]
 		relevant.sort()
 		var generic: Array = relevant.filter(func(id): return _generic_android_devices.has(id))
-		var signature := "%d|%s|%s|%s" % [dev, str(bindings[p]), str(relevant), str(generic)]
+		var signature := "%d|%s|%s|%s|%s" % [dev, str(bindings[p]), str(relevant), str(generic), str(triggers[p])]
 		if _signature.get(p, "") == signature and InputMap.has_action("p%d_left" % p):
 			continue
 		_signature[p] = signature
@@ -272,8 +275,8 @@ func rebuild() -> void:
 						if kp.has(act):
 							_add_fallback_key(p, act, aname, kp[act])
 
-		_add_trigger_bindings(p, dev, "shield", JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_MISC1)
-		_add_trigger_bindings(p, dev, "ulti", JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1)
+		_add_trigger_bindings(p, dev, triggers[p].lt, JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_MISC1)
+		_add_trigger_bindings(p, dev, triggers[p].rt, JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1)
 
 		# Stick derecho: apuntado analógico independiente del movimiento.
 		for aim_act in ["aim_left", "aim_right", "aim_up", "aim_down"]:
@@ -306,7 +309,10 @@ func _add_trigger_bindings(p: int, dev: int, default_action: String, axis: int, 
 				if int(bindings[p][act].joy) == alias:
 					owner = act
 					break
-			_add_fallback_button(p, owner, "p%d_%s" % [p, owner], alias, id)
+			if owner != "":
+				_add_fallback_button(p, owner, "p%d_%s" % [p, owner], alias, id)
+		if owner == "":
+			continue
 		_add_joy_axis("p%d_%s" % [p, owner], axis, 1.0, id)
 
 
@@ -660,6 +666,26 @@ func assign_binding(p: int, act: String, kind: String, value: int) -> void:
 	bindings[p][act][kind] = value
 
 
+## Cambia qué hace un gatillo. En mandos genéricos de Android, una asignación
+## antigua directa a su botón digital mandaría sobre esto: se le devuelve su botón.
+func set_trigger(p: int, side: String, act: String) -> void:
+	if not triggers.has(p) or not DEFAULT_TRIGGERS.has(side) or (act != "" and not ACTIONS.has(act)):
+		return
+	var alias := JOY_BUTTON_MISC1 if side == "lt" else JOY_BUTTON_PADDLE1
+	for other in ACTIONS:
+		if int(bindings[p][other].joy) == alias:
+			var mine: Dictionary = bindings[p].duplicate(true)
+			var pads: Dictionary = triggers[p].duplicate()
+			var chosen: int = device[p]
+			reset_player(p)
+			var original := int(bindings[p][other].joy)
+			bindings[p] = mine
+			triggers[p] = pads
+			device[p] = chosen
+			assign_binding(p, other, "joy", original)
+	triggers[p][side] = act
+
+
 func save_cfg() -> void:
 	var cf := ConfigFile.new()
 	for p in [1, 2]:
@@ -668,6 +694,8 @@ func save_cfg() -> void:
 			cf.set_value(sec, act + "_key", bindings[p][act].key)
 			cf.set_value(sec, act + "_joy", bindings[p][act].joy)
 		cf.set_value(sec, "device", device[p])
+		for side in DEFAULT_TRIGGERS:
+			cf.set_value(sec, "trigger_" + side, triggers[p][side])
 	cf.save(CFG_PATH)
 
 
@@ -688,6 +716,9 @@ func load_cfg() -> void:
 			if joy >= -1 and joy < JOY_BUTTON_MAX and joy != int(defaults[act].joy):
 				assign_binding(p, act, "joy", joy)
 		device[p] = maxi(DEVICE_AUTO, int(cf.get_value(sec, "device", DEVICE_AUTO)))
+		for side in DEFAULT_TRIGGERS:
+			var act := str(cf.get_value(sec, "trigger_" + side, DEFAULT_TRIGGERS[side]))
+			triggers[p][side] = act if act == "" or ACTIONS.has(act) else DEFAULT_TRIGGERS[side]
 
 
 # ---------------------------------------------------------------- nombres para la interfaz

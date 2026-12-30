@@ -11,6 +11,7 @@ var events_btn: Button
 var ultimates_btn: Button
 var medkits_btn: Button
 var victory_btn: Button
+var aim_btn: Button
 var music_btn: Button
 var music_box: Control = null
 var music_checks: Array[CheckBox] = []
@@ -59,6 +60,7 @@ func _ready() -> void:
 	ultimates_btn = _button(match_col, func(): _toggle("ultimates"))
 	medkits_btn = _button(match_col, func(): _toggle("medkits"))
 	victory_btn = _button(match_col, func(): _toggle("victory_cinematic"))
+	aim_btn = _button(match_col, func(): _toggle("aim_assist"))
 	swap_btn = _button(match_col, func():
 		Controls.swap_pads()
 		swap_btn.text = "MANDOS J1 / J2 INTERCAMBIADOS")
@@ -183,6 +185,7 @@ func refresh() -> void:
 	ultimates_btn.text = "ULTIS: %s" % _yes(Game.ultimates)
 	medkits_btn.text = "BOTIQUINES: %s" % _yes(Game.medkits)
 	victory_btn.text = "CINEMÁTICA FINAL: %s" % _yes(Game.victory_cinematic)
+	aim_btn.text = "AUTO APUNTADO: %s" % _yes(Game.aim_assist)
 	var total := CharDB._list_global_music_paths()
 	var active := total.filter(CharDB._music_allowed).size()
 	music_btn.text = "CANCIONES ALEATORIAS: %d/%d" % [active, total.size()]

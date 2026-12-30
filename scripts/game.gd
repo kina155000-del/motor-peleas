@@ -35,6 +35,7 @@ var disabled_events: Array[String] = [] # tipos de StageEvents apagados
 var medkits := false               # botiquines, aparte de los eventos aleatorios
 var ultimates := true              # false = modo sin ultis
 var victory_cinematic := true      # escena del ganador antes del menú
+var aim_assist := true             # los tiros sin apuntar se inclinan hacia el rival
 var disabled_music: Array[String] = [] # archivos de res://music que no deben sonar
 var submenu_parent := "select"     # a dónde vuelven .CHA, motor y entrenamiento IA
 var tournament_excluded_ids: Array[String] = [] # selección local, independiente de la memoria IA
@@ -94,6 +95,7 @@ func _load_settings() -> void:
 		medkits = bool(cfg.get_value("match", "medkits", medkits))
 		ultimates = bool(cfg.get_value("match", "ultimates", ultimates))
 		victory_cinematic = bool(cfg.get_value("match", "victory_cinematic", victory_cinematic))
+		aim_assist = bool(cfg.get_value("match", "aim_assist", aim_assist))
 		disabled_music.clear()
 		var muted: Variant = cfg.get_value("audio", "disabled_music", [])
 		if muted is Array or muted is PackedStringArray:
@@ -133,6 +135,7 @@ func save_settings() -> Error:
 	cfg.set_value("match", "medkits", medkits)
 	cfg.set_value("match", "ultimates", ultimates)
 	cfg.set_value("match", "victory_cinematic", victory_cinematic)
+	cfg.set_value("match", "aim_assist", aim_assist)
 	cfg.set_value("audio", "disabled_music", disabled_music)
 	cfg.set_value("events", "enabled", random_events)
 	cfg.set_value("events", "frequency", event_frequency)

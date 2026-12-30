@@ -2463,7 +2463,7 @@ const AIM_ASSIST_LIMIT := deg_to_rad(40.0)
 
 func _assisted_aim(who: Fighter, spec: Dictionary) -> Vector2:
 	var foe: Fighter = who.opp
-	if foe == null or foe.state == Fighter.S.KO or float(spec.vy) != 0.0 or int(spec.get("homing_ticks", 0)) > 0:
+	if not Game.aim_assist or foe == null or foe.state == Fighter.S.KO or float(spec.vy) != 0.0 or int(spec.get("homing_ticks", 0)) > 0:
 		return Vector2.ZERO
 	var origin := who.pos + Vector2(who.facing * float(spec.spawn_x), float(spec.spawn_y))
 	var box := foe.hurtbox()
