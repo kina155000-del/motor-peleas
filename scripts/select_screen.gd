@@ -203,6 +203,7 @@ func _on_pads_changed(dev: int, connected: bool) -> void:
 func _apply_mode() -> void:
 	cpu = Game.mode != "versus"
 	Controls.two_players = Game.mode == "versus"
+	Controls.relay = false # en los menús la cruceta navega
 	Controls.rebuild()
 	ready_flag[1] = false
 	ready_flag[2] = cpu
@@ -429,6 +430,8 @@ func _menu_ids() -> Array:
 	if Game.mode == "ai_tournament":
 		return ["fight", "mode", "exclusions", "config", "help", "exit"]
 	var out := ["fight", "mode", "stage"]
+	if Game.mode in ["versus", "npc", "ai_vs_ai"]:
+		out.insert(2, "teams")
 	if Game.mode == "ai_vs_ai":
 		out.append("fighter1")
 	if cpu:
@@ -450,7 +453,7 @@ func _build_menu() -> void:
 		var b := UI.make_small_button("", _press_item.bind(id), Vector2(0, 30), 16)
 		b.focus_mode = Control.FOCUS_NONE
 		b.clip_text = true
-		var glyph: String = {"exclusions":"roster", "fighter1":"roster", "rival":"roster"}.get(id, id)
+		var glyph: String = {"teams":"roster", "exclusions":"roster", "fighter1":"roster", "rival":"roster"}.get(id, id)
 		UI.action_icon(b, glyph, id == "fight", true)
 		if id == "fight":
 			b.theme_type_variation = "PrimaryButton"
@@ -539,6 +542,7 @@ func _item_text(id: String) -> String:
 			return "PELEAR"
 		"exclusions":
 			return "EXCLUIR PERSONAJES (%d)" % (_ids().size() - AITraining.tournament_eligible(_ids()).size())
+		"teams": return "EQUIPOS 3 VS 3: %s" % ("SÍ" if Game.relay else "NO")
 		"mode": return "%s" % MODE_NAMES[maxi(0, MODES.find(Game.mode))]
 		"stage": return _stage_name()
 		"fighter1": return "CPU 1: %s" % _selected_name(1)
@@ -608,6 +612,12 @@ func _refresh() -> void:
 			v.color.text = "COLOR: ORIGINAL"
 			v.phase.text = "FASE: BASE"
 		v.ready_btn.text = "AUTOMÁTICO" if is_cpu else ("✔ LISTO" if ready_flag[p] else "A  ·  ¡LISTO!")
+		if Relay.enabled():
+			var names: Array = Game.relay_picks[p].map(func(pick): return str(CharDB.get_character(pick.id).name))
+			if not names.is_empty():
+				v.meta.text = "EQUIPO: " + " + ".join(names)
+			if not is_cpu and not ready_flag[p]:
+				v.ready_btn.text = "A  ·  ELEGIR %d DE 3" % (names.size() + 1)
 		v.ready_btn.disabled = is_cpu
 		v.ready_btn.theme_type_variation = "PrimaryButton" if ready_flag[p] and not is_cpu else "Button"
 		var mixing: bool = not mixer[p].is_empty()
@@ -738,6 +748,11 @@ func _toggle_ready(p: int) -> void:
 		_open_exclusions()
 		return
 	if p == 2 and cpu:
+		return
+	# En 3 contra 3 las dos primeras confirmaciones guardan compañeros.
+	if Relay.enabled() and not ready_flag[p] and Game.relay_picks[p].size() < Relay.SIZE - 1:
+		Game.relay_picks[p].append(_current_pick(p))
+		_refresh()
 		return
 	ready_flag[p] = not ready_flag[p]
 	if ready_flag[p] and touch_player == p and not ready_flag[3-p]:
@@ -888,6 +903,9 @@ func _card_command(p: int, cmd: String) -> void:
 		"back":
 			if ready_flag[p]:
 				_toggle_ready(p)
+			elif Relay.enabled() and not Game.relay_picks[p].is_empty():
+				Game.relay_picks[p].pop_back()
+				_refresh()
 			elif row[p] > 0:
 				row[p] = 0
 				_refresh()
@@ -906,6 +924,12 @@ func _change_item(id: String, d: int) -> void:
 			for p in [1, 2]:
 				if cursor[p] >= 0:
 					cursor[p] = _menu_ids().find("mode")
+		"teams":
+			Game.relay = not Game.relay
+			Game.relay_picks = {1: [], 2: []}
+			ready_flag[1] = false
+			ready_flag[2] = cpu
+			start_t = -1
 		"stage":
 			var list := _stage_options()
 			var current := list.find(Game.stage_id)
@@ -941,6 +965,17 @@ func _press_item(id: String, p: int = 1) -> void:
 			Game.goto("config")
 		"help":
 			_show_help()
+		"rival", "fighter1":
+			if Relay.enabled():
+				# Fija al rival mostrado y pasa a elegir el siguiente; con el equipo completo, vacía.
+				var side := 2 if id == "rival" else 1
+				if Game.relay_picks[side].size() < Relay.SIZE - 1:
+					Game.relay_picks[side].append(_current_pick(side))
+				else:
+					Game.relay_picks[side].clear()
+				_refresh()
+			else:
+				_change_item(id, 1)
 		"exit":
 			get_tree().quit()
 		_:
@@ -1401,6 +1436,17 @@ func _store_selection(resolve_random: bool = false) -> void:
 			Game.p2_phase = phase
 
 
+## Lo que ese lado tiene ahora mismo en pantalla (al azar ya resuelto).
+func _current_pick(p: int) -> Dictionary:
+	var ids := _ids()
+	var random_pick := _random_selected(p)
+	var id: String = ids[randi_range(0, ids.size() - 1) if random_pick else idx[p]]
+	var ch: Dictionary = CharDB.get_character(id)
+	return {"id": id, "skin": str(ch.skins[0 if random_pick else clampi(skin_i[p], 0, ch.skins.size() - 1)].id),
+		"color": "" if random_pick else str(color_sel[p]),
+		"phase": "base" if random_pick else _valid_phase(ch, str(phase_sel[p]))}
+
+
 func _open_controls() -> void:
 	_store_selection()
 	Game.return_to = "select"
@@ -1443,6 +1489,12 @@ func _start_fight() -> void:
 		Game.match_seed = 0
 	else:
 		_store_selection(true)
+		if Relay.enabled():
+			for side in [1, 2]:
+				var team: Array = Game.relay_picks[side].duplicate()
+				team.append(_current_pick(side))
+				Game.relay_teams[side] = Relay.fill(team, ids)
+			Game.relay_picks = {1: [], 2: []}
 	Game.goto("fight")
 
 

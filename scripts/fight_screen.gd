@@ -20,6 +20,7 @@ const MAX_METEOR_IMPACTS := 80
 
 var f1: Fighter
 var f2: Fighter
+var relay: Relay = null # solo en 3 contra 3
 var projectiles: Array = []
 var ultimate_fields: Array = []
 var meteor_impacts: Array = []
@@ -172,6 +173,8 @@ func _abort_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	Controls.relay = false
+	Controls.rebuild()
 	# Stop the scene-owned channel before releasing other scene resources.
 	_stop_cinematic_audio()
 	_stop_intro_audio()
@@ -209,6 +212,7 @@ func _ready() -> void:
 	Game.STAGE_LEFT = float(stage.left)
 	Game.STAGE_RIGHT = float(stage.right)
 	Controls.two_players = not cpu
+	Controls.relay = Relay.enabled()
 	Controls.rebuild()
 	var ids := CharDB.ids()
 	if ids.is_empty():
@@ -227,6 +231,14 @@ func _ready() -> void:
 		Game.unlimited_time = false
 		Game.stage_id = "random"
 		Game.match_seed = 0
+	if Relay.enabled():
+		for side in [1, 2]:
+			Game.relay_teams[side] = Relay.fill(Game.relay_teams[side], ids)
+			var lead: Dictionary = Game.relay_teams[side][0]
+			Game.set("p%d_id" % side, lead.id)
+			Game.set("p%d_skin" % side, lead.skin)
+			Game.set("p%d_color" % side, lead.color)
+			Game.set("p%d_phase" % side, lead.phase)
 	var c1 = CharDB.get_character(Game.p1_id)
 	var c2 = CharDB.get_character(Game.p2_id)
 	if c1 == null:
@@ -323,6 +335,8 @@ func _ready() -> void:
 	f2.opp = f1
 	add_child(f1)
 	add_child(f2)
+	if Relay.enabled():
+		_build_relay()
 	var guide := AimGuide.new()
 	guide.fight = self
 	add_child(guide)
@@ -348,6 +362,10 @@ func _ready() -> void:
 	cinematic_overlay.set("fight", self)
 	layer.add_child(cinematic_overlay)
 	layer.add_child(hud)
+	if relay != null:
+		var bench_hud := RelayHud.new()
+		bench_hud.fight = self
+		layer.add_child(bench_hud)
 	if Game.mode != "ai_vs_ai":
 		# Botón anclado al borde inferior: no invade barras, nombres ni temporizador.
 		var pb := UI.make_small_button("☰  MENÚ", _toggle_pause, Vector2(124, 42), 15)
@@ -373,6 +391,47 @@ func _ready() -> void:
 		tutorial_director = load("res://scripts/guided_tutorial.gd").new()
 		tutorial_director.fight = self
 		layer.add_child(tutorial_director)
+
+
+## Crea a los dos compañeros de cada lado; esperan ocultos fuera del combate.
+func _build_relay() -> void:
+	relay = Relay.new()
+	relay.fight = self
+	relay.teams = [[f1], [f2]]
+	var all_ids: Array = [f1.data.id, f2.data.id]
+	for side in 2:
+		for pick in Game.relay_teams[side + 1].slice(1):
+			var ch: Dictionary = CharDB.get_character(pick.id)
+			var ready: Dictionary = {}
+			for entry in CharDB.match_skin_plan([[ch.id, pick.skin, pick.phase]]):
+				ready[entry.skin] = CharDB.get_skin_res(entry.id, entry.skin)
+			var f := Fighter.new()
+			f.fight = self
+			f.setup(ch, side + 1, CharDB.get_skin_res(ch.id, pick.skin), CharDB.get_sounds(ch.id), ready)
+			if ch.customizable_color and Color.html_is_valid(str(pick.color)):
+				f.custom_color = Color.html(pick.color)
+				f.has_custom_color = true
+			if ch.scripts.size() > 0 or ch.get("script_meter", {}).get("energy_guard_slot", "") != "":
+				f.runner = ScriptRunner.new(self, f, ch.scripts, ch.id)
+			f.set_meta("relay_phase", str(pick.phase))
+			f.opp = f2 if side == 0 else f1
+			relay.teams[side].append(f)
+			add_child(f)
+			all_ids.append(ch.id)
+	CharDB.trim_cache(all_ids)
+
+
+func _reset_bench() -> void:
+	for side in 2:
+		for f in relay.teams[side].slice(1):
+			f.reset_round(f1.pos if side == 0 else f2.pos, 1 if side == 0 else -1)
+			var wanted := str(f.get_meta("relay_phase", "base"))
+			if wanted != "base":
+				f.set_phase(wanted, true)
+			f.visible = false
+	relay.reset()
+	f1.relay_entered = true
+	f2.relay_entered = true
 
 
 func _start_round() -> void:
@@ -427,6 +486,8 @@ func _start_round() -> void:
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_1, f1.base_data.name])
 	if initial_phase_2 != "base" and not f2.set_phase(initial_phase_2, true):
 		push_warning("Fase inicial '%s' no válida para %s; se usa BASE" % [initial_phase_2, f2.base_data.name])
+	if relay != null:
+		_reset_bench()
 	_sync_palito_adaptation()
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
@@ -831,6 +892,11 @@ func _physics_process(_delta: float) -> void:
 				in1 = brain1.think(f1, f2)
 			if brain != null:
 				in2 = brain.think(f2, f1)
+			if relay != null:
+				if brain1 != null:
+					relay.cpu_choice(0, in1)
+				if brain != null:
+					relay.cpu_choice(1, in2)
 			f1.record_input(in1)
 			f2.record_input(in2)
 
@@ -872,7 +938,7 @@ func _physics_process(_delta: float) -> void:
 			elif phase_t == 0:
 				if Game.mode == "ai_tournament":
 					_advance_tournament()
-				elif wins[0] >= maxi(1, Game.rounds_to_win) or wins[1] >= maxi(1, Game.rounds_to_win):
+				elif wins[0] >= Game.rounds_needed() or wins[1] >= Game.rounds_needed():
 					if Game.victory_cinematic:
 						_start_victory()
 					else:
@@ -882,7 +948,7 @@ func _physics_process(_delta: float) -> void:
 					_start_round()
 		"victory":
 			_tick_victory()
-	if Game.mode in ["ai_vs_ai", "ai_tournament"] and phase == "fight":
+	if Game.mode in ["ai_vs_ai", "ai_tournament"] and phase == "fight" and relay == null:
 		var dealt_1 := maxf(0.0, hp_before[1] - f2.health)
 		var dealt_2 := maxf(0.0, hp_before[0] - f1.health)
 		ai_damage[0] += dealt_1
@@ -1260,6 +1326,8 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		timer_frames -= 1
 	tick_count += 1
 	stage_tick_count += 1
+	if relay != null:
+		relay.tick([in1, in2])
 	in1 = StageProps.try_throw(self, f1, in1)
 	in2 = StageProps.try_throw(self, f2, in2)
 	_carry_stage_platform(f1)
@@ -4390,6 +4458,9 @@ func _end_round() -> void:
 	# La fase evita contar dos veces la misma ronda.
 	if phase != "fight":
 		return
+	if relay != null and relay.holds_round():
+		_stop_timestop()
+		return
 	beam_clash.clear()
 	_stop_timestop()
 	freeze_lock = 0
@@ -4406,6 +4477,9 @@ func _end_round() -> void:
 	else:
 		var r1 := f1.health / f1.max_health
 		var r2 := f2.health / f2.max_health
+		if relay != null: # por tiempo cuenta todo el equipo
+			r1 = relay.team_ratio(0)
+			r2 = relay.team_ratio(1)
 		if absf(r1 - r2) < 0.001:
 			w = 0
 		elif r1 > r2:
@@ -4416,10 +4490,10 @@ func _end_round() -> void:
 		wins[w - 1] += 1
 	# En laboratorio/torneo la música calla solo cuando el combate ya tiene
 	# ganador; las voces y efectos de victoria y derrota siguen aparte.
-	if _ai_music_lifecycle and sfx != null and maxi(wins[0], wins[1]) >= maxi(1, Game.rounds_to_win):
+	if _ai_music_lifecycle and sfx != null and maxi(wins[0], wins[1]) >= Game.rounds_needed():
 		sfx.stop_music()
 	# Cada asalto aporta datos de ambos personajes, incluso en combates manuales.
-	if AITraining != null:
+	if AITraining != null and relay == null:
 		AITraining.record_round(f1, f2, w)
 		if Game.mode == "ai_tournament":
 			tournament_next = AITraining.record_tournament_round(f1, f2, w, CharDB.ids())
@@ -4497,7 +4571,7 @@ func _prepare_result_audio(winner: int) -> void:
 	_result_audio_clock_only = DisplayServer.get_name() == "headless" or Game.voice_volume <= 0.001
 	# Una ronda intermedia (incluido doble KO) no es el resultado de la
 	# partida. Solo el punto decisivo encola victoria y derrota.
-	if sfx == null or winner == 0 or wins[winner - 1] < maxi(1, Game.rounds_to_win):
+	if sfx == null or winner == 0 or wins[winner - 1] < Game.rounds_needed():
 		return
 	var victor: Fighter = f1 if winner == 1 else f2
 	var loser: Fighter = f2 if winner == 1 else f1

@@ -122,6 +122,14 @@ La [edición completa](docs/CHARACTER_CATALOG.md#edición-completa-personajes-in
 
 Los luchadores (también la CPU y los aliados) miran hacia donde apuntan o caminan; sin indicar ninguna dirección vuelven a mirar al rival. Los ataques y el escudo salen hacia ese lado, así que un escudo de espaldas no protege. La CPU encara a su objetivo al atacar o cubrirse.
 
+## Modo 3 contra 3 (relevos)
+
+En el selector, activa **EQUIPOS 3 VS 3** (2 jugadores, contra la CPU o CPU vs CPU). Cada jugador confirma tres peleadores; contra la CPU, pulsa **RIVAL** para fijar cada uno y los que falten salen al azar. Se juega a una sola ronda.
+
+- Relevos: **cruceta ◀ / ▶** del mando (**Q / E** y **[ / ]** en teclado), configurables en Controles. En este modo se mueve con el stick.
+- Quien espera conserva vida, ulti y fase, y recupera poco a poco la mitad del daño recibido (la parte roja de su barra).
+- Tras un K.O. entra el siguiente; pierde el equipo que se queda sin peleadores.
+
 ## Puntería de proyectiles
 
 Sin apuntar, si un tiro recto pasaría por arriba o por debajo del rival que tienes delante (hasta 40°), sale inclinado hacia él. La dirección se puede corregir mientras se prepara el disparo, y la línea de puntos también aparece al apuntar arriba o abajo con teclado o cruceta. Apuntar a mano siempre manda; los tiros parabólicos y los teledirigidos no cambian. La ayuda se activa o desactiva con **AUTO APUNTADO** en Configuración o en Controles.

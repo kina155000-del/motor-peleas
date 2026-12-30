@@ -37,9 +37,17 @@ var ultimates := true              # false = modo sin ultis
 var victory_cinematic := true      # escena del ganador antes del menú
 var aim_assist := true             # los tiros sin apuntar se inclinan hacia el rival
 var disabled_music: Array[String] = [] # archivos de res://music que no deben sonar
+var relay := false                 # modo 3 contra 3 por relevos
+var relay_picks := {1: [], 2: []}  # peleadores ya elegidos en el selector
+var relay_teams := {1: [], 2: []}  # equipos completos del combate
 var submenu_parent := "select"     # a dónde vuelven .CHA, motor y entrenamiento IA
 var tournament_excluded_ids: Array[String] = [] # selección local, independiente de la memoria IA
 var return_to := "select"         # pantalla a la que vuelve "Controles"
+
+
+## El 3 contra 3 se decide a una sola ronda.
+func rounds_needed() -> int:
+	return 1 if Relay.enabled() else maxi(1, rounds_to_win)
 
 
 ## Android (also phone/Lite) and every edition with embedded characters must

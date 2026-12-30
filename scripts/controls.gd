@@ -3,11 +3,11 @@ extends Node
 ## El personaje solo conoce acciones lógicas (ataque_1, ataque_2, ataque_3,
 ## ulti, escudo...). Aquí se traducen teclado y mando a esas acciones, por jugador.
 
-const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"]
+const ACTIONS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause", "swap1", "swap2"]
 const LABELS := {
 	"left": "Izquierda", "right": "Derecha", "up": "Arriba", "down": "Abajo", "jump": "Saltar",
 	"a1": "ataque_1", "a2": "ataque_2", "a3": "ataque_3",
-	"ulti": "ulti", "shield": "escudo", "dash": "dash", "pause": "Pausa",
+	"ulti": "ulti", "shield": "escudo", "dash": "dash", "pause": "Pausa", "swap1": "Relevo 1", "swap2": "Relevo 2",
 }
 const CFG_PATH := "user://controls.cfg"
 const DEVICE_AUTO := -2
@@ -25,6 +25,7 @@ var device := {1: DEVICE_AUTO, 2: DEVICE_AUTO}
 const DEFAULT_TRIGGERS := {"lt": "shield", "rt": "ulti"}
 var triggers := {1: DEFAULT_TRIGGERS.duplicate(), 2: DEFAULT_TRIGGERS.duplicate()} # función de LT/L2 y RT/R2 ("" = ninguna)
 var two_players := false
+var relay := false        # en 3 contra 3 la cruceta ◀ ▶ releva en vez de mover
 var _signature := {}         # mapeo aplicado a cada jugador
 var _taps := {}               # "p_dir" -> {"was": bool, "tick": int}
 var _guard_tap := {1: false, 2: false}
@@ -169,6 +170,8 @@ func reset_player(p: int) -> void:
 			"shield": {"key": KEY_I, "joy": JOY_BUTTON_LEFT_SHOULDER},
 			"dash": {"key": KEY_SHIFT, "joy": JOY_BUTTON_LEFT_STICK},
 			"pause": {"key": KEY_ESCAPE, "joy": JOY_BUTTON_START},
+			"swap1": {"key": KEY_Q, "joy": JOY_BUTTON_DPAD_LEFT},
+			"swap2": {"key": KEY_E, "joy": JOY_BUTTON_DPAD_RIGHT},
 		}
 	else:
 		bindings[2] = {
@@ -184,6 +187,8 @@ func reset_player(p: int) -> void:
 			"shield": {"key": KEY_APOSTROPHE, "joy": JOY_BUTTON_LEFT_SHOULDER},
 			"dash": {"key": KEY_KP_0, "joy": JOY_BUTTON_LEFT_STICK},
 			"pause": {"key": KEY_ESCAPE, "joy": JOY_BUTTON_START},
+			"swap1": {"key": KEY_BRACKETLEFT, "joy": JOY_BUTTON_DPAD_LEFT},
+			"swap2": {"key": KEY_BRACKETRIGHT, "joy": JOY_BUTTON_DPAD_RIGHT},
 		}
 	device[p] = DEVICE_AUTO
 	triggers[p] = DEFAULT_TRIGGERS.duplicate()
@@ -234,7 +239,7 @@ func rebuild() -> void:
 		var relevant := Array(Input.get_connected_joypads()) if dev == DEVICE_ANY else [dev]
 		relevant.sort()
 		var generic: Array = relevant.filter(func(id): return _generic_android_devices.has(id))
-		var signature := "%d|%s|%s|%s|%s" % [dev, str(bindings[p]), str(relevant), str(generic), str(triggers[p])]
+		var signature := "%d|%s|%s|%s|%s|%s" % [dev, str(bindings[p]), str(relevant), str(generic), str(triggers[p]), relay]
 		if _signature.get(p, "") == signature and InputMap.has_action("p%d_left" % p):
 			continue
 		_signature[p] = signature
@@ -250,7 +255,7 @@ func rebuild() -> void:
 			var b: Dictionary = bindings[p][act]
 			if b.key != 0:
 				_add_key(aname, b.key)
-			if b.joy >= 0:
+			if b.joy >= 0 and (relay or not act.begins_with("swap")):
 				_add_joy_button(aname, b.joy, dev)
 			# Extras fijos
 			match act:
@@ -292,7 +297,7 @@ func rebuild() -> void:
 		for act in ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"]:
 			var name := "p%d_%s" % [p, act]
 			_physical_bindings[name] = InputMap.action_get_events(name)
-			if act in ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"] and _physical_strength(name) > 0.0:
+			if act in ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause", "swap1", "swap2"] and _physical_strength(name) > 0.0:
 				_rearm[name] = -1
 
 
@@ -318,7 +323,7 @@ func _add_trigger_bindings(p: int, dev: int, default_action: String, axis: int, 
 
 func _add_fallback_button(p: int, act: String, action: String, button: int, dev: int) -> void:
 	for other in ACTIONS:
-		if other != act and int(bindings[p][other].joy) == button:
+		if other != act and int(bindings[p][other].joy) == button and (relay or not other.begins_with("swap")):
 			return
 	if int(bindings[p][act].joy) != button:
 		_add_joy_button(action, button, dev)
@@ -384,7 +389,7 @@ func _reset_side_input(p: int) -> void:
 func rearm_after_menu(include_movement: bool = true) -> void:
 	for p in [1, 2]:
 		_reset_side_input(p)
-		var acts := ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"] if include_movement else ["jump", "a1", "a2", "a3", "ulti", "shield", "dash"]
+		var acts := ACTIONS + ["aim_left", "aim_right", "aim_up", "aim_down"] if include_movement else ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "swap1", "swap2"]
 		for act in acts:
 			var name := "p%d_%s" % [p, act]
 			if _physical_strength(name) > 0.0:
@@ -573,7 +578,7 @@ func _input(event: InputEvent) -> void:
 			var dev := device_for(p)
 			if (dev != DEVICE_ANY and dev != event.device) or _disconnected.has(event.device):
 				continue
-		for act in ["jump", "a1", "a2", "a3", "ulti", "dash", "pause"]:
+		for act in ["jump", "a1", "a2", "a3", "ulti", "dash", "pause", "swap1", "swap2"]:
 			var action := "p%d_%s" % [p, act]
 			if matches_press(event, action) and not _menu_blocked(action) and not _rearm.has(action):
 				_pending_edges[action] = true
@@ -617,6 +622,8 @@ func read(p: int) -> Dictionary:
 		# segunda pulsación de abajo como escudo. El botón dedicado sí permite
 		# mover libremente ambos ejes.
 		"shield_from_down": _guard_tap[p] and not shield_button,
+		"swap1": relay and _game_just_pressed(pre + "swap1"),
+		"swap2": relay and _game_just_pressed(pre + "swap2"),
 		"dash": _game_just_pressed(pre + "dash") or gesture.left or gesture.right,
 	}
 

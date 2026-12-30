@@ -6,6 +6,7 @@ extends Control
 var fight = null
 var lag := [1.0, 1.0]            # estela de daño de cada barra de vida
 var portraits := [null, null]
+var _shown := [null, null]      # cambia con los relevos
 var _t := 0
 var _tv_hud_elapsed := 0.0
 var _tv_last_key: Array = []
@@ -17,8 +18,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if fight != null and fight.f1 != null:
-		portraits[0] = CharDB.get_portrait(fight.f1.data.id, str(fight.f1.skin.get("id", Game.p1_skin)))
-		portraits[1] = CharDB.get_portrait(fight.f2.data.id, str(fight.f2.skin.get("id", Game.p2_skin)))
+		_show(0, fight.f1)
+		_show(1, fight.f2)
+
+
+func _show(i: int, f: Fighter) -> void:
+	_shown[i] = f
+	portraits[i] = CharDB.get_portrait(f.data.id, str(f.skin.get("id", "")))
+	lag[i] = f.health / f.max_health
 
 
 func _process(delta: float) -> void:
@@ -26,6 +33,8 @@ func _process(delta: float) -> void:
 	if fight != null and fight.f1 != null:
 		var fs := [fight.f1, fight.f2]
 		for i in range(2):
+			if fs[i] != _shown[i]:
+				_show(i, fs[i])
 			var r: float = fs[i].health / fs[i].max_health
 			if r >= lag[i]:
 				lag[i] = r
@@ -164,7 +173,7 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		_bar(Rect2(bx + bw * 0.73, 65, bw * 0.27, 26), ratio, fill, right, -1.0, "%s %d%%" % [meter.label, roundi(ratio * 100)], 12)
 
 	# Victorias de la serie: debajo de las tres barras de este jugador.
-	for i in range(0 if Game.tutorial_active else maxi(1, Game.rounds_to_win)):
+	for i in range(0 if Game.tutorial_active else Game.rounds_needed()):
 		var vx := bx + (bw - 10.0 - i * 22.0 if right else 10.0 + i * 22.0)
 		draw_circle(Vector2(vx, 106.0), 7.0, Color("#ffd166") if fight.wins[idx] > i else Color("#3a3f58"))
 		draw_arc(Vector2(vx, 106.0), 7.0, 0.0, TAU, 16, Color(1, 1, 1, 0.28), 1.0)
@@ -255,7 +264,7 @@ func _draw() -> void:
 	var unlimited := Game.unlimited_time or Game.tutorial_active
 	_text("∞" if unlimited else str(maxi(secs, 0)), Vector2(588, 70), 46, Color("#ffd166") if unlimited else tcol, HORIZONTAL_ALIGNMENT_CENTER, 104)
 	_text("TUTORIAL" if Game.tutorial_active else "RONDA %d" % fight.round_no, Vector2(588, 106), 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER, 104)
-	var series_label := "PRÁCTICA" if Game.tutorial_active else "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
+	var series_label := "PRÁCTICA" if Game.tutorial_active else "3 VS 3" if fight.relay != null else "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
 	_text(series_label, Vector2(588, 126), 11, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER, 104)
 
 	if fight.msg_t > 0:

@@ -2,15 +2,17 @@ extends Control
 ## Controles por jugador. En MANDO se ve cada botón y se elige qué hace; en
 ## TECLADO se toca una acción y se pulsa la tecla nueva. Todo sin desplazamiento.
 
-const ROWS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause"]
+const ROWS := ["left", "right", "up", "down", "jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause", "swap1", "swap2"]
 const NAMES := {
 	"": "Nada", "left": "Izquierda", "right": "Derecha", "up": "Arriba", "down": "Abajo", "jump": "Saltar",
 	"a1": "Ataque 1", "a2": "Ataque 2", "a3": "Ataque 3", "ulti": "Ulti", "shield": "Escudo", "dash": "Dash", "pause": "Pausa",
+	"swap1": "Relevo 1", "swap2": "Relevo 2",
 }
 ## Botones del mando que se pueden configurar; "lt"/"rt" son los gatillos.
 const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y,
 	JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, "lt", "rt",
-	JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_BACK, JOY_BUTTON_START]
+	JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_BACK, JOY_BUTTON_START,
+	JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
 
 var player := 1
 var view := "joy"
@@ -38,6 +40,7 @@ func _ready() -> void:
 	theme = Game.ui_theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Controls.two_players = Game.mode == "versus"
+	Controls.relay = false
 	Controls.rebuild()
 	add_child(UI.make_bg(Color("#0b0e17")))
 	var margin := UI.make_screen_margin(16)
@@ -116,7 +119,7 @@ func _build_picker(holder: VBoxContainer) -> void:
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	picker.add_child(grid)
-	for act in ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause", ""]:
+	for act in ["jump", "a1", "a2", "a3", "ulti", "shield", "dash", "pause", "swap1", "swap2", ""]:
 		var btn := UI.make_small_button(NAMES[act], func(): _assign(act), Vector2(250, 62), 22)
 		grid.add_child(btn)
 		picker_btns[act] = btn
@@ -186,6 +189,9 @@ func _pad_name(button) -> String:
 	var ps := Controls.is_playstation(dev)
 	if button is String:
 		return ("L2" if ps else "LT") if button == "lt" else ("R2" if ps else "RT")
+	match int(button):
+		JOY_BUTTON_DPAD_LEFT: return "Cruceta ◀"
+		JOY_BUTTON_DPAD_RIGHT: return "Cruceta ▶"
 	return Controls.joy_label(int(button), dev)
 
 
@@ -352,7 +358,7 @@ func _refresh() -> void:
 	view_btns.key.text = ("▶ " if view == "key" else "") + "TECLADO"
 	pad_grid.visible = view == "joy"
 	key_grid.visible = view == "key"
-	help_lbl.text = "Elige un botón del mando y decide qué hace. El stick y la cruceta siempre mueven." if view == "joy" \
+	help_lbl.text = "Elige un botón y decide qué hace. El stick siempre mueve; los relevos son del modo 3 vs 3." if view == "joy" \
 		else "Elige una acción y pulsa la tecla que quieras usar."
 	for button in PAD_BUTTONS:
 		pad_cells[button].name.text = _pad_name(button)

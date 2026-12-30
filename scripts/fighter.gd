@@ -193,6 +193,9 @@ var base_skin: Dictionary = {}
 # this fighter's own transformation on the attack/cinematic tick.
 var prepared_phase_skins: Dictionary = {}
 var training_dummy := false
+var relay_pool := 0.0      # vida recuperable mientras espera (modo 3 contra 3)
+var relay_last_hp := 0.0
+var relay_entered := false
 var training_anchor := Vector2.ZERO
 var sounds: Dictionary = {}       # evento -> [AudioStream] (CharDB.get_sounds)
 var state_t := 0                  # ticks desde el último cambio de estado (para animar sprites)
