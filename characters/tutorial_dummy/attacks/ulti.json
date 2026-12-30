@@ -1,0 +1,32 @@
+{
+  "id": "tutorial_super",
+  "name": "Gran esfera",
+  "kind": "projectile",
+  "color": "#ffd166",
+  "startup": 18,
+  "active": 2,
+  "recovery": 24,
+  "cooldown": 150,
+  "cost": 100,
+  "gain": 0,
+  "damage": [
+    {
+      "type": "energy",
+      "amount": 320
+    }
+  ],
+  "projectile": {
+    "speed": 15,
+    "w": 66,
+    "h": 66,
+    "lifetime": 130,
+    "spawn_x": 62,
+    "spawn_y": -120
+  },
+  "hitstun": 20,
+  "hitstop": 3,
+  "knockback": {
+    "x": 3,
+    "y": 0
+  }
+}

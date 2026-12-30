@@ -594,3 +594,21 @@ se puede recuperar al cerrar y abrir el juego, previa comprobación oficial.
   juego. Por seguridad, el navegador no expone las descargas externas a una
   página; elige el ZIP descargado dentro del actualizador para verificarlo,
   tras lo cual aparece el mismo aviso. No se modifica el servidor de origen.
+
+### Cómo jugar: tutorial real de combate
+**CÓMO JUGAR** en el selector abre una pelea de práctica guiada. Dos maniquíes
+crash-test (también disponibles como luchador normal), amarillo y naranja, enseñan movimiento, salto, dash,
+vuelo, aterrizaje, los tres ataques, ulti, escudo, choques de proyectiles y
+rayos (con y sin escudo), y el lanzamiento de autos en Avenida Destructible.
+El tutorial usa el mismo motor de combate: los golpes, colisiones, explosiones
+y daños se confirman por sus estados y valores reales. No registra partidas ni
+enseña a la IA, usa una copia de estadísticas reforzada solo para practicar y restaura el modo, escenario y luchadores
+al salir. Puedes practicar, ver una demostración, repetir u omitir cada paso.
+
+Los pictogramas del atlas aportado por el jugador se recortan a su resolución
+nativa con etiquetas legibles y filtrado nearest-neighbor. Se comprimen y se
+iluminan cuando se pulsa su entrada real; los botones reasignados, gatillos y
+ejes se consultan en InputMap. **Pausa → Guía de botones** ofrece además las
+cinco páginas de referencia para teclado, Xbox, PlayStation y remoto TV. El
+remoto y la pantalla táctil permiten navegar menús, no sustituyen a un teclado
+o gamepad compatible para combatir.

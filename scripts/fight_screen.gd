@@ -36,6 +36,7 @@ var reflected_beams: Array = []
 var pending_reflected_beams: Array = []
 const BEAM_CLASH_TICKS := 300 # exactamente 5 segundos de simulación
 const BEAM_CLASH_DAMAGE := 500.0
+var tutorial_director = null
 var beam_clash: Dictionary = {}
 var beam_clash_burst: Dictionary = {}
 # Choques de ataques discretos, independientes del reloj y daño fijo de rayos.
@@ -175,7 +176,7 @@ func _exit_tree() -> void:
 	_stop_cinematic_audio()
 	_stop_intro_audio()
 	_stop_result_audio()
-	if is_instance_valid(AITraining):
+	if is_instance_valid(AITraining) and not Game.tutorial_active:
 		AITraining.flush_learning()
 	# AudioManager es un Autoload y sobrevive al cambio de escena:
 	# liberar música y voces evita que queden sonidos del combate en los menús.
@@ -186,6 +187,8 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 	Game.STAGE_LEFT = Game.DEFAULT_STAGE_LEFT
 	Game.STAGE_RIGHT = Game.DEFAULT_STAGE_RIGHT
+	if Game.tutorial_active:
+		Game.end_guided_tutorial()
 
 
 func _ready() -> void:
@@ -269,6 +272,11 @@ func _ready() -> void:
 
 	sfx = AudioManager
 
+	# Tutorial-only stats and attacks are copies, never a modification to CharDB.
+	if Game.tutorial_active:
+		var kit = preload("res://scripts/tutorial_kit.gd")
+		c1 = kit.make(c1,false)
+		c2 = kit.make(c2,true)
 	# Skins y sonidos de cada personaje (carga diferida: solo los dos que luchan quedan en memoria)
 	f1 = Fighter.new()
 	f1.fight = self
@@ -310,7 +318,7 @@ func _ready() -> void:
 		selected_music = options[rng.randi_range(0, options.size() - 1)]
 	else:
 		selected_music = CharDB.get_global_music()
-	_battle_music_stream = selected_music
+	_battle_music_stream = null if Game.tutorial_active else selected_music
 	f1.opp = f2
 	f2.opp = f1
 	add_child(f1)
@@ -356,11 +364,15 @@ func _ready() -> void:
 	if Game.mode == "npc":
 		brain = NpcBrain.new(rng.randi())
 	elif Game.mode == "training":
-		f2.training_dummy = true
+		f2.training_dummy = not Game.tutorial_active
 	elif Game.mode in ["ai_vs_ai", "ai_tournament"]:
 		brain1 = NpcBrain.new(rng.randi())
 		brain = NpcBrain.new(rng.randi())
 	_start_round()
+	if Game.tutorial_active:
+		tutorial_director = load("res://scripts/guided_tutorial.gd").new()
+		tutorial_director.fight = self
+		layer.add_child(tutorial_director)
 
 
 func _start_round() -> void:
@@ -799,6 +811,17 @@ func _physics_process(_delta: float) -> void:
 		return
 	var in1 := Controls.read(1)
 	var in2 := {} if Game.mode == "training" else Controls.read(2)
+	if is_instance_valid(tutorial_director) and phase == "fight":
+		var instructions: Dictionary = tutorial_director.before_tick(in1)
+		if not instructions.run:
+			_tick_cinematic()
+			f1.tick_frozen_visual()
+			f2.tick_frozen_visual()
+			_update_presentation_transform()
+			_queue_stage_redraw()
+			return
+		in1 = instructions.player
+		in2 = instructions.instructor
 	if phase == "fight":
 		if cinematic_pause_remaining > 0:
 			in1 = {}
@@ -830,6 +853,8 @@ func _physics_process(_delta: float) -> void:
 
 		"fight":
 			_fight_tick(in1, in2)
+			if is_instance_valid(tutorial_director):
+				tutorial_director.after_tick(in1,in2)
 		"round_end":
 			_tick_expiring_effects(projectile_clash_bursts) # una explosión letal también termina su animación
 			# Congelar toda la lógica. Los derrotados caen visualmente
@@ -1283,7 +1308,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_tick_visual_fx()
 	_tick_round_protection()
 	_sync_palito_adaptation()
-	if f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training"):
+	if not Game.tutorial_active and (f1.health <= 0.0 or f2.health <= 0.0 or (timer_frames <= 0 and Game.mode != "training")):
 		_end_round()
 	_update_presentation_transform()
 
@@ -2124,6 +2149,8 @@ func log_line(s: String) -> void:
 
 
 func fire(f, event: String, ctx: Dictionary) -> void:
+	if is_instance_valid(tutorial_director):
+		tutorial_director.combat_event(f,event)
 	if f != null and f.runner != null:
 		f.runner.fire(event, ctx)
 
@@ -4774,20 +4801,58 @@ func _toggle_pause() -> void:
 	if phase in ["round_end", "victory", "match_end"]:
 		return
 	if get_tree().paused:
-		_resume()
+		if is_instance_valid(overlay) and overlay.has_method("is_embedded_tutorial"):
+			_open_pause_menu()
+		else:
+			_resume()
 	else:
 		get_tree().paused = true
-		var pause_items := [
+		_open_pause_menu()
+
+
+func _open_pause_menu() -> void:
+	if is_instance_valid(tutorial_director):
+		_show_menu("TUTORIAL EN PAUSA", [
 			["Continuar", _resume],
-			["Reiniciar combate", _rematch],
-			["Elegir personajes", _to_select],
-			["Salir al menú principal", _to_menu],
-		]
-		if EngineUpdates.state == "ready":
-			pause_items.insert(1, ["Instalar actualización", _confirm_engine_update])
-		if Game.mode == "ai_tournament":
-			pause_items.insert(0, ["DETENER TORNEO", _stop_tournament])
-		_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", pause_items)
+			["Repetir paso", _tutorial_repeat],
+			["Omitir paso", _tutorial_skip],
+			["Guía de botones", _show_pause_tutorial],
+			["Salir del tutorial", _to_menu]
+		])
+		return
+	var pause_items := [
+		["Continuar", _resume],
+		["Reiniciar combate", _rematch],
+		["Elegir personajes", _to_select],
+		["Cómo jugar", _show_pause_tutorial],
+		["Salir al menú principal", _to_menu],
+	]
+	if EngineUpdates.state == "ready":
+		pause_items.insert(1, ["Instalar actualización", _confirm_engine_update])
+	if Game.mode == "ai_tournament":
+		pause_items.insert(0, ["DETENER TORNEO", _stop_tournament])
+	_show_menu("MENÚ" if Game.mode == "npc" else "PAUSA", pause_items)
+
+
+func _tutorial_repeat() -> void:
+	_resume()
+	if is_instance_valid(tutorial_director):
+		tutorial_director.repeat_step()
+
+func _tutorial_skip() -> void:
+	_resume()
+	if is_instance_valid(tutorial_director):
+		tutorial_director.skip_step()
+
+func _show_pause_tutorial() -> void:
+	if not get_tree().paused:
+		return
+	_close_overlay()
+	var tutorial = load("res://scripts/tutorial_screen.gd").new()
+	tutorial.embedded = true
+	tutorial.close_callback = _open_pause_menu
+	overlay = tutorial
+	layer.add_child(tutorial)
 
 
 func _confirm_engine_update() -> void:
@@ -4799,6 +4864,8 @@ func _resume() -> void:
 	Controls.rearm_after_menu()
 	get_tree().paused = false
 	_close_overlay()
+	if is_instance_valid(tutorial_director):
+		tutorial_director.restore_focus()
 
 
 func _rematch() -> void:
@@ -4813,7 +4880,10 @@ func _to_select() -> void:
 
 func _to_menu() -> void:
 	get_tree().paused = false
-	Game.goto("menu")
+	if is_instance_valid(tutorial_director):
+		tutorial_director._exit()
+	else:
+		Game.goto("menu")
 
 
 func _close_overlay() -> void:

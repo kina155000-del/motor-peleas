@@ -592,12 +592,14 @@ func _refresh() -> void:
 			v.pad.text = Input.get_joy_name(Controls.device_for(p))
 		else:
 			v.pad.text = "Pulsa un botón de tu mando"
-		v.skin.text = "SKIN: %s" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name
+		# Crash-test manikin palettes are full, painted sprite skins, not
+		# an arbitrary tint over the yellow texture. Select independently.
+		v.skin.text = ("COLOR: %s" % skin.name) if ch.id==Game.TUTORIAL_DUMMY_ID else ("SKIN: %s" % skin.name if phase_id == "base" else "SKIN BASE: %s" % skin.name)
 		v.skin.disabled = random_pick or ch.skins.size() <= 1
 		var ci := maxi(0, SWATCHES.find(str(color_sel[p])))
 		var custom: bool = SWATCHES.find(str(color_sel[p])) < 0
 		var color_name: String = "A TU GUSTO " + str(color_sel[p]).to_upper() if custom else COLOR_NAMES[ci]
-		v.color.text = "COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO"
+		v.color.text = "PALETA PINTADA" if ch.id==Game.TUTORIAL_DUMMY_ID else ("COLOR: %s" % color_name if ch.customizable_color else "COLOR FIJO")
 		v.color.disabled = random_pick or not ch.customizable_color
 		v.phase.text = "FASE: %s" % _phase_label(ch, phase_id) if Game.mode != "ai_tournament" else "FASE: BASE (TORNEO)"
 		v.phase.disabled = random_pick or Game.mode == "ai_tournament" or phase_options.size() <= 1
@@ -1088,20 +1090,12 @@ func _exclusion_command(cmd: String) -> void:
 
 
 func _show_help() -> void:
-	if help_box != null:
-		return
 	start_t = -1
-	help_box = ColorRect.new()
-	help_box.color = Color(0.02, 0.03, 0.06, 0.97)
-	help_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := UI.make_label("CÓMO JUGAR\n\n1. Empareja los mandos en Ajustes de Android > Bluetooth.\n2. Pulsa un botón en cada mando: el primero es J1 y el segundo J2.\n3. Cruceta elige el luchador. Baja desde la última fila o pulsa Y para cambiar skin, color o fase. A te pone listo; B vuelve y Start abre el menú. El combate empieza cuando ambos están listos.\n\nEN COMBATE\nStick o cruceta: moverse  ·  Dos toques: ↑ salta, ← → dash, ↓ (mantener) escudo\nA: saltar (doble salto)  ·  X / Y / B: ataques  ·  R1/R2: ulti  ·  L1/L2: escudo\nStick derecho: apuntar  ·  L3: dash  ·  Start: pausa\n\nPulsa B para volver", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	help_box.add_child(l)
-	help_box.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed:
-			_close_help())
-	add_child(help_box)
+	ready_flag[1] = false
+	ready_flag[2] = false
+	_store_selection()
+	if not Game.start_guided_tutorial():
+		Game.goto("tutorial")
 
 
 func _close_help() -> void:

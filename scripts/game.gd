@@ -144,3 +144,50 @@ func save_settings() -> Error:
 func goto(screen: String) -> void:
 	if main != null:
 		main.show_screen(screen)
+
+
+## Tutorial is session-only. The actual selected roster/mode/stage is restored
+## on every departure; no tutorial setting or result is saved.
+const TUTORIAL_DUMMY_ID := "tutorial_dummy"
+var tutorial_active := false
+var tutorial_previous: Dictionary = {}
+
+func start_guided_tutorial() -> bool:
+	if tutorial_active or not is_instance_valid(main) or main._transitioning:
+		return false
+	var dummy = CharDB.get_character(TUTORIAL_DUMMY_ID)
+	if not dummy is Dictionary or dummy.get("source")!="builtin":
+		return false
+	var skins: Array = dummy.skins.map(func(s): return str(s.id))
+	if not skins.has("yellow") or not skins.has("orange"):
+		return false
+	tutorial_previous = {
+		"mode":mode,"stage_id":stage_id,"p1_id":p1_id,"p2_id":p2_id,
+		"p1_skin":p1_skin,"p2_skin":p2_skin,"p1_phase":p1_phase,"p2_phase":p2_phase,
+		"p1_color":p1_color,"p2_color":p2_color,"match_seed":match_seed,
+		"random_fighter":random_fighter.duplicate(true)
+	}
+	tutorial_active = true
+	mode = "training"
+	stage_id = "arena"
+	p1_id = TUTORIAL_DUMMY_ID
+	p2_id = TUTORIAL_DUMMY_ID
+	p1_skin = "yellow"
+	p2_skin = "orange"
+	p1_phase = "base"
+	p2_phase = "base"
+	p1_color = ""
+	p2_color = ""
+	match_seed = 71423
+	random_fighter = {1:false,2:false}
+	goto("fight")
+	return true
+
+func end_guided_tutorial() -> void:
+	if not tutorial_active:
+		return
+	var saved := tutorial_previous
+	tutorial_active = false
+	tutorial_previous = {}
+	for key in saved:
+		set(str(key),saved[key])

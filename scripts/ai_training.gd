@@ -571,6 +571,8 @@ func defense_bias(character_id: String, opponent_id: String) -> float:
 
 
 func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> void:
+	if Game.tutorial_active:
+		return
 	if defender == null or attacker == null:
 		return
 	var reward := 0.0
@@ -590,6 +592,8 @@ func observe_defense(defender: Fighter, attacker: Fighter, result: String) -> vo
 
 
 func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: float, result: String) -> void:
+	if Game.tutorial_active:
+		return
 	if attacker == null or defender == null or slot == "":
 		return
 	var neural_target := 0.0
@@ -612,6 +616,8 @@ func observe_attack(attacker: Fighter, defender: Fighter, slot: String, damage: 
 	_learning_dirty = true
 
 func record_round(f1: Fighter, f2: Fighter, winner: int) -> void:
+	if Game.tutorial_active:
+		return
 	if f1 == null or f2 == null:
 		return
 	matches = mini(MAX_HISTORY_COUNT, matches + 1)

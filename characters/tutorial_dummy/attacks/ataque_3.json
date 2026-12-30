@@ -1,0 +1,35 @@
+{
+  "id": "tutorial_rayo",
+  "name": "Rayo continuo",
+  "kind": "melee",
+  "beam": true,
+  "color": "#53e6ff",
+  "startup": 12,
+  "active": 90,
+  "recovery": 18,
+  "cooldown": 45,
+  "gain": 0,
+  "beam_config": {
+    "origin_x": 48,
+    "origin_y": -120,
+    "range": 1400,
+    "thickness": 22,
+    "interval": 15,
+    "energy_per_tick": 0.45
+  },
+  "damage": [
+    {
+      "type": "energy",
+      "amount": 23
+    }
+  ],
+  "max_hits": 12,
+  "rehit": 15,
+  "hitstun": 4,
+  "hitstop": 0,
+  "knockback": {
+    "x": 0,
+    "y": 0
+  },
+  "cost": 30
+}

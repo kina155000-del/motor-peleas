@@ -147,11 +147,12 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 
 	# Energía de ulti: brilla cuando está lista
 	var er := f.energy / f.energy_max
-	var full := er >= 0.999 and Game.ultimates
+	var supers_allowed := Game.ultimates or Game.tutorial_active
+	var full := er >= 0.999 and supers_allowed
 	var ecol := Color("#4aa8ff")
 	if full:
 		ecol = Color("#ffd166").lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 0.2))
-	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else ("ULTI" if Game.ultimates else "SIN ULTI"), 12)
+	_bar(Rect2(bx, 82, bw * 0.7, 12), er, ecol, right, -1.0, "¡ULTI LISTA!" if full else ("ULTI" if supers_allowed else "SIN ULTI"), 12)
 
 	# La columna libre al final de las barras evita tapar victorias y estados.
 	var meter: Dictionary = f.data.get("script_meter", {})
@@ -163,7 +164,7 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		_bar(Rect2(bx + bw * 0.73, 65, bw * 0.27, 26), ratio, fill, right, -1.0, "%s %d%%" % [meter.label, roundi(ratio * 100)], 12)
 
 	# Victorias de la serie: debajo de las tres barras de este jugador.
-	for i in range(maxi(1, Game.rounds_to_win)):
+	for i in range(0 if Game.tutorial_active else maxi(1, Game.rounds_to_win)):
 		var vx := bx + (bw - 10.0 - i * 22.0 if right else 10.0 + i * 22.0)
 		draw_circle(Vector2(vx, 106.0), 7.0, Color("#ffd166") if fight.wins[idx] > i else Color("#3a3f58"))
 		draw_arc(Vector2(vx, 106.0), 7.0, 0.0, TAU, 16, Color(1, 1, 1, 0.28), 1.0)
@@ -190,7 +191,7 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 	var nm: String = f.data.name
 	if idx == 1 and Game.mode == "npc":
 		nm += "  (NPC)"
-	elif idx == 1 and Game.mode == "training":
+	elif idx == 1 and Game.mode == "training" and not Game.tutorial_active:
 		nm += "  (MUÑECO DE PRUEBA)"
 	if f.mirror_active:
 		nm += "  ‹%s +15%%›" % str(f.data.get("phase_name", f.mirror_source_id))
@@ -251,9 +252,10 @@ func _draw() -> void:
 	draw_rect(tb, Color("#1b2033"))
 	draw_rect(tb, Color("#ffd166", 0.7), false, 2.0)
 	var tcol := Color.WHITE if secs > 10 else Color("#ff5a5a")
-	_text("∞" if Game.unlimited_time else str(maxi(secs, 0)), Vector2(588, 70), 46, Color("#ffd166") if Game.unlimited_time else tcol, HORIZONTAL_ALIGNMENT_CENTER, 104)
-	_text("RONDA %d" % fight.round_no, Vector2(588, 106), 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER, 104)
-	var series_label := "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
+	var unlimited := Game.unlimited_time or Game.tutorial_active
+	_text("∞" if unlimited else str(maxi(secs, 0)), Vector2(588, 70), 46, Color("#ffd166") if unlimited else tcol, HORIZONTAL_ALIGNMENT_CENTER, 104)
+	_text("TUTORIAL" if Game.tutorial_active else "RONDA %d" % fight.round_no, Vector2(588, 106), 16, Color("#8a93b8"), HORIZONTAL_ALIGNMENT_CENTER, 104)
+	var series_label := "PRÁCTICA" if Game.tutorial_active else "UNA RONDA" if Game.rounds_to_win <= 1 else "MEJOR DE %d" % (Game.rounds_to_win * 2 - 1)
 	_text(series_label, Vector2(588, 126), 11, Color("#d9b66e"), HORIZONTAL_ALIGNMENT_CENTER, 104)
 
 	if fight.msg_t > 0:

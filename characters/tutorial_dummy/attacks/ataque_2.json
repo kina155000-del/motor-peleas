@@ -1,0 +1,32 @@
+{
+  "id": "tutorial_esfera",
+  "name": "Esfera de energía",
+  "kind": "projectile",
+  "color": "#53e6ff",
+  "startup": 7,
+  "active": 2,
+  "recovery": 12,
+  "cooldown": 35,
+  "gain": 12,
+  "damage": [
+    {
+      "type": "energy",
+      "amount": 145
+    }
+  ],
+  "projectile": {
+    "speed": 11,
+    "w": 32,
+    "h": 32,
+    "lifetime": 120,
+    "spawn_x": 48,
+    "spawn_y": -120,
+    "clashable": true
+  },
+  "hitstun": 12,
+  "hitstop": 2,
+  "knockback": {
+    "x": 2,
+    "y": 0
+  }
+}

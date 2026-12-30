@@ -1,0 +1,11 @@
+{
+  "id": "tutorial_dummy",
+  "name": "Muñeco de pruebas",
+  "version": "1.1.0",
+  "api_version": 1,
+  "author": "Fight Clash",
+  "permissions": [
+    "visual",
+    "movement"
+  ]
+}

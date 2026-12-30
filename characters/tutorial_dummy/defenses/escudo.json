@@ -1,0 +1,9 @@
+{
+  "id": "tutorial_guard",
+  "name": "Guardia de prácticas",
+  "meter": 120,
+  "mitigation": 0.78,
+  "parry_window": 6,
+  "regen": 0.52,
+  "color": "#75dbe5"
+}

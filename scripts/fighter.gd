@@ -710,7 +710,7 @@ func reach(slot: String) -> float:
 
 
 func can_use(slot: String) -> bool:
-	if slot == "ulti" and not Game.ultimates:
+	if slot == "ulti" and not Game.ultimates and not Game.tutorial_active:
 		return false
 	if is_webbed():
 		return false

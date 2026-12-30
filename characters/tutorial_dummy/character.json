@@ -1,0 +1,146 @@
+{
+  "name": "Muñeco de pruebas",
+  "description": "Muñeco de crash-test articulado. Alterna puños y patadas, proyecta esferas, emite un rayo continuo y puede volar. Cuatro colores.",
+  "color": "#f9d53a",
+  "visual_mode": "assets",
+  "flight": true,
+  "stats": {
+    "health": 1600,
+    "speed": 5.5,
+    "jump": 15,
+    "width": 56,
+    "height": 166,
+    "energy_max": 100
+  },
+  "portrait": "assets/colors/yellow.webp",
+  "slots": {
+    "ataque_1": "attacks/ataque_1.json",
+    "ataque_2": "attacks/ataque_2.json",
+    "ataque_3": "attacks/ataque_3.json",
+    "ulti": "attacks/ulti.json",
+    "escudo": "defenses/escudo.json"
+  },
+  "skins": [
+    {
+      "id": "yellow",
+      "name": "Amarillo",
+      "color": "#f9d53a",
+      "portrait": "assets/colors/yellow.webp",
+      "scale": 0.5,
+      "anchor": [
+        0,
+        4
+      ],
+      "sprites": {
+        "idle": {
+          "file": "assets/shared/idle.webp",
+          "frames": 12,
+          "fps": 12,
+          "loop": true
+        },
+        "walk": {
+          "file": "assets/shared/walk.webp",
+          "frames": 30,
+          "fps": 50,
+          "loop": true
+        },
+        "air": {
+          "file": "assets/shared/air.webp",
+          "frames": 12,
+          "fps": 24,
+          "loop": false
+        },
+        "fly": {
+          "file": "assets/shared/fly.webp",
+          "frames": 12,
+          "fps": 12,
+          "loop": true
+        },
+        "fly_move": {
+          "file": "assets/shared/fly_move.webp",
+          "frames": 12,
+          "fps": 12,
+          "loop": true
+        },
+        "hit": {
+          "file": "assets/shared/hit.webp",
+          "frames": 16,
+          "fps": 48,
+          "loop": false
+        },
+        "guard": {
+          "file": "assets/shared/guard.webp",
+          "frames": 12,
+          "fps": 12,
+          "loop": true
+        },
+        "ko": {
+          "file": "assets/shared/ko.webp",
+          "frames": 14,
+          "fps": 18,
+          "loop": false
+        }
+      },
+      "attacks": {
+        "ataque_1_puno": {
+          "file": "assets/shared/ataque_1_puno.webp",
+          "frames": 22,
+          "fps": 60,
+          "loop": false
+        },
+        "ataque_1_patada": {
+          "file": "assets/shared/ataque_1_patada.webp",
+          "frames": 21,
+          "fps": 60,
+          "loop": false
+        },
+        "ataque_2": {
+          "file": "assets/shared/ataque_2.webp",
+          "frames": 16,
+          "fps": 60,
+          "loop": false
+        },
+        "ataque_3": {
+          "file": "assets/shared/ataque_3.webp",
+          "frames": 18,
+          "fps": 16,
+          "loop": false
+        },
+        "ulti": {
+          "file": "assets/shared/ulti.webp",
+          "frames": 24,
+          "fps": 30,
+          "loop": false
+        }
+      },
+      "projectiles": {},
+      "tint": "#ffda42"
+    },
+    {
+      "id": "orange",
+      "name": "Naranja",
+      "base": "yellow",
+      "color": "#f69b35",
+      "tint": "#ffa35a",
+      "portrait": "assets/colors/orange.webp"
+    },
+    {
+      "id": "blue",
+      "name": "Azul",
+      "base": "yellow",
+      "color": "#6cbaff",
+      "tint": "#8dc6ff",
+      "portrait": "assets/colors/blue.webp"
+    },
+    {
+      "id": "white",
+      "name": "Blanco",
+      "base": "yellow",
+      "color": "#edf2f8",
+      "tint": "#f3f5ff",
+      "portrait": "assets/colors/white.webp"
+    }
+  ],
+  "sounds": {},
+  "customizable_color": false
+}

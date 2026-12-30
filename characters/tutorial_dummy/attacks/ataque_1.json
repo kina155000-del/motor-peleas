@@ -1,0 +1,63 @@
+{
+  "id": "tutorial_golpe",
+  "name": "Puñetazo de práctica",
+  "kind": "melee",
+  "color": "#53e6ff",
+  "startup": 6,
+  "active": 4,
+  "recovery": 12,
+  "cooldown": 13,
+  "gain": 10,
+  "damage": [
+    {
+      "type": "physical",
+      "amount": 75
+    }
+  ],
+  "hitbox": {
+    "x": 12,
+    "y": -125,
+    "w": 126,
+    "h": 112
+  },
+  "hitstun": 12,
+  "hitstop": 2,
+  "knockback": {
+    "x": 2,
+    "y": 0
+  },
+  "visual_key": "ataque_1_puno",
+  "cycle": [
+    {
+      "id": "tutorial_patada",
+      "name": "Patada de práctica",
+      "kind": "melee",
+      "color": "#53e6ff",
+      "startup": 6,
+      "active": 4,
+      "recovery": 12,
+      "cooldown": 13,
+      "gain": 10,
+      "damage": [
+        {
+          "type": "physical",
+          "amount": 90
+        }
+      ],
+      "hitbox": {
+        "x": 12,
+        "y": -125,
+        "w": 126,
+        "h": 112
+      },
+      "hitstun": 12,
+      "hitstop": 2,
+      "knockback": {
+        "x": 2,
+        "y": 0
+      },
+      "visual_key": "ataque_1_patada"
+    }
+  ],
+  "cycle_mode": "ordered"
+}

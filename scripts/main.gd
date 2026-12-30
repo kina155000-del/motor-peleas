@@ -4,6 +4,7 @@ extends Node
 const SCREENS := {
 	"select": "res://scripts/select_screen.gd",
 	"controls": "res://scripts/controls_screen.gd",
+	"tutorial": "res://scripts/tutorial_screen.gd",
 	"mods": "res://scripts/mods_screen.gd",
 	"updates": "res://scripts/repo_updates_screen.gd",
 	"engine_updates": "res://scripts/engine_updates_screen.gd",
@@ -188,7 +189,7 @@ func show_screen(screen: String, tv_prepared: bool = false) -> void:
 		screen = "select"      # la selección es la pantalla principal
 	if not SCREENS.has(screen) or _transitioning:
 		return
-	if screen in ["fight", "settings"] and not AITraining.startup_ready:
+	if screen in ["fight", "settings"] and not AITraining.startup_ready and not (screen == "fight" and Game.tutorial_active):
 		_open_after_ai(screen)
 		return
 	if screen == "fight" and not tv_prepared and current_name != "fight":
