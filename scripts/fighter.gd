@@ -389,6 +389,10 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		d["health"] = pd.get("health", base_data.health)
 		d["flight"] = pd.get("flight", base_data.get("flight", false))
 		d["speed"] = pd.speed
+		# Cada fase opta por separado; sin campo conserva su speed efectivo.
+		d.erase("ground_speed")
+		if pd.has("ground_speed"):
+			d["ground_speed"] = pd.ground_speed
 		d["jump"] = pd.jump
 		d["body_mass"] = pd.get("body_mass", base_data.get("body_mass", 1.0))
 		d["knockback_resist"] = pd.get("knockback_resist", base_data.get("knockback_resist", 0.0))
@@ -1008,6 +1012,9 @@ func _tick_free(inp: Dictionary) -> void:
 	var mv := clampf(float(inp.get("move", 0.0)), -1.0, 1.0)
 	var spd: float = data.speed * slow_mult()
 	if on_ground:
+		# Solo la marcha libre: el salto, dash, vuelo y demás estados usan speed.
+		if data.has("ground_speed"):
+			spd = float(data.ground_speed) * slow_mult()
 		vel.x = mv * spd
 		state = S.WALK if absf(mv) > 0.1 else S.IDLE
 	else:
@@ -1911,7 +1918,8 @@ func _mirror_form_data(id: String) -> Dictionary:
 		var sl: Dictionary = mirror_source.slots.duplicate(false)
 		sl.merge(pd.get("slots", {}), true)
 		d["slots"] = sl
-		for key in ["health", "flight", "speed", "jump", "body_mass", "knockback_resist", "w", "h", "hurtboxes", "color"]:
+		d.erase("ground_speed")
+		for key in ["health", "flight", "speed", "ground_speed", "jump", "body_mass", "knockback_resist", "w", "h", "hurtboxes", "color"]:
 			if pd.has(key):
 				d[key] = pd[key]
 		d["phase_name"] = str(pd.get("name", id))
@@ -1931,6 +1939,8 @@ func _apply_mirror_data(source_form: Dictionary, id: String, form_skin: Dictiona
 	d["permissions"] = base_data.permissions
 	for key in ["health", "speed", "jump", "energy_max"]:
 		d[key] = float(source_form[key]) * mirror_factor
+	if source_form.has("ground_speed"):
+		d["ground_speed"] = float(source_form.ground_speed) * mirror_factor
 	d["flight"] = bool(source_form.get("flight", false)) and base_data.permissions.has("movement")
 	var resist: Dictionary = source_form.get("resist", {}).duplicate(true)
 	for kind in resist:

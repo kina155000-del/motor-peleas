@@ -1064,6 +1064,9 @@ func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = fa
 		"sounds": {},
 		"music": "",
 	}
+	# Opcional y estricto: una cadencia de marcha no debe alterar el vuelo ni el dash.
+	if stats.has("ground_speed"):
+		ch["ground_speed"] = _num(stats, "ground_speed", 0.1, 12.0, ch.speed, "stats", errors, true)
 	if not ["code", "assets", "hybrid", "rig", "stickman"].has(ch.visual_mode):
 		errors.append("character.json: visual_mode debe ser code, assets, hybrid, rig o stickman")
 		ch.visual_mode = "assets"
@@ -1152,6 +1155,8 @@ func _build(pack, source: String, ref: Dictionary = {}, lazy_portrait: bool = fa
 					"skin_id": str(ph.get("skin_id", "default")).substr(0, 24),
 					"slots": {},
 				}
+				if pst.has("ground_speed"):
+					pd["ground_speed"] = _num(pst, "ground_speed", 0.1, 12.0, pd.speed, "fase " + pid, errors, true)
 				if ph.has("health_floor_on_transform"):
 					var floor_value := _num(ph, "health_floor_on_transform", 0.0, 1.0, 0.0, "fase " + pid, errors, true)
 					if not perms.has("heal"):

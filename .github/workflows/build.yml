@@ -334,6 +334,16 @@ jobs:
           grep -Fx "BODY MASS FAILS 0" body-mass.log
           if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
 
+      - name: Regresión de velocidad de marcha opcional
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-ground-speed"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/ground_speed.tscn 2>&1 | tee ground-speed.log
+          grep -Fx "GROUND SPEED FAILS 0" ground-speed.log
+          if grep -E "SCRIPT ERROR|Parse Error" ground-speed.log; then exit 1; fi
+
       - name: Regresión de inmovilización por telaraña
         shell: bash
         run: |
@@ -1238,6 +1248,16 @@ jobs:
           XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/body_mass.tscn 2>&1 | tee body-mass.log
           grep -Fx "BODY MASS FAILS 0" body-mass.log
           if grep -E "SCRIPT ERROR|Parse Error" body-mass.log; then exit 1; fi
+
+      - name: Regresión de velocidad de marcha opcional
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/fightclash-ground-speed"
+          mkdir -p "$PROFILE"
+          XDG_DATA_HOME="$PROFILE" timeout -k 15s 120s godot --headless --path . res://tests/ground_speed.tscn 2>&1 | tee ground-speed.log
+          grep -Fx "GROUND SPEED FAILS 0" ground-speed.log
+          if grep -E "SCRIPT ERROR|Parse Error" ground-speed.log; then exit 1; fi
 
       - name: Regresión de inmovilización por telaraña
         shell: bash

@@ -1586,6 +1586,14 @@ inventar propiedades adicionales.
 En character.json, "stats" reconoce:
 - health: vida máxima, rango recomendado 1–5000 (ver 0.1); respaldo 1000.
 - speed: velocidad horizontal, 0.1–12; respaldo 5.
+- ground_speed (opcional): velocidad de marcha libre horizontal en suelo,
+  número finito de 0.1 a 12 inclusive (rango estricto). No cambia speed
+  para salto, movimiento aéreo, vuelo, dash, embestidas ni empujes.
+  Puede declararse en stats base y en stats de cada fase por separado. Si
+  una fase lo omite, usa su speed efectivo, no el ground_speed base.
+  Los personajes sin este campo conservan exactamente su marcha anterior.
+  Ejemplo: stats: { "speed": 9, "ground_speed": 3 }. Al transformar, cada
+  forma puede ajustar su marcha sin reducir su velocidad de vuelo.
 - jump: impulso de salto, 0–22; respaldo 15.
 - energy_max: capacidad máxima de energía, 1–300; respaldo 100.
 - width: ancho del hurtbox, 4–140; respaldo 58.
