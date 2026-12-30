@@ -304,7 +304,7 @@ func roster_layout(screen: Control) -> void:
 	var head1: Rect2 = screen.views[1].head.get_global_rect()
 	var head2: Rect2 = screen.views[2].head.get_global_rect()
 	check("both player cards below roster, menu on right", head1.position.y >= roster_rect.end.y and head2.position.y >= roster_rect.end.y and head2.position.x > head1.position.x and menu_rect.position.x >= roster_rect.end.x)
-	if ids.size() <= 65 and screen.get_viewport_rect().size == Vector2(1280, 720) and OS.get_name() != "Android":
+	if ids.size() <= 30 and screen.get_viewport_rect().size == Vector2(1280, 720) and OS.get_name() != "Android":
 		check("current roster fits without scrolling at 720p", screen.roster_grid.size.y <= screen.roster_scroll.size.y)
 	check("bounded player card and options layout", screen.views[1].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y and screen.views[2].ready_btn.get_global_rect().end.y <= screen.get_viewport_rect().end.y)
 	screen._select_index(1, 0)
@@ -340,7 +340,7 @@ func roster_layout(screen: Control) -> void:
 	for item in screen.roster_tiles:
 		var portrait: PortraitView = item.button.get_child(0).get_child(0)
 		if portrait.texture != null:
-			thumbnails = thumbnails and maxi(portrait.texture.get_width(), portrait.texture.get_height()) <= 112
+			thumbnails = thumbnails and maxi(portrait.texture.get_width(), portrait.texture.get_height()) <= 160
 	check("grid thumbnails bounded and no battle sprite loads", thumbnails and CharDB._skin_cache.is_empty())
 	screen.idx = original_idx
 	screen.color_sel = original_colors

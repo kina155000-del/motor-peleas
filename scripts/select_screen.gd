@@ -12,11 +12,12 @@ const MODES := ["versus", "npc", "ai_vs_ai", "training", "ai_tournament"]
 const MODE_NAMES := ["2 JUGADORES", "CONTRA LA CPU", "CPU VS CPU", "ENTRENAMIENTO", "TORNEO IA"]
 const CYCLE_ITEMS := ["mode", "stage", "fighter1", "rival"]
 const DIRECTIONS := ["left", "right", "up", "down"]
-const GRID_COLUMNS := 13
-const ROSTER_TILE := 66
+const ROSTER_TILE := 92       # casilla base: las columnas reparten todo el ancho
+const ROSTER_TILE_MAX := 150  # con pocos personajes crecen hasta este tope
 const ROSTER_GAP := 6
 const P1_ACCENT := Color("#ff526a")
 const P2_ACCENT := Color("#53bfff")
+static var _wide_screens := 0         # selectores vivos usando la pantalla completa
 var roster_tiles: Array[Dictionary] = []
 var roster_scroll: ScrollContainer
 var roster_grid: GridContainer
@@ -112,7 +113,7 @@ func _ready() -> void:
 	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(roster_scroll)
 	roster_grid = GridContainer.new()
-	roster_grid.columns = GRID_COLUMNS
+	roster_grid.columns = 12
 	roster_grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	roster_grid.add_theme_constant_override("h_separation", ROSTER_GAP)
 	roster_grid.add_theme_constant_override("v_separation", ROSTER_GAP)
@@ -184,7 +185,17 @@ func _engine_changed() -> void:
 		_toast("¡Nueva actualización del motor! Abre ACTUALIZAR MOTOR.", UI.C_YELLOW, 600)
 
 
+## En teléfonos alargados el selector usa también las franjas negras laterales.
+## Las demás pantallas (y el combate) conservan su encuadre 16:9.
+func _enter_tree() -> void:
+	_wide_screens += 1
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+
+
 func _exit_tree() -> void:
+	_wide_screens -= 1
+	if _wide_screens <= 0:
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	if Input.joy_connection_changed.is_connected(_on_pads_changed):
 		Input.joy_connection_changed.disconnect(_on_pads_changed)
 
@@ -310,9 +321,27 @@ func _reflow_roster() -> void:
 	var bar := roster_scroll.get_v_scroll_bar()
 	if bar.visible:
 		available -= bar.get_combined_minimum_size().x
-	var columns := clampi(floori((available + ROSTER_GAP) / float(ROSTER_TILE + ROSTER_GAP)), 1, GRID_COLUMNS)
+	var count := roster_tiles.size()
+	if count == 0:
+		return
+	# Si todo el plantel cabe sin desplazar, se usan las casillas más grandes posibles.
+	var side := 0
+	var columns := 1
+	var full := roster_scroll.size.x
+	for s in range(ROSTER_TILE_MAX, ROSTER_TILE, -1):
+		var c := maxi(1, floori((full + ROSTER_GAP) / float(s + ROSTER_GAP)))
+		var rows := ceili(count / float(c))
+		if rows * (s + ROSTER_GAP) - ROSTER_GAP <= roster_scroll.size.y:
+			side = s
+			columns = c
+			break
+	if side == 0: # plantel grande: casillas grandes que llenan el ancho, con desplazamiento
+		columns = maxi(1, floori((available + ROSTER_GAP) / float(ROSTER_TILE + ROSTER_GAP)))
+		side = floori((available - ROSTER_GAP * (columns - 1)) / float(columns))
 	if roster_grid.columns != columns:
 		roster_grid.columns = columns
+	for tile in roster_tiles:
+		tile.button.custom_minimum_size = Vector2(side, side)
 
 
 func _build_roster() -> void:
@@ -339,7 +368,7 @@ func _build_roster() -> void:
 		content.offset_top = 3
 		content.offset_bottom = -3
 		var portrait := PortraitView.new()
-		portrait.thumbnail_size = 112
+		portrait.thumbnail_size = 160
 		portrait.custom_minimum_size = Vector2.ZERO
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(portrait)
@@ -353,8 +382,8 @@ func _build_roster() -> void:
 		nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(nameplate)
 		nameplate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		nameplate.offset_top = -15
-		var label := UI.make_label(str(ch.name) if ch != null else "AL AZAR", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		nameplate.offset_top = -19
+		var label := UI.make_label(str(ch.name) if ch != null else "AL AZAR", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

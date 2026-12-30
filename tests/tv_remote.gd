@@ -28,6 +28,7 @@ func _run() -> void:
 	var old_2: int = screen.idx[2]
 	_key(screen, KEY_RIGHT, true)
 	check("D-pad TV changes J1 only", screen.idx[1] != old_1 and screen.idx[2] == old_2)
+	screen.roster_grid.columns = screen.roster_tiles.size() # una sola fila: abajo entra en los ajustes
 	_key(screen, KEY_DOWN, true)
 	check("D-pad TV navigates row", screen.row[1] == 1)
 	_key(screen, KEY_UP, true)
