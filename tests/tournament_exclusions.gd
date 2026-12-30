@@ -24,6 +24,7 @@ func _ready() -> void:
 
 func _verify_restart() -> void:
 	expect("real process restart loads persisted excluded CHA", Game.tournament_excluded_ids.has("sombra") and CharDB.ids().has("sombra"))
+	expect("real process restart preserves excluded manikin by ID", Game.tournament_excluded_ids.has("tutorial_dummy") and CharDB.ids().has("tutorial_dummy") and not AITraining.tournament_eligible(CharDB.ids()).has("tutorial_dummy"))
 	expect("real process restart retains active tournament rounds", AITraining.tournament.get("active", false) and int(AITraining.tournament.get("rounds", 0)) >= 2)
 	var pair := AITraining.resume_tournament(CharDB.ids())
 	expect("real process restart resumes eligible pair", not pair.is_empty() and AITraining.tournament_eligible(CharDB.ids()).has(pair.p1_id) and AITraining.tournament_eligible(CharDB.ids()).has(pair.p2_id) and pair.p1_id != pair.p2_id)
@@ -38,9 +39,32 @@ func _button(screen: Control, id: String) -> Button:
 	return null
 
 
+func _checkbox(screen: Control, id: String) -> CheckBox:
+	for check in screen.exclusion_checks:
+		if str(check.get_meta("character_id", "")) == id:
+			return check
+	return null
+
+
+func _remaining_ids(screen: Control) -> Array:
+	var out := []
+	for check in screen.exclusion_checks:
+		if not check.button_pressed:
+			out.append(str(check.get_meta("character_id", "")))
+	return out
+
+
 func _run() -> void:
 	var ids := CharDB.ids()
 	expect("at least 4 loaded", ids.size() >= 4)
+	expect("manikin uniquely installed", ids.count("tutorial_dummy") == 1 and CharDB.menu_ids().count("tutorial_dummy") == 1)
+	var other_ids: Array = ids.filter(func(id): return id != "tutorial_dummy")
+	if other_ids.size() < 3 or not ids.has("tutorial_dummy"):
+		get_tree().quit(1)
+		return
+	# Preserve the original pre-manikin tournament pair and champion replacement.
+	var eligible: Array = other_ids.slice(other_ids.size() - 2)
+	var replacement: String = str(other_ids[0])
 	var memory_before: Dictionary = AITraining._payload().duplicate(true)
 	Game.show_vs_intro = false
 	Game.mode = "ai_tournament"
@@ -53,6 +77,17 @@ func _run() -> void:
 	_button(screen, "exclusions").pressed.emit()
 	await get_tree().process_frame
 	expect("all loaded characters shown", screen.exclusion_checks.size() == ids.size())
+	var shown: Array = []
+	var rows_match := true
+	for check in screen.exclusion_checks:
+		var id := str(check.get_meta("character_id", ""))
+		rows_match = rows_match and ids.has(id) and not shown.has(id) and check.text == str(CharDB.get_character(id).get("name", id))
+		shown.append(id)
+	expect("all checkboxes map one-to-one to actual stable IDs", rows_match and shown.size() == ids.size())
+	expect("manikin appears by actual name despite different roster order", _checkbox(screen, "tutorial_dummy") != null and shown == CharDB.menu_ids())
+	if not rows_match or shown.size() != ids.size() or _checkbox(screen, "tutorial_dummy") == null:
+		get_tree().quit(1)
+		return
 	# Check narrow layout in actual dialog controls. Project scales canvas to
 	# 1280x720 normally; forcing 640 here also covers non-scaled layouts.
 	var prior_size: Vector2 = screen.size
@@ -67,12 +102,17 @@ func _run() -> void:
 	screen.size = prior_size
 	for i in range(5):
 		await get_tree().process_frame
-	for i in range(ids.size() - 1):
-		screen.exclusion_checks[i].button_pressed = true
+	# Choose real characters by stable identity, never by visual row index.
+	# Explicitly exercise exclusion of the newly added normal manikin.
+	for id in ids:
+		_checkbox(screen, id).button_pressed = id != eligible[0]
 	expect("blocks fewer than two", screen.exclusion_apply.disabled and screen.exclusion_count.text.begins_with("1 habilitados"))
-	screen.exclusion_checks[ids.size() - 2].button_pressed = false
+	_checkbox(screen, eligible[1]).button_pressed = false
 	expect("allows exactly two", not screen.exclusion_apply.disabled and screen.exclusion_count.text.begins_with("2 habilitados"))
-	var expected_excluded: Array = ids.slice(0, ids.size() - 2)
+	var expected_excluded: Array = ids.filter(func(id): return not eligible.has(id))
+	var remaining: Array = _remaining_ids(screen)
+	expect("actual checkbox identities match two allowed IDs", remaining.size() == 2 and remaining.has(eligible[0]) and remaining.has(eligible[1]))
+	expect("manikin checkbox explicitly excluded", _checkbox(screen, "tutorial_dummy").button_pressed)
 	screen.exclusion_apply.pressed.emit()
 	await get_tree().process_frame
 	expect("apply and persist by ID", Game.tournament_excluded_ids == expected_excluded and FileAccess.file_exists("user://settings.cfg"))
@@ -80,7 +120,7 @@ func _run() -> void:
 	Game.tournament_excluded_ids.clear()
 	Game._load_settings()
 	expect("preferences survive reload", Game.tournament_excluded_ids == expected_excluded)
-	var eligible: Array = ids.slice(ids.size() - 2)
+	expect("manikin excluded after settings reload", not AITraining.tournament_eligible(ids).has("tutorial_dummy"))
 	_button(screen, "fight").pressed.emit()
 	screen._start_fight()
 	await get_tree().create_timer(0.5).timeout
@@ -113,8 +153,8 @@ func _run() -> void:
 	screen.set_process(false)
 	_button(screen, "exclusions").pressed.emit()
 	await get_tree().process_frame
-	screen.exclusion_checks[ids.find(former_champ)].button_pressed = true
-	screen.exclusion_checks[0].button_pressed = false
+	_checkbox(screen, former_champ).button_pressed = true
+	_checkbox(screen, replacement).button_pressed = false
 	screen.exclusion_apply.pressed.emit()
 	await get_tree().process_frame
 	expect("saved champion still in historical learning, all loaded", before_resume == AITraining._payload() and CharDB.ids() == ids)

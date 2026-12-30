@@ -987,6 +987,8 @@ func _open_exclusions() -> void:
 	for id in _ids():
 		var check := CheckBox.new()
 		check.text = str(CharDB.get_character(id).get("name", id))
+		# Stable character identity is independent of visible alphabetical order.
+		check.set_meta("character_id", id)
 		check.tooltip_text = check.text
 		check.clip_text = true
 		check.custom_minimum_size.y = 44
