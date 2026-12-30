@@ -29,8 +29,9 @@ func _raw(slot: String, damage: Array, color: String, clashable = null) -> Dicti
 	return attack
 
 
-func _fixture() -> String:
-	var path := "user://projectile_clash_fixture.CHA"
+func _fixture(growth_mode: int = 0) -> String:
+	var fixture_id := "projectile_clash_fixture" if growth_mode == 0 else "projectile_growth_fixture_%d" % growth_mode
+	var path := "user://" + fixture_id + ".CHA"
 	var zip := ZIPPacker.new()
 	if zip.open(path) != OK:
 		return ""
@@ -41,12 +42,16 @@ func _fixture() -> String:
 		_raw("ataque_2",[{"type":"fire","amount":201}],"#ff7650"),
 		_raw("ataque_3",[{"type":"physical","amount":90}],"#42bf99",true),
 		_raw("ulti",[{"type":"energy","amount":400}],"#f3a1ff",false)]
+	if growth_mode != 0:
+		attacks[2].projectile.merge({"w":170,"h":170,"growth_ticks":30,"growth_start":0.35},true)
+		if growth_mode == 2:
+			attacks[2].projectile.erase("growth_start")
 	for i in range(attacks.size()):
 		var slot: String = attacks[i].id
 		var file := "attacks/" + slot + ".json"
 		c.slots[slot] = file
 		_json(zip,file,attacks[i])
-	_json(zip,"manifest.json",{"id":"projectile_clash_fixture","name":"Fixture Powers","version":"1.0","author":"Fight Clash","api_version":1,"permissions":[]})
+	_json(zip,"manifest.json",{"id":fixture_id,"name":"Fixture Powers","version":"1.0","author":"Fight Clash","api_version":1,"permissions":[]})
 	_json(zip,"character.json",c)
 	_json(zip,"defenses/escudo.json",{"id":"escudo","name":"Guard","meter":100,"regen":0.4,"mitigation":0.9})
 	var portrait := Image.create(48,48,false,Image.FORMAT_RGBA8)
@@ -252,6 +257,92 @@ func _ready() -> void:
 	arena._tick_projectiles()
 	check("expired projectile cannot form a phantom collision",arena.projectiles.size()==1 and _equal_damage(0))
 	_reset()
+	# Existing CI scene covers schema, real spawn, fixed-step growth and contact.
+	var raw_growth := {"w":170,"h":170,"growth_ticks":30,"growth_start":0.35}
+	var validation: Array = []
+	var spec := CharDB._norm_projectile(raw_growth,Color.GREEN,"growth",validation)
+	check("growth pair normalized",validation.is_empty() and spec.growth_ticks==30 and is_equal_approx(spec.growth_start,0.35))
+	for invalid in [{"growth_ticks":30},{"growth_start":0.35},{"growth_ticks":30.5,"growth_start":0.35},{"growth_ticks":0,"growth_start":0.35},{"growth_ticks":121,"growth_start":0.35},{"growth_ticks":30,"growth_start":0.09},{"growth_ticks":30,"growth_start":1.01},{"growth_ticks":"30","growth_start":0.35},{"growth_ticks":30,"growth_start":INF},{"growth_ticks":30,"growth_start":0.35,"w":241}]:
+		var errors: Array = []
+		var rejected := CharDB._norm_projectile(invalid,Color.GREEN,"growth",errors)
+		check("invalid growth pair rejected "+str(invalid),not errors.is_empty() and not rejected.has("growth_ticks"))
+	var old_errors: Array = []
+	var old := CharDB._norm_projectile({},Color.GREEN,"legacy",old_errors)
+	check("legacy schema untouched",old_errors.is_empty() and not old.has("growth_ticks"))
+	for direction in [-1,1]:
+		_reset(direction)
+		var attack: Dictionary=source.data.slots.ataque_1.duplicate(true)
+		attack.projectile.merge(spec,true)
+		attack.projectile.spawn_y=-390.0
+		attack.projectile.speed=1.0
+		arena.spawn_projectile(source,attack)
+		var shot: Dictionary=arena.projectiles[0]
+		check("real spawn 59.5 px "+str(direction),is_equal_approx(shot.w,59.5) and is_equal_approx(shot.h,59.5) and shot.growth_age==0 and shot.dir==direction)
+		for n in range(15):
+			arena._tick_projectiles()
+		check("15 ticks 114.75 px "+str(direction),is_equal_approx(shot.w,114.75) and shot.growth_age==15 and is_equal_approx(shot.h,shot.w))
+		arena.freeze_t=4;arena.freezer=target
+		arena._tick_projectiles(false)
+		check("freeze pauses age and width "+str(direction),shot.growth_age==15 and is_equal_approx(shot.w,114.75))
+		arena.freeze_t=0
+		shot.reflect_hold=3
+		for n in range(2):
+			arena._tick_projectiles()
+		check("capture hold pauses growth "+str(direction),shot.growth_age==15 and shot.reflect_hold==1)
+		arena._tick_projectiles()
+		check("growth resumes with movement "+str(direction),shot.growth_age==16 and shot.w>114.75)
+		for n in range(20):
+			arena._tick_projectiles()
+		check("growth caps exactly 170 "+str(direction),shot.growth_age==30 and is_equal_approx(shot.w,170) and is_equal_approx(shot.h,170))
+		_reset(direction)
+		var a:=_p(source,Vector2(640-50*direction,300),Vector2(10*direction,0),100)
+		a.w=170;a.h=170
+		arena._append_projectile(a,spec)
+		var b:=_p(target,Vector2(640+50*direction,300),Vector2(-10*direction,0),200)
+		b.w=170;b.h=170
+		arena._append_projectile(b,spec)
+		arena._tick_projectiles()
+		check("no early collision from final sizes "+str(direction),arena.projectiles.size()==2 and _equal_damage(0))
+		arena._tick_projectiles()
+		check("expansion plus swept flight clashes exactly once "+str(direction),arena.projectiles.is_empty() and _equal_damage(150) and arena.projectile_clash_bursts.size()==1)
+		arena._tick_projectiles()
+		check("no repeat growth clash "+str(direction),_equal_damage(150) and arena.projectile_clash_bursts.size()==1)
+		_reset(direction)
+		var center2:=target.hurtbox().get_center()
+		var fast:=_p(source,center2-Vector2(120*direction,0),Vector2(240*direction,0),100)
+		fast.w=170;fast.h=170
+		arena._append_projectile(fast,spec)
+		arena._tick_projectiles()
+		check("swept growing sphere cannot tunnel body "+str(direction),arena.projectiles.is_empty() and target.health<target.max_health)
+		_reset(direction)
+		target.state=Fighter.S.GUARD;target.guard_frames=10;target.guard_meter=100
+		fast=_p(source,target.hurtbox().get_center()-Vector2(120*direction,0),Vector2(240*direction,0),100)
+		fast.w=170;fast.h=170
+		arena._append_projectile(fast,spec)
+		arena._tick_projectiles()
+		check("swept growing sphere respects guard "+str(direction),arena.projectiles.is_empty() and target.health>target.max_health-10 and target.guard_meter<100)
+		_reset(direction)
+		target.data.slots.escudo.reflect_energy=true
+		target.data.slots.escudo.reflect_delay_ticks=3
+		target.state=Fighter.S.GUARD;target.guard_frames=10;target.guard_meter=100
+		fast=_p(source,target.hurtbox().get_center()-Vector2(120*direction,0),Vector2(240*direction,0),100)
+		fast.w=170;fast.h=170
+		arena._append_projectile(fast,spec)
+		arena._tick_projectiles()
+		check("reflect preserves actual age and ownership "+str(direction),arena.projectiles.size()==1 and fast.owner==target and fast.growth_age==1 and fast.dir==-direction and target.health==target.max_health)
+		var reflected_width: float=fast.w
+		arena._tick_projectiles()
+		check("reflect capture freezes exact dimensions "+str(direction),fast.growth_age==1 and is_equal_approx(fast.w,reflected_width))
+		for n in range(30):
+			arena._tick_projectiles()
+		check("reflected sphere cannot hit original defender "+str(direction),target.health==target.max_health)
+		target.data.slots.escudo.reflect_energy=false
+	# Contact time differs from a bounding-box cast with the ending radius.
+	var path_a := {"pos":Vector2.ZERO,"motion":Vector2(10,0),"size":Vector2(10,10),"end_size":Vector2(30,30)}
+	var path_b := {"pos":Vector2(24,0),"motion":Vector2.ZERO,"size":Vector2(10,10)}
+	check("exact fractional contact t=.7",is_equal_approx(arena._projectile_clash_time(path_a,path_b),0.7))
+	_reset()
+
 	# Large separated sets should use cell broadphase rather than compare every pair.
 	for i in range(750):
 		arena.projectiles.append(_p(source,Vector2(200 + i%10,-500-i%20),Vector2(1,0),10))
@@ -261,6 +352,15 @@ func _ready() -> void:
 	print("PROJECTILE CLASH broadphase 1500 separated, usec=",Time.get_ticks_usec()-begin)
 	check("1500 separated projectiles produce no candidate damage",arena.projectiles.size()==1500 and _equal_damage(0))
 	_reset()
+	# Author real .CHA with no special permissions. The exact native
+	# schema must survive import and ordinary fighter/slot selection.
+	var imported_growth := CharDB.import_cha(_fixture(1))
+	check("authored CHA growth requires no new permission", imported_growth.ok and imported_growth.warnings.is_empty())
+	if imported_growth.ok:
+		var authored: Dictionary=imported_growth.character.slots.ataque_3.projectile
+		check("authored CHA retains paired native values",authored.growth_ticks==30 and is_equal_approx(authored.growth_start,0.35) and authored.w==170 and authored.h==170)
+	var rejected_growth := CharDB.import_cha(_fixture(2))
+	check("incomplete growth CHA refused by actual importer",not rejected_growth.ok)
 	print("PROJECTILE CLASH CHECKS ",checks)
 	print("PROJECTILE CLASH FAILS ",failures)
 	arena.queue_free()

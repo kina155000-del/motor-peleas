@@ -171,9 +171,18 @@ func _draw() -> void:
 		if p.anim != null:
 			var align := bool(p.get("align_velocity", false))
 			var angle: float = p.vel.angle() if align else 0.0
-			_draw_anim(p.anim, p.pos, 1 if align else p.dir, int(p.get("anim_t", p.max_life - p.life)), false, Color.WHITE, angle)
+			var actual_size := Vector2(p.w, p.h) if p.has("growth_ticks") else Vector2.ZERO
+			_draw_anim(p.anim, p.pos, 1 if align else p.dir, int(p.get("anim_t", p.max_life - p.life)), false, Color.WHITE, angle, actual_size)
 			continue
-		_draw_weapon_projectile(p)
+		if p.has("growth_ticks"):
+			# A fallback energy sphere follows the exact expanding hitbox.
+			draw_set_transform(p.pos, 0.0, Vector2(p.w, p.h) * 0.5)
+			draw_circle(Vector2.ZERO, 1.0, Color(p.color, 0.5))
+			draw_circle(Vector2.ZERO, 0.8, p.color)
+			draw_circle(Vector2.ZERO, 0.36, Color.WHITE)
+			draw_set_transform(Vector2.ZERO)
+		else:
+			_draw_weapon_projectile(p)
 	for beam in fight.reflected_beams:
 		var alpha := float(beam.life) / float(beam.max)
 		draw_line(beam.start, beam.finish, Color(beam.color, alpha * 0.30), 22.0, true)
@@ -521,14 +530,14 @@ func _draw_weapon_projectile(p: Dictionary) -> void:
 
 ## Dibuja un cuadro de una animación de sprites (hoja horizontal). `bottom`: ancla en la base
 ## (entidades); si no, centrada (proyectiles). `dir` voltea horizontalmente.
-func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tint: Color = Color.WHITE, rotation_rad: float = 0.0) -> void:
+func _draw_anim(a: Dictionary, pos: Vector2, dir: int, t: int, bottom: bool, tint: Color = Color.WHITE, rotation_rad: float = 0.0, actual_size: Vector2 = Vector2.ZERO) -> void:
 	var n: int = a.frames
 	var fr := 0
 	if n > 1:
 		var k := int(float(t) * float(a.fps) / 60.0)
 		fr = (k % n) if a.loop else mini(k, n - 1)
-	var fw: float = a.fw
-	var fh: float = a.fh
+	var fw: float = actual_size.x if actual_size.x > 0.0 else a.fw
+	var fh: float = actual_size.y if actual_size.y > 0.0 else a.fh
 	draw_set_transform(pos, rotation_rad, Vector2(float(dir), 1.0))
 	var dest := Rect2(-fw * 0.5, -fh if bottom else -fh * 0.5, fw, fh)
 	CharDB.draw_frame(self, a, fr, dest, tint)

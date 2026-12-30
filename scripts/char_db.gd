@@ -1611,6 +1611,20 @@ func _norm_projectile(pj: Dictionary, fallback: Color, label: String, errors: Ar
 		"turn_rate": _num(pj, "turn_rate", 0.0, 0.5, 0.08, label + " proyectil", errors),
 		"color": _color(pj.get("color", ""), fallback),
 	}
+	# Opt-in: both fields are mandatory and strictly bounded. The usual
+	# projectile dimensions remain untouched for legacy character packages.
+	if pj.has("growth_ticks") or pj.has("growth_start"):
+		var ticks = pj.get("growth_ticks")
+		var start = pj.get("growth_start")
+		var valid_ticks: bool = typeof(ticks) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(ticks)) and float(ticks) == floorf(float(ticks)) and float(ticks) >= 1.0 and float(ticks) <= 120.0
+		var valid_start: bool = typeof(start) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(start)) and float(start) >= 0.1 and float(start) <= 1.0
+		if not valid_ticks or not valid_start:
+			errors.append(label + ": projectile requiere growth_ticks entero 1..120 y growth_start numérico 0.1..1")
+		elif float(result.w) > 240.0 or float(result.h) > 240.0:
+			errors.append(label + ": projectile con crecimiento requiere w/h finales <= 240")
+		else:
+			result["growth_ticks"] = int(ticks)
+			result["growth_start"] = float(start)
 	if pj.has("clashable"):
 		if typeof(pj.clashable) != TYPE_BOOL:
 			errors.append(label + ": projectile.clashable debe ser booleano")

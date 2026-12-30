@@ -1773,6 +1773,15 @@ Dentro de "projectile":
 - steerable: booleano; permite guiado.
 - turn_rate: 0–0.5; velocidad de giro del guiado.
 - color: color de respaldo del proyectil.
+- growth_ticks y growth_start (opcionales, juntos): crecimiento lineal durante
+  1–120 ticks de desplazamiento real (growth_ticks entero), desde una fracción
+  inicial 0.1–1.0 de w/h hasta el tamaño final. w/h finales no mayores de 240.
+  Ejemplo: w/h=170, growth_ticks=30, growth_start=0.35: sale con 59.5 px y
+  alcanza 170 en 30 ticks. El sprite se escala a la misma caja de contacto,
+  y las colisiones usan el tamaño interpolado del instante de contacto.
+  Durante congelación o captura del escudo no avanza; al reflejarse conserva
+  el crecimiento. No cambia daño, permisos, velocidad ni reglas de escudo.
+  Sin ambos campos se conserva el comportamiento original.
 
 La torreta también usa un objeto projectile dentro de spawn; su proyectil
 se normaliza con estos campos. El motor fuerza pierce=false para el

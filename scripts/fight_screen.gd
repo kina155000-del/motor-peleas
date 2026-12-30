@@ -1724,6 +1724,19 @@ func _reflect_projectile(p: Dictionary, defender: Fighter) -> bool:
 	return true
 
 
+## Move a growing sphere to the actual swept point only when the guard can
+## reflect. Other hits/skips retain their normal end-of-tick position.
+func _reflect_projectile_at_contact(p: Dictionary, defender: Fighter, path: Dictionary, time: float) -> bool:
+	if path.is_empty():
+		return _reflect_projectile(p, defender)
+	var end: Vector2 = p.pos
+	p.pos = path.pos + path.motion * time
+	if _reflect_projectile(p, defender):
+		return true
+	p.pos = end
+	return false
+
+
 ## Un choque solo enfrenta dos emisiones continuas reales. No convierte
 ## disparos únicos, proyectiles ni rayos reflejados en ataques sostenidos.
 func _beam_clash_segment(actor: Fighter) -> Dictionary:
@@ -2411,7 +2424,7 @@ func dot_damage(def: Fighter, amount: float, kind: String) -> void:
 
 # ================================================================ proyectiles y chispas
 
-func _append_projectile(projectile: Dictionary) -> bool:
+func _append_projectile(projectile: Dictionary, spec: Dictionary = {}) -> bool:
 	var owner = projectile.get("owner", null)
 	if owner == null:
 		return false
@@ -2428,6 +2441,14 @@ func _append_projectile(projectile: Dictionary) -> bool:
 		projectiles.pop_front()
 	if projectiles.size() >= MAX_PROJECTILES:
 		return false
+	if spec.has("growth_ticks") and spec.has("growth_start"):
+		projectile["growth_ticks"] = int(spec.growth_ticks)
+		projectile["growth_start"] = float(spec.growth_start)
+		projectile["growth_age"] = 0
+		projectile["growth_full_size"] = Vector2(projectile.w, projectile.h)
+		var initial: Vector2 = projectile.growth_full_size * projectile.growth_start
+		projectile.w = initial.x
+		projectile.h = initial.y
 	projectiles.append(projectile)
 	return true
 
@@ -2618,7 +2639,7 @@ func spawn_projectile(who: Fighter, atk: Dictionary) -> void:
 			"hit": false, "ents": {},
 			"anim": atk.get("_copy_projectile_anim", who.skin.get("projectiles", {}).get(str(atk.get("visual_key", atk.get("slot", ""))), who.skin.get("projectiles", {}).get(str(atk.get("slot", "")), null))),
 			"anim_t": 0, "max_life": life,
-		})
+		}, p)
 
 
 func _projectile_velocity(who: Fighter, spec: Dictionary) -> Vector2:
@@ -2702,7 +2723,58 @@ func _projectile_can_clash(p: Dictionary) -> bool:
 ## Dos rectángulos en movimiento, intersección en el MISMO instante 0..1.
 ## El movimiento relativo evita atravesarse entre ticks y descarta trayectos
 ## que pasan por el mismo lugar pero en tiempos diferentes.
+## The same dimensions drive drawing, movement, and contact. Prediction is
+## pure; reflection mutates ownership but deliberately never resets growth.
+func _projectile_next_size(p: Dictionary) -> Vector2:
+	if not p.has("growth_ticks"):
+		return Vector2(p.w, p.h)
+	var progress := minf(1.0, float(int(p.growth_age) + 1) / float(p.growth_ticks))
+	var fraction := lerpf(float(p.growth_start), 1.0, progress)
+	return p.growth_full_size * fraction
+
+
+func _projectile_growth_path(p: Dictionary, start: Vector2, motion: Vector2) -> Dictionary:
+	var size := Vector2(p.w, p.h)
+	var next_size := _projectile_next_size(p)
+	return {"pos":start, "motion":motion, "size":size, "end_size":next_size}
+
+
+## Exact continuous AABB overlap for linearly expanding boxes in the same
+## movement tick. Solve both sides of |gap+motion*t| <= half+growth*t.
+func _expanding_rect_time(a: Dictionary, b: Dictionary) -> float:
+	var gap: Vector2 = a.pos - b.pos
+	var motion: Vector2 = a.motion - b.motion
+	var half: Vector2 = (a.size + b.size) * 0.5
+	var growth: Vector2 = (a.get("end_size", a.size) + b.get("end_size", b.size)) * 0.5 - half
+	var entry := 0.0
+	var exit := 1.0
+	for axis in range(2):
+		for sign_value in [-1.0, 1.0]:
+			var slope: float = sign_value * motion[axis] - growth[axis]
+			var distance: float = half[axis] - sign_value * gap[axis]
+			if absf(slope) <= 0.000001:
+				if distance < 0.0:
+					return INF
+			elif slope > 0.0:
+				exit = minf(exit, distance / slope)
+			else:
+				entry = maxf(entry, distance / slope)
+			if entry > exit:
+				return INF
+	return entry
+
+
+func _projectile_rect_contact(path: Dictionary, rect: Rect2) -> float:
+	if path.get("end_size", path.size) != path.size:
+		return _expanding_rect_time(path, {"pos":rect.get_center(), "motion":Vector2.ZERO, "size":rect.size})
+	var half: Vector2 = path.size * 0.5
+	var expanded := rect.grow_individual(half.x, half.y, half.x, half.y)
+	return 0.0 if expanded.has_point(path.pos) else _sweep_point(path.pos, path.motion, expanded).x
+
+
 func _projectile_clash_time(a: Dictionary, b: Dictionary) -> float:
+	if a.get("end_size", a.size) != a.size or b.get("end_size", b.size) != b.size:
+		return _expanding_rect_time(a, b)
 	var gap: Vector2 = a.pos - b.pos
 	var motion: Vector2 = a.motion - b.motion
 	var half: Vector2 = (a.size + b.size) * 0.5
@@ -2730,17 +2802,15 @@ func _projectile_clash_snapshot(p: Dictionary) -> Dictionary:
 	if not bool(p.get("homing", false)) and (end.x <= -150.0 or end.x >= 1430.0):
 		return {}
 	var size := Vector2(p.w, p.h)
-	var area := Rect2(start - size * 0.5, size).merge(Rect2(end - size * 0.5, size))
-	return {"pos": start, "motion": motion, "size": size, "area": area}
+	var next_size := _projectile_next_size(p)
+	var area := Rect2(start - size * 0.5, size).merge(Rect2(end - next_size * 0.5, next_size))
+	return {"pos": start, "motion": motion, "size": size, "end_size": next_size, "area": area}
 
 
 ## Una barrera de la ruta gana si se toca antes (o a la vez) que el choque.
 ## El objetivo corporal o la invocación también tienen prioridad si ya fueron
 ## alcanzados. El camino de impactos normal no se toca si no hay choque.
 func _projectile_path_precedes_clash(p: Dictionary, path: Dictionary, time: float) -> bool:
-	var at: Vector2 = path.pos
-	var motion: Vector2 = path.motion
-	var half: Vector2 = path.size * 0.5
 	var bypass := bool(p.atk.get("ignore_guard", false))
 	for entity in entities:
 		var solid := not bypass and _is_solid_block(entity)
@@ -2748,15 +2818,13 @@ func _projectile_path_precedes_clash(p: Dictionary, path: Dictionary, time: floa
 			continue
 		if p.ents.has(entity.seq):
 			continue
-		var box := entity_rect(entity).grow_individual(half.x, half.y, half.x, half.y)
-		var contact := 0.0 if box.has_point(at) else _sweep_point(at, motion, box).x
+		var contact := _projectile_rect_contact(path, entity_rect(entity))
 		if contact != INF and (contact <= time if solid else contact < time):
 			return true
 	var defender: Fighter = p.owner.opp
 	if defender != null and defender.state != Fighter.S.KO and defender.invuln <= 0:
 		for part in defender.hurtbox_parts():
-			var box: Rect2 = part.rect.grow_individual(half.x, half.y, half.x, half.y)
-			var contact := 0.0 if box.has_point(at) else _sweep_point(at, motion, box).x
+			var contact := _projectile_rect_contact(path, part.rect)
 			if contact < time:
 				return true
 	return false
@@ -2766,7 +2834,9 @@ func _projectile_clash_point(a: Dictionary, b: Dictionary, time: float) -> Vecto
 	var pa: Vector2 = a.pos + a.motion * time
 	var pb: Vector2 = b.pos + b.motion * time
 	# Centro de la zona de contacto real, incluso para bolas de tamaños distintos.
-	return ((pa - a.size * 0.5).max(pb - b.size * 0.5) + (pa + a.size * 0.5).min(pb + b.size * 0.5)) * 0.5
+	var sa: Vector2 = a.size.lerp(a.get("end_size", a.size), time)
+	var sb: Vector2 = b.size.lerp(b.get("end_size", b.size), time)
+	return ((pa - sa * 0.5).max(pb - sb * 0.5) + (pa + sa * 0.5).min(pb + sb * 0.5)) * 0.5
 
 
 ## Broadphase por celdas: solo compara caminos de jugadores opuestos que ocupan
@@ -2918,16 +2988,27 @@ func _tick_projectiles(allow_clashes: bool = true) -> void:
 		var motion := _projectile_next_motion(p)
 		p.vel = Vector2(motion.x, motion.y)
 		p.dir = int(motion.z)
+		var growing := p.has("growth_ticks")
+		var growth_path := {}
+		if growing:
+			growth_path = _projectile_growth_path(p, p.pos, p.vel)
+			p.growth_age = mini(int(p.growth_age) + 1, int(p.growth_ticks))
+			p.w = growth_path.end_size.x
+			p.h = growth_path.end_size.y
 		p.pos = p.pos + p.vel
 		p.life -= 1
 		p.anim_t = int(p.get("anim_t", 0)) + 1
 		var alive: bool = p.life > 0 and (homing or (p.pos.x > -150.0 and p.pos.x < 1430.0))
 		var def: Fighter = p.owner.opp
 		if alive and phase == "fight":
-			alive = bool(p.get("uninterceptable", false)) or not _projectile_vs_entities(p)
+			alive = bool(p.get("uninterceptable", false)) or not _projectile_vs_entities(p, growth_path)
 		if alive and not p.hit and phase == "fight":
 			var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
-			if def.hurtbox_intersects(box):
+			var contact_time := INF
+			if growing:
+				for part in def.hurtbox_parts():
+					contact_time = minf(contact_time, _projectile_rect_contact(growth_path, part.rect))
+			if (growing and is_finite(contact_time)) or (not growing and def.hurtbox_intersects(box)):
 				var is_meteor := bool(p.get("meteor", false))
 				var contact: Dictionary = p.get("storm_contact", {})
 				# Muchas rocas visibles y reales, pero no se apilan daños simultáneos
@@ -2935,7 +3016,7 @@ func _tick_projectiles(allow_clashes: bool = true) -> void:
 				if is_meteor and not contact.is_empty() and tick_count - int(contact.last_tick) < METEOR_CONTACT_GAP:
 					_meteor_impact(p.pos, p, false)
 					alive = false
-				elif _reflect_projectile(p, def):
+				elif _reflect_projectile_at_contact(p, def, growth_path, contact_time):
 					# El proyectil regresa con nuevo dueño y el factor de daño de la guardia.
 					alive = true
 				else:
@@ -3313,7 +3394,7 @@ func _damage_entity(e: Dictionary, amount: float) -> void:
 
 
 ## Un proyectil rival choca con muros, torretas e invocaciones. Devuelve true si el proyectil se consume.
-func _projectile_vs_entities(p: Dictionary) -> bool:
+func _projectile_vs_entities(p: Dictionary, growth_path: Dictionary = {}) -> bool:
 	var box := Rect2(p.pos.x - p.w * 0.5, p.pos.y - p.h * 0.5, p.w, p.h)
 	var motion: Vector2 = p.get("vel", Vector2.ZERO)
 	var bypass := bool(p.atk.get("ignore_guard", false))
@@ -3325,7 +3406,7 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 		var block := entity_rect(e)
 		var expanded := block.grow_individual(p.w * 0.5, p.h * 0.5, p.w * 0.5, p.h * 0.5)
 		var previous: Vector2 = p.pos - motion
-		var t := 0.0 if expanded.has_point(previous) else _sweep_point(previous, motion, expanded).x
+		var t := _projectile_rect_contact(growth_path, block) if not growth_path.is_empty() else (0.0 if expanded.has_point(previous) else _sweep_point(previous, motion, expanded).x)
 		if t == INF and box.intersects(block):
 			t = 1.0
 		if t < first_time:
@@ -3342,7 +3423,7 @@ func _projectile_vs_entities(p: Dictionary) -> bool:
 			continue
 		if p.ents.has(e.seq):
 			continue
-		if box.intersects(entity_rect(e)):
+		if (not growth_path.is_empty() and is_finite(_projectile_rect_contact(growth_path, entity_rect(e)))) or (growth_path.is_empty() and box.intersects(entity_rect(e))):
 			p.ents[e.seq] = true
 			_damage_entity(e, _damage_sum(p.atk) * hex_power(p.owner))
 			if not p.pierce:
@@ -3694,7 +3775,7 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null),
 		"anim_t": 0,
 		"max_life": p.lifetime,
-	})
+	}, p)
 	e.cd = e.spec.interval
 
 
