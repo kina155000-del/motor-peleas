@@ -185,6 +185,9 @@ func _draw() -> void:
 			_draw_weapon_projectile(p)
 	for beam in fight.reflected_beams:
 		var alpha := float(beam.life) / float(beam.max)
+		if beam.get("visual_style", "energy") == "ice":
+			Fighter.draw_ice_stream_on(self, beam.start, beam.finish, float(beam.width), int(fight.tick_count), false, alpha)
+			continue
 		draw_line(beam.start, beam.finish, Color(beam.color, alpha * 0.30), 22.0, true)
 		draw_line(beam.start, beam.finish, Color(beam.color, alpha), 8.0, true)
 		draw_line(beam.start, beam.finish, Color("#fff3ce", alpha), 2.8, true)

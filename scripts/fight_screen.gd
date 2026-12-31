@@ -2039,7 +2039,11 @@ func _return_reflected_beam(attacker: Fighter, defender: Fighter, reflected: Dic
 		return
 	if reflected_beams.size() >= 12:
 		reflected_beams.pop_front()
-	reflected_beams.append({"start":at, "finish":start, "color":reflected.color, "life":10, "max":10})
+	var beam_fx := {"start":at, "finish":start, "color":reflected.color, "life":10, "max":10}
+	if reflected.get("beam_config", {}).get("visual_style", "energy") == "ice":
+		beam_fx["visual_style"] = "ice"
+		beam_fx["width"] = float(reflected.beam_config.thickness)
+	reflected_beams.append(beam_fx)
 	var dir := 1 if attacker.pos.x >= defender.pos.x else -1
 	if angled:
 		# El rayo desviado puede fallar: mismo chequeo geométrico que el

@@ -1416,6 +1416,12 @@ func _norm_attack(a: Dictionary, slot: String, errors: Array, allow_cycle: bool 
 				"thickness": _num(raw_beam, "thickness", 2.0, 100.0, 18.0, label + " beam_config", errors, true),
 				"interval": int(_num(raw_beam, "interval", 1, 180, 15, label + " beam_config", errors, true)),
 			}
+			# Estética optativa: nunca modifica la geometría, los pulsos o el daño.
+			if raw_beam.has("visual_style"):
+				if typeof(raw_beam.visual_style) != TYPE_STRING or raw_beam.visual_style not in ["energy", "ice"]:
+					errors.append(label + ": beam_config.visual_style debe ser energy o ice")
+				elif raw_beam.visual_style == "ice":
+					out.beam_config.visual_style = "ice"
 			if raw_beam.has("energy_per_tick"):
 				out.beam_config.energy_per_tick = _num(raw_beam, "energy_per_tick", 0.01, 300.0, 0.5, label + " beam_config", errors, true)
 				if a.has("gain") and float(out.gain) != 0.0:

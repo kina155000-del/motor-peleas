@@ -2261,6 +2261,11 @@ no garantizan que toda combinación sea jugable.
   joystick, deteniéndose en el primer objetivo/obstáculo. Respeta escudos,
   reflejos, hitstop, KO e interrupción. Por ejemplo active:90, interval:15,
   rehit:15, max_hits:6 da 1.5 s de emisión en tiempo activo y 6 pulsos.
+  visual_style opcional dentro de beam_config admite "energy" (por defecto)
+  o "ice": corriente de cristales, escarcha y niebla blanca-azul sin núcleo
+  luminoso, incluso al reflejarla. Es únicamente dibujo; tipo de daño se
+  define en damage y no se alteran trayectoria, pulsos, reflexión o choques.
+  Motores anteriores ignoran la clave y conservan el dibujo energético.
   No es un proyectil; hitbox es opcional. Ver docs/CONTINUOUS_BEAMS.md.
   Choque global automático (también visión de calor de Superman y copias):
   si dos rayos continuos de luchadores convergen antes de un obstáculo,

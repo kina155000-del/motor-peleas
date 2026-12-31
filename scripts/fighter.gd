@@ -3752,6 +3752,10 @@ func _draw_continuous_beam() -> void:
 	var width := float(attack.beam_config.thickness)
 	var c: Color = attack.color
 	var pulse := 0.9 + sin(float(anim_t) * 0.67) * 0.1
+	if attack.beam_config.get("visual_style", "energy") == "ice":
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_ice_stream_on(self, start, finish, width, anim_t, bool(trace.contact) or clash_at.is_finite())
+		return
 	# La línea permanece visible durante todos los frames activos: núcleo,
 	# corona difusa y brillo de boca, sin convertirla en proyectiles.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -3764,6 +3768,89 @@ func _draw_continuous_beam() -> void:
 	if trace.contact:
 		draw_circle(finish, width * 0.61, Color(c, 0.65))
 		draw_circle(finish, width * 0.27, c.lerp(Color.WHITE, 0.76))
+
+
+## Corriente de escarcha y cristales. Solo dibujo local: usa los extremos
+## exactos de la traza ya resuelta y un reloj de simulación, sin RNG global,
+## partículas con estado, hitboxes adicionales ni daño. Presupuesto fijo.
+static func draw_ice_stream_on(canvas: CanvasItem, start: Vector2, finish: Vector2, width: float, tick: int, contact: bool, opacity: float = 1.0) -> void:
+	var delta := finish - start
+	var length := delta.length()
+	if length < 0.01 or opacity <= 0.0:
+		return
+	var dir := delta / length
+	var side := Vector2(-dir.y, dir.x)
+	var w := clampf(width, 2.0, 100.0)
+	var age := float(tick)
+	# Estela continua de escarcha mate con bordes ondulados y rugosos.
+	# No hay línea lisa, corona brillante, núcleo ni bolas de energía.
+	var lobes := clampi(ceili(length / maxf(7.0, w * 0.43)), 5, 64)
+	for layer in range(2):
+		var upper := PackedVector2Array()
+		var lower := PackedVector2Array()
+		for i in range(lobes + 1):
+			var q := float(i) / float(lobes) * length
+			var phase := q * 0.20 - age * 0.63 + float(layer) * 2.3
+			var drift := side * (sin(q * 0.057 - age * 0.17 + float(layer)) * w * 0.13)
+			var center := start + dir * q + drift
+			var gate := clampf(q / maxf(1.0, w * 0.7), 0.25, 1.0)
+			var r := w * (0.32 + 0.10 * sin(phase) + 0.075 * sin(phase * 2.37)) * gate
+			if layer == 1:
+				r *= 0.62
+				center += side * cos(phase * 0.55) * w * 0.11
+			upper.append(center + side * r)
+			lower.append(center - side * r * (0.78 + 0.18 * cos(phase * 1.7)))
+		lower.reverse()
+		upper.append_array(lower)
+		canvas.draw_colored_polygon(upper, Color("#b7dce7" if layer == 0 else "#e8f2f4", (0.35 if layer == 0 else 0.23) * opacity))
+	# Pequeñas capas de niebla arrastrada, ligeramente irregulares, no burbujas.
+	var wisps := clampi(ceili(length / maxf(12.0, w * 0.72)), 3, 36)
+	for i in range(wisps):
+		var q := fposmod(float(i) / float(wisps) * length + age * 6.3, length)
+		var phase := float(i) * 2.399 + age * 0.09
+		var center := start + dir * q + side * (sin(phase * 1.31) * w * 0.29)
+		var left := minf(w * (0.45 + 0.10 * sin(phase)), q)
+		var right := minf(w * (0.57 + 0.12 * cos(phase)), length - q)
+		var r := w * (0.19 + 0.08 * sin(phase * 1.73))
+		canvas.draw_colored_polygon(PackedVector2Array([center-dir*left,center-dir*left*0.4+side*r,center+dir*right*0.45+side*r*0.75,center+dir*right,center+dir*right*0.15-side*r*0.75,center-dir*left*0.62-side*r]),Color("#d0e7ee",0.34*opacity))
+	# Láminas y astillas de hielo en tres carriles, con facetas visibles.
+	var shards := clampi(ceili(length / maxf(8.0, w * 0.43)), 6, 48)
+	for i in range(shards):
+		var q := fposmod(float(i) / float(shards) * length + age * (7.7 + float(i % 3) * 1.3), length)
+		var lane := float(i % 3 - 1)
+		var center := start + dir * q + side * (lane * w * 0.30 + sin(age * 0.14 + float(i) * 1.9) * w * 0.13)
+		var r := w * (0.12 + 0.026 * float(i % 4))
+		var nose := center + dir * minf(w * (0.34 + 0.08 * float(i % 4)), length - q)
+		var tail := center - dir * minf(w * (0.27 + 0.05 * float(i % 3)), q)
+		var a := center + side * r
+		var b := center - side * (r * 0.84)
+		canvas.draw_colored_polygon(PackedVector2Array([tail, a, nose, b]), Color("#a7d1e3", 0.94 * opacity))
+		canvas.draw_colored_polygon(PackedVector2Array([tail, a, nose]), Color("#f1f8fa", 0.95 * opacity))
+		canvas.draw_colored_polygon(PackedVector2Array([tail, nose, b]), Color("#6fa6bf", 0.91 * opacity))
+	# Nieve granulada que se desvía hacia los bordes de la corriente.
+	var flakes := clampi(ceili(length / 34.0), 4, 26)
+	for i in range(flakes):
+		var q := fposmod(float(i) / float(flakes) * length + age * 4.2, length)
+		var ripple := sin(float(i) * 2.7 + age * 0.12)
+		var p := start + dir * q + side * (ripple * w * 0.76)
+		var r := 1.2 + 0.44 * float(i % 3)
+		canvas.draw_colored_polygon(PackedVector2Array([p - dir * r, p + side * r, p + dir * r, p - side * r]), Color("#eff7f8", 0.85 * opacity))
+	# La boca/mano y el contacto se leen como pequeños cristales quebradizos,
+	# no como esferas de energía. No van más allá del punto de contacto.
+	for i in range(5):
+		var side_sign := -1.0 if i % 2 == 0 else 1.0
+		var travel := minf(length, w * 0.10 * float(i))
+		var base := start + dir * travel
+		var tip := base + dir * minf(length - travel, w * (0.28 + float(i) * 0.07)) + side * side_sign * w * (0.2 + float(i % 3) * 0.14)
+		canvas.draw_colored_polygon(PackedVector2Array([base - side * w * 0.10, tip, base + side * w * 0.12]), Color("#dceef5", 0.88 * opacity))
+	if contact:
+		for i in range(7):
+			var angle := (float(i) / 6.0 - 0.5) * PI
+			var d := -dir * cos(angle) + side * sin(angle)
+			var r := w * (0.24 + float(i % 3) * 0.11) * (0.84 + 0.16 * sin(age * 0.25 + i))
+			var tip := finish + d * r * 1.65
+			var n := Vector2(-d.y, d.x) * r * 0.25
+			canvas.draw_colored_polygon(PackedVector2Array([finish, finish + d * r * 0.5 + n, tip, finish + d * r * 0.5 - n]), Color("#e7f4f6", 0.83 * opacity))
 
 
 func resolve_continuous_beam() -> void:
