@@ -265,10 +265,40 @@ def zip_dir(src, dst):
                 z.write(full, os.path.relpath(full, src).replace(os.sep, "/"))
 
 
+def preserve_committed_filo(base, cid):
+    """The remastered integrated Filo ships its final hand-authored assets."""
+    if cid != "filo":
+        return False
+    manifest_path = os.path.join(base, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return False
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    major = str(manifest.get("version", "")).split(".", 1)[0]
+    if manifest.get("id") != cid or not major.isdigit() or int(major) < 2:
+        return False
+    with open(os.path.join(base, "character.json"), encoding="utf-8") as f:
+        character = json.load(f)
+    required = [character["portrait"], *character["slots"].values()]
+    for skin in character["skins"]:
+        required.append(skin["portrait"])
+        for group in ("sprites", "attacks"):
+            required.extend(asset["file"] for asset in skin[group].values())
+    for value in character.get("sounds", {}).values():
+        required.extend(value if isinstance(value, list) else [value])
+    missing = [rel for rel in required if not os.path.isfile(os.path.join(base, rel))]
+    if missing:
+        raise FileNotFoundError("Filo remaster incompleto: " + ", ".join(missing))
+    return True
+
+
 if __name__ == "__main__":
     import gen_assets   # skins, sprites, sonidos y música de ejemplo (ver tools/gen_assets.py)
     for cid, spec in CHARACTERS.items():
         base = os.path.join(ROOT, "characters", cid)
+        if preserve_committed_filo(base, cid):
+            print("Se conservan los recursos del Filo integrado remasterizado.")
+            continue
         write_character(base, spec)
         # Arcano trae música .ogg; Filo e Ingeniero solo efectos (la música es opcional)
         gen_assets.add_assets(base, cid, spec["character"]["color"], music_fmt="ogg" if cid == "arcano" else None)
