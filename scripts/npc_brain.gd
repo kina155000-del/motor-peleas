@@ -563,7 +563,7 @@ func _air_attack_fits(me: Fighter, foe: Fighter, target: Rect2, a: Dictionary, d
 		return origin.distance_to(target.get_center()) < float(b.range) + target.size.length() * 0.25
 	if _air_is_heat(me, a):
 		var eye_y := -float(me.data.h) * 0.68 if a.get("_copy_heat", false) else -148.0
-		return (me.pos + Vector2(dir * 6.0, eye_y)).distance_to(target.get_center()) <= 1500.0
+		return (me.pos + Vector2(dir * 6.0, eye_y)).distance_to(target.get_center()) <= me.heat_max_range()
 	if bool(a.get("beam", false)):
 		return dist < 1250.0
 	match str(a.get("kind", "melee")):
@@ -860,6 +860,15 @@ func _set_direct_aim(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
 func _heat_ray_threatens(target: Fighter, source: Fighter) -> bool:
 	var origin := source.pos + Vector2(6.0 * source.facing, -148.0)
 	var finish := origin + source._heat_world_direction() * 1500.0
+	if source.form_character_id() == "superman" and source._using_heat():
+		var points := source._heat_points()
+		origin = points.start
+		finish = points.end
+		# El defensor no esquiva un rayo ficticio más allá de su extremo.
+		for part in target.hurtbox_parts():
+			if source.fight._ray_intersection(origin, finish, part.rect.grow(4.0)) != INF:
+				return true
+		return false
 	if source.uses_continuous_beam():
 		if source.atk_frame > int(source.attack.startup) + int(source.attack.active):
 			return false
@@ -979,6 +988,12 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 		if a.is_empty():
 			continue
 		if airborne:
+			var target := _air_target_box(me, foe)
+			var dir := 1.0 if target.get_center().x >= me.pos.x else -1.0
+			if not _air_attack_fits(me, foe, target, a, dir):
+				continue
+		# También en tierra: no elegir la visión de calor desde fuera del alcance real.
+		if me.form_character_id() == "superman" and _air_is_heat(me, a):
 			var target := _air_target_box(me, foe)
 			var dir := 1.0 if target.get_center().x >= me.pos.x else -1.0
 			if not _air_attack_fits(me, foe, target, a, dir):

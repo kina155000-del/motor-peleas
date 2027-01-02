@@ -3666,6 +3666,21 @@ func _heat_eye_y() -> float:
 	return -float(data.h) * 0.68 if attack != null and attack.get("_copy_heat", false) else -148.0
 
 
+## Alcance finito de Superman; la copia aleatoria y los demás rayos mantienen sus reglas.
+func heat_max_range() -> float:
+	return 470.0 if form_character_id() == "superman" else 1500.0
+
+
+func _heat_points() -> Dictionary:
+	var origin := pos + Vector2(6.0 * facing, _heat_eye_y())
+	var dir := _heat_world_direction()
+	if form_character_id() == "superman":
+		dir = dir.normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2(float(facing), 0.0)
+	return {"start": origin, "end": origin + dir * heat_max_range()}
+
+
 func _heat_world_direction() -> Vector2:
 	if aim_input.length() > 0.08:
 		return aim_input
@@ -3696,6 +3711,23 @@ func _tick_heat() -> void:
 		facing = 1 if aim_input.x > 0.0 else -1
 
 
+## Segmento visual del calor: mismo origen y extremo mundial que el daño.
+func _heat_render_segment() -> Dictionary:
+	var points := _heat_points()
+	var world_start: Vector2 = points.start
+	var world_end: Vector2 = points.end
+	if fight != null and opp != null:
+		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, world_start, world_end)
+		var clash_at: Vector2 = fight.beam_clash_endpoint(self)
+		if clash_at.is_finite():
+			reflect_at = clash_at
+		if reflect_at.is_finite():
+			world_end = world_start + (reflect_at - world_start).limit_length(heat_max_range())
+	var a := world_start - pos
+	var b := world_end - pos
+	return {"start": Vector2(a.x * facing, a.y), "end": Vector2(b.x * facing, b.y)}
+
+
 func _draw_heat() -> void:
 	var world_dir := _heat_world_direction()
 	var local_dir := Vector2(world_dir.x * float(facing), world_dir.y).normalized()
@@ -3703,8 +3735,8 @@ func _draw_heat() -> void:
 		local_dir = Vector2(1.0, 0.0)
 	var pulse := 0.82 + 0.18 * sin(float(anim_t) * 0.7)
 	var start := Vector2(2.0, _heat_eye_y())
-	var finish := start + local_dir * 1500.0
-	if fight != null and opp != null:
+	var finish := start + local_dir * heat_max_range()
+	if fight != null and opp != null and form_character_id() != "superman":
 		var world_start := pos + Vector2(6.0 * facing, _heat_eye_y())
 		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, world_start, world_start + world_dir * 1500.0)
 		var clash_at: Vector2 = fight.beam_clash_endpoint(self)
@@ -3713,6 +3745,10 @@ func _draw_heat() -> void:
 		if reflect_at.is_finite():
 			var delta := reflect_at - pos
 			finish = Vector2(delta.x * facing, delta.y)
+	if form_character_id() == "superman":
+		var segment := _heat_render_segment()
+		start = segment.start
+		finish = segment.end
 	draw_line(start, finish, Color(1.0, 0.02, 0.05, 0.20 * pulse), 18.0, true)
 	draw_line(start, finish, Color("#ff1536"), 7.0, true)
 	draw_line(start, finish, Color("#fff2ce"), 2.0, true)
@@ -3767,8 +3803,10 @@ func clash_beam_points() -> Dictionary:
 		result.color = attack.color
 		return result
 	if _using_heat() and _heat_frame >= 0:
-		var start := pos + Vector2(6.0 * facing, _heat_eye_y())
-		return {"start": start, "end": start + _heat_world_direction() * 1500.0, "width": 7.0, "color": Color("#ff1536")}
+		var points := _heat_points()
+		points.width = 7.0
+		points.color = Color("#ff1536")
+		return points
 	return {}
 
 
@@ -4044,8 +4082,9 @@ func resolve_krypton() -> void:
 	if fight == null or opp == null:
 		return
 	if _using_heat() and _heat_frame >= 0 and _heat_frame % 15 == 0:
-		var start := pos + Vector2(6.0 * facing, _heat_eye_y())
-		var end := start + _heat_world_direction() * 1500.0
+		var points := _heat_points()
+		var start: Vector2 = points.start
+		var end: Vector2 = points.end
 		var reflect_at: Vector2 = fight.beam_guard_intersection(self, opp, attack, start, end)
 		if reflect_at.is_finite():
 			fight.hit_npcs_with_ray(self, start, reflect_at, attack)

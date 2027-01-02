@@ -1806,6 +1806,11 @@ func _tick_beam_clash(in1: Dictionary = {}, in2: Dictionary = {}) -> bool:
 	if not contact.is_finite():
 		beam_clash.clear()
 		return false
+	# La tolerancia gráfica entre dos rayos no autoriza extender la visión
+	# de calor por encima de su alcance máximo.
+	if (f1.form_character_id() == "superman" and f1._using_heat() and a.start.distance_to(contact) > f1.heat_max_range() + 0.0001) or (f2.form_character_id() == "superman" and f2._using_heat() and b.start.distance_to(contact) > f2.heat_max_range() + 0.0001):
+		beam_clash.clear()
+		return false
 	for entity in entities:
 		if _is_solid_block(entity) and entity_rect(entity).has_point(contact):
 			beam_clash.clear()
@@ -2022,7 +2027,7 @@ func reflect_beam(attacker: Fighter, defender: Fighter, atk: Dictionary, start: 
 		var direction := (start - at).normalized()
 		if direction.length_squared() < 0.01:
 			direction = Vector2(defender.facing, 0.0)
-		finish = at + _reflection_direction(defender, direction) * 1500.0
+		finish = at + _reflection_direction(defender, direction) * (attacker.heat_max_range() if attacker.form_character_id() == "superman" and attacker._using_heat() else 1500.0)
 	if delay > 0:
 		# Absorbe el impacto ahora y conserva una instantánea del rayo.
 		# Impacta al devolverlo, no al detectar la guardia.
