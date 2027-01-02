@@ -1,0 +1,52 @@
+name: Assembling exact portrait updates group 2
+on:
+  push:
+    branches: [portrait-group2-stage-20270102]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and reconstruct portrait-only archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          echo '7c9a5236b7c9c5030a580750716e9bb9cb5cba74cc8b64b1eb7e9c4372c8a9ca  portrait-delta-group2.zip' | sha256sum -c -
+          python3 -m zipfile -e portrait-delta-group2.zip "$tmp"
+          git checkout --detach d3890b1be24b0dbdcc8b794e0aab23a745795594
+          python3 - "$tmp" <<'PY'
+          import hashlib,json,os,pathlib,subprocess,sys
+          tmp=pathlib.Path(sys.argv[1])
+          meta=json.loads((tmp/'pack_metadata.json').read_text())
+          expected=[]
+          assert len(meta)==6
+          for row in meta:
+              src=pathlib.Path(row['repo_path'])
+              assert src.is_file()
+              assert src.parent.as_posix()=='character-packs'
+              dst=tmp/(row['id']+'.cha')
+              subprocess.run([sys.executable,str(tmp/'patch_raw.py'),str(src),str(tmp/'delta'/row['id']),str(dst),'--source-sha',row['source_sha256'],'--target-sha',row['sha256']],check=True)
+              data=dst.read_bytes()
+              assert len(data)==row['size']
+              assert hashlib.sha256(data).hexdigest()==row['sha256']
+              got=subprocess.check_output(['git','hash-object',str(dst)],text=True).strip()
+              assert got==row['git_blob_sha']
+              src.write_bytes(data)
+              expected.append(row['repo_path'])
+              print('PORTRAIT VERIFIED', row['id'], row['sha256'], got, row['size'])
+          actual=subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()
+          assert sorted(actual)==sorted(expected),(actual,expected)
+          subprocess.run(['git','add','--',*expected],check=True)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Prepare six verified portrait-only character packages'
+          git diff-tree --no-commit-id --name-only -r HEAD
+          git push origin HEAD:refs/heads/portrait-group2-result-20270102
+          echo "PORTRAIT_RESULT_COMMIT $(git rev-parse HEAD)"
