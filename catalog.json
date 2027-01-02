@@ -2,9 +2,9 @@
   "schema": 1,
   "api": 1,
   "repository": "kina155000-del/motor-peleas",
-  "source_commit": "112338d494c0a1bf51b946d1811b968a5f9af603",
-  "release": "characters-72",
-  "generated_at": "2027-01-02T03:48:09Z",
+  "source_commit": "bf8c1eeb2e2fc0fe0e879ebfaaa2fa366091301a",
+  "release": "characters-73",
+  "generated_at": "2027-01-02T03:58:46Z",
   "characters": [
     {
       "id": "alba_berserker",
@@ -18,22 +18,22 @@
       "engine_version": "1.1.0",
       "file": "Alba.CHA",
       "asset": "Alba-304d0019a3.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Alba-304d0019a3.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Alba-304d0019a3.cha",
       "latest": true
     },
     {
       "id": "asta",
       "name": "Asta",
-      "version": "2.0.1",
+      "version": "2.0.2",
       "author": "PARRA",
       "api": 1,
-      "size": 18696087,
-      "sha256": "3f0d2a9e78a903ccc2de3d278d71c1d9ac03ceea205b7d1e6dcdf9721b96bf6d",
+      "size": 20744847,
+      "sha256": "7dade6540ac2fd4b1467a928cf345d36316767f35b7382318c9b8d1cf88158ec",
       "warnings": [],
-      "engine_version": "2.0.1",
+      "engine_version": "2.0.2",
       "file": "Asta_V1.2.CHA",
-      "asset": "Asta_V1.2-3f0d2a9e78.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Asta_V1.2-3f0d2a9e78.cha",
+      "asset": "Asta_V1.2-7dade6540a.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Asta_V1.2-7dade6540a.cha",
       "latest": true
     },
     {
@@ -48,7 +48,7 @@
       "engine_version": "1.0.0",
       "file": "Batman_Armadura.zip",
       "asset": "Batman_Armadura-97b44d898c.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Batman_Armadura-97b44d898c.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Batman_Armadura-97b44d898c.zip",
       "latest": true
     },
     {
@@ -63,7 +63,7 @@
       "engine_version": "3.2.0",
       "file": "Ben10_3_2.CHA",
       "asset": "Ben10_3_2-873334c0ed.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Ben10_3_2-873334c0ed.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Ben10_3_2-873334c0ed.cha",
       "latest": true
     },
     {
@@ -78,7 +78,7 @@
       "engine_version": "2.2.0",
       "file": "Bob_2_1.CHA",
       "asset": "Bob_2_1-34e9bc789e.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Bob_2_1-34e9bc789e.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Bob_2_1-34e9bc789e.cha",
       "latest": true
     },
     {
@@ -93,7 +93,7 @@
       "engine_version": "1.1.0",
       "file": "Bowser.CHA",
       "asset": "Bowser-b835395cf8.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Bowser-b835395cf8.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Bowser-b835395cf8.cha",
       "latest": true
     },
     {
@@ -108,22 +108,22 @@
       "engine_version": "1.0.0",
       "file": "Bowsette.CHA",
       "asset": "Bowsette-908b752605.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Bowsette-908b752605.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Bowsette-908b752605.cha",
       "latest": true
     },
     {
       "id": "broly",
       "name": "Broly",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "PARRA",
       "api": 1,
-      "size": 92587091,
-      "sha256": "bb81738e9731b65fc5fcbbee7821764498a1a8d96e5c277873fa8e2adb2fa7de",
+      "size": 94211593,
+      "sha256": "d5f5f70896ed5a2baab325a531a30dca7b2dc223b536aeaa86bd8349f3053c69",
       "warnings": [],
-      "engine_version": "1.0.0",
+      "engine_version": "1.0.1",
       "file": "Broly.CHA",
-      "asset": "Broly-bb81738e97.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Broly-bb81738e97.cha",
+      "asset": "Broly-d5f5f70896.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Broly-d5f5f70896.cha",
       "latest": true
     },
     {
@@ -138,7 +138,7 @@
       "engine_version": "1.1.0",
       "file": "Bruja_Escarlata_1_1.CHA",
       "asset": "Bruja_Escarlata_1_1-cae3c378f9.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Bruja_Escarlata_1_1-cae3c378f9.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Bruja_Escarlata_1_1-cae3c378f9.cha",
       "latest": true
     },
     {
@@ -153,7 +153,7 @@
       "engine_version": "1.2.0",
       "file": "Bumblebee.CHA",
       "asset": "Bumblebee-f87850d3ae.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Bumblebee-f87850d3ae.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Bumblebee-f87850d3ae.cha",
       "latest": true
     },
     {
@@ -168,7 +168,7 @@
       "engine_version": "1.0.0",
       "file": "Byte_Prime_1_0.CHA",
       "asset": "Byte_Prime_1_0-6484e4c226.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Byte_Prime_1_0-6484e4c226.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Byte_Prime_1_0-6484e4c226.cha",
       "latest": true
     },
     {
@@ -183,7 +183,7 @@
       "engine_version": "1.4.0",
       "file": "Caballerito_1_3.CHA",
       "asset": "Caballerito_1_3-8d1b3320ff.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Caballerito_1_3-8d1b3320ff.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Caballerito_1_3-8d1b3320ff.cha",
       "latest": true
     },
     {
@@ -198,7 +198,7 @@
       "engine_version": "1.0.0",
       "file": "Claudius.zip",
       "asset": "Claudius-d1b31603d2.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Claudius-d1b31603d2.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Claudius-d1b31603d2.zip",
       "latest": true
     },
     {
@@ -213,7 +213,7 @@
       "engine_version": "1.0.1",
       "file": "Conquest.zip",
       "asset": "Conquest-b1e2a8f17a.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Conquest-b1e2a8f17a.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Conquest-b1e2a8f17a.zip",
       "latest": true
     },
     {
@@ -228,7 +228,7 @@
       "engine_version": "1.0.0",
       "file": "Daikazan.CHA",
       "asset": "Daikazan-57cb64cba7.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Daikazan-57cb64cba7.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Daikazan-57cb64cba7.cha",
       "latest": true
     },
     {
@@ -243,7 +243,7 @@
       "engine_version": "1.0.0",
       "file": "Darkseid.CHA",
       "asset": "Darkseid-ef56646989.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Darkseid-ef56646989.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Darkseid-ef56646989.cha",
       "latest": true
     },
     {
@@ -258,7 +258,7 @@
       "engine_version": "1.1.0",
       "file": "Darth_Vader_1_1.CHA",
       "asset": "Darth_Vader_1_1-b2a2f3eabc.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Darth_Vader_1_1-b2a2f3eabc.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Darth_Vader_1_1-b2a2f3eabc.cha",
       "latest": true
     },
     {
@@ -273,22 +273,22 @@
       "engine_version": "3.2.0",
       "file": "Dash.CHA",
       "asset": "Dash-4c079fc8dd.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Dash-4c079fc8dd.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Dash-4c079fc8dd.cha",
       "latest": true
     },
     {
       "id": "denji_chainsaw",
       "name": "Denji",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "author": "PARRA / Navi",
       "api": 1,
-      "size": 8740168,
-      "sha256": "18848bdbc4cd82fd16b38484c18d71dba8195d189b6dadcc37f3594aa0e8a02d",
+      "size": 8959900,
+      "sha256": "be9aba72ed6031234371c74007c7bc2b247e356c1d8c7b722f6c9ae1ea992416",
       "warnings": [],
-      "engine_version": "1.3.0",
+      "engine_version": "1.3.1",
       "file": "Denji.CHA",
-      "asset": "Denji-18848bdbc4.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Denji-18848bdbc4.cha",
+      "asset": "Denji-be9aba72ed.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Denji-be9aba72ed.cha",
       "latest": true
     },
     {
@@ -303,7 +303,7 @@
       "engine_version": "1.1.0",
       "file": "Dino_Megazord.CHA",
       "asset": "Dino_Megazord-68754cf48b.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Dino_Megazord-68754cf48b.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Dino_Megazord-68754cf48b.cha",
       "latest": true
     },
     {
@@ -318,7 +318,7 @@
       "engine_version": "1.2.0",
       "file": "Ditto_1_2.CHA",
       "asset": "Ditto_1_2-a8014b2b4e.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Ditto_1_2-a8014b2b4e.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Ditto_1_2-a8014b2b4e.cha",
       "latest": true
     },
     {
@@ -333,7 +333,7 @@
       "engine_version": "1.2.1",
       "file": "Doctor_DoomC2_1_2_1.CHA",
       "asset": "Doctor_DoomC2_1_2_1-3230d9ea51.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Doctor_DoomC2_1_2_1-3230d9ea51.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Doctor_DoomC2_1_2_1-3230d9ea51.cha",
       "latest": true
     },
     {
@@ -348,7 +348,7 @@
       "engine_version": "1.3.0",
       "file": "El_Primo.CHA",
       "asset": "El_Primo-590d8bde74.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/El_Primo-590d8bde74.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/El_Primo-590d8bde74.cha",
       "latest": true
     },
     {
@@ -363,7 +363,7 @@
       "engine_version": "3.2.0",
       "file": "Elastigirl.CHA",
       "asset": "Elastigirl-0e824cda34.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Elastigirl-0e824cda34.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Elastigirl-0e824cda34.cha",
       "latest": true
     },
     {
@@ -378,7 +378,7 @@
       "engine_version": "1.0.0",
       "file": "Thragg_Emperador.zip",
       "asset": "Thragg_Emperador-76f4585576.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Thragg_Emperador-76f4585576.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Thragg_Emperador-76f4585576.zip",
       "latest": true
     },
     {
@@ -393,7 +393,7 @@
       "engine_version": "1.3.0",
       "file": "Eren_1_3.CHA",
       "asset": "Eren_1_3-5bb78c9bea.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Eren_1_3-5bb78c9bea.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Eren_1_3-5bb78c9bea.cha",
       "latest": true
     },
     {
@@ -408,7 +408,7 @@
       "engine_version": "1.3.0",
       "file": "Esmeralda.CHA",
       "asset": "Esmeralda-b5c7c18655.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Esmeralda-b5c7c18655.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Esmeralda-b5c7c18655.cha",
       "latest": true
     },
     {
@@ -423,7 +423,7 @@
       "engine_version": "1.0.0",
       "file": "EVA_01.CHA",
       "asset": "EVA_01-6e52213f85.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/EVA_01-6e52213f85.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/EVA_01-6e52213f85.cha",
       "latest": true
     },
     {
@@ -438,7 +438,7 @@
       "engine_version": "1.0.2",
       "file": "Fern.CHA",
       "asset": "Fern-1def112d1f.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Fern-1def112d1f.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Fern-1def112d1f.cha",
       "latest": true
     },
     {
@@ -453,7 +453,7 @@
       "engine_version": "2.0.0",
       "file": "Frieren.CHA",
       "asset": "Frieren-4cbd1aec94.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Frieren-4cbd1aec94.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Frieren-4cbd1aec94.cha",
       "latest": true
     },
     {
@@ -468,7 +468,7 @@
       "engine_version": "4.0.1",
       "file": "Frozono.CHA",
       "asset": "Frozono-cc0f4a2558.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Frozono-cc0f4a2558.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Frozono-cc0f4a2558.cha",
       "latest": true
     },
     {
@@ -483,7 +483,7 @@
       "engine_version": "1.2.0",
       "file": "Gipsy_Danger.CHA",
       "asset": "Gipsy_Danger-f787fa0d32.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Gipsy_Danger-f787fa0d32.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Gipsy_Danger-f787fa0d32.cha",
       "latest": true
     },
     {
@@ -498,7 +498,7 @@
       "engine_version": "1.6.0",
       "file": "Godzilla_1_4.CHA",
       "asset": "Godzilla_1_4-b08818ff1c.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Godzilla_1_4-b08818ff1c.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Godzilla_1_4-b08818ff1c.cha",
       "latest": true
     },
     {
@@ -513,22 +513,22 @@
       "engine_version": "1.1.1",
       "file": "Gohan.CHA",
       "asset": "Gohan-9d92a5b764.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Gohan-9d92a5b764.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Gohan-9d92a5b764.cha",
       "latest": true
     },
     {
       "id": "goku",
       "name": "Goku",
-      "version": "5.3.1",
+      "version": "5.3.2",
       "author": "PARRA",
       "api": 1,
-      "size": 97798549,
-      "sha256": "b84c821e4df7b14fe20fe349563c35b18faa73e019f3c05b15f8ac7218a24470",
+      "size": 98037309,
+      "sha256": "f9218a43d9da8182bbb62de96e3fd516ab2b237868901361f36bedacf989c596",
       "warnings": [],
-      "engine_version": "5.3.1",
+      "engine_version": "5.3.2",
       "file": "Goku_Vuelo.CHA",
-      "asset": "Goku_Vuelo-b84c821e4d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Goku_Vuelo-b84c821e4d.cha",
+      "asset": "Goku_Vuelo-f9218a43d9.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Goku_Vuelo-f9218a43d9.cha",
       "latest": true
     },
     {
@@ -543,7 +543,7 @@
       "engine_version": "2.0.0",
       "file": "Hatsune_Miku_1_0_6.CHA",
       "asset": "Hatsune_Miku_1_0_6-ed6648d8ce.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Hatsune_Miku_1_0_6-ed6648d8ce.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Hatsune_Miku_1_0_6-ed6648d8ce.cha",
       "latest": true
     },
     {
@@ -558,7 +558,7 @@
       "engine_version": "1.0.0",
       "file": "Homelander.zip",
       "asset": "Homelander-56469fab20.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Homelander-56469fab20.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Homelander-56469fab20.zip",
       "latest": true
     },
     {
@@ -573,7 +573,7 @@
       "engine_version": "1.6.0",
       "file": "Hornet_1_3.CHA",
       "asset": "Hornet_1_3-b630ef28b0.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Hornet_1_3-b630ef28b0.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Hornet_1_3-b630ef28b0.cha",
       "latest": true
     },
     {
@@ -588,7 +588,7 @@
       "engine_version": "3.0.3",
       "file": "Iron_Man.CHA",
       "asset": "Iron_Man-0f0ff6afbd.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Iron_Man-0f0ff6afbd.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Iron_Man-0f0ff6afbd.cha",
       "latest": true
     },
     {
@@ -603,7 +603,7 @@
       "engine_version": "2.0.1",
       "file": "Jeffrey_EP_1_1.CHA",
       "asset": "Jeffrey_EP_1_1-a0959a62be.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Jeffrey_EP_1_1-a0959a62be.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Jeffrey_EP_1_1-a0959a62be.cha",
       "latest": true
     },
     {
@@ -618,7 +618,7 @@
       "engine_version": "1.0.0",
       "file": "Jogo.CHA",
       "asset": "Jogo-a7a299db4d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Jogo-a7a299db4d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Jogo-a7a299db4d.cha",
       "latest": true
     },
     {
@@ -633,7 +633,7 @@
       "engine_version": "1.1.0",
       "file": "King_Kong_1_1.CHA",
       "asset": "King_Kong_1_1-eac7833d31.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/King_Kong_1_1-eac7833d31.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/King_Kong_1_1-eac7833d31.cha",
       "latest": true
     },
     {
@@ -648,7 +648,7 @@
       "engine_version": "1.3.0",
       "file": "Kirby_1_3.CHA",
       "asset": "Kirby_1_3-beb8aefb7b.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Kirby_1_3-beb8aefb7b.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Kirby_1_3-beb8aefb7b.cha",
       "latest": true
     },
     {
@@ -663,7 +663,7 @@
       "engine_version": "1.4.3",
       "file": "Luigi.CHA",
       "asset": "Luigi-6a40aefdc3.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Luigi-6a40aefdc3.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Luigi-6a40aefdc3.cha",
       "latest": true
     },
     {
@@ -678,7 +678,7 @@
       "engine_version": "3.1.0",
       "file": "Mario.CHA",
       "asset": "Mario-048da2127a.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Mario-048da2127a.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Mario-048da2127a.cha",
       "latest": true
     },
     {
@@ -693,7 +693,7 @@
       "engine_version": "2.1.0",
       "file": "Mark_Emperador.zip",
       "asset": "Mark_Emperador-98e3946276.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Mark_Emperador-98e3946276.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Mark_Emperador-98e3946276.zip",
       "latest": true
     },
     {
@@ -708,7 +708,7 @@
       "engine_version": "1.1.0",
       "file": "Mechagodzilla_1_1.CHA",
       "asset": "Mechagodzilla_1_1-7e3c453430.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Mechagodzilla_1_1-7e3c453430.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Mechagodzilla_1_1-7e3c453430.cha",
       "latest": true
     },
     {
@@ -723,7 +723,7 @@
       "engine_version": "1.7.0",
       "file": "Megatron.CHA",
       "asset": "Megatron-acdd518062.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Megatron-acdd518062.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Megatron-acdd518062.cha",
       "latest": true
     },
     {
@@ -738,7 +738,7 @@
       "engine_version": "1.0.5",
       "file": "Metro_Man_1_0_5.CHA",
       "asset": "Metro_Man_1_0_5-6ea9b58a2e.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Metro_Man_1_0_5-6ea9b58a2e.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Metro_Man_1_0_5-6ea9b58a2e.cha",
       "latest": true
     },
     {
@@ -753,7 +753,7 @@
       "engine_version": "1.1.0",
       "file": "Mewtwo.CHA",
       "asset": "Mewtwo-6fef3fd590.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Mewtwo-6fef3fd590.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Mewtwo-6fef3fd590.cha",
       "latest": true
     },
     {
@@ -768,7 +768,7 @@
       "engine_version": "3.2.0",
       "file": "Mr_Increible.CHA",
       "asset": "Mr_Increible-70f1f0145d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Mr_Increible-70f1f0145d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Mr_Increible-70f1f0145d.cha",
       "latest": true
     },
     {
@@ -783,7 +783,7 @@
       "engine_version": "1.0.0",
       "file": "Navi.CHA",
       "asset": "Navi-2158ef7384.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Navi-2158ef7384.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Navi-2158ef7384.cha",
       "latest": true
     },
     {
@@ -798,7 +798,7 @@
       "engine_version": "1.0.0",
       "file": "Nexo.zip",
       "asset": "Nexo-5d18bf9bb8.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Nexo-5d18bf9bb8.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Nexo-5d18bf9bb8.zip",
       "latest": true
     },
     {
@@ -813,7 +813,7 @@
       "engine_version": "1.0.0",
       "file": "Omni_Man.zip",
       "asset": "Omni_Man-cf7f7553ea.zip",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Omni_Man-cf7f7553ea.zip",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Omni_Man-cf7f7553ea.zip",
       "latest": true
     },
     {
@@ -828,7 +828,7 @@
       "engine_version": "1.0.0",
       "file": "Optimus_Prime.CHA",
       "asset": "Optimus_Prime-48163eeaf6.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Optimus_Prime-48163eeaf6.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Optimus_Prime-48163eeaf6.cha",
       "latest": true
     },
     {
@@ -843,22 +843,22 @@
       "engine_version": "1.8.0",
       "file": "Peach.CHA",
       "asset": "Peach-c71747568d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Peach-c71747568d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Peach-c71747568d.cha",
       "latest": true
     },
     {
       "id": "reze_bomb",
       "name": "Reze",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "author": "PARRA / Navi",
       "api": 1,
-      "size": 14389063,
-      "sha256": "ef7df4afc31cf31e8e377dce4122e35a7e00b5416ba500ebf7c6375030ddc431",
+      "size": 14553168,
+      "sha256": "f51a459e9156b160a4000e8612a1e95d1594f7534ec6b8d51afd77b0122a6271",
       "warnings": [],
-      "engine_version": "1.5.0",
+      "engine_version": "1.5.1",
       "file": "Reze.CHA",
-      "asset": "Reze-ef7df4afc3.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Reze-ef7df4afc3.cha",
+      "asset": "Reze-f51a459e91.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Reze-f51a459e91.cha",
       "latest": true
     },
     {
@@ -873,37 +873,37 @@
       "engine_version": "1.1.0",
       "file": "RX-78-2_Gundam.CHA",
       "asset": "RX-78-2_Gundam-80ffaec14d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/RX-78-2_Gundam-80ffaec14d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/RX-78-2_Gundam-80ffaec14d.cha",
       "latest": true
     },
     {
       "id": "ryomen_sukuna",
       "name": "Ryomen Sukuna",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "author": "PARRA",
       "api": 1,
-      "size": 24445679,
-      "sha256": "c62ef206e570e28c612c9a2fc174d8f0edde160eb31ed680bffa26800a3be656",
+      "size": 25297411,
+      "sha256": "a33e30f2b09cc377a37f8eb2b75013f78d68ea1db75656259d94b44e4a7f11f8",
       "warnings": [],
-      "engine_version": "2.1.0",
+      "engine_version": "2.1.1",
       "file": "Ryomen_Sukuna_1_4.CHA",
-      "asset": "Ryomen_Sukuna_1_4-c62ef206e5.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Ryomen_Sukuna_1_4-c62ef206e5.cha",
+      "asset": "Ryomen_Sukuna_1_4-a33e30f2b0.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Ryomen_Sukuna_1_4-a33e30f2b0.cha",
       "latest": true
     },
     {
       "id": "saitama",
       "name": "Saitama",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "author": "PARRA",
       "api": 1,
-      "size": 15114430,
-      "sha256": "f545a20a0652d3f70824809819bfa166d8c295200faa76ac3815e8411d4cd587",
+      "size": 15913924,
+      "sha256": "5fb19c38b26bb45fcca0c85db8ae0ff3084a386f3b2cb8826b18f76d3f19a525",
       "warnings": [],
-      "engine_version": "2.1.0",
+      "engine_version": "2.1.1",
       "file": "Saitama_1_0_2.CHA",
-      "asset": "Saitama_1_0_2-f545a20a06.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Saitama_1_0_2-f545a20a06.cha",
+      "asset": "Saitama_1_0_2-5fb19c38b2.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Saitama_1_0_2-5fb19c38b2.cha",
       "latest": true
     },
     {
@@ -918,22 +918,22 @@
       "engine_version": "1.1.0",
       "file": "Samus_Aran.CHA",
       "asset": "Samus_Aran-df51b5cf2d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Samus_Aran-df51b5cf2d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Samus_Aran-df51b5cf2d.cha",
       "latest": true
     },
     {
       "id": "satoru_gojo",
       "name": "Satoru Gojo",
-      "version": "12.1.0",
+      "version": "12.1.1",
       "author": "PARRA / ChatGPT",
       "api": 1,
-      "size": 21016483,
-      "sha256": "137934e45dbc1c6faf4b4bf45a16f0cb203edb869f8695c29a364d4a3b5c32d3",
+      "size": 22731032,
+      "sha256": "7e8d4d064901bca3e2948d3c231b118bb754a4be85ee4d6ab68a12eaffe019fa",
       "warnings": [],
-      "engine_version": "12.1.0",
+      "engine_version": "12.1.1",
       "file": "Satoru_Gojo_V11.1.CHA",
-      "asset": "Satoru_Gojo_V11.1-137934e45d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Satoru_Gojo_V11.1-137934e45d.cha",
+      "asset": "Satoru_Gojo_V11.1-7e8d4d0649.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Satoru_Gojo_V11.1-7e8d4d0649.cha",
       "latest": true
     },
     {
@@ -948,7 +948,7 @@
       "engine_version": "1.1.0",
       "file": "Scorpion.CHA",
       "asset": "Scorpion-62eecc8b72.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Scorpion-62eecc8b72.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Scorpion-62eecc8b72.cha",
       "latest": true
     },
     {
@@ -963,7 +963,7 @@
       "engine_version": "1.4.0",
       "file": "Sentry.CHA",
       "asset": "Sentry-850c71b727.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Sentry-850c71b727.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Sentry-850c71b727.cha",
       "latest": true
     },
     {
@@ -978,22 +978,22 @@
       "engine_version": "1.1.0",
       "file": "Shadow_the_Hedgehog.CHA",
       "asset": "Shadow_the_Hedgehog-ff1a968cb5.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Shadow_the_Hedgehog-ff1a968cb5.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Shadow_the_Hedgehog-ff1a968cb5.cha",
       "latest": true
     },
     {
       "id": "spider_man",
       "name": "Spider-Man",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "author": "PARRA",
       "api": 1,
-      "size": 11749013,
-      "sha256": "871dbd722c47c767dfd7e6760038ea65ba46786ce95c4dce61c0d2db1e5ae4e3",
+      "size": 12100666,
+      "sha256": "5a673ba2184d3b0dfa54887d1da688367b59fc0d831055b0107794993884aed0",
       "warnings": [],
-      "engine_version": "1.5.0",
+      "engine_version": "1.5.1",
       "file": "Spider-Man.CHA",
-      "asset": "Spider-Man-871dbd722c.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Spider-Man-871dbd722c.cha",
+      "asset": "Spider-Man-5a673ba218.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Spider-Man-5a673ba218.cha",
       "latest": true
     },
     {
@@ -1008,7 +1008,7 @@
       "engine_version": "1.2.1",
       "file": "Steve_1_2_1_Creativo.CHA",
       "asset": "Steve_1_2_1_Creativo-7cfd9cdab9.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Steve_1_2_1_Creativo-7cfd9cdab9.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Steve_1_2_1_Creativo-7cfd9cdab9.cha",
       "latest": true
     },
     {
@@ -1023,7 +1023,7 @@
       "engine_version": "1.1.0",
       "file": "Strelitzia_1_1.CHA",
       "asset": "Strelitzia_1_1-6d722cf5d7.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Strelitzia_1_1-6d722cf5d7.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Strelitzia_1_1-6d722cf5d7.cha",
       "latest": true
     },
     {
@@ -1038,7 +1038,7 @@
       "engine_version": "1.7.0",
       "file": "Sung_Jinwoo.CHA",
       "asset": "Sung_Jinwoo-e424582436.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Sung_Jinwoo-e424582436.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Sung_Jinwoo-e424582436.cha",
       "latest": true
     },
     {
@@ -1053,7 +1053,7 @@
       "engine_version": "1.0.0",
       "file": "Superman.cha",
       "asset": "Superman-587f1946bb.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Superman-587f1946bb.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Superman-587f1946bb.cha",
       "latest": true
     },
     {
@@ -1068,22 +1068,22 @@
       "engine_version": "3.0.6",
       "file": "Thanos_3_0_6_Audios.CHA",
       "asset": "Thanos_3_0_6_Audios-ac41a81b26.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Thanos_3_0_6_Audios-ac41a81b26.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Thanos_3_0_6_Audios-ac41a81b26.cha",
       "latest": true
     },
     {
       "id": "trunks",
       "name": "Trunks del Futuro",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "PARRA",
       "api": 1,
-      "size": 89584537,
-      "sha256": "7d82e0661c4e49d902d08964f8b1145147c52959a6396554e98c3a506ba63aca",
+      "size": 89947575,
+      "sha256": "d380720fd0a332b8f1bb1adc58f4cd703817f2389dadbead445fd9eb88ec3f2a",
       "warnings": [],
-      "engine_version": "1.0.0",
+      "engine_version": "1.0.1",
       "file": "Trunks.CHA",
-      "asset": "Trunks-7d82e0661c.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Trunks-7d82e0661c.cha",
+      "asset": "Trunks-d380720fd0.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Trunks-d380720fd0.cha",
       "latest": true
     },
     {
@@ -1098,22 +1098,22 @@
       "engine_version": "1.0.0",
       "file": "Tung_Tung_Tung_Sahur.CHA",
       "asset": "Tung_Tung_Tung_Sahur-25c2038e17.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Tung_Tung_Tung_Sahur-25c2038e17.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Tung_Tung_Tung_Sahur-25c2038e17.cha",
       "latest": true
     },
     {
       "id": "vegeta",
       "name": "Vegeta",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "PARRA",
       "api": 1,
-      "size": 98120796,
-      "sha256": "ea47416632d31c2d988da1ac27ace1d126fea105df1f7f4bfab3200e50a8a970",
+      "size": 98371952,
+      "sha256": "d8a6a88a38f9b36e73fda877872cf306dbb5a3370d9c28c798adc73185ae2e6b",
       "warnings": [],
-      "engine_version": "1.0.0",
+      "engine_version": "1.0.1",
       "file": "Vegeta.CHA",
-      "asset": "Vegeta-ea47416632.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Vegeta-ea47416632.cha",
+      "asset": "Vegeta-d8a6a88a38.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Vegeta-d8a6a88a38.cha",
       "latest": true
     },
     {
@@ -1128,7 +1128,7 @@
       "engine_version": "3.2",
       "file": "Violeta.CHA",
       "asset": "Violeta-abb0a6af06.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Violeta-abb0a6af06.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Violeta-abb0a6af06.cha",
       "latest": true
     },
     {
@@ -1143,7 +1143,7 @@
       "engine_version": "1.1.0",
       "file": "Voltron.CHA",
       "asset": "Voltron-6066283194.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Voltron-6066283194.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Voltron-6066283194.cha",
       "latest": true
     },
     {
@@ -1158,7 +1158,7 @@
       "engine_version": "1.0.0",
       "file": "Yor_Forger.CHA",
       "asset": "Yor_Forger-d3404d245d.cha",
-      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/Yor_Forger-d3404d245d.cha",
+      "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/Yor_Forger-d3404d245d.cha",
       "latest": true
     }
   ],
@@ -1166,7 +1166,7 @@
   "bulk": {
     "name": "FightClash-Personajes.zip",
     "count": 77,
-    "size": 1192768531,
-    "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-72/FightClash-Personajes.zip"
+    "size": 1201396012,
+    "download": "https://github.com/kina155000-del/motor-peleas/releases/download/characters-73/FightClash-Personajes.zip"
   }
 }
