@@ -557,6 +557,8 @@ func _air_attack_fits(me: Fighter, foe: Fighter, target: Rect2, a: Dictionary, d
 		return dist < 520.0
 	if special == "chronoprison":
 		return dist < 275.0
+	if a.get("spawn", {}).get("targeted_strike", false):
+		return foe.state != Fighter.S.KO and me.fight != null and me.fight.alive_count(me, a.id) == 0
 	if a.has("beam_config"):
 		var b: Dictionary = a.beam_config
 		var origin := me.pos + Vector2(dir * float(b.origin_x), float(b.origin_y))
@@ -965,7 +967,7 @@ func _foe_is_threatening(me: Fighter, foe: Fighter, dist: float) -> bool:
 		if kind == "projectile":
 			return dist < 560.0
 		if kind == "spawn":
-			return dist < 390.0
+			return foe.attack.get("spawn", {}).get("targeted_strike", false) or dist < 390.0
 		return dist < 320.0
 	return foe.state == Fighter.S.WALK and dist < 110.0 and threat_memory > 0.55
 
@@ -1027,6 +1029,8 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 			score = maxf(score, 40.0)
 		if not airborne and absf(dy) > 105.0 and kind != "projectile" and not a.has("beam_config"):
 			score -= 28.0
+		if a.get("spawn", {}).get("targeted_strike", false):
+			score = 52.0 if foe.state != Fighter.S.KO and me.fight != null and me.fight.alive_count(me, a.id) == 0 else -100.0
 		var special := str(a.get("ultimate_special", ""))
 		if special in ["meteor_rain", "illusions", "soul_drain", "mental_betrayal", "snap"]:
 			score = 55.0 if not foe.state == Fighter.S.KO else -100.0

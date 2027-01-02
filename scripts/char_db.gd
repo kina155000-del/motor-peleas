@@ -62,7 +62,7 @@ const ULTIMATE_SPECIAL_PERMS := {
 	"soul_drain": ["spawn", "damage", "heal", "status", "visual"],
 	"mental_betrayal": ["damage", "status", "visual"], "snap": ["damage", "visual"], "serious_punch": ["damage", "visual"]
 }
-const ATTACK_VARIANT_KEYS := ["ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
+const ATTACK_VARIANT_KEYS := ["ataque_2_1", "ataque_2_2", "ataque_2_3", "ataque_2_4", "ataque_2_5", "ataque_2_6", "ataque_2_7", "ataque_1_puno", "ataque_1_patada", "ataque_1_puno_1", "ataque_1_puno_2", "ataque_1_puno_3", "ataque_1_puno_4", "ataque_1_cuatro_punos", "ulti_1", "ulti_2", "ulti_3", "ulti_4", "ulti_5", "ulti_6", "ulti_7", "ulti_8"]
 const CINEMATIC_ART_KEYS := ["cinematic_1", "cinematic_2", "cinematic_3", "cinematic_4"]
 const CINEMATIC_AUDIO_KEYS := CINEMATIC_ART_KEYS
 const EFFECT_ANIM_KEYS := ["shield", "parry", "dash", "guard_break", "hit_flash", "ko_effect", "revive"]
@@ -1757,6 +1757,16 @@ func _norm_spawn(sp: Dictionary, atk: Dictionary, label: String, errors: Array) 
 		else:
 			out.projectile = _norm_projectile(pj, out.color, lb, errors)
 			out.projectile.pierce = false
+	# An opt-in single strike targets the current rival rather than a
+	# static field. It cannot be multiplied, persisted, chained or made unblockable.
+	if sp.has("targeted_strike"):
+		if typeof(sp.targeted_strike) != TYPE_BOOL:
+			errors.append(lb + ": targeted_strike debe ser booleano")
+		elif sp.targeted_strike:
+			if ent != "zone" or out.hex or out.get("domain", false) or out.count != 1 or out.max_alive != 1 or out.arm < 1 or out.duration <= out.arm or out.duration - out.arm > 60 or atk.max_hits != 1 or atk.get("ignore_guard", false):
+				errors.append(lb + ": targeted_strike requiere una zona única, arm>0, duración visual 1..60 y un solo impacto bloqueable")
+			else:
+				out["targeted_strike"] = true
 	if out.hex:
 		out.w = clampf(out.w, 60.0, 800.0)
 		out.h = out.w

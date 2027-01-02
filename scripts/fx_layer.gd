@@ -578,6 +578,28 @@ func _hp_bar(e: Dictionary) -> void:
 func _draw_entity(e: Dictionary) -> void:
 	if e.spec.get("domain", false):
 		return # stage paints domains behind fighters
+	if e.spec.get("targeted_strike", false):
+		var target: Vector2 = e.pos
+		var col: Color = e.color
+		if not e.get("strike_done", false):
+			# Honest, small tracking warning; no premature lightning/hit.
+			var progress := clampf(float(e.t) / float(e.spec.arm), 0.0, 1.0)
+			draw_arc(target, 30.0 - 10.0 * progress, 0.0, TAU, 20, Color(col, 0.48 + progress * 0.4), 2.0)
+			return
+		var age := maxi(0, int(e.t) - int(e.spec.arm))
+		var bolt_height := maxf(96.0, target.y + 20.0)
+		var fade := clampf(float(e.life) / 8.0, 0.0, 1.0)
+		if e.anim != null:
+			_draw_anim(e.anim, target, 1, age, true, Color(1, 1, 1, fade), 0.0, Vector2(e.w, bolt_height))
+		else:
+			var points := PackedVector2Array()
+			for i in range(9):
+				var u := float(i) / 8.0
+				var dx := (0.0 if i == 8 else sin(float(i) * 2.9) * 12.0)
+				points.append(target + Vector2(dx, -bolt_height * (1.0 - u)))
+			draw_polyline(points, Color(col, fade * 0.4), 10.0)
+			draw_polyline(points, Color.WHITE * Color(1,1,1,fade), 3.0)
+		return
 	if e.has("prop"):
 		var area: Rect2 = fight.entity_rect(e)
 		if area.end.x < -20.0 or area.position.x > 1300.0:

@@ -3159,6 +3159,10 @@ func _spawn_one(who: Fighter, atk: Dictionary, dx: float) -> void:
 	if atk.get("ultimate_special", "") == "soul_drain" and who.opp != null:
 		x = clampf(who.opp.pos.x, Game.STAGE_LEFT, Game.STAGE_RIGHT)
 	var placement := ground_point(x, who.pos.y)
+	if sp.get("targeted_strike", false):
+		if not is_instance_valid(who.opp) or who.opp.state == Fighter.S.KO:
+			return
+		placement = who.opp.hurtbox().get_center()
 	if kind == "barrier" and sp.get("solid", false):
 		placement = _solid_block_placement(placement, sp)
 		if not placement.is_finite():
@@ -3788,6 +3792,21 @@ func _draw_domains() -> void:
 
 
 func _tick_zone(e: Dictionary, def: Fighter) -> void:
+	if e.spec.get("targeted_strike", false):
+		# Follow until activation, then freeze at the exact contact point.
+		# Even dodge/immunity/parry consumes the attempt: never retry damage.
+		if e.get("strike_done", false):
+			return
+		if not is_instance_valid(def) or def.state == Fighter.S.KO:
+			e.life = 0
+			return
+		e.pos = def.hurtbox().get_center()
+		if e.t < int(e.spec.arm):
+			return
+		e["strike_done"] = true
+		var dir: int = e.owner.facing if is_equal_approx(def.pos.x, e.owner.pos.x) else (1 if def.pos.x > e.owner.pos.x else -1)
+		e["strike_result"] = _apply_hit(e.owner, def, e.atk, dir, false)
+		return
 	if e.spec.get("domain", false):
 		_tick_domain(e, def)
 		return
@@ -3827,7 +3846,7 @@ func _tick_turret(e: Dictionary, def: Fighter) -> void:
 		"clashable": p.get("clashable", null),
 		"hit": false,
 		"ents": {},
-		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null),
+		"anim": e.owner.skin.get("projectiles", {}).get(str(e.atk.get("visual_key", e.atk.get("slot", ""))), e.owner.skin.get("projectiles", {}).get(str(e.atk.get("slot", "")), null)),
 		"anim_t": 0,
 		"max_life": p.lifetime,
 	}, p)
