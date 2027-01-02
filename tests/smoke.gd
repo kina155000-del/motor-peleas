@@ -3328,7 +3328,29 @@ func _mod_tests() -> int:
 	krypton_fight.f1.pos = Vector2(600.0, 560.0)
 	krypton_brain.land_gap = 0
 	var krypton_land_input: Dictionary = krypton_brain.think(krypton_fight.f2, krypton_fight.f1)
-	fails += _ok("IA: inicia la secuencia de tres pulsaciones para aterrizar cerca del rival", bool(krypton_land_input.get("down", false)) and krypton_brain.land_taps == 1)
+	# La IA aérea ya no aterriza en cuanto se acerca al rival ni abandona
+	# una emisión de calor que está usando. Conserva el botón real y apunta.
+	fails += _ok("IA: conserva el vuelo cercano y el rayo activo", not bool(krypton_land_input.get("down", false)) and bool(krypton_land_input.get("a2_hold", false)) and krypton_land_input.aim.length() > 0.9 and krypton_brain.land_taps == 0)
+	# Una salida aérea prolongada ya puede terminar sobre suelo válido.
+	# Ejecutar las tres pulsaciones por el bucle normal, no poner flying=false.
+	krypton_fight.f2.state = Fighter.S.AIR
+	krypton_fight.f2.attack = null
+	krypton_fight.f1.state = Fighter.S.IDLE
+	krypton_fight.f1.pos = Vector2(900.0, Game.GROUND_Y)
+	krypton_fight.f1.vel = Vector2.ZERO
+	krypton_fight.f1.sync_node()
+	krypton_fight.f2.pos = Vector2(500.0, Game.GROUND_Y - 40.0)
+	krypton_fight.f2.vel = Vector2.ZERO
+	krypton_fight.f2.sync_node()
+	krypton_brain.air_age = NpcBrain.AIR_MAX_SORTIE
+	var taps_seen := 0
+	for i in range(32):
+		var landing_input: Dictionary = krypton_brain.think(krypton_fight.f2, krypton_fight.f1)
+		if bool(landing_input.get("down", false)):
+			taps_seen += 1
+		krypton_fight.f2.record_input(landing_input)
+		krypton_fight._fight_tick({}, landing_input)
+	fails += _ok("IA: termina salida prolongada mediante tres pulsos y aterrizaje real", taps_seen == 3 and not krypton_fight.f2.flying and krypton_fight.f2.grounded())
 	krypton_fight.queue_free()
 	await get_tree().process_frame
 

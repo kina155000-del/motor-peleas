@@ -19,6 +19,30 @@ var flight_gap := 0
 var flight_cd := 0
 var land_taps := 0
 var land_gap := 0
+# Estado táctico por CPU, no por tipo de personaje. Pulsos y ejes son los
+# mismos que enviaría un mando; la física y los permisos siguen en Fighter.
+const AIR_TOP := 182.0
+const AIR_GROUND_INITIATIVE := 50
+const AIR_MIN_SORTIE := 180
+const AIR_MAX_SORTIE := 420
+var air_age := 0
+var ground_age := 0
+var air_plan := "ground"
+var air_plan_t := 0
+var air_dodge_y := 0.0
+var air_dodge_cd := 0
+var air_takeoff := false
+var air_was_flying := false
+var air_form := ""
+var air_landing := false
+var air_land_x := 0.0
+var air_land_retry := 0
+var air_hold_frames := 0
+var air_strategy := "melee"
+var air_strategy_t := 0
+var air_round := -1
+var air_actor := -1
+var air_last_capable := false
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -111,6 +135,16 @@ func think(me: Fighter, foe: Fighter) -> Dictionary:
 	if me == null or me.fight == null or me.state == Fighter.S.KO or not str(me.fight.stage.get("scene", "")) in ["quake", "ocean"]:
 		return inp
 	var events: StageEvents = me.fight.stage_events
+	# El vuelo puede cruzar un hueco. No convertir el eje vertical en saltos
+	# o impedir la persecución sobre el mar; las amenazas del mapa sí cuentan.
+	if me.flying and _can_fly(me):
+		if not events.crack.is_empty() and events.crack.age < StageEvents.CRACK_WARNING and absf(me.pos.x - float(events.crack.x)) < StageEvents.CRACK_HALF + 60.0:
+			inp.vertical = -maxf(0.65, absf(float(inp.vertical)))
+			inp.down = false
+		if not events.sea.is_empty() and events.sea.age > 40 and absf(events.wave_x() - me.pos.x) < 230.0:
+			inp.vertical = -maxf(0.65, absf(float(inp.vertical)))
+			inp.down = false
+		return inp
 	if not events.crack.is_empty() and events.crack.age < StageEvents.CRACK_WARNING and absf(me.pos.x - float(events.crack.x)) < StageEvents.CRACK_HALF + 60.0:
 		inp.move = 1.0 if me.pos.x >= float(events.crack.x) else -1.0
 		inp.down = false
@@ -146,6 +180,10 @@ func _face_foe(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
 ## Las paredes y edificios no se empujan: si cortan el paso, la CPU los golpea.
 func _break_wall(inp: Dictionary, me: Fighter, foe: Fighter) -> void:
 	if me == null or foe == null or me.fight == null or me.state in [Fighter.S.KO, Fighter.S.HIT]:
+		return
+	# Una pared rebasable por vuelo se resuelve en _air_steer, sin
+	# interrumpir el plan ni atacar el aire contra su cara lateral.
+	if me.flying and _can_fly(me):
 		return
 	var dir := 1 if foe.pos.x >= me.pos.x else -1
 	for e in me.fight.entities:
@@ -184,6 +222,9 @@ func _think(me: Fighter, foe: Fighter) -> Dictionary:
 	if me == null or foe == null or me.state == Fighter.S.KO or me.state == Fighter.S.HIT:
 		plan_t = 0
 		guard_t = 0
+		air_takeoff = false
+		air_landing = false
+		air_plan_t = 0
 		return inp
 
 	if me.fight != null and me.fight.has_method("update_focus"):
@@ -201,49 +242,11 @@ func _think(me: Fighter, foe: Fighter) -> Dictionary:
 	var dist := absf(dx)
 	var dir := 1.0 if dx >= 0.0 else -1.0
 	_update_read(me, foe, dist)
-	var flight_capable: bool = (me.form_character_id() == "superman") or bool(me.data.get("flight", false))
-	var aerial_control: bool = flight_capable and me.flying
-	if me.uses_energy_beam() or (me._using_heat() and me.attack.get("_copy_heat", false)):
+	var flight_capable := _can_fly(me)
+	_update_air_clock(me, flight_capable)
+	if me.uses_energy_beam() or (me._using_heat() and (me.attack.get("_copy_heat", false) or flight_capable)):
 		inp[str(Fighter.SLOT_ACT.get(me.slot_in_use, "ulti")) + "_hold"] = true
 		_set_direct_aim(inp, me, foe)
-	if flight_capable:
-		flight_cd = maxi(0, flight_cd - 1)
-		flight_gap = maxi(0, flight_gap - 1)
-		land_gap = maxi(0, land_gap - 1)
-		if me.form_character_id() == "superman" and me._using_heat():
-			inp["a2_hold"] = true
-			_set_direct_aim(inp, me, foe)
-		if me.flying:
-			flight_taps = 0
-			# Sigue al rival en dos ejes y frena al entrar en distancia de combate.
-			inp.move = dir if dist > 145.0 else 0.0
-			inp.vertical = 0.0 if absf(dy) < 24.0 else clampf(dy / 145.0, -1.0, 1.0)
-			var floor_y := Game.GROUND_Y
-			if me.fight != null:
-				floor_y = float(me.fight.stage_spawn_y(me.pos.x))
-			# Solo aterriza cerca del rival y del suelo, sin abandonar una persecución aérea.
-			if dist < 185.0 and absf(dy) < 55.0 and me.pos.y >= floor_y - 180.0 and me.pos.y <= floor_y + 24.0:
-				if land_gap == 0 and land_taps < 3:
-					inp.down = true
-					land_taps += 1
-					land_gap = 8
-			else:
-				land_taps = 0
-		else:
-			land_taps = 0
-			var needs_air_route := foe.flying or dy < -95.0 or (dist > 330.0 and absf(dy) > 42.0)
-			if me.fight != null and me.grounded() and _stage_gap_ahead(me, dir):
-				needs_air_route = true
-			if needs_air_route and flight_cd == 0 and flight_gap == 0 and me.state not in [Fighter.S.KO, Fighter.S.HIT]:
-				# Tres pulsaciones activan el vuelo en cualquier luchador con flight=true.
-				inp.jump = true
-				flight_taps += 1
-				flight_gap = 8
-				if flight_taps >= 3:
-					flight_taps = 0
-					flight_cd = 90
-			elif not needs_air_route:
-				flight_taps = 0
 	# Mantiene el guiado de proyectiles controlables mientras están cargando.
 	if me.state == Fighter.S.ATTACK and me.attack != null and str(me.attack.get("kind", "")) == "projectile":
 		_set_projectile_aim(inp, me, foe, me.attack)
@@ -257,6 +260,14 @@ func _think(me: Fighter, foe: Fighter) -> Dictionary:
 		plan = "approach"
 		plan_t = 8
 		return inp
+
+	# El piloto aéreo conserva prioridad de fase y no interviene en ningún
+	# luchador sin permiso de vuelo (incluida una fase temporal que terminó).
+	if flight_capable and not me.is_webbed():
+		if me.flying:
+			return _air_think(inp, me, foe, dist, dy, dir)
+		if _try_takeoff(inp, me, foe, dist, dy, dir):
+			return inp
 
 	if guard_t > 0 and me.can_guard_here():
 		guard_t -= 1
@@ -348,10 +359,462 @@ func _think(me: Fighter, foe: Fighter) -> Dictionary:
 					recent_attack = slot
 				plan = "approach"
 				plan_t = rng.randi_range(4, 9)
-	# El control aéreo prevalece sobre el plan horizontal, sin impedir ataques.
-	if aerial_control and me.flying:
-		inp.move = dir if dist > 145.0 else 0.0
-		inp.vertical = 0.0 if absf(dy) < 24.0 else clampf(dy / 145.0, -1.0, 1.0)
+	return inp
+
+## Permiso efectivo de la forma actual, igual que Fighter._flight_input.
+## No se concede vuelo a un salto, ni al dueño de una invocación terrestre.
+func _can_fly(me: Fighter) -> bool:
+	return me.form_character_id() == "superman" or bool(me.data.get("flight", false))
+
+
+func _update_air_clock(me: Fighter, capable: bool) -> void:
+	var form := me.form_character_id() + "/" + str(me.phase_id) + "/" + str(me.borrowed_phase_id)
+	var round_index: int = int(me.fight.round_no) if me.fight != null else 0
+	var actor_id := me.get_instance_id()
+	if round_index != air_round or actor_id != air_actor:
+		air_round = round_index
+		air_actor = actor_id
+		air_form = ""
+		air_was_flying = false
+		air_last_capable = false
+		air_age = 0
+		air_dodge_cd = 0
+		air_land_retry = 0
+		air_hold_frames = 0
+	if form != air_form:
+		# Ganar vuelo en plena pelea activa inmediatamente la intención
+		# de despegar; no volver a esperar el plazo de iniciativa terrestre.
+		var gained := capable and not air_last_capable and air_form != ""
+		air_form = form
+		air_takeoff = false
+		air_landing = false
+		air_plan_t = 0
+		air_strategy_t = 0
+		flight_gap = 0
+		land_gap = 0
+		flight_cd = 0
+		ground_age = AIR_GROUND_INITIATIVE if gained else 0
+	air_last_capable = capable
+	if not capable:
+		air_age = 0
+		ground_age = 0
+		air_takeoff = false
+		air_landing = false
+		air_plan = "ground"
+		air_was_flying = false
+		return
+	flight_cd = maxi(0, flight_cd - 1)
+	flight_gap = maxi(0, flight_gap - 1)
+	land_gap = maxi(0, land_gap - 1)
+	air_dodge_cd = maxi(0, air_dodge_cd - 1)
+	air_land_retry = maxi(0, air_land_retry - 1)
+	if me.flying:
+		if not air_was_flying:
+			air_age = 0
+			air_plan_t = 0
+			air_strategy_t = 0
+		air_age += 1
+		ground_age = 0
+		air_takeoff = false
+		flight_taps = 0
+	else:
+		ground_age += 1
+		if air_was_flying:
+			# Pausa terrestre real después de aterrizar; tras una caída
+			# involuntaria, una pausa menor permite recuperar altura.
+			flight_cd = 110 if air_landing else 24
+			air_plan_t = 0
+		air_age = 0
+		air_landing = false
+		land_taps = 0
+		air_plan = "ground"
+	air_was_flying = me.flying
+
+
+func _try_takeoff(inp: Dictionary, me: Fighter, foe: Fighter, dist: float, dy: float, dir: float) -> bool:
+	if me.is_webbed() or me._carry > 0:
+		return false
+	var pursuit := foe.flying or dy < -75.0
+	var gap := me.grounded() and _stage_gap_ahead(me, dir)
+	# También despega por iniciativa propia frente a un enemigo terrestre:
+	# al disponer de espacio o tras un breve intercambio cuerpo a cuerpo.
+	var initiative := dist > 145.0 or ground_age >= AIR_GROUND_INITIATIVE
+	# Una persecución no debe anular el descanso después de aterrizar.
+	# Solo la seguridad del escenario permite acortarlo.
+	if flight_cd > 0 and not gap and not air_takeoff:
+		return false
+	if not air_takeoff:
+		if not (pursuit or gap or initiative):
+			return false
+		air_takeoff = true
+		flight_gap = 0
+		plan_t = 0
+		guard_t = 0
+	air_plan = "takeoff"
+	# Terminar un ataque/defensa legal antes de pulsar. No seguir
+	# encadenando ataques que retrasarían indefinidamente la maniobra.
+	# Tampoco borrar el buffer de Fighter: sus entradas expiran normalmente.
+	if me.state in [Fighter.S.ATTACK, Fighter.S.GUARD] or me.motion_locked() or me.guard_break_t > 0:
+		if me.state == Fighter.S.ATTACK and me.attack != null and (me.uses_energy_beam() or me._using_heat()):
+			air_hold_frames += 1
+			var sustaining: bool = me.fight != null and me.fight.beam_clash_holds(me)
+			if air_hold_frames >= 60 and me.atk_frame > int(me.attack.startup) and not sustaining:
+				inp[str(Fighter.SLOT_ACT.get(me.slot_in_use, "ulti")) + "_hold"] = false
+		return true
+	air_hold_frames = 0
+	# Consultar los taps aceptados (no los intentos): hitstop, congelación
+	# y cambios de estado pueden haber descartado una pulsación.
+	flight_taps = me._lift_taps
+	if flight_gap == 0:
+		inp.jump = true
+		flight_gap = 7
+	inp.move = dir * (0.38 if dist > 115.0 else 0.0)
+	inp.vertical = -0.8
+	inp.face = int(dir)
+	return true
+
+
+func _air_target_box(me: Fighter, foe: Fighter) -> Rect2:
+	if me.fight != null and not me.npc_focus.is_empty():
+		return me.fight.entity_rect(me.npc_focus)
+	return foe.hurtbox()
+
+
+func _air_floor(me: Fighter, x: float) -> float:
+	return float(me.fight.stage_spawn_y(x)) if me.fight != null else Game.GROUND_Y
+
+
+func _air_axis(error: float, dead: float, span: float) -> float:
+	if absf(error) <= dead:
+		return 0.0
+	return signf(error) * clampf((absf(error) - dead) / maxf(1.0, span), 0.10, 1.0)
+
+
+func _air_steer(inp: Dictionary, me: Fighter, goal: Vector2, dir: float, detour: bool = true) -> void:
+	var x := clampf(goal.x, Game.STAGE_LEFT + 12.0, Game.STAGE_RIGHT - 12.0)
+	var y := clampf(goal.y, AIR_TOP + 12.0, Game.GROUND_Y - 20.0)
+	var wall_attack := false
+	if detour and me.fight != null:
+		var travel := signf(x - me.pos.x)
+		if travel != 0.0:
+			for entity in me.fight.entities:
+				if str(entity.get("kind", "")) != "barrier" or not bool(entity.get("solid", false)) or float(entity.get("hp", 0.0)) <= 0.0:
+					continue
+				var box: Rect2 = me.fight.entity_rect(entity)
+				var edge := box.position.x if travel > 0.0 else box.end.x
+				var gap := (edge - me.pos.x) * travel - float(me.data.w) * 0.5
+				if gap < -8.0 or gap > 145.0 or (x - edge) * travel <= 0.0:
+					continue
+				if box.position.y < me.pos.y + 18.0 and box.end.y > me.pos.y - float(me.data.h):
+					var safe_y := box.position.y - 22.0
+					if safe_y >= AIR_TOP + 8.0:
+						y = minf(y, safe_y)
+						if me.pos.y > safe_y + 5.0:
+							x = me.pos.x
+					elif gap <= 48.0 and me.state != Fighter.S.ATTACK and me.can_use("ataque_1"):
+						# Si el techo de vuelo no permite pasar, usar el
+						# ataque normal a la pared, sin cruzarla a la fuerza.
+						wall_attack = true
+					break
+	inp.move = _air_axis(x - me.pos.x, 10.0, 105.0)
+	inp.vertical = _air_axis(y - me.pos.y, 9.0, 82.0)
+	inp.face = int(dir)
+	if wall_attack:
+		inp.a1 = true
+
+
+func _air_melee_fits(me: Fighter, target: Rect2, a: Dictionary, dir: float) -> bool:
+	var local: Rect2 = a.hitbox
+	var box := Combat.world_hitbox(me.pos, int(dir), local)
+	if bool(a.get("air_lunge", false)):
+		# La embestida declarada recorre esta distancia por sus propios
+		# frames activos. No atribuir alcance extra al resto de ataques.
+		var advance := maxf(0.0, float(a.get("lunge", 0.0))) * float(a.get("active", 1))
+		box = box.merge(Combat.world_hitbox(me.pos + Vector2(dir * advance, 0), int(dir), local))
+	elif a.has("arc_slam"):
+		# El agarre existente dirige la embestida al objetivo al emitir.
+		var advance := minf(260.0, float(a.arc_slam.speed) * float(a.get("active", 1)))
+		box = box.merge(Combat.world_hitbox(me.pos + (target.get_center() - box.get_center()).limit_length(advance), int(dir), local))
+	return box.grow(6.0).intersects(target)
+
+
+func _air_is_ranged(a: Dictionary) -> bool:
+	return str(a.get("kind", "")) == "projectile" or bool(a.get("beam", false)) or str(a.get("kind", "")) == "spawn"
+
+
+func _air_is_heat(me: Fighter, a: Dictionary) -> bool:
+	# La visión calorífica clásica declara kind=projectile, pero su
+	# emisión es instantánea y no la geometría de una bola de energía.
+	return not a.has("beam_config") and (bool(a.get("_copy_heat", false)) or (me.form_character_id() == "superman" and (str(a.get("slot", "")) == "ataque_2" or me._using_heat())))
+
+
+func _air_attack_fits(me: Fighter, foe: Fighter, target: Rect2, a: Dictionary, dir: float) -> bool:
+	var special := str(a.get("ultimate_special", ""))
+	var dist := absf(target.get_center().x - me.pos.x)
+	if special in ["meteor_rain", "illusions", "soul_drain", "mental_betrayal", "snap"]:
+		return foe.state != Fighter.S.KO
+	if special == "planetary_blast":
+		return dist < 520.0
+	if special == "chronoprison":
+		return dist < 275.0
+	if a.has("beam_config"):
+		var b: Dictionary = a.beam_config
+		var origin := me.pos + Vector2(dir * float(b.origin_x), float(b.origin_y))
+		return origin.distance_to(target.get_center()) < float(b.range) + target.size.length() * 0.25
+	if _air_is_heat(me, a):
+		var eye_y := -float(me.data.h) * 0.68 if a.get("_copy_heat", false) else -148.0
+		return (me.pos + Vector2(dir * 6.0, eye_y)).distance_to(target.get_center()) <= 1500.0
+	if bool(a.get("beam", false)):
+		return dist < 1250.0
+	match str(a.get("kind", "melee")):
+		"projectile":
+			var p: Dictionary = a.get("projectile", {})
+			if p.is_empty():
+				return false
+			var origin := me.pos + Vector2(dir * float(p.spawn_x), float(p.spawn_y))
+			var travel := maxf(1.0, float(p.speed)) * float(p.get("homing_ticks", p.lifetime) if int(p.get("homing_ticks", 0)) > 0 else p.lifetime)
+			return origin.distance_to(target.get_center()) <= travel + target.size.length() * 0.32
+		"spawn":
+			return dist < 650.0 and me.fight != null and not a.get("spawn", {}).is_empty() and me.fight.alive_count(me, a.id) < int(a.spawn.get("max_alive", 1))
+	return _air_melee_fits(me, target, a, dir)
+
+
+func _air_ranged_slot(me: Fighter) -> String:
+	for slot in ["ataque_2", "ataque_3", "ataque_1", "ulti"]:
+		if me.can_use(slot):
+			var a: Dictionary = me.data.slots[slot]
+			if _air_is_ranged(a) and str(a.get("kind", "")) != "spawn":
+				return slot
+	return ""
+
+
+func _air_melee_slot(me: Fighter) -> String:
+	var fallback := ""
+	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
+		var a: Dictionary = me.data.slots.get(slot, {})
+		if not a.is_empty() and not _air_is_ranged(a) and a.has("hitbox") and not a.has("ultimate_special"):
+			if fallback == "":
+				fallback = slot
+			if me.can_use(slot):
+				return slot
+	return fallback
+
+
+func _air_position(me: Fighter, foe: Fighter, target: Rect2, dir: float, ranged: bool, current: Dictionary = {}) -> Vector2:
+	var center := target.get_center()
+	var minimum := maxf(34.0, (float(me.data.w) + target.size.x) * 0.48)
+	if ranged:
+		# Un diestro a distancia conserva espacio y cambia de altura para
+		# disparar diagonalmente; no necesita estar a la altura de los pies.
+		var range_slot := _air_ranged_slot(me)
+		var standoff := 290.0
+		if not current.is_empty() or range_slot != "":
+			var a: Dictionary = current if not current.is_empty() else me.data.slots[range_slot]
+			if a.has("beam_config"):
+				standoff = clampf(float(a.beam_config.range) * 0.43, 130.0, 360.0)
+			elif str(a.get("kind", "")) == "projectile" and not _air_is_heat(me, a):
+				var p: Dictionary = a.get("projectile", {})
+				if not p.is_empty():
+					standoff = clampf(float(p.speed) * float(p.lifetime) * 0.42, 110.0, 330.0)
+		var safe_top := maxf(AIR_TOP + 42.0, float(me.data.h) + 88.0)
+		var aligned_y := center.y + float(me.data.h) * 0.5
+		var y := aligned_y - 115.0
+		if not foe.grounded():
+			# Dos tiradores no deben intentar estar siempre por encima del
+			# otro: eso los empujaba juntos al techo. Una banda media y un
+			# desnivel distinto por lado preservan espacio y tiros diagonales.
+			var neutral := clampf(_air_floor(me, me.pos.x) - 145.0, safe_top + 26.0, Game.GROUND_Y - 65.0)
+			var offset := -28.0 if me.index % 2 == 1 else 28.0
+			y = lerpf(aligned_y, neutral, 0.30) + offset
+		return Vector2(center.x - dir * maxf(standoff, minimum), clampf(y, safe_top, Game.GROUND_Y - 35.0))
+	# Puños, espadas y patadas necesitan solapamiento real del hitbox
+	# con el cuerpo rival. Centro de su hurtbox menos centro del propio ataque.
+	var slot := _air_melee_slot(me)
+	if current.has("hitbox") or slot != "":
+		var hitbox: Rect2 = current.hitbox if current.has("hitbox") else me.data.slots[slot].hitbox
+		var preferred := clampf(hitbox.get_center().x, minimum, maxf(minimum, hitbox.end.x + target.size.x * 0.24))
+		return Vector2(center.x - dir * preferred, center.y - hitbox.get_center().y)
+	return Vector2(center.x - dir * minimum, center.y + float(me.data.h) * 0.5)
+
+
+func _air_projectile_threat(me: Fighter, foe: Fighter) -> bool:
+	if me.fight == null:
+		return false
+	var body := me.hurtbox()
+	for p in me.fight.projectiles:
+		if p.get("owner") != foe or int(p.get("life", 0)) <= 0:
+			continue
+		var velocity: Vector2 = p.get("vel", Vector2.ZERO)
+		if velocity.length_squared() < 0.1:
+			continue
+		var origin: Vector2 = p.pos
+		var expanded := body.grow_individual(float(p.get("w", 20.0)) * 0.5 + 10.0, float(p.get("h", 20.0)) * 0.5 + 10.0, float(p.get("w", 20.0)) * 0.5 + 10.0, float(p.get("h", 20.0)) * 0.5 + 10.0)
+		if expanded.has_point(origin) or me.fight._sweep_point(origin, velocity * 15.0, expanded).x != INF:
+			return true
+	return false
+
+
+func _air_close_threat(me: Fighter, foe: Fighter) -> bool:
+	if foe.state != Fighter.S.ATTACK or foe.attack == null:
+		return false
+	if (foe.form_character_id() == "superman" and foe._using_heat()) or bool(foe.attack.get("beam", false)):
+		return _heat_ray_threatens(me, foe)
+	if str(foe.attack.get("kind", "")) != "melee" or foe.atk_frame > int(foe.attack.startup) + int(foe.attack.active):
+		return false
+	return Combat.world_hitbox(foe.pos, foe.facing, foe.attack.hitbox).grow(28.0).intersects(me.hurtbox())
+
+
+func _air_aim(inp: Dictionary, me: Fighter, foe: Fighter, a: Dictionary, dir: float) -> void:
+	if a.has("beam_config"):
+		var b: Dictionary = a.beam_config
+		var origin := me.pos + Vector2(dir * float(b.origin_x), float(b.origin_y))
+		var target := _air_target_box(me, foe).get_center()
+		inp.aim = (target - origin).normalized()
+		inp.aim_stick = true
+	elif _air_is_heat(me, a):
+		var eye_y := -float(me.data.h) * 0.68 if a.get("_copy_heat", false) else -148.0
+		var origin := me.pos + Vector2(dir * 6.0, eye_y)
+		inp.aim = (_air_target_box(me, foe).get_center() - origin).normalized()
+		inp.aim_stick = true
+	elif str(a.get("kind", "")) == "projectile":
+		_set_projectile_aim(inp, me, foe, a)
+
+
+func _air_land(inp: Dictionary, me: Fighter, foe: Fighter, dir: float) -> bool:
+	if not air_landing:
+		return false
+	# Al cambiar el riesgo se aborta la maniobra; no se solicitan más
+	# pulsos abajo y el motor expira por sí mismo los anteriores.
+	if foe.flying or foe.pos.y < _air_floor(me, foe.pos.x) - 80.0 or me.is_webbed() or _air_close_threat(me, foe):
+		air_landing = false
+		air_land_retry = 90
+		land_gap = 0
+		return false
+	var floor_y := _air_floor(me, air_land_x)
+	_air_steer(inp, me, Vector2(air_land_x, floor_y - 36.0), dir)
+	air_plan = "land"
+	var safe_x := me.fight == null or not bool(me.fight.stage.get("custom_ground", false)) or (_floor_at(me, me.pos.x - 18.0) and _floor_at(me, me.pos.x + 18.0))
+	if absf(air_land_x - me.pos.x) < 36.0 and safe_x and absf(floor_y - me.pos.y) < 100.0 and me.state != Fighter.S.ATTACK:
+		land_taps = me._drop_taps
+		if land_gap == 0:
+			inp.down = true
+			land_gap = 7
+	return true
+
+
+func _air_think(inp: Dictionary, me: Fighter, foe: Fighter, dist: float, _dy: float, dir: float) -> Dictionary:
+	var target := _air_target_box(me, foe)
+	var has_ranged := _air_ranged_slot(me) != ""
+	air_strategy_t = maxi(0, air_strategy_t - 1)
+	# Mantener una distancia durante varios ticks, aunque una ranura entre
+	# en cooldown o el coste pase justo por el umbral de energía.
+	if air_strategy_t == 0:
+		air_strategy = "ranged" if has_ranged and (dist > 130.0 or me.guard_meter < 35.0) else "melee"
+		air_strategy_t = 34
+	var ranged := air_strategy == "ranged"
+	var bullet := _air_projectile_threat(me, foe)
+	var close := _air_close_threat(me, foe)
+	var danger := bullet or close
+	air_plan_t = maxi(0, air_plan_t - 1)
+	var goal := _air_position(me, foe, target, dir, ranged)
+	if me.state == Fighter.S.ATTACK:
+		# No se cambia de táctica ni se encadenan poderes al azar durante
+		# una preparación. El mismo ataque conserva su objetivo y dirección.
+		var a: Dictionary = me.attack if me.attack != null else {}
+		var current_ranged := _air_is_ranged(a)
+		goal = _air_position(me, foe, target, dir, current_ranged, a)
+		air_plan = "cast" if current_ranged else "strike"
+		_air_steer(inp, me, goal, dir)
+		_air_aim(inp, me, foe, a, dir)
+		if me.uses_energy_beam() or me._using_heat():
+			air_hold_frames += 1
+			var hold_key := str(Fighter.SLOT_ACT.get(me.slot_in_use, "ulti")) + "_hold"
+			var clash: bool = me.fight != null and me.fight.beam_clash_holds(me)
+			# Sostener una emisión que conecta o choca; guardar recursos
+			# si el rival la ha evitado o se protege durante mucho tiempo.
+			var release := air_hold_frames >= 48 and (foe.state == Fighter.S.GUARD or not _air_attack_fits(me, foe, target, a, dir))
+			inp[hold_key] = not release or clash
+		if me.atk_connected and not current_ranged:
+			var order := Fighter.CANCEL_ORDER.find(me.slot_in_use)
+			for i in range(order + 1, Fighter.CANCEL_ORDER.size()):
+				var combo: String = Fighter.CANCEL_ORDER[i]
+				if me.can_use(combo) and _air_attack_fits(me, foe, target, me.data.slots[combo], dir):
+					inp[Fighter.SLOT_ACT[combo]] = true
+					_air_aim(inp, me, foe, me.data.slots[combo], dir)
+					recent_attack = combo
+					break
+		return inp
+	air_hold_frames = 0
+	# Guardias breves con histéresis, no un escudo perpetuo. Frente a un
+	# disparo se alternan desplazamientos verticales y defensa existente.
+	if guard_t > 0 and me.can_guard_here() and me.guard_meter > 5.0 and not me.status.has("seal"):
+		guard_t -= 1
+		air_plan = "guard"
+		inp.shield = true
+		_air_steer(inp, me, me.pos, dir, false)
+		return inp
+	guard_t = 0
+	if danger and air_dodge_cd == 0 and not me.motion_locked():
+		air_landing = false
+		air_land_retry = 90
+		var learned := AITraining.defense_bias(str(me.base_data.get("id", "")), str(foe.base_data.get("id", "")))
+		var defend := clampf(0.38 + threat_memory * 0.25 + learned * 0.09, 0.22, 0.8)
+		var top_room := me.pos.y - (AIR_TOP + 12.0)
+		var bottom_room := Game.GROUND_Y - 20.0 - me.pos.y
+		if me.guard_meter > 18.0 and not me.status.has("seal") and (rng.randf() < defend or maxf(top_room, bottom_room) < 65.0):
+			guard_t = rng.randi_range(8, 15)
+			air_plan = "guard"
+			air_dodge_cd = 20
+			inp.shield = true
+			_air_steer(inp, me, me.pos, dir, false)
+			return inp
+		var evade_up := me.pos.y >= foe.pos.y - 30.0
+		if top_room < 72.0:
+			evade_up = false
+		elif bottom_room < 72.0:
+			evade_up = true
+		air_dodge_y = clampf(me.pos.y + (-115.0 if evade_up else 115.0), AIR_TOP + 12.0, Game.GROUND_Y - 20.0)
+		air_plan = "evade"
+		air_plan_t = 20
+		air_dodge_cd = 34
+	if air_plan == "evade" and air_plan_t > 0:
+		_air_steer(inp, me, Vector2(me.pos.x - dir * 110.0, air_dodge_y), dir)
+		return inp
+	if me.state == Fighter.S.GUARD:
+		# Soltar el botón es una acción real; se recupera control en el
+		# siguiente tick, sin saltarse la salida del escudo.
+		return inp
+	if _air_land(inp, me, foe, dir):
+		return inp
+	# Salidas aéreas sostenidas, no aterrizar inmediatamente al alcanzar al
+	# rival. Volver al suelo si conviene recuperar recursos o variar el ritmo.
+	var low_resources := me.energy < me.energy_max * 0.18 or me.guard_meter < 18.0
+	var long_sortie := air_age >= AIR_MAX_SORTIE
+	if air_age >= AIR_MIN_SORTIE and air_land_retry == 0 and foe.grounded() and not foe.flying and not danger and ((low_resources and air_age >= 270) or long_sortie) and dist > 105.0:
+		var preferred := me.pos.x
+		if dist < 200.0:
+			preferred = me.pos.x - dir * 75.0
+		air_land_x = me.fight.stage_spawn_x(preferred) if me.fight != null else clampf(preferred, Game.STAGE_LEFT + 40.0, Game.STAGE_RIGHT - 40.0)
+		air_landing = true
+		land_gap = 0
+		if _air_land(inp, me, foe, dir):
+			return inp
+	# Selección real de habilidades: respetar cooldown, coste y geometría.
+	# Sobre todo, no lanzar un puñetazo por debajo de un objetivo que está
+	# varios cuerpos más arriba, ni abandonar una distancia eficaz para rayos.
+	var attack_slot := _best_attack(me, foe, dist, target.get_center().y - (me.pos.y - float(me.data.h) * 0.5), _foe_is_vulnerable(foe), true)
+	if attack_slot != "":
+		var a: Dictionary = me.data.slots[attack_slot]
+		var ranged_attack := _air_is_ranged(a)
+		air_plan = "cast" if ranged_attack else "strike"
+		goal = _air_position(me, foe, target, dir, ranged_attack, a)
+		_air_steer(inp, me, goal, dir)
+		_air_aim(inp, me, foe, a, dir)
+		inp[Fighter.SLOT_ACT[attack_slot]] = true
+		recent_attack = attack_slot
+		return inp
+	air_plan = "space" if ranged else "close"
+	_air_steer(inp, me, goal, dir)
 	return inp
 
 
@@ -506,7 +969,7 @@ func _foe_is_vulnerable(foe: Fighter) -> bool:
 	return foe.state == Fighter.S.GUARD and foe.guard_meter < 18.0
 
 
-func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: bool = false) -> String:
+func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: bool = false, airborne: bool = false) -> String:
 	var best_slot := ""
 	var best_score := -INF
 	for slot in ["ataque_1", "ataque_2", "ataque_3", "ulti"]:
@@ -515,6 +978,11 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 		var a: Dictionary = me.data.slots.get(slot, {})
 		if a.is_empty():
 			continue
+		if airborne:
+			var target := _air_target_box(me, foe)
+			var dir := 1.0 if target.get_center().x >= me.pos.x else -1.0
+			if not _air_attack_fits(me, foe, target, a, dir):
+				continue
 		var kind := str(a.get("kind", "melee"))
 		var reach := me.reach(slot)
 		var score := -100.0
@@ -540,7 +1008,9 @@ func _best_attack(me: Fighter, foe: Fighter, dist: float, dy: float, punish: boo
 				score = 46.0 if dist > 150.0 and dist < 1350.0 else 18.0
 			if foe.state == Fighter.S.GUARD:
 				score -= 8.0
-		if absf(dy) > 105.0 and kind != "projectile" and not a.has("beam_config"):
+		if airborne and not _air_is_ranged(a) and not a.has("ultimate_special"):
+			score = maxf(score, 40.0)
+		if not airborne and absf(dy) > 105.0 and kind != "projectile" and not a.has("beam_config"):
 			score -= 28.0
 		var special := str(a.get("ultimate_special", ""))
 		if special in ["meteor_rain", "illusions", "soul_drain", "mental_betrayal", "snap"]:
