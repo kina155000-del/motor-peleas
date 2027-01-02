@@ -21,6 +21,10 @@ var divisor := 12.0
 var ticks := 0
 var budget := 0.0
 var last_budget := 0.0
+# Al perder un asalto, la mitad del potencial de inicio del siguiente se
+# divide entre los tres ataques básicos; no se acumula entre asaltos.
+var comeback_active := false
+var comeback_budget := 0.0
 var _key := ""
 var last_slots: Dictionary = {}
 
@@ -29,6 +33,8 @@ func reset() -> void:
 	ticks = 0
 	budget = 0.0
 	last_budget = 0.0
+	comeback_active = false
+	comeback_budget = 0.0
 	_key = ""
 	last_slots.clear()
 
@@ -40,8 +46,16 @@ static func extra(total: float, elapsed_ticks: int, slot: String) -> float:
 	return clampf(total, 0.0, MAX_POTENTIAL) / 12.0 * elapsed * elapsed
 
 
+func activate_comeback() -> void:
+	comeback_active = true
+	comeback_budget = last_budget
+
+
 func bonus(slot: String) -> float:
-	return extra(budget, ticks, slot) * 12.0 / divisor
+	if not BASICS.has(slot):
+		return 0.0
+	var recovery := comeback_budget / 6.0 if comeback_active else 0.0
+	return recovery + extra(budget, ticks, slot) * 12.0 / divisor
 
 
 func sync(opponent, target_hp: float, advance: bool = false) -> void:

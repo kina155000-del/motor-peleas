@@ -178,7 +178,7 @@ func _do(a: Dictionary, event: String = "") -> void:
 		"damage":
 			fight.damage_direct(me, target, [{"type": a.type, "amount": float(a.amount) * (me.mirror_factor if mirrored else 1.0)}], [], true)
 		"status":
-			target.add_status(a.type, a.duration, a.strength)
+			target.add_status(a.type, a.duration, a.strength, me)
 		"knockback":
 			if target == me:
 				me.vel.x += me.facing * a.x

@@ -59,6 +59,8 @@ const IMPACT_GAP := 10
 var _last_impact_tick := -IMPACT_GAP
 var round_no := 1
 var wins := [0, 0]
+# Consumido una sola vez al iniciar el próximo asalto de esta misma partida.
+var _saitama_comeback_pending := [false, false]
 var phase := "intro"
 var phase_t := 0
 const VS_WALK_FRAMES := 52
@@ -492,6 +494,12 @@ func _start_round() -> void:
 		_reset_bench()
 	_sync_palito_adaptation()
 	_sync_saitama_growth(false)
+	# Tras restablecer las fases y el potencial nominal del rival, fijar
+	# el extra inmediato del asalto. La curva temporal sigue independiente.
+	for fighter in [f1, f2]:
+		if round_no > 1 and _saitama_comeback_pending[fighter.index - 1] and str(fighter.base_data.get("id", "")) == "saitama" and fighter.has_active_combat_growth():
+			fighter.saitama_growth.activate_comeback()
+	_saitama_comeback_pending = [false, false]
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
 	if round_no > 1:
@@ -1680,7 +1688,7 @@ func _reflected_attack(atk: Dictionary, defender: Fighter) -> Dictionary:
 
 
 func _on_reflect(attacker: Fighter, defender: Fighter, atk: Dictionary, at: Vector2) -> void:
-	defender.guard_meter = maxf(0.0, defender.guard_meter - _reflect_cost(atk))
+	defender.guard_meter = maxf(0.0, defender.guard_meter - _reflect_cost(atk) * defender.rival_damage_factor(attacker))
 	add_spark(at, Color("#ffe3a0"), 0.95, "¡REFLEJO!")
 	emit_particles(at, Color("#fff2bd"), 8, 15, 3.5)
 	play_sound(defender, "parry")
@@ -1858,7 +1866,8 @@ func _clash_side(actor: Fighter, point: Vector2) -> int:
 ## Resuelve todas las explosiones de este tick a partir de la posición y
 ## guardia previas a los impactos. Cada explosión conserva su propio centro.
 ## Es daño ambiental bruto, no un ataque de ninguno de los luchadores:
-## no aplica combo, reflejo, armadura, resistencias ni on-hit de personajes.
+## no aplica combo, reflejo, armadura, resistencias de tipo ni on-hit.
+## Excepción: la recuperación de Saitama reduce una vez el resultado del choque.
 ## La guardia frontal sí usa mitigación de energía, chip, medidor y parry
 ## habituales. Las guardias se evalúan antes de descontar el medidor total
 ## del tick, para no privilegiar un proyectil por orden de almacenamiento.
@@ -1907,10 +1916,11 @@ func _resolve_clash_damage(bursts: Array, stun_frames: int, knockback: Vector2, 
 		var before := actor.health
 		if before <= 0.0:
 			continue
-		var chip_hp := minf(before, maxf(1.0, before - float(result.chip)))
-		actor.health = maxf(0.0, chip_hp - float(result.raw))
+		var resistance := actor.rival_damage_factor(actor.opp)
+		var chip_hp := minf(before, maxf(1.0, before - float(result.chip) * resistance))
+		actor.health = maxf(0.0, chip_hp - float(result.raw) * resistance)
 		result.loss = before - actor.health
-		actor.guard_meter = maxf(0.0, actor.guard_meter - float(result.guard_cost))
+		actor.guard_meter = maxf(0.0, actor.guard_meter - float(result.guard_cost) * resistance)
 	# Reacciones y audio una sola vez por luchador, incluso con varias bolas.
 	for result in outcomes:
 		var actor: Fighter = result.actor
@@ -2159,15 +2169,20 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	var bypass := bool(atk.get("ignore_guard", false))
 	var blocking := not bypass and def.state == Fighter.S.GUARD and not def.status.has("seal") and def.facing == -dir
 
+	var resistance := def.rival_damage_factor(att)
 	var serious: bool = atk.get("ultimate_special", "") == "serious_punch"
 	if serious and def.guard_meter <= 0.0:
 		blocking = false
 	# El golpe serio rompe una guardia realmente activa, incluso en parry.
 	# La vida queda intacta; no se combina con el chip ni con daño porcentual.
 	if serious and blocking:
-		def.guard_meter = 0.0
-		def.guard_break_t = 42
-		def.start_hit(55, Vector2(dir * 7.0, -3.0))
+		def.guard_meter = maxf(0.0, def.guard_meter * (1.0 - resistance))
+		var broken := def.guard_meter <= 0.0
+		if broken:
+			def.guard_break_t = 42
+			def.start_hit(55, Vector2(dir * 7.0, -3.0))
+		elif not def.guard_anchored():
+			def.vel.x = dir * 3.5
 		if AITraining != null and att != null:
 			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), 0.0, "block")
 		if from_body:
@@ -2176,9 +2191,9 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_last_hit = att.atk_frame
 		_impact_pause(2, true)
 		shake = maxf(shake, 16.0)
-		add_spark(hit_pos, Color("#ff5a5a"), 1.8, "¡GUARDIA ROTA!")
+		add_spark(hit_pos, Color("#ff5a5a"), 1.8, "¡GUARDIA ROTA!" if broken else "BLOQUEO")
 		emit_shockwave(hit_pos, Color.WHITE, 300.0, 24, 9)
-		play_sound(def, "guard_break")
+		play_sound(def, "guard_break" if broken else "block")
 		fire(def, "block", {})
 		return "block"
 	if blocking:
@@ -2205,13 +2220,13 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			for key in guard.get("by", {}):
 				guard.by[key] *= 0.5
 		var dmg_b := Combat.compute_damage(atk.damage, def.data.resist, def.data.immune, guard, true) * power
-		def.guard_meter -= dmg_b * 0.6 + 4.0
+		def.guard_meter -= (dmg_b * 0.6 + 4.0) * resistance
 		if AITraining != null and att != null:
-			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg_b * 0.08, "block")
+			AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg_b * 0.08 * resistance, "block")
 			var block_defender_is_cpu := (brain != null and def == f2) or (brain1 != null and def == f1)
 			if block_defender_is_cpu:
 				AITraining.observe_defense(def, att, "block")
-		def.health = maxf(1.0, def.health - dmg_b * 0.08)
+		def.health = maxf(1.0, def.health - dmg_b * 0.08 * resistance)
 		if not def.guard_anchored():
 			def.vel.x = dir * 3.5
 		_impact_pause(1)
@@ -2294,6 +2309,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		dmg = raw # exactamente la mitad de la vida actual al contacto, no del máximo
 	elif from_body and att.counter_riposte:
 		dmg *= att.counter_mult_active
+	dmg *= resistance
 	if AITraining != null and att != null:
 		AITraining.observe_attack(att, def, str(atk.get("slot", att.slot_in_use)), dmg, "hit")
 	def.health = maxf(0.0, def.health - dmg)
@@ -2315,7 +2331,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		def.lift_velocity = def.vel
 		def.vel = Vector2.ZERO
 	for e in atk.effects:
-		def.add_status(e.type, e.duration, e.strength)
+		def.add_status(e.type, e.duration, e.strength, att)
 	def.gain_energy(dmg * 0.06)
 	if atk.get("ultimate_special", "") == "soul_drain":
 		var stolen := minf(def.energy, 10.0)
@@ -2377,7 +2393,7 @@ func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: boo
 	if def == null or def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return 0.0
 	var mult: float = hex_power(att) * att.out_mult() if att != null else 1.0
-	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult()
+	var dmg := Combat.compute_damage(dmg_list, def.data.resist, def.data.immune, {}, false) * mult * def.in_mult() * def.rival_damage_factor(att)
 	if dmg > 0.0:
 		def.health = maxf(0.0, def.health - dmg)
 		if show:
@@ -2385,7 +2401,7 @@ func damage_direct(att, def: Fighter, dmg_list: Array, effects: Array, show: boo
 		if def.health <= 0.0:
 			def.ko(-def.facing)
 	for e in effects:
-		def.add_status(e.type, e.duration, e.strength)
+		def.add_status(e.type, e.duration, e.strength, att)
 	return dmg
 
 
@@ -2395,6 +2411,11 @@ func state_hash() -> int:
 	for f in [f1, f2]:
 		s += "%.2f,%.2f,%.1f,%.1f,%d,%s;" % [f.pos.x, f.pos.y, f.health, f.energy, f.state, f.phase_id]
 	s += "E%d,P%d,W%d%d,F%d" % [entities.size(), projectiles.size(), wins[0], wins[1], freeze_t]
+	for fighter in [f1, f2]:
+		if fighter.has_saitama_comeback():
+			s += "S%d:%.4f" % [fighter.index, fighter.saitama_growth.comeback_budget]
+	if _saitama_comeback_pending.has(true):
+		s += "P%s" % str(_saitama_comeback_pending)
 	if not beam_clash.is_empty():
 		s += "C%d,%.2f,%.2f" % [beam_clash.ticks, beam_clash.point.x, beam_clash.point.y]
 	for e in entities:
@@ -2428,7 +2449,7 @@ func play_sound(who: Fighter, event: String, variant: String = "") -> void:
 		sfx.play(_event_sounds(who, event, variant), event, 1.0, who.get_instance_id(), event == "phase_change" and who.state == Fighter.S.ATTACK)
 
 
-func dot_damage(def: Fighter, amount: float, kind: String) -> void:
+func dot_damage(def: Fighter, amount: float, kind: String, rival_origin: bool = false) -> void:
 	if def.state == Fighter.S.KO or def.round_protection > 0 or def.phase_protection > 0 or def.revive_grace > 0 or def.has_absolute_immunity():
 		return
 	var t := "physical"
@@ -2436,7 +2457,8 @@ func dot_damage(def: Fighter, amount: float, kind: String) -> void:
 		t = "fire"
 	elif kind == "poison":
 		t = "poison"
-	var dmg := Combat.compute_damage([{"type": t, "amount": amount}], def.data.resist, def.data.immune, {}, false) * def.in_mult()
+	var resistance := 0.55 if rival_origin and def.has_saitama_comeback() else 1.0
+	var dmg := Combat.compute_damage([{"type": t, "amount": amount}], def.data.resist, def.data.immune, {}, false) * def.in_mult() * resistance
 	if dmg > 0.0:
 		def.health = maxf(0.0, def.health - dmg)
 		add_spark(Vector2(def.pos.x, def.pos.y - def.data.h), Color("#ff8a3d") if kind == "burn" else Color("#7bd957"), 0.4, "%d" % int(round(dmg)))
@@ -2517,9 +2539,10 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 		"mental_betrayal":
 			if rival.round_protection > 0 or rival.phase_protection > 0 or rival.revive_grace > 0 or rival.has_absolute_immunity():
 				return
-			if rival.add_status("seal", 180, 1.0):
-				rival.guard_meter = 0.0
-				rival.guard_break_t = 180
+			if rival.add_status("seal", 180, 1.0, who):
+				rival.guard_meter *= 1.0 - rival.rival_damage_factor(who)
+				if rival.guard_meter <= 0.0:
+					rival.guard_break_t = 180
 				rival.start_hit(28, Vector2.ZERO)
 				damage_direct(who, rival, a.damage, [], true)
 				who.atk_connected = true
@@ -2532,6 +2555,16 @@ func release_ultimate_special(who: Fighter, a: Dictionary) -> void:
 				return
 			if rival.has_absolute_immunity():
 				add_spark(rival.pos - Vector2(0, rival.data.h * 0.6), Color.WHITE, 1.0, "INMUNE")
+				return
+			var resistance := rival.rival_damage_factor(who)
+			if resistance < 1.0:
+				# Una derrota previa permite soportar incluso este poder;
+				# el daño equivalente a la vida actual recibe la misma reducción.
+				var loss := rival.health * resistance
+				rival.health -= loss
+				rival.start_hit(28, Vector2.ZERO)
+				add_spark(rival.hurtbox().get_center(), Color.WHITE, 1.0, "%d" % int(round(loss)))
+				who.atk_connected = true
 				return
 			snap_defeated = rival.index
 			rival.revive_used = true
@@ -4703,8 +4736,14 @@ func _end_round() -> void:
 			w = 1
 		else:
 			w = 2
+	# La derrota, incluso por tiempo, habilita SOLO el siguiente asalto.
+	# Empate, victoria o nueva escena de combate dejan el estado vacío.
+	_saitama_comeback_pending = [false, false]
 	if w > 0:
 		wins[w - 1] += 1
+		var loser: Fighter = f2 if w == 1 else f1
+		if str(loser.base_data.get("id", "")) == "saitama":
+			_saitama_comeback_pending[loser.index - 1] = true
 	# En laboratorio/torneo la música calla solo cuando el combate ya tiene
 	# ganador; las voces y efectos de victoria y derrota siguen aparte.
 	if _ai_music_lifecycle and sfx != null and maxi(wins[0], wins[1]) >= Game.rounds_needed():

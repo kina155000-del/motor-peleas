@@ -71,7 +71,7 @@ func _tv_urgent_change() -> bool:
 		urgent = urgent or absf(f.health - float(_tv_last_hp[i])) >= 1.0
 		key.append_array([f.phase_id, f.data.id, f.combo_display if f.combo_t > 0 else 0,
 			f.energy >= f.energy_max * 0.999, f.guard_meter <= float(f.data.slots.escudo.meter) * 0.02,
-			f.state == Fighter.S.GUARD, f.status.keys()])
+			f.state == Fighter.S.GUARD, f.status.keys(), f.has_saitama_comeback()])
 		_tv_last_hp[i] = f.health
 	if key != _tv_last_key:
 		urgent = true
@@ -206,7 +206,9 @@ func _side(f: Fighter, idx: int, right: bool) -> void:
 		nm += "  ‹%s +15%%›" % str(f.data.get("phase_name", f.mirror_source_id))
 	elif f.phase_id != "base":
 		nm += "  ‹%s›" % str(f.data.get("phase_name", f.phase_id))
-	_text(nm, Vector2(px if not right else 720.0, 150), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
+	if f.has_saitama_comeback():
+		nm += "  ‹POWER-UP›"
+	_text(nm, Vector2(px if not right else 720.0, 150), 24, Color("#ffd166") if f.has_saitama_comeback() else Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, 512.0 if right else 400.0)
 	if f.randomized_copy and f.copied_slot_timer > 0:
 		var copy_name: String = str(f.data.slots[f.copied_slot].name)
 		var seconds := ceili(float(f.copied_slot_timer) / 60.0)

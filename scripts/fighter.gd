@@ -772,6 +772,15 @@ func has_active_combat_growth() -> bool:
 	return saitama_growth != null and not mirror_active and (str(base_data.get("id","")) == "saitama" or (str(base_data.get("id","")) == "garou" and phase_id == "cosmic"))
 
 
+## No se copia, no se disipa y no se acumula; pertenece al asalto del Saitama real.
+func has_saitama_comeback() -> bool:
+	return str(base_data.get("id", "")) == "saitama" and has_active_combat_growth() and saitama_growth.comeback_active
+
+
+func rival_damage_factor(attacker: Fighter) -> float:
+	return 0.55 if has_saitama_comeback() and is_instance_valid(attacker) and attacker != self and attacker.index != index else 1.0
+
+
 func sync_saitama_growth(advance: bool = false) -> void:
 	if not has_active_combat_growth() or state == S.KO or health <= 0.0 or not is_instance_valid(opp):
 		return
@@ -2583,7 +2592,7 @@ func restore_visual() -> void:
 
 
 ## Devuelve true si el efecto se aplicó; false si una defensa (ward/immune) lo bloqueó.
-func add_status(t: String, dur: int, k: float) -> bool:
+func add_status(t: String, dur: int, k: float, origin: Fighter = null) -> bool:
 	if t == "webbed" and state == S.KO:
 		return false
 	if (round_protection > 0 or phase_protection > 0 or revive_grace > 0 or has_absolute_immunity()) and (NEGATIVE_STATUS.has(t) or t == "dispel"):
@@ -2660,9 +2669,15 @@ func add_status(t: String, dur: int, k: float) -> bool:
 		_webbed_integrating = false
 	if status.has(t):
 		status[t].t = maxi(status[t].t, dur)
+		# El efecto más fuerte determina el origen de sus pulsos. Las
+		# renovaciones de escenario o auto-daño no heredan resistencia.
+		if DOT_TYPES.has(t) and k >= float(status[t].k):
+			status[t]["rival_origin"] = is_instance_valid(origin) and origin != self and origin.index != index
 		status[t].k = maxf(status[t].k, k)
 	else:
 		status[t] = {"t": dur, "k": k, "n": 0}
+		if DOT_TYPES.has(t):
+			status[t]["rival_origin"] = is_instance_valid(origin) and origin != self and origin.index != index
 	if t == "webbed":
 		queue_redraw()
 	return true
@@ -2676,7 +2691,7 @@ func _tick_status() -> void:
 		s.t -= 1
 		s.n += 1
 		if DOT_TYPES.has(t) and s.n % 30 == 0 and state != S.KO:
-			fight.dot_damage(self, s.k, t)
+			fight.dot_damage(self, s.k, t, bool(s.get("rival_origin", false)))
 		elif t == "regen" and s.n % 30 == 0 and state != S.KO:
 			health = minf(max_health, health + s.k)
 		if s.t <= 0:
