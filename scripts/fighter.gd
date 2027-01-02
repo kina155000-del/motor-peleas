@@ -3003,13 +3003,15 @@ func _draw() -> void:
 		_draw_metamorfo(w, h, col)
 	elif form_character_id() == "operador":
 		_draw_operator(w, h)
-	elif form_character_id() == "sellador":
+	elif form_character_id() == "sellador" and (visual_mode == "code" or anim == null):
 		_draw_sellador(w, h, col)
 	elif visual_mode != "code" and anim != null:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if not flying and not _defeat_active:
 			draw_rect(Rect2(-w * 0.55, -4, w * 1.1, 8), Color(0, 0, 0, 0.35))
 		_draw_sprite(anim)
+		if form_character_id() == "sellador" and not _defeat_active and state != S.KO:
+			_draw_sellador_sprite_extras(w, h)
 	elif visual_mode != "assets" and _draw_code_visual():
 		pass
 	else:
@@ -3405,6 +3407,27 @@ func _draw_sellador_extras(w: float, h: float, pulse: float, sway: float, violet
 				_seal_ring(Vector2(0, -h * 0.55), h * 0.62, t * 0.05, Color(gold, 0.85), 8, 3.0)
 				_seal_ring(Vector2(0, -h * 0.55), h * 0.44, -t * 0.07, Color(pale, 0.7), 6, 2.0)
 	# Estados de protección propios: ward (anillo pálido) e immune (anillo dorado).
+	if status.has("ward"):
+		draw_arc(Vector2(0, -h * 0.55), h * 0.58, 0.0, TAU, 40, Color(pale, 0.35 + 0.3 * pulse), 2.5)
+	if status.has("immune"):
+		for i in range(12):
+			var a: float = float(i) * TAU / 12.0 + t * 0.03
+			draw_arc(Vector2(0, -h * 0.55), h * 0.66, a, a + 0.28, 4, Color(gold, 0.7), 2.5)
+
+
+
+## Efectos persistentes del Sellador ilustrado. La animación de sprites ya
+## contiene sus gestos, tela y sellos de ataque; no dibujar el cuerpo legacy.
+func _draw_sellador_sprite_extras(w: float, h: float) -> void:
+	var t := float(anim_t)
+	var pulse := 0.5 + 0.5 * sin(t * 0.09)
+	var violet := Color("#c58bff")
+	var pale := Color("#e6d7ff")
+	var gold := Color("#ffd166")
+	if grounded():
+		draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.24))
+		_seal_ring(Vector2.ZERO, w * 0.95, t * 0.02, Color(violet, 0.28 + 0.12 * pulse), 6, 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if status.has("ward"):
 		draw_arc(Vector2(0, -h * 0.55), h * 0.58, 0.0, TAU, 40, Color(pale, 0.35 + 0.3 * pulse), 2.5)
 	if status.has("immune"):

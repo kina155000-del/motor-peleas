@@ -5,6 +5,7 @@ Uso: python3 tools/gen_portraits.py   (requiere Pillow)"""
 import math
 import os
 import sys
+import json
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
@@ -456,5 +457,14 @@ if __name__ == "__main__":
     for cid in only:
         fn, _ = BUILD[cid]
         out = os.path.join(ROOT, "characters", cid, "assets", "portraits", "profile.png")
+        if cid == "sellador":
+            manifest_path = os.path.join(ROOT, "characters", cid, "manifest.json")
+            if os.path.isfile(manifest_path):
+                major = str(json.load(open(manifest_path, encoding="utf-8")).get("version", "")).split(".")[0]
+                if major.isdigit() and int(major) >= 2:
+                    if not os.path.isfile(out) or os.path.getsize(out) == 0:
+                        raise FileNotFoundError("Sellador remaster no tiene su retrato aprobado")
+                    print("Se conserva el retrato del Sellador integrado remasterizado.")
+                    continue
         fn(out)
         print("ok", cid)

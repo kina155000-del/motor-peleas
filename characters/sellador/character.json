@@ -39,5 +39,83 @@
     "ataque_3": "audio/ataque_3.ogg",
     "ulti": "audio/ulti.ogg"
   },
-  "portrait": "assets/portraits/profile.png"
+  "portrait": "assets/portraits/profile.png",
+  "visual_mode": "assets",
+  "skins": [
+    {
+      "id": "default",
+      "name": "Clásica",
+      "tint": "#ffffff",
+      "color": "#c58bff",
+      "portrait": "assets/portraits/profile.png",
+      "scale": 0.4,
+      "anchor": [
+        0,
+        0
+      ],
+      "ko_result_animation": true,
+      "sprites": {
+        "idle": {
+          "file": "assets/skins/base/idle.png",
+          "frames": 12,
+          "fps": 12
+        },
+        "walk": {
+          "file": "assets/skins/base/walk.png",
+          "frames": 18,
+          "fps": 42
+        },
+        "air": {
+          "file": "assets/skins/base/air.png",
+          "frames": 10,
+          "fps": 12
+        },
+        "guard": {
+          "file": "assets/skins/base/guard.png",
+          "frames": 10,
+          "fps": 12
+        },
+        "hit": {
+          "file": "assets/skins/base/hit.png",
+          "frames": 10,
+          "fps": 18
+        },
+        "ko": {
+          "file": "assets/skins/base/ko.png",
+          "frames": 12,
+          "fps": 12
+        }
+      },
+      "attacks": {
+        "ataque_1": {
+          "file": "assets/skins/base/ataque_1.png",
+          "frames": 16,
+          "fps": 32
+        },
+        "ataque_2": {
+          "file": "assets/skins/base/ataque_2.png",
+          "frames": 18,
+          "fps": 32
+        },
+        "ataque_3": {
+          "file": "assets/skins/base/ataque_3.png",
+          "frames": 20,
+          "fps": 30
+        },
+        "ulti": {
+          "file": "assets/skins/base/ulti.png",
+          "frames": 20,
+          "fps": 24
+        }
+      },
+      "props": {
+        "shield": {
+          "file": "assets/skins/base/shield.png",
+          "frames": 10,
+          "fps": 14,
+          "loop": true
+        }
+      }
+    }
+  ]
 }
