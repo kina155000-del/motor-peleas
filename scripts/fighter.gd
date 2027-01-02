@@ -2698,9 +2698,18 @@ func _current_anim(allow_fallback: bool = true):
 					_attack_anim = true
 					return selected
 				return an.get("idle", null)
-			if flying and attack != null and skin.get("air_attacks", {}).has(slot_in_use):
-				_attack_anim = true
-				return skin.air_attacks[slot_in_use]
+			if flying and attack != null:
+				var airborne_attacks: Dictionary = skin.get("air_attacks", {})
+				var air_key := str(attack.get("visual_key", ""))
+				selected = airborne_attacks.get(air_key, null) if air_key != "" else null
+				if selected == null and slot_in_use == "ataque_1":
+					var air_variant := "ataque_1_patada" if attack1_is_kick else "ataque_1_puno"
+					selected = airborne_attacks.get(air_variant, null)
+				if selected == null:
+					selected = airborne_attacks.get(slot_in_use, null)
+				if selected != null:
+					_attack_anim = true
+					return selected
 			selected = skin.attacks.get(str(attack.get("visual_key", "")), null) if attack != null else null
 			if selected == null and slot_in_use == "ataque_1":
 				var alt_key := "ataque_1_patada" if attack1_is_kick else "ataque_1_puno"
