@@ -1,0 +1,50 @@
+name: Stage Piccolo 1.0 verified
+on:
+  push:
+    branches: [upload-piccolo-stage-20270102-0416]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Reassemble and verify only Piccolo
+        shell: bash
+        run: |
+          set -euo pipefail
+          pack="$(mktemp /tmp/Piccolo-XXXXXX.zip)"
+          cat .piccolo-upload/chunk-* > "$pack"
+          test "$(stat -c %s "$pack")" = "79250106"
+          printf '%s  %s\n' '3d95c8ff25f7248bda46f1ddf232c480e648798396b95353ddeddd4e30212553' "$pack" | sha256sum -c -
+          test "$(git hash-object "$pack")" = "b5682f084e75924e4d37751cb4c47d39acf098a1"
+          python3 - "$pack" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              man=json.loads(z.read("manifest.json"))
+              ch=json.loads(z.read("character.json"))
+              assert man["id"]=="piccolo" and man["version"]=="1.0.0"
+              assert [p["id"] for p in ch["phases"]]==["giant","potential","orange"]
+          PY
+          git fetch origin main
+          base="$(git rev-parse FETCH_HEAD)"
+          git switch --detach "$base"
+          test ! -e character-packs/Piccolo.zip
+          python3 - <<'PY'
+          import json
+          d=json.load(open("catalog.json"))
+          assert all(x.get("id")!="piccolo" for x in d["characters"])
+          PY
+          install -m 644 "$pack" character-packs/Piccolo.zip
+          test "$(git hash-object character-packs/Piccolo.zip)" = "b5682f084e75924e4d37751cb4c47d39acf098a1"
+          git add -- character-packs/Piccolo.zip
+          test "$(git diff --cached --name-only)" = "character-packs/Piccolo.zip"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Añadir Piccolo 1.0.0 verificado'
+          test "$(git rev-parse HEAD:character-packs/Piccolo.zip)" = "b5682f084e75924e4d37751cb4c47d39acf098a1"
+          test "$(git rev-parse HEAD^)" = "$base"
+          git push origin HEAD:refs/heads/upload-piccolo-result-20270102-0416
+          echo "PICCOLO_RESULT $(git rev-parse HEAD) BASE=$base BLOB=b5682f084e75924e4d37751cb4c47d39acf098a1 SHA256=3d95c8ff25f7248bda46f1ddf232c480e648798396b95353ddeddd4e30212553 SIZE=79250106"
