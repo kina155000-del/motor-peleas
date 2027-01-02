@@ -491,6 +491,7 @@ func _start_round() -> void:
 	if relay != null:
 		_reset_bench()
 	_sync_palito_adaptation()
+	_sync_saitama_growth(false)
 	if Game.mode == "training":
 		f2.training_anchor = f2.pos
 	if round_no > 1:
@@ -1412,6 +1413,13 @@ func _sync_palito_adaptation() -> void:
 		f2.sync_palito_adaptation()
 
 
+func _sync_saitama_growth(advance: bool = false) -> void:
+	if is_instance_valid(f1):
+		f1.sync_saitama_growth(advance)
+	if is_instance_valid(f2):
+		f2.sync_saitama_growth(advance)
+
+
 func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	_sync_palito_adaptation()
 	# Cinematic uses the presentation clock, even during a bounded explicit
@@ -1440,6 +1448,10 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 		timer_frames -= 1
 	tick_count += 1
 	stage_tick_count += 1
+	# Solo ticks activos: ni hitstop, ni tiempo detenido, ni cinemáticas,
+	# presentación, pausa o KO acumulan fuerza.
+	if phase == "fight":
+		_sync_saitama_growth(true)
 	if relay != null:
 		relay.tick([in1, in2])
 	in1 = StageProps.try_throw(self, f1, in1)
@@ -1457,6 +1469,7 @@ func _fight_tick(in1: Dictionary, in2: Dictionary) -> void:
 	else:
 		_tick_domain_actor(f2, in2)
 	_sync_palito_adaptation()
+	_sync_saitama_growth(false)
 	if snap_defeated != 0:
 		_end_round()
 		return
@@ -1916,7 +1929,7 @@ func _resolve_clash_damage(bursts: Array, stun_frames: int, knockback: Vector2, 
 		if actor.health <= 0.0 or actor.state == Fighter.S.KO:
 			continue
 		if bool(result.parry):
-			actor.energy = minf(actor.energy_max, actor.energy + 12.0)
+			actor.gain_energy(12.0)
 			actor.flash = 4
 			add_spark(hit_pos, Color.WHITE, 1.6, "¡PARRY!")
 			play_sound(actor, "parry")
@@ -2171,7 +2184,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 	if blocking:
 		_store_guard_energy(def, atk, hit_pos)
 		if def.guard_frames <= guard.parry_window:
-			def.energy = minf(def.energy_max, def.energy + 12.0)
+			def.gain_energy(12.0)
 			if from_body:
 				att.atk_connected = true
 				att.start_hit(40, Vector2(-dir * 4.0, -2.0))
@@ -2242,7 +2255,7 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 			att.atk_connected = true
 			att.atk_hits += 1
 			att.atk_last_hit = att.atk_frame
-		att.energy = minf(att.energy_max, att.energy + float(atk.get("gain", 0.0)))
+		att.gain_energy(float(atk.get("gain", 0.0)))
 		att.combo_display += 1
 		att.combo_t = 90
 		add_spark(hit_pos, atk.color, 0.9, "PRUEBA")
@@ -2303,13 +2316,13 @@ func _apply_hit(att: Fighter, def: Fighter, atk: Dictionary, dir: int, from_body
 		def.vel = Vector2.ZERO
 	for e in atk.effects:
 		def.add_status(e.type, e.duration, e.strength)
-	def.energy = minf(def.energy_max, def.energy + dmg * 0.06)
+	def.gain_energy(dmg * 0.06)
 	if atk.get("ultimate_special", "") == "soul_drain":
 		var stolen := minf(def.energy, 10.0)
 		def.energy -= stolen
-		att.energy = minf(att.energy_max, att.energy + stolen)
+		att.gain_energy(stolen)
 		att.health = minf(att.max_health, att.health + dmg * 0.7)
-	att.energy = minf(att.energy_max, att.energy + float(atk.gain))
+	att.gain_energy(float(atk.gain))
 	att.combo_display = def.combo_taken
 	att.combo_t = 90
 	if from_body:

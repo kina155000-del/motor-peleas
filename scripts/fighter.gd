@@ -59,6 +59,7 @@ var geometry_source_data: Dictionary = {} # datos canónicos para reconstruir un
 # Palito takes a local, non-recursive snapshot of the opponent's current form.
 var palito_adaptive := false
 var palito_damage_bonus := 0.0
+var saitama_growth: SaitamaGrowth = null
 var _palito_signature := Vector3(-1.0, -1.0, -1.0)
 var phase_id := "base"
 var phase_lock := 0              # enfriamiento entre cambios de fase (fotogramas)
@@ -238,6 +239,9 @@ func setup(ch: Dictionary, idx: int, skin_res: Dictionary = {}, snd: Dictionary 
 	data = CharDB.combat_data_for_skin(ch, skin_res)
 	base_data = data
 	palito_adaptive = str(ch.get("id", "")) == "palito" and str(ch.get("source", "")) == "builtin"
+	saitama_growth = SaitamaGrowth.new() if str(ch.get("id","")) in ["saitama", "garou"] else null
+	if saitama_growth != null and str(ch.get("id","")) == "garou":
+		saitama_growth.divisor = 15.0
 	index = idx
 	skin = skin_res
 	base_skin = skin_res
@@ -432,6 +436,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 		_tap_left = 0
 		_drive = Vector2.ZERO
 	phase_id = id
+	if saitama_growth != null and str(base_data.get("id","")) == "garou":
+		saitama_growth.reset() # reloj nuevo/cero al entrar o abandonar Cósmico
 	# La fase no impone overlays ni auras prefabricadas.
 	# Se conserva la apariencia, animación y efectos propios de la skin/personaje.
 	phase_lock = 0               # sin enfriamiento: lo limita el diseño de cada habilidad
@@ -452,6 +458,8 @@ func set_phase(id: String, spawning: bool = false) -> bool:
 
 
 func reset_round(start_pos: Vector2, face: int) -> void:
+	if saitama_growth != null:
+		saitama_growth.reset()
 	_palito_signature = Vector3(-1.0, -1.0, -1.0)
 	palito_damage_bonus = 0.0
 	entrance_frame = -1
@@ -752,6 +760,24 @@ func slow_mult() -> float:
 	return m
 
 
+## Saitama gana barra de súper un 25% más lento. La barra es energía
+## compartida: costes, gasto, porcentajes restaurados y asignaciones de
+## tutorial/ronda quedan intactos; solo se escala la ganancia positiva.
+func gain_energy(amount: float) -> void:
+	var gain_scale := 0.75 if saitama_growth != null and str(base_data.get("id","")) == "saitama" and not mirror_active and amount > 0.0 else 1.0
+	energy = clampf(energy + amount * gain_scale, 0.0, energy_max)
+
+
+func has_active_combat_growth() -> bool:
+	return saitama_growth != null and not mirror_active and (str(base_data.get("id","")) == "saitama" or (str(base_data.get("id","")) == "garou" and phase_id == "cosmic"))
+
+
+func sync_saitama_growth(advance: bool = false) -> void:
+	if not has_active_combat_growth() or state == S.KO or health <= 0.0 or not is_instance_valid(opp):
+		return
+	saitama_growth.sync(opp, max_health, advance)
+
+
 ## Multiplicador del daño que inflige (estado "might").
 func out_mult() -> float:
 	var might := float(status.might.k) if status.has("might") else 0.0
@@ -895,7 +921,7 @@ func tick(inp: Dictionary) -> void:
 	if state != S.KO:
 		health = minf(max_health, health + max_health * 0.00005)
 		if not uses_energy_beam() or atk_frame > int(attack.startup + attack.active):
-			energy = minf(energy_max, energy + energy_max * 0.00025)
+			gain_energy(energy_max * 0.00025)
 	if runner != null and state != S.KO:
 		runner.tick()
 	if borrowed_runner != null and borrowed_started and state != S.KO:
@@ -1124,6 +1150,12 @@ func start_attack(slot: String) -> void:
 		a.color = Color("#ff4058") if index == 1 else Color("#369bff")
 	elif slot == "ataque_3" and not a.has("beam_config"):
 		a.color = Color("#a855f7")
+	# El potencial se muestrea al lanzar la habilidad; una fase rival que
+	# acaba de cambiar se ve antes del siguiente golpe. La copia de ataque
+	# recibe el extra, jamás las ranuras canónicas. El súper queda intacto.
+	if has_active_combat_growth() and fight != null and fight.phase == "fight":
+		sync_saitama_growth(false)
+		saitama_growth.add_to_move(a, slot)
 	# A summoned companion or projectile may outlive the Omnitrix form.
 	if roster_mirror_t > 0 or random_phase_active:
 		var art_key := str(a.get("visual_key", slot))

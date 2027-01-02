@@ -174,7 +174,7 @@ func _do(a: Dictionary, event: String = "") -> void:
 		"heal":
 			me.health = minf(me.max_health, me.health + a.amount)
 		"energy":
-			me.energy = clampf(me.energy + a.amount, 0.0, me.energy_max)
+			me.gain_energy(float(a.amount))
 		"damage":
 			fight.damage_direct(me, target, [{"type": a.type, "amount": float(a.amount) * (me.mirror_factor if mirrored else 1.0)}], [], true)
 		"status":
