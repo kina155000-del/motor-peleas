@@ -292,12 +292,84 @@ def preserve_committed_filo(base, cid):
     return True
 
 
+def preserve_committed_arcano(base, cid):
+    """Keep Arcano's committed anime remaster, including original audio assets."""
+    if cid != "arcano":
+        return False
+    manifest_path = os.path.join(base, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return False
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    major = str(manifest.get("version", "")).split(".", 1)[0]
+    if manifest.get("id") != cid or not major.isdigit() or int(major) < 2:
+        return False
+    with open(os.path.join(base, "character.json"), encoding="utf-8") as f:
+        character = json.load(f)
+
+    # Fail closed for an incomplete remaster rather than silently redrawing it.
+    expected_skins = {"default", "hielo", "eclipse"}
+    skins = character["skins"]
+    if len(skins) != len(expected_skins) or {skin["id"] for skin in skins} != expected_skins:
+        raise ValueError("Arcano remaster: deben estar presentes sus tres skins")
+    if set(character["slots"]) != {"ataque_1", "ataque_2", "ataque_3", "ulti", "escudo"}:
+        raise ValueError("Arcano remaster: ranuras de combate incompletas")
+    root = os.path.realpath(base)
+    assets = {}
+    def require(rel, frames=None):
+        if not isinstance(rel, str) or not rel or os.path.isabs(rel):
+            raise ValueError("Arcano remaster: ruta de recurso inválida")
+        full = os.path.realpath(os.path.join(root, rel))
+        if os.path.commonpath((root, full)) != root or not os.path.isfile(full) or os.path.getsize(full) <= 0:
+            raise FileNotFoundError("Arcano remaster incompleto: " + rel)
+        if frames is not None:
+            if not isinstance(frames, int) or isinstance(frames, bool) or frames < 1:
+                raise ValueError("Arcano remaster: número de cuadros inválido " + rel)
+            if rel in assets and assets[rel] != frames:
+                raise ValueError("Arcano remaster: cuadros contradictorios " + rel)
+            assets[rel] = frames
+
+    require(character["portrait"], 1)
+    for slot in character["slots"].values():
+        require(slot)
+    groups = {
+        "sprites": {"idle", "walk", "air", "guard", "hit", "ko"},
+        "attacks": {"ataque_1", "ataque_2", "ataque_3", "ulti"},
+        "projectiles": {"ataque_1", "ulti"},
+        "props": {"shield"},
+    }
+    for skin in skins:
+        require(skin["portrait"], 1)
+        for group, expected in groups.items():
+            spec = skin.get(group, {})
+            if not expected.issubset(spec):
+                raise ValueError("Arcano remaster: grupo incompleto " + skin["id"] + "/" + group)
+            for asset in spec.values():
+                require(asset["file"], asset["frames"])
+    if not character.get("sounds") or not character.get("music"):
+        raise ValueError("Arcano remaster: no se debe perder el audio original")
+    for value in character["sounds"].values():
+        for rel in value if isinstance(value, list) else [value]:
+            require(rel)
+    require(character["music"])
+    for rel, frames in assets.items():
+        with Image.open(os.path.join(root, rel)) as image:
+            w, h = image.size
+            if w < frames or h < 1 or w % frames or w > 16384 or h > 16384:
+                raise ValueError("Arcano remaster: hoja mal alineada " + rel)
+            image.verify()
+    return True
+
+
 if __name__ == "__main__":
     import gen_assets   # skins, sprites, sonidos y música de ejemplo (ver tools/gen_assets.py)
     for cid, spec in CHARACTERS.items():
         base = os.path.join(ROOT, "characters", cid)
         if preserve_committed_filo(base, cid):
             print("Se conservan los recursos del Filo integrado remasterizado.")
+            continue
+        if preserve_committed_arcano(base, cid):
+            print("Se conservan los recursos del Arcano integrado remasterizado.")
             continue
         write_character(base, spec)
         # Arcano trae música .ogg; Filo e Ingeniero solo efectos (la música es opcional)
