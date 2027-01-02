@@ -1,0 +1,33 @@
+name: Stage approved portrait deltas
+on:
+  push:
+    branches:
+      - portrait-delta-staging-a
+permissions:
+  contents: write
+jobs:
+  isolated-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Rebuild verified ZIPs in isolated clean worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=d3890b1be24b0dbdcc8b794e0aab23a745795594
+          dest="$RUNNER_TEMP/portrait-result-a"
+          git worktree add --detach "$dest" "$base"
+          python3 "$GITHUB_WORKSPACE/.portrait-a/apply.py" "$dest"
+          cd "$dest"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add character-packs/Denji.CHA character-packs/Reze.CHA character-packs/Goku_Vuelo.CHA character-packs/Vegeta.CHA character-packs/Trunks.CHA characters/tutorial_dummy/assets/colors/yellow.webp
+          test "$(git diff --cached --name-only | wc -l)" -eq 6
+          git diff --cached --name-only
+          git commit -m "Stage five primary character portraits and training dummy"
+          git push origin HEAD:refs/heads/portrait-delta-result-a
+          git rev-parse HEAD
+          git ls-tree HEAD character-packs/Denji.CHA character-packs/Reze.CHA character-packs/Goku_Vuelo.CHA character-packs/Vegeta.CHA character-packs/Trunks.CHA characters/tutorial_dummy/assets/colors/yellow.webp
